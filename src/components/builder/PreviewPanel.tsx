@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Smartphone, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ProjectFile } from "@/lib/store";
@@ -17,7 +17,7 @@ const MODULE_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js"];
 const INDEX_CANDIDATES = MODULE_EXTENSIONS.map((ext) => `/index${ext}`);
 
 type View = "phone" | "desktop";
-const PREVIEW_RUNTIME_VERSION = "2026-04-20-preview-v2";
+const PREVIEW_RUNTIME_VERSION = "2026-04-20-preview-v4";
 
 function normalizePath(path: string): string {
   let next = path.startsWith("/") ? path : `/${path}`;
