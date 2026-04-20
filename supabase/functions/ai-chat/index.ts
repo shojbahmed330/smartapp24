@@ -48,13 +48,111 @@ FORBIDDEN (will be rejected):
 STRICT runtime rules (the preview will crash if violated):
 - Allowed imports ONLY: 'react', 'react-dom', 'lucide-react', 'framer-motion', and local relative imports.
 - NEVER import: next/*, react-router*, react-native*, @supabase/*, axios, zod, react-query, any node built-in, any image/asset, any css framework package.
-- NO TypeScript namespaces, NO enums, NO decorators, NO 'as const' assertions on JSX, NO 'satisfies' operator.
 - Tailwind CSS classes ARE available (Tailwind CDN is preloaded in preview) — use Tailwind utility classes.
 - Do NOT write a separate Tailwind config or directives. Do NOT import './styles.css' if you don't create it.
 - Every file must be self-contained and compile standalone. Default-export the main component.
 - The entry file MUST be /src/App.tsx exporting default a React component.
 - All imports of local files must use relative paths like './components/Foo' (no '@/' aliases).
 - Use plain functional components with React hooks. Avoid React.forwardRef.
+
+═══ SYNTAX RULES — Babel standalone parses every file. Any violation = file rejected ═══
+
+GENERAL SYNTAX:
+- Every statement MUST end with a semicolon (;). No ASI shortcuts.
+- All brackets {}, parentheses (), and square brackets [] MUST be balanced.
+- Every string literal MUST be properly closed. Single, double, and backtick quotes must match.
+- Every template literal (\`...\`) MUST be closed on the same expression. Never leave a dangling backtick.
+
+JSX RULES:
+- Every JSX tag MUST be closed: <div>...</div> or self-closing <Foo />.
+- Adjacent sibling JSX elements MUST be wrapped in a fragment <>...</> or a parent element.
+- JSX attributes use = (no colon): <div className="x" /> NOT <div className: "x" />.
+- Use camelCase for DOM attributes (className, onClick, htmlFor, tabIndex), NOT class/onclick/for.
+- Conditional rendering uses {cond && <X />} or {cond ? <A /> : <B />} — never if/else inside JSX directly.
+
+TEMPLATE LITERALS in className (most common bug):
+- BAD:  className={\`px-4 py-2 \${active ? "bg-blue-500" : "bg-gray-200"}}     ← missing closing backtick
+- GOOD: className={\`px-4 py-2 \${active ? "bg-blue-500" : "bg-gray-200"}\`}
+- BAD:  className={"flex " + active && "bg-blue-500"}                          ← operator precedence bug
+- GOOD: className={\`flex \${active ? "bg-blue-500" : ""}\`}
+- Always close \${...} with a matching } AND close the backtick \` after.
+
+TYPESCRIPT — Babel standalone has limited TS support. AVOID:
+- NO 'import type {...}' statements — use plain 'import {...}'.
+- NO 'export type' re-exports — define types in the file that uses them.
+- NO TypeScript 'namespace' or 'declare' blocks.
+- NO 'enum' — use a plain object: const Status = { Open: 'open', Done: 'done' };
+- NO decorators (@something).
+- NO 'satisfies' operator.
+- NO 'as const' assertions on JSX expressions.
+- Type annotations on variables/params/returns are OK: 'const x: number = 1;', '(p: Props) => ...'.
+- Generic arrow in TSX: use '<T,>(x: T) => ...' (with trailing comma) to disambiguate from JSX.
+- Interfaces and 'type' aliases are OK; keep them simple.
+
+REACT HOOKS:
+- Always import hooks: import { useState, useEffect, useRef, useMemo } from 'react';
+- Hooks called only at top level of components, never inside conditions/loops.
+
+IMPORT/EXPORT:
+- Default export the main component of each file: 'export default function App() {...}' or 'export default App;'.
+- Named exports are OK for components/utilities used by other files.
+- Relative imports only: './foo' or '../foo'. NEVER '@/foo'.
+
+EXAMPLES (study these — copy this style exactly):
+
+✅ GOOD — a clean screen file:
+\`\`\`tsx
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { Heart } from 'lucide-react';
+
+type Product = { id: string; name: string; price: number };
+
+const PRODUCTS: Product[] = [
+  { id: '1', name: 'Sneakers', price: 89 },
+  { id: '2', name: 'Watch', price: 199 },
+];
+
+export default function HomeScreen() {
+  const [liked, setLiked] = useState<Record<string, boolean>>({});
+  const toggle = (id: string) => setLiked((p) => ({ ...p, [id]: !p[id] }));
+  return (
+    <div className="p-4 space-y-3">
+      {PRODUCTS.map((p) => (
+        <motion.div
+          key={p.id}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={\`rounded-2xl p-4 shadow-sm \${liked[p.id] ? 'bg-pink-50' : 'bg-white'}\`}
+        >
+          <div className="flex justify-between items-center">
+            <span className="font-semibold">{p.name}</span>
+            <button onClick={() => toggle(p.id)} className="p-2">
+              <Heart size={18} className={liked[p.id] ? 'fill-pink-500 text-pink-500' : 'text-gray-400'} />
+            </button>
+          </div>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+\`\`\`
+
+❌ BAD — common mistakes that crash Babel:
+\`\`\`tsx
+import type { FC } from 'react';                                   // ❌ 'import type'
+import { useState } from 'react'                                   // ❌ no semicolon
+
+export const Foo: FC = () => {
+  const [open, setOpen] = useState(false)                          // ❌ no semicolon
+  return (
+    <div className={\`p-4 \${open ? 'bg-blue-500' : 'bg-gray-100'}>   // ❌ unclosed backtick
+      <h1>Hello                                                    // ❌ unclosed JSX tag
+      <button onclick={() => setOpen(!open)}>Click</button>        // ❌ should be onClick
+    </div>
+  )
+}
+\`\`\`
 `;
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
