@@ -489,9 +489,13 @@ async function handleGenerateStream(
       const enc = new TextEncoder();
       const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
       const planCtx = plan ? `Approved plan:\n${JSON.stringify(plan, null, 2)}` : "";
+      // (r) File summaries instead of full content. Dumping every file's full source
+      // into context blew the window and confused the model. Summaries (exports,
+      // prop signatures, mock-data shape) keep cross-file API knowledge while
+      // leaving room for the file we actually want to write.
       const filesCtx =
         files && files.length > 0
-          ? `Existing files:\n${files.map((f: any) => `--- ${f.path} ---\n${f.content}`).join("\n\n")}`
+          ? `Existing files (SUMMARIES — full source available on request):\n${renderSummaries(files)}`
           : "No existing files.";
 
       try {
