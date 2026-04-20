@@ -9,6 +9,7 @@ import { detectBlueprint, listBlueprintNames, GENERIC_BLUEPRINT } from "./bluepr
 import { validateCode, validateImports, type ValidationError } from "./validator.ts";
 import { autoFix } from "./autofix.ts";
 import { lightTypeCheck } from "./typecheck.ts";
+import { renderSummaries, buildStateSnapshot, type RecentError } from "./summarize.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -488,9 +489,13 @@ async function handleGenerateStream(
       const enc = new TextEncoder();
       const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
       const planCtx = plan ? `Approved plan:\n${JSON.stringify(plan, null, 2)}` : "";
+      // (r) File summaries instead of full content. Dumping every file's full source
+      // into context blew the window and confused the model. Summaries (exports,
+      // prop signatures, mock-data shape) keep cross-file API knowledge while
+      // leaving room for the file we actually want to write.
       const filesCtx =
         files && files.length > 0
-          ? `Existing files:\n${files.map((f: any) => `--- ${f.path} ---\n${f.content}`).join("\n\n")}`
+          ? `Existing files (SUMMARIES — full source available on request):\n${renderSummaries(files)}`
           : "No existing files.";
 
       try {
@@ -663,15 +668,16 @@ STRICT IMPORT RULES:
         // Two-pass step 1: ask AI for a SKELETON only (imports, types, function signature,
         // JSX shell with TODO comments where the real implementation will go).
         const writeSkeleton = async (
-          f: { path: string; purpose: string }
+          f: { path: string; purpose: string },
+          stateSnapshot: string
         ): Promise<string> => {
           const sys = `You are a senior mobile-app engineer designing the SKELETON of one file. ${MOBILE_RULES}
 ${blueprintCtx}
 
 ${planCtx}
 
-${buildReferenceBlock(f.path)}Files already written in this session (full source for context):
-${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+${stateSnapshot}${buildReferenceBlock(f.path)}Files already written in this session (SUMMARIES — exports + prop signatures only):
+${renderSummaries(writtenFiles) || "(none yet)"}
 
 You are working on: ${f.path}
 Purpose: ${f.purpose}
@@ -716,8 +722,8 @@ ${blueprintCtx}
 
 ${planCtx}
 
-Files already written in this session:
-${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+Files already written in this session (SUMMARIES — exports + prop signatures):
+${renderSummaries(writtenFiles) || "(none yet)"}
 
 You are completing: ${f.path}
 Purpose: ${f.purpose}
@@ -764,15 +770,16 @@ Reply with ONLY one fenced code block, no prose:
         const writeFullFile = async (
           f: { path: string; purpose: string },
           extraGuidance = "",
-          model: string = MODEL
+          model: string = MODEL,
+          stateSnapshot: string = ""
         ): Promise<string> => {
           const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
 ${blueprintCtx}
 
 ${planCtx}
 
-${buildReferenceBlock(f.path)}Files already written in this session (full source for context):
-${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+${stateSnapshot}${buildReferenceBlock(f.path)}Files already written in this session (SUMMARIES — exports + prop signatures only):
+${renderSummaries(writtenFiles) || "(none yet)"}
 
 ${filesCtx}
 
@@ -974,6 +981,10 @@ RULES:
         const existingByPath = new Map<string, string>();
         for (const ef of files || []) existingByPath.set(ef.path, ef.content);
 
+        // (t) Track recent validation errors so the snapshot can warn the model
+        // about problem patterns it just produced.
+        const recentErrors: RecentError[] = [];
+
         // (f) Smaller chunks per call — process file list in groups of CHUNK_SIZE so the AI's
         // attention stays focused. Each chunk announces its boundaries; per-file calls still
         // include all previously-written files in their context for cross-file consistency.
@@ -999,6 +1010,17 @@ RULES:
 
           const existing = existingByPath.get(f.path);
           const isDiffEligible = mode === "edit" && existing && existing.length > 0;
+
+          // (t) Build per-file project state snapshot — file tree, progress, recent errors.
+          const stateSnapshot = buildStateSnapshot({
+            allPlannedPaths: fileList.map((pf) => pf.path),
+            writtenPaths: writtenFiles.map((w) => w.path),
+            existingPaths: (files || []).map((ef: any) => ef.path),
+            currentPath: f.path,
+            totalFiles: fileList.length,
+            fileIndex: i,
+            recentErrors,
+          });
 
           let content = "";
 
@@ -1055,7 +1077,7 @@ RULES:
                 });
                 let skeleton = "";
                 try {
-                  skeleton = await writeSkeleton(f);
+                  skeleton = await writeSkeleton(f, stateSnapshot);
                 } catch (e: any) {
                   if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
                   skeleton = "";
@@ -1078,11 +1100,11 @@ RULES:
                     type: "status",
                     message: `⚠️ Two-pass failed for ${f.path.split("/").pop()} — single-pass fallback.`,
                   });
-                  content = await writeFullFile(f);
+                  content = await writeFullFile(f, "", MODEL, stateSnapshot);
                 }
               } else {
                 send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
-                content = await writeFullFile(f);
+                content = await writeFullFile(f, "", MODEL, stateSnapshot);
               }
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
@@ -1188,7 +1210,7 @@ RULES:
                 const guidance = isImport
                   ? `\nPREVIOUS ATTEMPT FAILED IMPORT RESOLUTION:\n  ${err.message}\n  at line ${err.line}\n\nFIX RULES:\n- Only import from these packages: react, react-dom, lucide-react, framer-motion.\n- Local imports MUST point at one of these existing/planned project files (use relative paths like './foo' or '../bar/baz'):\n${allPathsArr().map((p) => `  - ${p}`).join("\n")}\n- Do NOT invent file paths. If you need a helper, inline it in this file.`
                   : `\nPREVIOUS ATTEMPT FAILED with this Babel parse error — DO NOT repeat it:\n  ${err.message}\n  at line ${err.line}, column ${err.column}\nWrite a fresh, simpler implementation that compiles cleanly.`;
-                const fresh = await writeFullFile(f, guidance, currentModel);
+                const fresh = await writeFullFile(f, guidance, currentModel, stateSnapshot);
                 if (fresh) {
                   content = fresh;
                   err = runValidation(content);
@@ -1218,6 +1240,8 @@ RULES:
 
           if (err) {
             const label = err.kind === "import" ? "import error" : "syntax error";
+            // (t) Remember this failure so the snapshot warns the model on subsequent files.
+            recentErrors.push({ path: f.path, message: err.message, line: err.line });
             send({
               type: "status",
               message: `❌ ${f.path.split("/").pop()} still has a ${label} (${err.message}). Skipping to next file.`,
