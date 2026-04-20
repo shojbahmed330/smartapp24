@@ -184,6 +184,15 @@ export const ChatPanel = ({
         <AnimatePresence initial={false}>
           {messages.map((msg) => {
             const isUser = msg.role === "user";
+            const changes =
+              !isUser && onOpenFile
+                ? extractFileChanges(msg.content, existingPaths ?? new Set())
+                : [];
+            // Strip status lines from displayed markdown when we have diff cards to show.
+            const displayContent =
+              changes.length > 0
+                ? msg.content.replace(STATUS_LINE_RE, "").replace(/\n{3,}/g, "\n\n").trim()
+                : msg.content;
             return (
               <motion.div
                 key={msg.id}
@@ -215,9 +224,19 @@ export const ChatPanel = ({
                     !isUser && "first-letter:font-semibold first-letter:text-[hsl(var(--foreground))]",
                   )}
                 >
-                  <div className="prose prose-sm prose-invert max-w-none prose-p:my-1.5 prose-p:text-[14.5px] prose-p:leading-[1.7] prose-headings:my-2 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
-                    <ReactMarkdown components={markdownComponents}>{msg.content}</ReactMarkdown>
-                  </div>
+                  {displayContent && (
+                    <div className="prose prose-sm prose-invert max-w-none prose-p:my-1.5 prose-p:text-[14.5px] prose-p:leading-[1.7] prose-headings:my-2 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
+                      <ReactMarkdown components={markdownComponents}>{displayContent}</ReactMarkdown>
+                    </div>
+                  )}
+                  {changes.length > 0 && onOpenFile && (
+                    <FileDiffList
+                      changes={changes}
+                      existingPaths={existingPaths ?? new Set()}
+                      activePath={activePath}
+                      onOpen={onOpenFile}
+                    />
+                  )}
                   {!isUser && msg.content.length > 0 && (
                     <MessageActions
                       content={msg.content}
