@@ -318,6 +318,8 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [view, setView] = useState<View>("phone");
   const [reloadKey, setReloadKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [showConsole, setShowConsole] = useState(false);
 
   useEffect(() => {
     const handler = (e: MessageEvent) => {
