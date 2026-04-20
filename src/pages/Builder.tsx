@@ -285,7 +285,7 @@ const Builder = () => {
         <ResizableHandle withHandle />
 
         {/* Right side: code (file tree + editor) OR preview */}
-        <ResizablePanel defaultSize={74} minSize={40}>
+        <ResizablePanel defaultSize={62} minSize={40}>
           <AnimatePresence mode="wait">
             <motion.div
               key={rightView}
