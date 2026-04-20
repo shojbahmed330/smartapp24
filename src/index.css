@@ -15,62 +15,62 @@
     --popover: 240 20% 6%;
     --popover-foreground: 210 40% 98%;
 
-    /* Neon cyan primary */
-    --primary: 186 100% 55%;
+    /* Hot pink primary (OneClick Studio inspired) */
+    --primary: 330 95% 58%;
     --primary-foreground: 240 20% 4%;
 
-    /* Neon magenta secondary */
-    --secondary: 295 90% 60%;
+    /* Magenta secondary */
+    --secondary: 320 90% 55%;
     --secondary-foreground: 210 40% 98%;
 
-    --muted: 240 15% 12%;
-    --muted-foreground: 240 10% 65%;
+    --muted: 320 15% 12%;
+    --muted-foreground: 320 8% 70%;
 
-    /* Neon purple accent */
-    --accent: 265 90% 65%;
+    /* Pink accent */
+    --accent: 340 90% 60%;
     --accent-foreground: 210 40% 98%;
 
     --destructive: 0 85% 60%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 240 20% 15%;
-    --input: 240 20% 12%;
-    --ring: 186 100% 55%;
+    --border: 320 20% 15%;
+    --input: 320 20% 12%;
+    --ring: 330 95% 58%;
 
     --radius: 0.875rem;
 
-    /* Custom design tokens */
-    --neon-cyan: 186 100% 55%;
-    --neon-magenta: 295 90% 60%;
-    --neon-purple: 265 90% 65%;
-    --neon-pink: 330 90% 65%;
+    /* Custom design tokens — pink/magenta system */
+    --neon-pink: 330 95% 58%;
+    --neon-magenta: 320 90% 55%;
+    --neon-rose: 340 90% 60%;
+    --neon-hot: 335 100% 65%;
 
-    --gradient-primary: linear-gradient(135deg, hsl(186 100% 55%), hsl(265 90% 65%));
-    --gradient-secondary: linear-gradient(135deg, hsl(295 90% 60%), hsl(330 90% 65%));
-    --gradient-hero: linear-gradient(135deg, hsl(186 100% 55%) 0%, hsl(265 90% 65%) 50%, hsl(295 90% 60%) 100%);
-    --gradient-mesh: radial-gradient(at 20% 20%, hsl(186 100% 55% / 0.15) 0px, transparent 50%),
-                     radial-gradient(at 80% 0%, hsl(295 90% 60% / 0.15) 0px, transparent 50%),
-                     radial-gradient(at 0% 80%, hsl(265 90% 65% / 0.15) 0px, transparent 50%);
+    --gradient-primary: linear-gradient(135deg, hsl(330 95% 58%), hsl(320 90% 55%));
+    --gradient-secondary: linear-gradient(135deg, hsl(340 90% 60%), hsl(330 95% 58%));
+    --gradient-hero: linear-gradient(135deg, hsl(335 100% 65%) 0%, hsl(330 95% 58%) 50%, hsl(320 90% 55%) 100%);
+    --gradient-mesh: radial-gradient(at 20% 20%, hsl(330 95% 58% / 0.18) 0px, transparent 50%),
+                     radial-gradient(at 80% 0%, hsl(320 90% 55% / 0.15) 0px, transparent 50%),
+                     radial-gradient(at 50% 100%, hsl(340 90% 60% / 0.12) 0px, transparent 50%);
 
-    --glass-bg: hsl(240 20% 8% / 0.6);
-    --glass-border: hsl(210 40% 98% / 0.08);
+    --glass-bg: hsl(320 20% 8% / 0.6);
+    --glass-border: hsl(330 95% 58% / 0.12);
 
-    --shadow-neon: 0 0 40px hsl(186 100% 55% / 0.3);
-    --shadow-neon-magenta: 0 0 40px hsl(295 90% 60% / 0.3);
-    --shadow-glow: 0 10px 40px -10px hsl(186 100% 55% / 0.5);
-    --shadow-elegant: 0 20px 60px -20px hsl(240 20% 0% / 0.8);
+    --shadow-neon: 0 0 40px hsl(330 95% 58% / 0.4);
+    --shadow-neon-magenta: 0 0 40px hsl(320 90% 55% / 0.35);
+    --shadow-glow: 0 10px 40px -10px hsl(330 95% 58% / 0.55);
+    --shadow-elegant: 0 20px 60px -20px hsl(320 30% 0% / 0.8);
 
     --transition-smooth: cubic-bezier(0.4, 0, 0.2, 1);
     --transition-bounce: cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
-    --sidebar-background: 240 20% 5%;
-    --sidebar-foreground: 240 10% 75%;
-    --sidebar-primary: 186 100% 55%;
+    --sidebar-background: 320 20% 5%;
+    --sidebar-foreground: 320 10% 75%;
+    --sidebar-primary: 330 95% 58%;
     --sidebar-primary-foreground: 240 20% 4%;
-    --sidebar-accent: 240 15% 10%;
+    --sidebar-accent: 320 15% 10%;
     --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 240 20% 15%;
-    --sidebar-ring: 186 100% 55%;
+    --sidebar-border: 320 20% 15%;
+    --sidebar-ring: 330 95% 58%;
   }
 }
 
