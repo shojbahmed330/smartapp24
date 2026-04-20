@@ -261,6 +261,41 @@ async function callGateway(apiKey: string, body: any) {
   return r;
 }
 
+// ---- Raw-text extraction helpers ----
+// Pull a code block out of an AI markdown response. Handles ```tsx, ```ts, ```jsx, ```js, ```css, ```html, or plain ```.
+// Returns the code WITHOUT the fences. If no fenced block, returns the trimmed input as-is.
+function extractCodeBlock(raw: string): string {
+  if (!raw) return "";
+  const text = raw.trim();
+  // Match the FIRST fenced block (greedy on body, lazy not needed because we anchor end fence on its own line or end)
+  const fenceRe = /```(?:tsx|ts|jsx|js|javascript|typescript|css|html|json)?\s*\r?\n([\s\S]*?)```/;
+  const m = text.match(fenceRe);
+  if (m && m[1]) return m[1].replace(/\s+$/g, "") + "\n";
+  // No fence — strip leading/trailing prose lines that obviously aren't code
+  return text + (text.endsWith("\n") ? "" : "\n");
+}
+
+// Extract a numbered patch block from a raw AI reply. Expected format:
+//   START_LINE: 12
+//   END_LINE: 14
+//   REPLACEMENT:
+//   ```tsx
+//   ...code...
+//   ```
+function extractPatch(raw: string): { startLine: number; endLine: number; replacement: string } | null {
+  if (!raw) return null;
+  const startMatch = raw.match(/START_LINE\s*[:=]\s*(\d+)/i);
+  const endMatch = raw.match(/END_LINE\s*[:=]\s*(\d+)/i);
+  if (!startMatch || !endMatch) return null;
+  const startLine = parseInt(startMatch[1], 10);
+  const endLine = parseInt(endMatch[1], 10);
+  // Replacement is whatever code block follows the REPLACEMENT marker (or the first code block after END_LINE)
+  const afterEnd = raw.slice(raw.indexOf(endMatch[0]) + endMatch[0].length);
+  const replacement = extractCodeBlock(afterEnd);
+  if (!Number.isFinite(startLine) || !Number.isFinite(endLine)) return null;
+  return { startLine, endLine, replacement: replacement.replace(/\n$/, "") };
+}
+
 function jsonError(status: number, message: string) {
   return new Response(JSON.stringify({ error: message }), {
     status,
