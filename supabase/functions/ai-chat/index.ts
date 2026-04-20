@@ -309,9 +309,17 @@ const PLAN_TOOL = {
 };
 
 async function callGateway(apiKey: string, body: any) {
+  // Default model if caller didn't set one
+  if (!body.model) body.model = MODEL;
   const r = await fetch(GATEWAY, {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      // OpenRouter recommends these for analytics + leaderboard ranking
+      "HTTP-Referer": "https://lovable.dev",
+      "X-Title": "Lovable App Builder",
+    },
     body: JSON.stringify(body),
   });
   return r;
