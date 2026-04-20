@@ -1240,6 +1240,8 @@ RULES:
 
           if (err) {
             const label = err.kind === "import" ? "import error" : "syntax error";
+            // (t) Remember this failure so the snapshot warns the model on subsequent files.
+            recentErrors.push({ path: f.path, message: err.message, line: err.line });
             send({
               type: "status",
               message: `❌ ${f.path.split("/").pop()} still has a ${label} (${err.message}). Skipping to next file.`,
