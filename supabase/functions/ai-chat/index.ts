@@ -325,9 +325,51 @@ const PLAN_TOOL = {
   },
 };
 
+// (d) Low temperature for code generation. Default 0.1 — close to deterministic.
+// Higher values bring randomness which directly correlates with syntax errors.
+// Plan/chat calls override to ~0.5 for slightly more natural prose.
+const CODE_TEMPERATURE = 0.1;
+const PROSE_TEMPERATURE = 0.5;
+
+// In-memory prompt cache. Key = sha1(model + JSON.stringify(messages) + tool_choice).
+// Same prompt during the same edge-function instance returns the cached response
+// instantly without hitting the gateway. Saves cost on retry loops where the
+// AI is asked the same question more than once (e.g. patch attempts that
+// produced no change, validator retries with identical context).
+const promptCache = new Map<string, any>();
+const PROMPT_CACHE_MAX = 200;
+
+async function sha1(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function callGateway(apiKey: string, body: any) {
   // Default model if caller didn't set one
   if (!body.model) body.model = MODEL;
+  // (d) Default to deterministic code temperature unless caller explicitly sets one.
+  if (body.temperature == null) body.temperature = CODE_TEMPERATURE;
+
+  // Cache lookup — only for non-streaming requests (which is everything in this file:
+  // we stream OUR OWN events, but each gateway call is non-streaming JSON).
+  const cacheKey = await sha1(
+    JSON.stringify({
+      m: body.model,
+      msgs: body.messages,
+      t: body.temperature,
+      tools: body.tools,
+      tc: body.tool_choice,
+    })
+  );
+  const hit = promptCache.get(cacheKey);
+  if (hit) {
+    // Return a synthetic Response so callers can keep using r.ok / r.json().
+    return new Response(JSON.stringify(hit), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "X-Cache": "HIT" },
+    });
+  }
+
   const r = await fetch(GATEWAY, {
     method: "POST",
     headers: {
@@ -339,6 +381,22 @@ async function callGateway(apiKey: string, body: any) {
     },
     body: JSON.stringify(body),
   });
+
+  // Cache only successful JSON responses. Clone first so the caller can still read it.
+  if (r.ok) {
+    try {
+      const cloned = r.clone();
+      const json = await cloned.json();
+      // LRU-ish eviction: drop oldest when over capacity.
+      if (promptCache.size >= PROMPT_CACHE_MAX) {
+        const firstKey = promptCache.keys().next().value;
+        if (firstKey) promptCache.delete(firstKey);
+      }
+      promptCache.set(cacheKey, json);
+    } catch {
+      // Non-JSON or parse error — skip caching.
+    }
+  }
   return r;
 }
 
