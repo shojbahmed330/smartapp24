@@ -684,10 +684,12 @@ Reply with ONLY one fenced code block, no prose:
           return extractCodeBlock(raw);
         };
 
-        // Helper: ask AI to write a fresh full file (RAW text mode — no tool calls)
+        // Helper: ask AI to write a fresh full file (RAW text mode — no tool calls).
+        // (m) `model` parameter lets the validation loop rotate to fallback models.
         const writeFullFile = async (
           f: { path: string; purpose: string },
-          extraGuidance = ""
+          extraGuidance = "",
+          model: string = MODEL
         ): Promise<string> => {
           const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
 ${blueprintCtx}
@@ -724,7 +726,7 @@ Reply with ONLY a single fenced code block, nothing else (no prose, no headings,
 Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path inside the block. Just write the raw code as it should be saved to disk.`;
 
           const r = await callGateway(apiKey, {
-            model: MODEL,
+            model,
             messages: [
               { role: "system", content: writeSys },
               { role: "user", content: `Write the file ${f.path} now. Output only the fenced code block.` },
