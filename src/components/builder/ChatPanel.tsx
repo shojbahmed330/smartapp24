@@ -154,11 +154,28 @@ export const ChatPanel = ({
     setInput("");
   };
 
+  // index of the latest assistant message, used to wire the typewriter
+  const lastAssistantIdx = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "assistant") return i;
+    }
+    return -1;
+  }, [messages]);
+
   return (
     <div className="relative flex flex-col h-full bg-[hsl(var(--bg-subtle))]">
+      {/* Subtle radial depth — top-left primary glow */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-100"
+        style={{
+          background:
+            "radial-gradient(ellipse 600px 400px at 0% 0%, hsl(var(--primary) / 0.05), transparent 60%)",
+        }}
+        aria-hidden
+      />
       {/* Minimal header — gradient line + ghost actions */}
       <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent pointer-events-none z-10" />
-      <div className="flex items-center justify-end gap-1 px-2 pt-2 pb-1 shrink-0">
+      <div className="relative flex items-center justify-end gap-1 px-2 pt-2 pb-1 shrink-0">
         <button
           onClick={onNewChat}
           className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
@@ -178,12 +195,13 @@ export const ChatPanel = ({
       </div>
 
       {/* Messages */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+      <div ref={scrollRef} className="relative flex-1 overflow-y-auto px-3 py-3 space-y-4 scrollbar-thin">
         {messages.length === 0 && <ChatEmpty onSelect={(p) => setInput(p)} />}
 
         <AnimatePresence initial={false}>
-          {messages.map((msg) => {
+          {messages.map((msg, i) => {
             const isUser = msg.role === "user";
+            const isStreamingLast = !isUser && loading && i === lastAssistantIdx;
             const changes =
               !isUser && onOpenFile
                 ? extractFileChanges(msg.content, existingPaths ?? new Set())
@@ -196,9 +214,10 @@ export const ChatPanel = ({
             return (
               <motion.div
                 key={msg.id}
-                initial={{ opacity: 0, y: 8 }}
+                layout="position"
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+                transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
                 className={cn("group relative flex gap-2.5", isUser && "flex-row-reverse")}
               >
                 <div
@@ -224,9 +243,22 @@ export const ChatPanel = ({
                     !isUser && "first-letter:font-semibold first-letter:text-[hsl(var(--foreground))]",
                   )}
                 >
+                  {/* Branded gradient bar on assistant messages */}
+                  {!isUser && (
+                    <span
+                      className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-gradient-to-b from-primary via-primary/40 to-transparent"
+                      aria-hidden
+                    />
+                  )}
                   {displayContent && (
                     <div className="prose prose-sm prose-invert max-w-none prose-p:my-1.5 prose-p:text-[14.5px] prose-p:leading-[1.7] prose-headings:my-2 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
                       <ReactMarkdown components={markdownComponents}>{displayContent}</ReactMarkdown>
+                      {isStreamingLast && (
+                        <span
+                          className="inline-block w-[7px] h-[14px] -mb-[2px] ml-0.5 align-middle bg-primary/80 animate-pulse rounded-[1px]"
+                          aria-hidden
+                        />
+                      )}
                     </div>
                   )}
                   {changes.length > 0 && onOpenFile && (
@@ -237,7 +269,7 @@ export const ChatPanel = ({
                       onOpen={onOpenFile}
                     />
                   )}
-                  {!isUser && msg.content.length > 0 && (
+                  {!isUser && !isStreamingLast && msg.content.length > 0 && (
                     <MessageActions
                       content={msg.content}
                       onRegenerate={onRegenerate ? () => onRegenerate(msg.id) : undefined}

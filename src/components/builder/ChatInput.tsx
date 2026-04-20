@@ -181,10 +181,11 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
 
       {/* Premium input container with gradient border */}
       <div
+        key={focused ? "focused" : "idle"}
         className={cn(
           "relative rounded-2xl p-[1px] transition-all duration-200",
           focused
-            ? "bg-gradient-to-br from-primary/50 via-primary/20 to-transparent shadow-[0_0_0_4px_hsl(var(--primary)/0.08),0_8px_32px_-12px_hsl(var(--primary)/0.4)]"
+            ? "bg-gradient-to-br from-primary/50 via-primary/20 to-transparent shadow-[0_0_0_4px_hsl(var(--primary)/0.08),0_8px_32px_-12px_hsl(var(--primary)/0.4)] animate-focus-pulse"
             : "bg-gradient-to-br from-[hsl(0_0%_100%/0.10)] via-[hsl(0_0%_100%/0.04)] to-transparent",
         )}
       >
