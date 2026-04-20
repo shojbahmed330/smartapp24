@@ -3,21 +3,30 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, FileCode, Eye, Sparkles } from "lucide-react";
 import { Logo } from "@/components/Logo";
-import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/builder/ChatPanel";
 import { FileTree } from "@/components/builder/FileTree";
 import { CodeEditor } from "@/components/builder/CodeEditor";
 import { PreviewPanel } from "@/components/builder/PreviewPanel";
 import { PlanView } from "@/components/builder/PlanView";
-import { getProject, upsertProject, type ChatMessage, type ChatMode, type Project } from "@/lib/store";
+import {
+  loadProject,
+  addMessage,
+  upsertFiles,
+  updateFileContent,
+  upsertPlan,
+  type ChatMode,
+  type Project,
+} from "@/lib/store";
 import { callAI } from "@/lib/ai";
 import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
 
 type RightView = "preview" | "code" | "plan";
 
 const Builder = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
   const [project, setProject] = useState<Project | null>(null);
   const [mode, setMode] = useState<ChatMode>("plan");
   const [loading, setLoading] = useState(false);
@@ -25,84 +34,95 @@ const Builder = () => {
   const [rightView, setRightView] = useState<RightView>("preview");
 
   useEffect(() => {
-    if (!id) return;
-    const p = getProject(id);
-    if (!p) {
-      toast.error("Project not found");
-      navigate("/dashboard");
-      return;
-    }
-    setProject(p);
-    if (p.files.length > 0) setActivePath(p.files[0].path);
-    if (p.plan) setRightView("plan");
-  }, [id, navigate]);
+    if (!authLoading && !user) navigate("/auth", { replace: true });
+  }, [user, authLoading, navigate]);
 
-  const update = (next: Project) => {
-    setProject(next);
-    upsertProject(next);
-  };
+  useEffect(() => {
+    if (!id || !user) return;
+    loadProject(id).then((p) => {
+      if (!p) {
+        toast.error("Project not found");
+        navigate("/dashboard");
+        return;
+      }
+      setProject(p);
+      if (p.files.length > 0) setActivePath(p.files[0].path);
+      if (p.plan) setRightView("plan");
+    });
+  }, [id, user, navigate]);
 
   const handleSend = async (text: string) => {
     if (!project) return;
-    const userMsg: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content: text,
-      mode,
-      createdAt: Date.now(),
-    };
-    const withUser = { ...project, messages: [...project.messages, userMsg] };
-    update(withUser);
     setLoading(true);
-
     try {
+      const userMsg = await addMessage(project.id, { role: "user", content: text, mode });
+      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+
       const res = await callAI(mode, text, { plan: project.plan, files: project.files });
-      const aiMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        content: res.text,
-        mode,
-        createdAt: Date.now(),
-      };
-      const next: Project = {
-        ...withUser,
-        messages: [...withUser.messages, aiMsg],
-        plan: res.plan ?? withUser.plan,
-        files: res.files ?? withUser.files,
-      };
-      update(next);
+
+      const aiMsg = await addMessage(project.id, { role: "assistant", content: res.text, mode });
+
+      let nextPlan = project.plan;
+      let nextFiles = project.files;
+
+      if (res.plan) {
+        nextPlan = res.plan;
+        await upsertPlan(project.id, res.plan);
+      }
+      if (res.files && res.files.length > 0) {
+        nextFiles = [
+          ...project.files.filter((f) => !res.files!.some((nf) => nf.path === f.path)),
+          ...res.files,
+        ];
+        await upsertFiles(project.id, res.files);
+      }
+
+      setProject((prev) =>
+        prev
+          ? { ...prev, messages: [...prev.messages, aiMsg], plan: nextPlan, files: nextFiles }
+          : prev
+      );
+
       if (res.plan) setRightView("plan");
       if (res.files && res.files.length > 0) {
         setActivePath(res.files[0].path);
         setRightView("preview");
       }
-    } catch (e) {
-      toast.error("AI request failed");
+    } catch (e: any) {
+      toast.error(e.message || "AI request failed");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleApprovePlan = () => {
+  const handleApprovePlan = async () => {
     if (!project?.plan) return;
-    update({ ...project, plan: { ...project.plan, approved: true } });
+    const updated = { ...project.plan, approved: true };
+    await upsertPlan(project.id, updated);
+    setProject({ ...project, plan: updated });
     setMode("generate");
     toast.success("Plan approved! Switch to Generate mode to create code.");
   };
 
-  const handleFileChange = (content: string) => {
+  const handleFileChange = async (content: string) => {
     if (!project || !activePath) return;
-    const files = project.files.map((f) => (f.path === activePath ? { ...f, content, updatedAt: Date.now() } : f));
-    update({ ...project, files });
+    setProject({
+      ...project,
+      files: project.files.map((f) => (f.path === activePath ? { ...f, content } : f)),
+    });
+    try {
+      await updateFileContent(project.id, activePath, content);
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   };
 
-  if (!project) return null;
+  if (!project) return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading...</div>;
 
   const activeFile = project.files.find((f) => f.path === activePath) ?? null;
 
   return (
     <div className="h-screen flex flex-col bg-background overflow-hidden">
-      {/* Top bar */}
       <header className="glass-strong border-b border-border/50 h-14 flex items-center justify-between px-4 shrink-0">
         <div className="flex items-center gap-3">
           <Link to="/dashboard" className="text-muted-foreground hover:text-foreground p-1.5 rounded hover:bg-card">
@@ -115,29 +135,14 @@ const Builder = () => {
 
         <div className="flex items-center gap-1 p-1 bg-background/50 rounded-lg">
           {project.plan && (
-            <button
-              onClick={() => setRightView("plan")}
-              className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${
-                rightView === "plan" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
+            <button onClick={() => setRightView("plan")} className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${rightView === "plan" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
               <Sparkles size={12} /> Plan
             </button>
           )}
-          <button
-            onClick={() => setRightView("code")}
-            className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${
-              rightView === "code" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
+          <button onClick={() => setRightView("code")} className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${rightView === "code" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
             <FileCode size={12} /> Code
           </button>
-          <button
-            onClick={() => setRightView("preview")}
-            className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${
-              rightView === "preview" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
+          <button onClick={() => setRightView("preview")} className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${rightView === "preview" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
             <Eye size={12} /> Preview
           </button>
         </div>
@@ -147,27 +152,13 @@ const Builder = () => {
         </div>
       </header>
 
-      {/* Main 3-column layout */}
       <div className="flex-1 grid grid-cols-12 min-h-0">
-        {/* Chat */}
         <div className="col-span-12 md:col-span-4 lg:col-span-3 border-r border-border/50 min-h-0">
-          <ChatPanel
-            messages={project.messages}
-            mode={mode}
-            onModeChange={setMode}
-            onSend={handleSend}
-            loading={loading}
-          />
+          <ChatPanel messages={project.messages} mode={mode} onModeChange={setMode} onSend={handleSend} loading={loading} />
         </div>
 
-        {/* Right side */}
         <div className="col-span-12 md:col-span-8 lg:col-span-9 min-h-0">
-          <motion.div
-            key={rightView}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="h-full"
-          >
+          <motion.div key={rightView} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="h-full">
             {rightView === "plan" && project.plan ? (
               <PlanView plan={project.plan} onApprove={handleApprovePlan} />
             ) : rightView === "code" ? (

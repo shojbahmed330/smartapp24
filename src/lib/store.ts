@@ -1,4 +1,6 @@
-// Local-storage backed project store. Will be replaced with Supabase later.
+// Supabase-backed project store.
+import { supabase } from "@/integrations/supabase/client";
+
 export type ChatMode = "plan" | "generate" | "edit" | "chat";
 
 export type ChatMessage = {
@@ -35,62 +37,151 @@ export type Project = {
   plan: ProjectPlan | null;
 };
 
-const KEY = "forge_projects";
-
-export const loadProjects = (): Project[] => {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
+export const listProjects = async (): Promise<Project[]> => {
+  const { data, error } = await supabase
+    .from("projects")
+    .select("*")
+    .order("updated_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map((p) => ({
+    id: p.id,
+    name: p.name,
+    description: p.description || "",
+    createdAt: new Date(p.created_at).getTime(),
+    updatedAt: new Date(p.updated_at).getTime(),
+    messages: [],
+    files: [],
+    plan: null,
+  }));
 };
 
-export const saveProjects = (projects: Project[]) => {
-  localStorage.setItem(KEY, JSON.stringify(projects));
-};
-
-export const getProject = (id: string): Project | undefined => loadProjects().find((p) => p.id === id);
-
-export const upsertProject = (project: Project) => {
-  const all = loadProjects();
-  const idx = all.findIndex((p) => p.id === project.id);
-  project.updatedAt = Date.now();
-  if (idx >= 0) all[idx] = project;
-  else all.unshift(project);
-  saveProjects(all);
-};
-
-export const deleteProject = (id: string) => {
-  saveProjects(loadProjects().filter((p) => p.id !== id));
-};
-
-export const createProject = (name: string, description: string): Project => {
-  const project: Project = {
-    id: crypto.randomUUID(),
-    name,
-    description,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
+export const createProject = async (name: string, description: string): Promise<Project> => {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Not authenticated");
+  const { data, error } = await supabase
+    .from("projects")
+    .insert({ name, description, user_id: auth.user.id })
+    .select()
+    .single();
+  if (error) throw error;
+  return {
+    id: data.id,
+    name: data.name,
+    description: data.description || "",
+    createdAt: new Date(data.created_at).getTime(),
+    updatedAt: new Date(data.updated_at).getTime(),
     messages: [],
     files: [],
     plan: null,
   };
-  upsertProject(project);
-  return project;
 };
 
-export const STARTER_FILES: ProjectFile[] = [
-  {
-    path: "src/App.tsx",
-    content: `export default function App() {
-  return (
-    <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
-      <h1 className="text-4xl font-bold">Hello from your new app!</h1>
-    </div>
+export const deleteProject = async (id: string): Promise<void> => {
+  const { error } = await supabase.from("projects").delete().eq("id", id);
+  if (error) throw error;
+};
+
+export const loadProject = async (id: string): Promise<Project | null> => {
+  const [{ data: p }, { data: msgs }, { data: files }, { data: plan }] = await Promise.all([
+    supabase.from("projects").select("*").eq("id", id).maybeSingle(),
+    supabase.from("chat_messages").select("*").eq("project_id", id).order("created_at"),
+    supabase.from("project_files").select("*").eq("project_id", id).order("path"),
+    supabase.from("project_plans").select("*").eq("project_id", id).maybeSingle(),
+  ]);
+  if (!p) return null;
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description || "",
+    createdAt: new Date(p.created_at).getTime(),
+    updatedAt: new Date(p.updated_at).getTime(),
+    messages: (msgs || []).map((m: any) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      mode: m.mode,
+      createdAt: new Date(m.created_at).getTime(),
+    })),
+    files: (files || []).map((f: any) => ({
+      path: f.path,
+      content: f.content,
+      updatedAt: new Date(f.updated_at).getTime(),
+    })),
+    plan: plan
+      ? {
+          appName: plan.app_name,
+          description: plan.description,
+          features: (plan.features as string[]) || [],
+          screens: (plan.screens as any[]) || [],
+          dataModels: (plan.data_models as any[]) || [],
+          approved: plan.approved,
+        }
+      : null,
+  };
+};
+
+export const addMessage = async (projectId: string, msg: Omit<ChatMessage, "id" | "createdAt">) => {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Not authenticated");
+  const { data, error } = await supabase
+    .from("chat_messages")
+    .insert({
+      project_id: projectId,
+      user_id: auth.user.id,
+      role: msg.role,
+      content: msg.content,
+      mode: msg.mode,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  await supabase.from("projects").update({ updated_at: new Date().toISOString() }).eq("id", projectId);
+  return {
+    id: data.id,
+    role: data.role,
+    content: data.content,
+    mode: data.mode,
+    createdAt: new Date(data.created_at).getTime(),
+  } as ChatMessage;
+};
+
+export const upsertFiles = async (projectId: string, files: ProjectFile[]) => {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Not authenticated");
+  const rows = files.map((f) => ({
+    project_id: projectId,
+    user_id: auth.user!.id,
+    path: f.path,
+    content: f.content,
+  }));
+  const { error } = await supabase.from("project_files").upsert(rows, { onConflict: "project_id,path" });
+  if (error) throw error;
+};
+
+export const updateFileContent = async (projectId: string, path: string, content: string) => {
+  const { error } = await supabase
+    .from("project_files")
+    .update({ content })
+    .eq("project_id", projectId)
+    .eq("path", path);
+  if (error) throw error;
+};
+
+export const upsertPlan = async (projectId: string, plan: ProjectPlan) => {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Not authenticated");
+  const { error } = await supabase.from("project_plans").upsert(
+    {
+      project_id: projectId,
+      user_id: auth.user.id,
+      app_name: plan.appName,
+      description: plan.description,
+      features: plan.features,
+      screens: plan.screens,
+      data_models: plan.dataModels,
+      approved: plan.approved,
+    },
+    { onConflict: "project_id" }
   );
-}
-`,
-    updatedAt: Date.now(),
-  },
-];
+  if (error) throw error;
+};
