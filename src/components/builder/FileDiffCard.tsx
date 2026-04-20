@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { FilePlus2, FilePen } from "lucide-react";
-import { fileIconFor } from "./file-icons";
+import { getFileIcon } from "./file-icons";
 import { cn } from "@/lib/utils";
 
 export type FileChange = {
@@ -54,7 +54,7 @@ const FileDiffCard = ({
   onOpen: () => void;
   delay: number;
 }) => {
-  const Icon = fileIconFor(change.path);
+  const { Icon, colorClass } = getFileIcon(change.path);
   const Action = isNew ? FilePlus2 : FilePen;
   const fileName = change.path.split("/").pop() ?? change.path;
   const dir = change.path.slice(0, change.path.length - fileName.length).replace(/\/$/, "");
