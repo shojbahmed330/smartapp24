@@ -566,13 +566,88 @@ Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
           return;
         }
 
+        // (o) Dependency-aware file ordering. We can't run a real dependency graph
+        // here (the files don't exist yet), but we KNOW from the blueprint structure
+        // which kinds of files depend on which. Sort by tier so leaves are written
+        // first and consumers can reference them:
+        //   1. config (package.json, tsconfig.json, index.html)
+        //   2. data    (mock JSON arrays — no imports of project code)
+        //   3. types & utils (pure TS, imported by everything)
+        //   4. components (reusable, imported by screens & App)
+        //   5. screens   (import components + types + data)
+        //   6. App.tsx   (entry — imports everything)
+        //   7. anything else
+        const fileTier = (path: string): number => {
+          const p = path.toLowerCase();
+          if (p.endsWith("package.json") || p.endsWith("tsconfig.json") || p.endsWith("index.html")) return 1;
+          if (p.includes("/data/") || p.endsWith("/mock.ts") || p.endsWith("/mockdata.ts")) return 2;
+          if (p.endsWith("/types.ts") || p.endsWith("/utils.ts") || p.endsWith("/helpers.ts") ||
+              p.endsWith("/constants.ts") || p.includes("/lib/") || p.includes("/utils/") ||
+              p.includes("/types/")) return 3;
+          if (p.includes("/components/")) return 4;
+          if (p.includes("/screens/") || p.includes("/pages/")) return 5;
+          if (p.endsWith("/app.tsx") || p.endsWith("/src/app.tsx")) return 6;
+          return 5; // default with screens
+        };
+        fileList.sort((a, b) => {
+          const ta = fileTier(a.path);
+          const tb = fileTier(b.path);
+          if (ta !== tb) return ta - tb;
+          // Stable: shorter path first within the same tier (parents before children)
+          return a.path.length - b.path.length;
+        });
+
         send({
           type: "status",
-          message: `📋 Will create ${fileList.length} files: ${fileList.map((f) => f.path.split("/").pop()).join(", ")}`,
+          message: `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
         });
 
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
+
+        // (p) Reference file injection — build a SHORT, scannable list of files the AI
+        // is allowed to import from. Includes already-written files (this run) + existing
+        // project files (edit mode) + planned files (so the AI can wire forward refs).
+        // We give names + 1-line purpose only; full content is still in `writtenFiles` block
+        // for cross-file consistency. The KEY rule we hammer: "import from this list — DO
+        // NOT invent new file paths."
+        const buildReferenceBlock = (currentPath: string): string => {
+          type Ref = { path: string; purpose: string; status: string };
+          const refs: Ref[] = [];
+          for (const w of writtenFiles) {
+            if (w.path === currentPath) continue;
+            refs.push({ path: w.path, purpose: "(written this session)", status: "✅" });
+          }
+          for (const ef of files || []) {
+            if (ef.path === currentPath) continue;
+            if (writtenFiles.some((w) => w.path === ef.path)) continue;
+            refs.push({ path: ef.path, purpose: "(existing project file)", status: "📁" });
+          }
+          for (const pf of fileList) {
+            if (pf.path === currentPath) continue;
+            if (refs.some((r) => r.path === pf.path)) continue;
+            refs.push({ path: pf.path, purpose: pf.purpose, status: "🕐" });
+          }
+          if (refs.length === 0) {
+            return `═══ AVAILABLE PROJECT FILES ═══\n(none — this is the first file)\n═══ END AVAILABLE FILES ═══\n\n`;
+          }
+          const lines = refs
+            .map((r) => `  ${r.status} ${r.path}  — ${r.purpose}`)
+            .join("\n");
+          return `═══ AVAILABLE PROJECT FILES — IMPORT ONLY FROM THIS LIST ═══
+Legend:  ✅ already written  📁 existing  🕐 will be written later (forward ref OK)
+
+${lines}
+
+STRICT IMPORT RULES:
+1. If you need a component/util/screen/data, IMPORT it from one of the paths above. Do NOT inline a duplicate.
+2. NEVER invent a file path that is not in this list. Any "./Foo" import that isn't here will fail validation.
+3. Use relative imports based on the current file's directory: e.g. from /src/screens/Home.tsx, use "../components/Card" not "/src/components/Card".
+4. Package imports allowed: react, react-dom, lucide-react, framer-motion. Nothing else.
+═══ END AVAILABLE FILES ═══
+
+`;
+        };
 
         // Decide whether a file is "complex" enough to deserve two-pass generation.
         // Complex = entry App.tsx, any screen file, or files with purpose hinting at multiple sub-features.
@@ -595,7 +670,7 @@ ${blueprintCtx}
 
 ${planCtx}
 
-Files already written in this session:
+${buildReferenceBlock(f.path)}Files already written in this session (full source for context):
 ${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
 
 You are working on: ${f.path}
@@ -696,7 +771,7 @@ ${blueprintCtx}
 
 ${planCtx}
 
-Files already written in this session:
+${buildReferenceBlock(f.path)}Files already written in this session (full source for context):
 ${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
 
 ${filesCtx}
