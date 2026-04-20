@@ -851,8 +851,29 @@ RULES:
         const existingByPath = new Map<string, string>();
         for (const ef of files || []) existingByPath.set(ef.path, ef.content);
 
+        // (f) Smaller chunks per call — process file list in groups of CHUNK_SIZE so the AI's
+        // attention stays focused. Each chunk announces its boundaries; per-file calls still
+        // include all previously-written files in their context for cross-file consistency.
+        const CHUNK_SIZE = 3;
+        const totalChunks = Math.ceil(fileList.length / CHUNK_SIZE);
+
         for (let i = 0; i < fileList.length; i++) {
           const f = fileList[i];
+
+          // Announce chunk boundary at the start of each group
+          if (i % CHUNK_SIZE === 0) {
+            const chunkIdx = Math.floor(i / CHUNK_SIZE) + 1;
+            const chunkEnd = Math.min(i + CHUNK_SIZE, fileList.length);
+            const chunkPaths = fileList
+              .slice(i, chunkEnd)
+              .map((cf) => cf.path.split("/").pop())
+              .join(", ");
+            send({
+              type: "status",
+              message: `📦 Chunk ${chunkIdx}/${totalChunks}: ${chunkPaths}`,
+            });
+          }
+
           const existing = existingByPath.get(f.path);
           const isDiffEligible = mode === "edit" && existing && existing.length > 0;
 
@@ -900,9 +921,46 @@ RULES:
           }
 
           if (!content) {
-            send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+            // (g) Two-pass generation for complex files: skeleton → flesh out.
+            // Simpler files use the original single-pass writeFullFile.
+            const useTwoPass = mode === "generate" && isComplexFile(f);
             try {
-              content = await writeFullFile(f);
+              if (useTwoPass) {
+                send({
+                  type: "status",
+                  message: `🦴 Pass 1/2 — skeleton for ${f.path.split("/").pop()} (${i + 1}/${fileList.length})...`,
+                });
+                let skeleton = "";
+                try {
+                  skeleton = await writeSkeleton(f);
+                } catch (e: any) {
+                  if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
+                  skeleton = "";
+                }
+                // Validate skeleton; if it doesn't parse, fall back to single-pass.
+                if (skeleton && !validateCode(f.path, skeleton)) {
+                  send({
+                    type: "status",
+                    message: `🎨 Pass 2/2 — implementation for ${f.path.split("/").pop()}...`,
+                  });
+                  try {
+                    content = await fleshOutSkeleton(f, skeleton);
+                  } catch (e: any) {
+                    if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
+                    content = "";
+                  }
+                }
+                if (!content) {
+                  send({
+                    type: "status",
+                    message: `⚠️ Two-pass failed for ${f.path.split("/").pop()} — single-pass fallback.`,
+                  });
+                  content = await writeFullFile(f);
+                }
+              } else {
+                send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+                content = await writeFullFile(f);
+              }
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
@@ -913,7 +971,7 @@ RULES:
               continue;
             }
           }
-
+        
           if (!content) {
             send({ type: "status", message: `⚠️ Empty content for ${f.path}, skipping` });
             continue;
