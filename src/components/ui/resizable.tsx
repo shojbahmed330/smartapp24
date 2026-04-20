@@ -1,11 +1,11 @@
 import { GripVertical } from "lucide-react";
-import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
+import { Group, Panel, Separator } from "react-resizable-panels";
 import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
 
-const ResizablePanelGroup = ({ className, ...props }: ComponentProps<typeof PanelGroup>) => (
-  <PanelGroup
+const ResizablePanelGroup = ({ className, ...props }: ComponentProps<typeof Group>) => (
+  <Group
     className={cn("flex h-full w-full data-[panel-group-direction=vertical]:flex-col", className)}
     {...props}
   />
@@ -17,10 +17,10 @@ const ResizableHandle = ({
   withHandle,
   className,
   ...props
-}: ComponentProps<typeof PanelResizeHandle> & {
+}: ComponentProps<typeof Separator> & {
   withHandle?: boolean;
 }) => (
-  <PanelResizeHandle
+  <Separator
     className={cn(
       "relative flex w-px items-center justify-center bg-[hsl(0_0%_100%/0.06)]",
       "transition-colors duration-150 hover:bg-primary/40 data-[resize-handle-state=drag]:bg-primary/60",
@@ -40,7 +40,7 @@ const ResizableHandle = ({
         <GripVertical className="h-2.5 w-2.5 text-[hsl(var(--foreground-subtle))]" />
       </div>
     )}
-  </PanelResizeHandle>
+  </Separator>
 );
 
 export { ResizablePanelGroup, ResizablePanel, ResizableHandle };
