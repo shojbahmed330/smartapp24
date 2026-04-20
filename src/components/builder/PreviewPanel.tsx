@@ -84,6 +84,11 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [reloadKey, setReloadKey] = useState(0);
 
   const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
+  // Force Sandpack to remount whenever the file SET changes (path list or content hash).
+  const filesKey = useMemo(
+    () => files.map((f) => `${f.path}:${f.content.length}`).join("|") + `:${reloadKey}`,
+    [files, reloadKey]
+  );
 
   return (
     <div className="flex h-full flex-col bg-card">
@@ -132,7 +137,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
                 {/* Sandpack screen */}
                 <div className="h-full w-full">
                   <Sandpack
-                    key={reloadKey}
+                    key={filesKey}
                     template="react-ts"
                     files={sandpackFiles}
                     theme="dark"
@@ -169,7 +174,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
         ) : (
           <div className="h-full w-full max-w-6xl overflow-hidden rounded-lg border border-border shadow-xl">
             <Sandpack
-              key={reloadKey}
+              key={filesKey}
               template="react-ts"
               files={sandpackFiles}
               theme="dark"
