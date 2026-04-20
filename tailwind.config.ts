@@ -12,7 +12,7 @@ export default {
     },
     extend: {
       colors: {
-        border: "hsl(var(--input))",
+        border: "hsl(0 0% 100% / 0.08)",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
