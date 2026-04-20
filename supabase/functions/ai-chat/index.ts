@@ -979,7 +979,7 @@ RULES:
             continue;
           }
 
-          // ---- Validation loop: syntax (Babel AST) + import resolution ----
+          // ---- Pipeline: (k) auto-fix → (validator) syntax → (validator) imports → (j) light type check ----
           // Build the universe of "known" paths so import resolution works:
           // every planned file in this run + existing project files + already-written files.
           const knownPaths = new Set<string>();
@@ -989,10 +989,25 @@ RULES:
           knownPaths.add(f.path);
           const allPathsArr = () => Array.from(knownPaths);
 
+          // (k) ESLint-style auto-fix: removes unused imports, adds missing semicolons,
+          // cleans whitespace. Safe textual transforms — runs before validation so the
+          // AI doesn't get retried for issues we can fix ourselves.
+          const fix = autoFix(f.path, content);
+          if (fix.fixes.length > 0) {
+            content = fix.content;
+            send({
+              type: "status",
+              message: `🧹 Auto-fixed ${f.path.split("/").pop()}: ${fix.fixes.join("; ")}.`,
+            });
+          }
+
           const runValidation = (c: string): ValidationError | null => {
             const synErr = validateCode(f.path, c);
             if (synErr) return synErr;
-            return validateImports(f.path, c, allPathsArr());
+            const impErr = validateImports(f.path, c, allPathsArr());
+            if (impErr) return impErr;
+            // (j) Lightweight type check — undefined identifiers, unknown JSX components
+            return lightTypeCheck(f.path, c);
           };
 
           let err = runValidation(content);
