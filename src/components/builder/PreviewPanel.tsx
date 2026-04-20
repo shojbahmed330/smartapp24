@@ -17,6 +17,7 @@ const MODULE_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js"];
 const INDEX_CANDIDATES = MODULE_EXTENSIONS.map((ext) => `/index${ext}`);
 
 type View = "phone" | "desktop";
+const PREVIEW_RUNTIME_VERSION = "2026-04-20-preview-v2";
 
 function normalizePath(path: string): string {
   let next = path.startsWith("/") ? path : `/${path}`;
@@ -286,7 +287,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [view, setView] = useState<View>("phone");
   const [reloadKey, setReloadKey] = useState(0);
 
-  const html = useMemo(() => buildPreviewHtml(files), [files, reloadKey]);
+  const html = useMemo(() => buildPreviewHtml(files), [files, reloadKey, PREVIEW_RUNTIME_VERSION]);
 
   return (
     <div className="flex h-full flex-col bg-card">
@@ -325,7 +326,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
                 style={{ width: 80, height: 22, pointerEvents: "none" }}
               />
               <iframe
-                key={`phone-${reloadKey}-${files.length}`}
+                key={`phone-${PREVIEW_RUNTIME_VERSION}-${reloadKey}-${files.length}`}
                 title="preview"
                 sandbox="allow-scripts allow-same-origin"
                 srcDoc={html}
@@ -340,7 +341,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
         ) : (
           <div className="h-full w-full max-w-5xl overflow-hidden rounded-lg border border-border/50 shadow-xl">
             <iframe
-              key={`desktop-${reloadKey}-${files.length}`}
+                key={`desktop-${PREVIEW_RUNTIME_VERSION}-${reloadKey}-${files.length}`}
               title="preview-desktop"
               sandbox="allow-scripts allow-same-origin"
               srcDoc={html}
