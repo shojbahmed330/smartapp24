@@ -1011,6 +1011,17 @@ RULES:
           const existing = existingByPath.get(f.path);
           const isDiffEligible = mode === "edit" && existing && existing.length > 0;
 
+          // (t) Build per-file project state snapshot — file tree, progress, recent errors.
+          const stateSnapshot = buildStateSnapshot({
+            allPlannedPaths: fileList.map((pf) => pf.path),
+            writtenPaths: writtenFiles.map((w) => w.path),
+            existingPaths: (files || []).map((ef: any) => ef.path),
+            currentPath: f.path,
+            totalFiles: fileList.length,
+            fileIndex: i,
+            recentErrors,
+          });
+
           let content = "";
 
           if (isDiffEligible) {
