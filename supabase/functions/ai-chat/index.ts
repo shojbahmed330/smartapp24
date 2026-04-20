@@ -351,6 +351,47 @@ function extractPatch(raw: string): { startLine: number; endLine: number; replac
   return { startLine, endLine, replacement: replacement.replace(/\n$/, "") };
 }
 
+// Extract MULTIPLE patches from one AI reply. Each patch must be marked with:
+//   @@ PATCH @@
+//   START_LINE: x
+//   END_LINE: y
+//   REPLACEMENT:
+//   ```tsx
+//   ...code...
+//   ```
+// Patches are returned in REVERSE line order so they can be applied without recomputing offsets.
+function extractMultiPatches(raw: string): { startLine: number; endLine: number; replacement: string }[] {
+  if (!raw) return [];
+  const patches: { startLine: number; endLine: number; replacement: string }[] = [];
+  // Split on @@ PATCH @@ marker; if absent, fall back to single-patch extraction
+  const chunks = raw.split(/@@\s*PATCH\s*@@/i).map((c) => c.trim()).filter(Boolean);
+  for (const chunk of chunks) {
+    const p = extractPatch(chunk);
+    if (p) patches.push(p);
+  }
+  // Sort descending by startLine so applying earlier patches doesn't shift later line numbers
+  patches.sort((a, b) => b.startLine - a.startLine);
+  return patches;
+}
+
+// Apply a list of patches (already sorted descending by startLine) to a file's lines.
+// Returns the new content. Out-of-range patches are clamped.
+function applyPatches(
+  original: string,
+  patches: { startLine: number; endLine: number; replacement: string }[]
+): string {
+  let lines = original.split("\n");
+  for (const p of patches) {
+    const s = Math.max(1, Math.min(lines.length, p.startLine));
+    const e = Math.max(s, Math.min(lines.length, p.endLine));
+    const before = lines.slice(0, s - 1);
+    const after = lines.slice(e);
+    const repl = p.replacement.split("\n");
+    lines = [...before, ...repl, ...after];
+  }
+  return lines.join("\n");
+}
+
 function jsonError(status: number, message: string) {
   return new Response(JSON.stringify({ error: message }), {
     status,
