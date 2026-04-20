@@ -34,6 +34,8 @@ const Builder = () => {
   const [loading, setLoading] = useState(false);
   const [activePath, setActivePath] = useState<string>("");
   const [rightView, setRightView] = useState<RightView>("preview");
+  const healAttemptsRef = useRef(0);
+  const lastHealedErrorRef = useRef<string>("");
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
@@ -53,8 +55,38 @@ const Builder = () => {
     });
   }, [id, user, navigate]);
 
+  // Fully automatic self-heal: when the preview reports a runtime error,
+  // automatically dispatch an "edit" request asking AI to fix exactly that error.
+  useEffect(() => {
+    const handler = async (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (!detail || !project || loading) return;
+      if (detail === lastHealedErrorRef.current) return;
+      if (healAttemptsRef.current >= 2) return;
+      lastHealedErrorRef.current = detail;
+      healAttemptsRef.current += 1;
+      const trimmed = detail.length > 1200 ? detail.slice(0, 1200) + "…" : detail;
+      toast.info(`Auto-fixing preview error (attempt ${healAttemptsRef.current}/2)…`);
+      setMode("edit");
+      await handleSend(
+        `The live preview crashed with this runtime error. Please fix only this error and keep all other behavior the same.\n\nError:\n${trimmed}`
+      );
+    };
+    window.addEventListener("preview-error", handler as EventListener);
+    return () => window.removeEventListener("preview-error", handler as EventListener);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, loading]);
+
+  // Reset heal counter whenever the user sends a new message.
+  const resetHeal = () => {
+    healAttemptsRef.current = 0;
+    lastHealedErrorRef.current = "";
+  };
+
   const handleSend = async (text: string) => {
     if (!project) return;
+    // user-initiated send resets the auto-heal counter; auto-heal calls keep it.
+    if (!text.startsWith("The live preview crashed")) resetHeal();
     setLoading(true);
     try {
       const userMsg = await addMessage(project.id, { role: "user", content: text, mode });
