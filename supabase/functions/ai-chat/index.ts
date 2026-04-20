@@ -893,13 +893,13 @@ serve(async (req) => {
 
   try {
     const { mode, userMessage, plan, files } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
+    const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
+    if (!OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY not configured");
 
     if (mode === "generate" || mode === "edit") {
-      return handleGenerateStream(mode, userMessage, plan, files || [], LOVABLE_API_KEY);
+      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY);
     }
-    return handlePlanOrChat(mode, userMessage, LOVABLE_API_KEY);
+    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY);
   } catch (e) {
     console.error("ai-chat error:", e);
     return jsonError(500, e instanceof Error ? e.message : "Unknown error");
