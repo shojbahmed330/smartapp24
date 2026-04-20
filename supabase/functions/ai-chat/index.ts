@@ -668,15 +668,16 @@ STRICT IMPORT RULES:
         // Two-pass step 1: ask AI for a SKELETON only (imports, types, function signature,
         // JSX shell with TODO comments where the real implementation will go).
         const writeSkeleton = async (
-          f: { path: string; purpose: string }
+          f: { path: string; purpose: string },
+          stateSnapshot: string
         ): Promise<string> => {
           const sys = `You are a senior mobile-app engineer designing the SKELETON of one file. ${MOBILE_RULES}
 ${blueprintCtx}
 
 ${planCtx}
 
-${buildReferenceBlock(f.path)}Files already written in this session (full source for context):
-${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+${stateSnapshot}${buildReferenceBlock(f.path)}Files already written in this session (SUMMARIES — exports + prop signatures only):
+${renderSummaries(writtenFiles) || "(none yet)"}
 
 You are working on: ${f.path}
 Purpose: ${f.purpose}
