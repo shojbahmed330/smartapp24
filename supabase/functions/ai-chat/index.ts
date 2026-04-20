@@ -558,6 +558,116 @@ Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
 
+        // Decide whether a file is "complex" enough to deserve two-pass generation.
+        // Complex = entry App.tsx, any screen file, or files with purpose hinting at multiple sub-features.
+        const isComplexFile = (f: { path: string; purpose: string }): boolean => {
+          const p = f.path.toLowerCase();
+          if (p.endsWith("/app.tsx") || p.endsWith("/src/app.tsx")) return true;
+          if (p.includes("/screens/")) return true;
+          // Long purpose descriptions usually mean multi-section components
+          if ((f.purpose || "").length > 140) return true;
+          return false;
+        };
+
+        // Two-pass step 1: ask AI for a SKELETON only (imports, types, function signature,
+        // JSX shell with TODO comments where the real implementation will go).
+        const writeSkeleton = async (
+          f: { path: string; purpose: string }
+        ): Promise<string> => {
+          const sys = `You are a senior mobile-app engineer designing the SKELETON of one file. ${MOBILE_RULES}
+${blueprintCtx}
+
+${planCtx}
+
+Files already written in this session:
+${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+
+You are working on: ${f.path}
+Purpose: ${f.purpose}
+
+This is PASS 1 of 2 (SKELETON pass). Output a COMPILABLE skeleton:
+- All imports the file will need (react hooks, lucide icons, framer-motion, local components).
+- All TypeScript types/interfaces it will use.
+- The default-exported component function with its full prop signature and useState/useMemo/useEffect hook DECLARATIONS (with realistic initial values).
+- The full JSX outer structure (root div, sections, lists wrapper) — but inside list items, sub-sections, or complex children, leave a single-line comment like {/* TODO: render item card with image, title, price, like button */} describing what pass 2 will fill in.
+- The skeleton MUST itself parse cleanly through Babel (balanced JSX, semicolons, closed template literals).
+- Do NOT write the full visual implementation yet. Keep it short and structurally correct.
+
+OUTPUT FORMAT — STRICT:
+Reply with ONLY one fenced code block, no prose:
+
+\`\`\`tsx
+// ...skeleton here...
+\`\`\``;
+
+          const r = await callGateway(apiKey, {
+            model: MODEL,
+            messages: [
+              { role: "system", content: sys },
+              { role: "user", content: `Write the SKELETON for ${f.path} now. Output only the fenced code block.` },
+            ],
+          });
+          if (r.status === 429) throw new Error("RATE_LIMIT");
+          if (r.status === 402) throw new Error("CREDITS");
+          if (!r.ok) throw new Error("GATEWAY");
+          const data = await r.json();
+          const raw = data.choices?.[0]?.message?.content || "";
+          return extractCodeBlock(raw);
+        };
+
+        // Two-pass step 2: take the skeleton and fill in every TODO with real implementation.
+        const fleshOutSkeleton = async (
+          f: { path: string; purpose: string },
+          skeleton: string
+        ): Promise<string> => {
+          const sys = `You are a senior mobile-app engineer completing a file. ${MOBILE_RULES}
+${blueprintCtx}
+
+${planCtx}
+
+Files already written in this session:
+${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+
+You are completing: ${f.path}
+Purpose: ${f.purpose}
+
+This is PASS 2 of 2 (IMPLEMENTATION pass). Below is the SKELETON from pass 1. Replace every {/* TODO: ... */} comment with the real implementation it describes. Keep all existing imports/types/hooks unless you genuinely need to add more. Keep the structural shape; only fill in the missing parts and any short helper logic needed.
+
+SKELETON:
+\`\`\`tsx
+${skeleton}
+\`\`\`
+
+SYNTAX RULES (strict):
+- Every statement ends with a semicolon
+- Every JSX tag is closed; adjacent elements wrapped in <>...</>
+- Template literals (backticks) are properly closed
+- Default-export the main component
+- Only react / react-dom / lucide-react / framer-motion + relative imports
+- Output the COMPLETE final file (no diffs, no "// rest of code" placeholders)
+
+OUTPUT FORMAT — STRICT:
+Reply with ONLY one fenced code block, no prose:
+
+\`\`\`tsx
+// ...complete file here...
+\`\`\``;
+
+          const r = await callGateway(apiKey, {
+            model: MODEL,
+            messages: [
+              { role: "system", content: sys },
+              { role: "user", content: `Output the completed file ${f.path} now.` },
+            ],
+          });
+          if (r.status === 429) throw new Error("RATE_LIMIT");
+          if (r.status === 402) throw new Error("CREDITS");
+          if (!r.ok) throw new Error("GATEWAY");
+          const data = await r.json();
+          const raw = data.choices?.[0]?.message?.content || "";
+          return extractCodeBlock(raw);
+        };
+
         // Helper: ask AI to write a fresh full file (RAW text mode — no tool calls)
         const writeFullFile = async (
           f: { path: string; purpose: string },
@@ -741,8 +851,29 @@ RULES:
         const existingByPath = new Map<string, string>();
         for (const ef of files || []) existingByPath.set(ef.path, ef.content);
 
+        // (f) Smaller chunks per call — process file list in groups of CHUNK_SIZE so the AI's
+        // attention stays focused. Each chunk announces its boundaries; per-file calls still
+        // include all previously-written files in their context for cross-file consistency.
+        const CHUNK_SIZE = 3;
+        const totalChunks = Math.ceil(fileList.length / CHUNK_SIZE);
+
         for (let i = 0; i < fileList.length; i++) {
           const f = fileList[i];
+
+          // Announce chunk boundary at the start of each group
+          if (i % CHUNK_SIZE === 0) {
+            const chunkIdx = Math.floor(i / CHUNK_SIZE) + 1;
+            const chunkEnd = Math.min(i + CHUNK_SIZE, fileList.length);
+            const chunkPaths = fileList
+              .slice(i, chunkEnd)
+              .map((cf) => cf.path.split("/").pop())
+              .join(", ");
+            send({
+              type: "status",
+              message: `📦 Chunk ${chunkIdx}/${totalChunks}: ${chunkPaths}`,
+            });
+          }
+
           const existing = existingByPath.get(f.path);
           const isDiffEligible = mode === "edit" && existing && existing.length > 0;
 
@@ -790,9 +921,46 @@ RULES:
           }
 
           if (!content) {
-            send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+            // (g) Two-pass generation for complex files: skeleton → flesh out.
+            // Simpler files use the original single-pass writeFullFile.
+            const useTwoPass = mode === "generate" && isComplexFile(f);
             try {
-              content = await writeFullFile(f);
+              if (useTwoPass) {
+                send({
+                  type: "status",
+                  message: `🦴 Pass 1/2 — skeleton for ${f.path.split("/").pop()} (${i + 1}/${fileList.length})...`,
+                });
+                let skeleton = "";
+                try {
+                  skeleton = await writeSkeleton(f);
+                } catch (e: any) {
+                  if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
+                  skeleton = "";
+                }
+                // Validate skeleton; if it doesn't parse, fall back to single-pass.
+                if (skeleton && !validateCode(f.path, skeleton)) {
+                  send({
+                    type: "status",
+                    message: `🎨 Pass 2/2 — implementation for ${f.path.split("/").pop()}...`,
+                  });
+                  try {
+                    content = await fleshOutSkeleton(f, skeleton);
+                  } catch (e: any) {
+                    if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
+                    content = "";
+                  }
+                }
+                if (!content) {
+                  send({
+                    type: "status",
+                    message: `⚠️ Two-pass failed for ${f.path.split("/").pop()} — single-pass fallback.`,
+                  });
+                  content = await writeFullFile(f);
+                }
+              } else {
+                send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+                content = await writeFullFile(f);
+              }
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
@@ -803,7 +971,7 @@ RULES:
               continue;
             }
           }
-
+        
           if (!content) {
             send({ type: "status", message: `⚠️ Empty content for ${f.path}, skipping` });
             continue;
