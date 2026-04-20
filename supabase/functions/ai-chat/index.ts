@@ -13,7 +13,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
+const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
+const MODEL = "anthropic/claude-haiku-4.5";
 
 const MOBILE_RULES = `
 CRITICAL — generated app MUST look and FEEL like a NATIVE MOBILE APP (iOS/Android), NOT a website, NOT a toy demo:
