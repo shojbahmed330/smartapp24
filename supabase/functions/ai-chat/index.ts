@@ -99,6 +99,27 @@ const SINGLE_FILE_TOOL = {
   },
 };
 
+// Step 2b: AI returns a TARGETED fix — only the broken lines, not the whole file.
+// We give AI the broken file + error location and ask it to return just the
+// minimal corrected code block to splice in. This saves tokens.
+const FIX_PATCH_TOOL = {
+  type: "function",
+  function: {
+    name: "fix_syntax",
+    description: "Return a minimal targeted fix for the syntax error",
+    parameters: {
+      type: "object",
+      properties: {
+        startLine: { type: "number", description: "First line (1-indexed) of the original file to replace" },
+        endLine: { type: "number", description: "Last line (1-indexed, inclusive) of the original file to replace" },
+        replacement: { type: "string", description: "New code to put in place of lines startLine..endLine. Can be multi-line." },
+        explanation: { type: "string", description: "One-sentence explanation of the fix." },
+      },
+      required: ["startLine", "endLine", "replacement"],
+    },
+  },
+};
+
 const PLAN_TOOL = {
   type: "function",
   function: {
