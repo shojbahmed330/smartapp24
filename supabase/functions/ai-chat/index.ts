@@ -1059,21 +1059,44 @@ RULES:
           let err = runValidation(content);
           let patchAttempts = 0;
           let rewriteAttempts = 0;
+          // (l) Track every failed patch replacement so the AI doesn't propose the same fix twice.
+          const previousPatchAttempts: string[] = [];
+          // (m) Multi-model fallback — start with primary, rotate when it keeps failing.
+          let currentModel = MODEL;
           const MAX_PATCH = 2;
-          const MAX_REWRITE = 1;
+          const MAX_REWRITE = 2; // bumped to 2 so we can also retry with a fallback model
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
-            // Targeted patch only makes sense for syntax errors with a known line.
+            // (l) Targeted patch with rich error context. Skip for import errors
+            // (those need a full rewrite with the valid path list).
             if (err.kind !== "import" && patchAttempts < MAX_PATCH) {
               patchAttempts++;
               send({
                 type: "status",
-                message: `🔧 Syntax error in ${f.path.split("/").pop()} at line ${err.line ?? "?"} — targeted fix (${patchAttempts}/${MAX_PATCH})...`,
+                message: `🔧 Syntax error in ${f.path.split("/").pop()} at line ${err.line ?? "?"} — targeted fix (${patchAttempts}/${MAX_PATCH}, model: ${currentModel.split("/").pop()})...`,
               });
-              const patched = await fixWithPatch(f.path, content, err);
-              if (patched) {
+              const beforePatch = content;
+              const patched = await fixWithPatch(f.path, content, err, previousPatchAttempts, currentModel);
+              if (patched && patched !== beforePatch) {
+                // Remember the patched window so the next attempt sees what didn't work
+                previousPatchAttempts.push(
+                  patched.split("\n").slice(
+                    Math.max(0, (err.line ?? 1) - 7),
+                    (err.line ?? 1) + 6
+                  ).join("\n")
+                );
                 content = patched;
                 err = runValidation(content);
+                continue;
+              }
+              // Patch failed — escalate to next model on the next loop iteration if possible.
+              const nm = nextModel(currentModel);
+              if (nm) {
+                send({
+                  type: "status",
+                  message: `🔁 Patch produced no change — switching to fallback model ${nm.split("/").pop()}.`,
+                });
+                currentModel = nm;
                 continue;
               }
             }
@@ -1083,17 +1106,28 @@ RULES:
               send({
                 type: "status",
                 message: isImport
-                  ? `📦 Import error in ${f.path.split("/").pop()} — rewriting with valid imports...`
-                  : `♻️ Patch failed — rewriting ${f.path.split("/").pop()} from scratch...`,
+                  ? `📦 Import error in ${f.path.split("/").pop()} — rewriting with valid imports (model: ${currentModel.split("/").pop()})...`
+                  : `♻️ Patch failed — full rewrite of ${f.path.split("/").pop()} (model: ${currentModel.split("/").pop()})...`,
               });
               try {
                 const guidance = isImport
                   ? `\nPREVIOUS ATTEMPT FAILED IMPORT RESOLUTION:\n  ${err.message}\n  at line ${err.line}\n\nFIX RULES:\n- Only import from these packages: react, react-dom, lucide-react, framer-motion.\n- Local imports MUST point at one of these existing/planned project files (use relative paths like './foo' or '../bar/baz'):\n${allPathsArr().map((p) => `  - ${p}`).join("\n")}\n- Do NOT invent file paths. If you need a helper, inline it in this file.`
                   : `\nPREVIOUS ATTEMPT FAILED with this Babel parse error — DO NOT repeat it:\n  ${err.message}\n  at line ${err.line}, column ${err.column}\nWrite a fresh, simpler implementation that compiles cleanly.`;
-                const fresh = await writeFullFile(f, guidance);
+                const fresh = await writeFullFile(f, guidance, currentModel);
                 if (fresh) {
                   content = fresh;
                   err = runValidation(content);
+                  // (m) After the FIRST failed rewrite, rotate to fallback model for the NEXT rewrite.
+                  if (err) {
+                    const nm = nextModel(currentModel);
+                    if (nm) {
+                      send({
+                        type: "status",
+                        message: `🔁 Rewrite still failing — switching to fallback model ${nm.split("/").pop()}.`,
+                      });
+                      currentModel = nm;
+                    }
+                  }
                   continue;
                 }
               } catch (e: any) {
