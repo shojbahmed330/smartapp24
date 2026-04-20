@@ -1,0 +1,192 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { motion } from "framer-motion";
+import { ArrowLeft, FileCode, Eye, Sparkles } from "lucide-react";
+import { Logo } from "@/components/Logo";
+import { Button } from "@/components/ui/button";
+import { ChatPanel } from "@/components/builder/ChatPanel";
+import { FileTree } from "@/components/builder/FileTree";
+import { CodeEditor } from "@/components/builder/CodeEditor";
+import { PreviewPanel } from "@/components/builder/PreviewPanel";
+import { PlanView } from "@/components/builder/PlanView";
+import { getProject, upsertProject, type ChatMessage, type ChatMode, type Project } from "@/lib/store";
+import { callAI } from "@/lib/ai";
+import { toast } from "sonner";
+
+type RightView = "preview" | "code" | "plan";
+
+const Builder = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [project, setProject] = useState<Project | null>(null);
+  const [mode, setMode] = useState<ChatMode>("plan");
+  const [loading, setLoading] = useState(false);
+  const [activePath, setActivePath] = useState<string>("");
+  const [rightView, setRightView] = useState<RightView>("preview");
+
+  useEffect(() => {
+    if (!id) return;
+    const p = getProject(id);
+    if (!p) {
+      toast.error("Project not found");
+      navigate("/dashboard");
+      return;
+    }
+    setProject(p);
+    if (p.files.length > 0) setActivePath(p.files[0].path);
+    if (p.plan) setRightView("plan");
+  }, [id, navigate]);
+
+  const update = (next: Project) => {
+    setProject(next);
+    upsertProject(next);
+  };
+
+  const handleSend = async (text: string) => {
+    if (!project) return;
+    const userMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: text,
+      mode,
+      createdAt: Date.now(),
+    };
+    const withUser = { ...project, messages: [...project.messages, userMsg] };
+    update(withUser);
+    setLoading(true);
+
+    try {
+      const res = await callAI(mode, text, { plan: project.plan, files: project.files });
+      const aiMsg: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: res.text,
+        mode,
+        createdAt: Date.now(),
+      };
+      const next: Project = {
+        ...withUser,
+        messages: [...withUser.messages, aiMsg],
+        plan: res.plan ?? withUser.plan,
+        files: res.files ?? withUser.files,
+      };
+      update(next);
+      if (res.plan) setRightView("plan");
+      if (res.files && res.files.length > 0) {
+        setActivePath(res.files[0].path);
+        setRightView("preview");
+      }
+    } catch (e) {
+      toast.error("AI request failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApprovePlan = () => {
+    if (!project?.plan) return;
+    update({ ...project, plan: { ...project.plan, approved: true } });
+    setMode("generate");
+    toast.success("Plan approved! Switch to Generate mode to create code.");
+  };
+
+  const handleFileChange = (content: string) => {
+    if (!project || !activePath) return;
+    const files = project.files.map((f) => (f.path === activePath ? { ...f, content, updatedAt: Date.now() } : f));
+    update({ ...project, files });
+  };
+
+  if (!project) return null;
+
+  const activeFile = project.files.find((f) => f.path === activePath) ?? null;
+
+  return (
+    <div className="h-screen flex flex-col bg-background overflow-hidden">
+      {/* Top bar */}
+      <header className="glass-strong border-b border-border/50 h-14 flex items-center justify-between px-4 shrink-0">
+        <div className="flex items-center gap-3">
+          <Link to="/dashboard" className="text-muted-foreground hover:text-foreground p-1.5 rounded hover:bg-card">
+            <ArrowLeft size={18} />
+          </Link>
+          <Logo size="sm" />
+          <div className="h-5 w-px bg-border mx-1" />
+          <div className="text-sm font-medium truncate max-w-xs">{project.name}</div>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 bg-background/50 rounded-lg">
+          {project.plan && (
+            <button
+              onClick={() => setRightView("plan")}
+              className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${
+                rightView === "plan" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Sparkles size={12} /> Plan
+            </button>
+          )}
+          <button
+            onClick={() => setRightView("code")}
+            className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${
+              rightView === "code" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <FileCode size={12} /> Code
+          </button>
+          <button
+            onClick={() => setRightView("preview")}
+            className={`px-3 py-1.5 text-xs font-medium rounded flex items-center gap-1.5 ${
+              rightView === "preview" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Eye size={12} /> Preview
+          </button>
+        </div>
+
+        <div className="text-xs text-muted-foreground hidden md:block">
+          {project.files.length} files · {project.messages.length} messages
+        </div>
+      </header>
+
+      {/* Main 3-column layout */}
+      <div className="flex-1 grid grid-cols-12 min-h-0">
+        {/* Chat */}
+        <div className="col-span-12 md:col-span-4 lg:col-span-3 border-r border-border/50 min-h-0">
+          <ChatPanel
+            messages={project.messages}
+            mode={mode}
+            onModeChange={setMode}
+            onSend={handleSend}
+            loading={loading}
+          />
+        </div>
+
+        {/* Right side */}
+        <div className="col-span-12 md:col-span-8 lg:col-span-9 min-h-0">
+          <motion.div
+            key={rightView}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="h-full"
+          >
+            {rightView === "plan" && project.plan ? (
+              <PlanView plan={project.plan} onApprove={handleApprovePlan} />
+            ) : rightView === "code" ? (
+              <div className="h-full grid grid-cols-12">
+                <div className="col-span-3 border-r border-border/50 bg-card/30 min-h-0">
+                  <FileTree files={project.files} activePath={activePath} onSelect={setActivePath} />
+                </div>
+                <div className="col-span-9 min-h-0">
+                  <CodeEditor file={activeFile} onChange={handleFileChange} />
+                </div>
+              </div>
+            ) : (
+              <PreviewPanel files={project.files} />
+            )}
+          </motion.div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Builder;
