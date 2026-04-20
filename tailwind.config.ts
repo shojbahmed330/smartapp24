@@ -12,14 +12,31 @@ export default {
     },
     extend: {
       colors: {
-        border: "hsl(var(--border))",
+        border: "hsl(0 0% 100% / 0.08)",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
+        // Surface tier system (4-step elevation)
+        surface: {
+          DEFAULT: "hsl(var(--background))",
+          subtle: "hsl(var(--bg-subtle))",
+          muted: "hsl(var(--bg-muted))",
+          elevated: "hsl(var(--bg-elevated))",
+        },
+        // Text tier system (3-tier hierarchy)
+        text: {
+          primary: "hsl(var(--foreground))",
+          secondary: "hsl(var(--foreground-muted))",
+          tertiary: "hsl(var(--foreground-subtle))",
+        },
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
+          glow: "hsl(var(--primary-glow))",
+        },
+        violet: {
+          DEFAULT: "hsl(var(--accent-violet))",
         },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
@@ -28,6 +45,12 @@ export default {
         destructive: {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
+        },
+        success: {
+          DEFAULT: "hsl(var(--success))",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning))",
         },
         muted: {
           DEFAULT: "hsl(var(--muted))",
@@ -45,12 +68,6 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        neon: {
-          cyan: "hsl(var(--neon-cyan))",
-          magenta: "hsl(var(--neon-magenta))",
-          purple: "hsl(var(--neon-purple))",
-          pink: "hsl(var(--neon-pink))",
-        },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
@@ -64,13 +81,19 @@ export default {
       },
       backgroundImage: {
         "gradient-primary": "var(--gradient-primary)",
-        "gradient-secondary": "var(--gradient-secondary)",
+        "gradient-primary-soft": "var(--gradient-primary-soft)",
         "gradient-hero": "var(--gradient-hero)",
+        "gradient-text": "var(--gradient-text)",
+        "gradient-accent-text": "var(--gradient-accent-text)",
+        "gradient-mesh": "var(--gradient-mesh)",
       },
       boxShadow: {
-        neon: "var(--shadow-neon)",
-        "neon-magenta": "var(--shadow-neon-magenta)",
+        xs: "var(--shadow-xs)",
+        sm: "var(--shadow-sm)",
+        md: "var(--shadow-md)",
+        lg: "var(--shadow-lg)",
         glow: "var(--shadow-glow)",
+        "glow-lg": "var(--shadow-glow-lg)",
         elegant: "var(--shadow-elegant)",
       },
       borderRadius: {
