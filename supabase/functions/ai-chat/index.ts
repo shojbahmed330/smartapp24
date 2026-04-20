@@ -153,6 +153,95 @@ export const Foo: FC = () => {
   )
 }
 \`\`\`
+
+✅ GOLDEN EXAMPLE — /src/App.tsx (entry with tab switching, copy this exact pattern):
+\`\`\`tsx
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import BottomTabBar from './components/BottomTabBar';
+import TopBar from './components/TopBar';
+import HomeScreen from './screens/HomeScreen';
+import SearchScreen from './screens/SearchScreen';
+import CartScreen from './screens/CartScreen';
+import ProfileScreen from './screens/ProfileScreen';
+
+type TabId = 'home' | 'search' | 'cart' | 'profile';
+
+export default function App() {
+  const [tab, setTab] = useState<TabId>('home');
+  const [cart, setCart] = useState<string[]>([]);
+  const addToCart = (id: string) => setCart((c) => [...c, id]);
+
+  const renderScreen = () => {
+    if (tab === 'home') return <HomeScreen onAdd={addToCart} />;
+    if (tab === 'search') return <SearchScreen />;
+    if (tab === 'cart') return <CartScreen items={cart} />;
+    return <ProfileScreen />;
+  };
+
+  return (
+    <div className="min-h-screen w-full flex items-center justify-center bg-neutral-100">
+      <div className="relative mx-auto w-full max-w-[420px] h-[100dvh] bg-white overflow-hidden flex flex-col">
+        <TopBar title="Shop" cartCount={cart.length} />
+        <div className="flex-1 overflow-y-auto pb-24">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={tab}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+            >
+              {renderScreen()}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <BottomTabBar active={tab} onChange={setTab} />
+      </div>
+    </div>
+  );
+}
+\`\`\`
+
+✅ GOLDEN EXAMPLE — /src/components/BottomTabBar.tsx (sticky tab bar, lucide icons, active state):
+\`\`\`tsx
+import { Home, Search, ShoppingBag, User } from 'lucide-react';
+
+type TabId = 'home' | 'search' | 'cart' | 'profile';
+
+type Props = {
+  active: TabId;
+  onChange: (id: TabId) => void;
+};
+
+const TABS: { id: TabId; label: string; Icon: typeof Home }[] = [
+  { id: 'home', label: 'Home', Icon: Home },
+  { id: 'search', label: 'Search', Icon: Search },
+  { id: 'cart', label: 'Cart', Icon: ShoppingBag },
+  { id: 'profile', label: 'Profile', Icon: User },
+];
+
+export default function BottomTabBar({ active, onChange }: Props) {
+  return (
+    <nav className="sticky bottom-0 z-30 h-16 bg-white border-t border-neutral-200 flex items-center justify-around">
+      {TABS.map(({ id, label, Icon }) => {
+        const isActive = id === active;
+        return (
+          <button
+            key={id}
+            onClick={() => onChange(id)}
+            className={\`flex flex-col items-center justify-center gap-1 w-16 h-full \${isActive ? 'text-indigo-600' : 'text-neutral-400'}\`}
+          >
+            <Icon size={22} />
+            <span className="text-[11px] font-medium">{label}</span>
+            {isActive ? <span className="w-1 h-1 rounded-full bg-indigo-600" /> : null}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+\`\`\`
 `;
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
