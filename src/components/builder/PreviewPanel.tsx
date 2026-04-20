@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Smartphone, Monitor } from "lucide-react";
+import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ProjectFile } from "@/lib/store";
 
