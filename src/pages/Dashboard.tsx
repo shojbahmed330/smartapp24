@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createProject, deleteProject, listProjects, type Project } from "@/lib/store";
+import { TEMPLATES, type Template } from "@/lib/templates";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -17,6 +18,7 @@ const Dashboard = () => {
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   const navigate = useNavigate();
   const { user, loading, signOut } = useAuth();
 
@@ -28,6 +30,13 @@ const Dashboard = () => {
     if (user) listProjects().then(setProjects).catch((e) => toast.error(e.message));
   }, [user]);
 
+  const openWithTemplate = (tpl: Template | null) => {
+    setSelectedTemplate(tpl);
+    setName(tpl?.defaultName ?? "");
+    setDesc(tpl?.defaultDescription ?? "");
+    setOpen(true);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -35,9 +44,12 @@ const Dashboard = () => {
     try {
       const p = await createProject(name.trim(), desc.trim());
       setOpen(false);
+      const prompt = selectedTemplate?.starterPrompt;
+      setSelectedTemplate(null);
       setName("");
       setDesc("");
-      navigate(`/builder/${p.id}`);
+      // If a template was picked, auto-send its starter prompt in the Builder via URL state.
+      navigate(`/builder/${p.id}`, prompt ? { state: { autoPrompt: prompt, autoMode: "plan" } } : undefined);
     } catch (err: any) {
       toast.error(err.message);
     } finally {
