@@ -741,10 +741,16 @@ Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path insi
         };
 
         // Helper: ask AI for a TARGETED patch via raw text (no tool calls)
+        // (l) Helper: ask AI for a TARGETED patch using rich error context.
+        // We pass: file path, total lines, exact Babel error (message + line + column),
+        // a numbered code window around the error, AND the previous failed attempts
+        // so the model doesn't propose the same fix again.
         const fixWithPatch = async (
           path: string,
           brokenContent: string,
-          err: ValidationError
+          err: ValidationError,
+          previousAttempts: string[] = [],
+          model: string = MODEL
         ): Promise<string | null> => {
           const lines = brokenContent.split("\n");
           const errLine = err.line ?? 1;
@@ -752,21 +758,45 @@ Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path insi
           const ctxEnd = Math.min(lines.length, errLine + 6);
           const numbered = lines
             .slice(ctxStart - 1, ctxEnd)
-            .map((ln, i) => `${String(ctxStart + i).padStart(4)} | ${ln}`)
+            .map((ln, i) => {
+              const n = ctxStart + i;
+              const marker = n === errLine ? ">>" : "  ";
+              return `${marker} ${String(n).padStart(4)} | ${ln}`;
+            })
             .join("\n");
 
-          const sys = `You are fixing a SYNTAX ERROR in a single file. Return ONLY a minimal patch — do NOT rewrite the file.
+          const previousBlock =
+            previousAttempts.length > 0
+              ? `\n\nPREVIOUS PATCH ATTEMPTS THAT DID NOT FIX THE PROBLEM (do NOT repeat these):\n${previousAttempts
+                  .map((p, i) => `--- attempt ${i + 1} ---\n${p}`)
+                  .join("\n")}`
+              : "";
+
+          const errorKindHint =
+            err.kind === "import"
+              ? "This is an IMPORT RESOLUTION error, not a parse error. The named import / file path does not exist. Fix the import statement to match a real file or remove it and inline a substitute."
+              : "This is a SYNTAX error from Babel. The exact line marked with >> below contains (or is adjacent to) the bug.";
+
+          const sys = `You are fixing ONE specific error in ONE file. Return ONLY a minimal patch — do NOT rewrite the file.
 
 File: ${path}
 Total lines: ${lines.length}
-Babel parse error:
-  ${err.message}
-  at line ${err.line}, column ${err.column}
 
-Context (with line numbers):
+═══ THE ERROR ═══
+${err.message}
+  at line ${err.line ?? "?"}, column ${err.column ?? "?"}
+
+${errorKindHint}
+
+═══ CODE CONTEXT (with line numbers, >> marks the error line) ═══
 ${numbered}
+${previousBlock}
 
-Pick the SMALLEST contiguous range of lines (within ${ctxStart}..${ctxEnd}) that contains the bug. Keep replacement code minimal and consistent with surrounding code.
+═══ INSTRUCTIONS ═══
+1. Identify the SMALLEST contiguous line range (within ${ctxStart}..${ctxEnd}) that contains the bug.
+2. Write a replacement for ONLY those lines that fixes the specific error above.
+3. Keep style consistent with surrounding code (indentation, quotes, semicolons).
+4. Do NOT add comments explaining the fix. Do NOT change unrelated lines.
 
 OUTPUT FORMAT — STRICT, exactly this structure, nothing else:
 
@@ -780,7 +810,7 @@ REPLACEMENT:
 Do NOT add any explanation before or after.`;
 
           const r = await callGateway(apiKey, {
-            model: MODEL,
+            model,
             messages: [
               { role: "system", content: sys },
               { role: "user", content: `Output the patch in the required format.` },
