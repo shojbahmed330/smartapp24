@@ -566,9 +566,40 @@ Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
           return;
         }
 
+        // (o) Dependency-aware file ordering. We can't run a real dependency graph
+        // here (the files don't exist yet), but we KNOW from the blueprint structure
+        // which kinds of files depend on which. Sort by tier so leaves are written
+        // first and consumers can reference them:
+        //   1. config (package.json, tsconfig.json, index.html)
+        //   2. data    (mock JSON arrays — no imports of project code)
+        //   3. types & utils (pure TS, imported by everything)
+        //   4. components (reusable, imported by screens & App)
+        //   5. screens   (import components + types + data)
+        //   6. App.tsx   (entry — imports everything)
+        //   7. anything else
+        const fileTier = (path: string): number => {
+          const p = path.toLowerCase();
+          if (p.endsWith("package.json") || p.endsWith("tsconfig.json") || p.endsWith("index.html")) return 1;
+          if (p.includes("/data/") || p.endsWith("/mock.ts") || p.endsWith("/mockdata.ts")) return 2;
+          if (p.endsWith("/types.ts") || p.endsWith("/utils.ts") || p.endsWith("/helpers.ts") ||
+              p.endsWith("/constants.ts") || p.includes("/lib/") || p.includes("/utils/") ||
+              p.includes("/types/")) return 3;
+          if (p.includes("/components/")) return 4;
+          if (p.includes("/screens/") || p.includes("/pages/")) return 5;
+          if (p.endsWith("/app.tsx") || p.endsWith("/src/app.tsx")) return 6;
+          return 5; // default with screens
+        };
+        fileList.sort((a, b) => {
+          const ta = fileTier(a.path);
+          const tb = fileTier(b.path);
+          if (ta !== tb) return ta - tb;
+          // Stable: shorter path first within the same tier (parents before children)
+          return a.path.length - b.path.length;
+        });
+
         send({
           type: "status",
-          message: `📋 Will create ${fileList.length} files: ${fileList.map((f) => f.path.split("/").pop()).join(", ")}`,
+          message: `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
         });
 
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
