@@ -17,6 +17,7 @@ import {
   type ChatMode,
   type Project,
   type ChatMessage,
+  type ProjectFile,
 } from "@/lib/store";
 import { callAI, streamAI } from "@/lib/ai";
 import { toast } from "sonner";
