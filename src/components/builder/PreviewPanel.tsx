@@ -193,7 +193,7 @@ createRoot(document.getElementById("root")!).render(<App />);`;
 
   const modules = Object.entries(fileMap)
     .filter(([path]) => /\.(tsx|ts|jsx|js)$/.test(path))
-    .map(([path, content]) => `${JSON.stringify(path)}: function(module, __exports, require) {\n${compileModule(content, path, fileMap)}\n}`)
+    .map(([path, content]) => `${JSON.stringify(path)}: ${JSON.stringify(compileModule(content, path, fileMap))}`)
     .join(",\n");
 
   return `<!DOCTYPE html>
@@ -217,12 +217,13 @@ createRoot(document.getElementById("root")!).render(<App />);`;
 </head>
 <body>
 <div id="root"></div>
-<script type="text/babel" data-presets="react,typescript">
+<script>
   const __modules = {
     ${modules}
   };
 
   const __cache = {};
+  const __compiled = {};
   const __Icon = ({ size = 20, style, ...props }) => React.createElement('span', {
     ...props,
     style: { display: 'inline-block', width: size, height: size, flexShrink: 0, ...style }
@@ -232,6 +233,21 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     get: (_target, tag) => ({ children, ...props }) => React.createElement(tag, props, children)
   });
   const AnimatePresence = ({ children }) => children;
+
+  function compileModuleSource(id) {
+    if (__compiled[id]) return __compiled[id];
+    const source = __modules[id];
+    const output = Babel.transform(source, {
+      filename: id,
+      sourceType: 'script',
+      presets: [
+        ['react', { runtime: 'classic' }],
+        ['typescript', { allExtensions: true, isTSX: true }]
+      ]
+    }).code;
+    __compiled[id] = output;
+    return output;
+  }
 
   function require(id) {
     if (id === 'react') return React;
@@ -250,7 +266,9 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     if (__cache[id]) return __cache[id].exports;
     const module = { exports: {} };
     __cache[id] = module;
-    __modules[id](module, module.exports, require);
+    const compiled = compileModuleSource(id);
+    const factory = new Function('module', '__exports', 'require', compiled);
+    factory(module, module.exports, require);
     return module.exports;
   }
 
