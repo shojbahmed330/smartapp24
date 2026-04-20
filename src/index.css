@@ -59,7 +59,13 @@
     --ring: 190 95% 55%;
 
     /* ─── Radii — consistent geometric scale ────────────────────── */
-    --radius: 0.625rem;                /* 10px — buttons/inputs base */
+    --radius-xs: 0.375rem;             /* 6px  — chips, badges       */
+    --radius-sm: 0.5rem;               /* 8px  — inputs, small btns  */
+    --radius: 0.625rem;                /* 10px — buttons base        */
+    --radius-md: 0.75rem;              /* 12px — small cards         */
+    --radius-lg: 1rem;                 /* 16px — cards               */
+    --radius-xl: 1.25rem;              /* 20px — featured cards      */
+    --radius-2xl: 1.5rem;              /* 24px — hero panels         */
 
     /* ─── Gradients ─────────────────────────────────────────────── */
     --gradient-primary: linear-gradient(135deg, hsl(190 95% 55%), hsl(265 90% 65%));
@@ -67,24 +73,48 @@
     --gradient-hero: linear-gradient(135deg, hsl(190 95% 55%) 0%, hsl(220 90% 60%) 50%, hsl(265 90% 65%) 100%);
     --gradient-text: linear-gradient(135deg, hsl(0 0% 100%) 0%, hsl(0 0% 75%) 100%);
     --gradient-accent-text: linear-gradient(135deg, hsl(190 95% 65%), hsl(265 90% 70%));
+    --gradient-border: linear-gradient(135deg, hsl(0 0% 100% / 0.18), hsl(0 0% 100% / 0.04) 40%, hsl(0 0% 100% / 0.02));
+    --gradient-border-accent: linear-gradient(135deg, hsl(190 95% 55% / 0.6), hsl(265 90% 65% / 0.4) 50%, hsl(0 0% 100% / 0.04));
     --gradient-mesh:
       radial-gradient(at 15% 20%, hsl(190 95% 55% / 0.12) 0px, transparent 50%),
       radial-gradient(at 85% 10%, hsl(265 90% 65% / 0.10) 0px, transparent 50%),
       radial-gradient(at 50% 100%, hsl(220 90% 60% / 0.08) 0px, transparent 50%);
 
     /* ─── Glass / Blur Surfaces ─────────────────────────────────── */
-    --glass-bg: hsl(240 8% 6% / 0.6);
-    --glass-bg-strong: hsl(240 8% 5% / 0.85);
+    --glass-bg: hsl(240 8% 6% / 0.55);
+    --glass-bg-strong: hsl(240 8% 5% / 0.78);
+    --glass-bg-nav: hsl(240 10% 3.5% / 0.6);
     --glass-border: hsl(0 0% 100% / 0.08);
 
-    /* ─── Shadows — soft, layered, premium ──────────────────────── */
+    /* ─── Shadows — soft, layered, premium (multi-layer) ────────── */
     --shadow-xs: 0 1px 2px 0 hsl(0 0% 0% / 0.4);
-    --shadow-sm: 0 2px 8px -2px hsl(0 0% 0% / 0.5);
-    --shadow-md: 0 8px 24px -8px hsl(0 0% 0% / 0.6);
-    --shadow-lg: 0 20px 48px -12px hsl(0 0% 0% / 0.7);
+    --shadow-sm:
+      0 1px 2px 0 hsl(0 0% 0% / 0.4),
+      0 2px 8px -2px hsl(0 0% 0% / 0.35);
+    --shadow-md:
+      0 2px 4px -1px hsl(0 0% 0% / 0.4),
+      0 8px 24px -8px hsl(0 0% 0% / 0.5);
+    --shadow-lg:
+      0 4px 6px -2px hsl(0 0% 0% / 0.4),
+      0 20px 48px -12px hsl(0 0% 0% / 0.6);
+    --shadow-2xl:
+      0 8px 16px -4px hsl(0 0% 0% / 0.45),
+      0 32px 80px -16px hsl(0 0% 0% / 0.7);
     --shadow-glow: 0 0 32px hsl(190 95% 55% / 0.35);
     --shadow-glow-lg: 0 0 60px hsl(190 95% 55% / 0.45);
-    --shadow-elegant: 0 24px 64px -16px hsl(0 0% 0% / 0.8);
+    --shadow-glow-violet: 0 0 40px hsl(265 90% 65% / 0.35);
+    --shadow-elegant:
+      0 1px 0 0 hsl(0 0% 100% / 0.04) inset,
+      0 24px 64px -16px hsl(0 0% 0% / 0.8);
+    --shadow-card:
+      0 1px 0 0 hsl(0 0% 100% / 0.04) inset,
+      0 1px 2px 0 hsl(0 0% 0% / 0.4),
+      0 8px 24px -12px hsl(0 0% 0% / 0.5);
+    --shadow-card-hover:
+      0 1px 0 0 hsl(0 0% 100% / 0.06) inset,
+      0 4px 8px -2px hsl(0 0% 0% / 0.45),
+      0 16px 40px -12px hsl(0 0% 0% / 0.6),
+      0 0 24px hsl(190 95% 55% / 0.12);
 
     /* ─── Motion ────────────────────────────────────────────────── */
     --transition-smooth: cubic-bezier(0.4, 0, 0.2, 1);
@@ -279,6 +309,23 @@
     border: 1px solid var(--glass-border);
   }
 
+  /* Navbar — strategic glass: light blur, blends with hero behind */
+  .glass-nav {
+    background: var(--glass-bg-nav);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border-bottom: 1px solid hsl(0 0% 100% / 0.06);
+  }
+
+  /* Modal/popover — readable on top of content */
+  .glass-overlay {
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid hsl(0 0% 100% / 0.1);
+    box-shadow: var(--shadow-2xl);
+  }
+
   /* ─── Surface tier helpers ────────────────────────────────────── */
   .bg-subtle   { background-color: hsl(var(--bg-subtle)); }
   .bg-muted-surface { background-color: hsl(var(--bg-muted)); }
@@ -358,7 +405,7 @@
     -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 40%, transparent 100%);
   }
 
-  /* ─── Gradient border (Vercel-style) ──────────────────────────── */
+  /* ─── Gradient border (Vercel-style, subtle default) ──────────── */
   .gradient-border {
     position: relative;
     background: hsl(var(--bg-muted));
@@ -369,12 +416,74 @@
     inset: 0;
     padding: 1px;
     border-radius: inherit;
-    background: var(--gradient-primary);
+    background: var(--gradient-border);
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
     pointer-events: none;
-    opacity: 0.5;
+  }
+  /* Accent variant — for "featured" / hero cards only */
+  .gradient-border-accent {
+    position: relative;
+    background: hsl(var(--bg-muted));
+  }
+  .gradient-border-accent::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: var(--gradient-border-accent);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* ─── Card surfaces — consistent radius + multi-layer shadow ──── */
+  .card-surface {
+    background: hsl(var(--bg-muted));
+    border: 1px solid hsl(0 0% 100% / 0.06);
+    border-radius: var(--radius-lg);          /* 16px */
+    box-shadow: var(--shadow-card);
+    transition: box-shadow 200ms var(--transition-smooth),
+                border-color 200ms var(--transition-smooth),
+                transform 200ms var(--transition-smooth);
+  }
+  .card-interactive {
+    background: hsl(var(--bg-muted));
+    border: 1px solid hsl(0 0% 100% / 0.06);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    transition: box-shadow 220ms var(--transition-smooth),
+                border-color 220ms var(--transition-smooth),
+                transform 220ms var(--transition-smooth);
+    cursor: pointer;
+  }
+  .card-interactive:hover {
+    border-color: hsl(0 0% 100% / 0.12);
+    box-shadow: var(--shadow-card-hover);
+    transform: translateY(-2px);
+  }
+  .card-featured {
+    border-radius: var(--radius-xl);          /* 20px */
+    box-shadow: var(--shadow-2xl), 0 0 32px hsl(190 95% 55% / 0.08);
+  }
+
+  /* ─── Button polish — hover glow, consistent radius ───────────── */
+  .btn-glow-hover {
+    position: relative;
+    transition: box-shadow 220ms var(--transition-smooth),
+                transform 120ms var(--transition-smooth);
+  }
+  .btn-glow-hover:hover {
+    box-shadow:
+      0 0 0 1px hsl(var(--primary) / 0.3),
+      0 0 24px hsl(var(--primary) / 0.35),
+      0 8px 24px -8px hsl(0 0% 0% / 0.5);
+  }
+  .btn-glow-hover:active {
+    transform: translateY(1px);
   }
 }
 
