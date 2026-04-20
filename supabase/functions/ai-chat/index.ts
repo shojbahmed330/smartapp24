@@ -351,6 +351,47 @@ function extractPatch(raw: string): { startLine: number; endLine: number; replac
   return { startLine, endLine, replacement: replacement.replace(/\n$/, "") };
 }
 
+// Extract MULTIPLE patches from one AI reply. Each patch must be marked with:
+//   @@ PATCH @@
+//   START_LINE: x
+//   END_LINE: y
+//   REPLACEMENT:
+//   ```tsx
+//   ...code...
+//   ```
+// Patches are returned in REVERSE line order so they can be applied without recomputing offsets.
+function extractMultiPatches(raw: string): { startLine: number; endLine: number; replacement: string }[] {
+  if (!raw) return [];
+  const patches: { startLine: number; endLine: number; replacement: string }[] = [];
+  // Split on @@ PATCH @@ marker; if absent, fall back to single-patch extraction
+  const chunks = raw.split(/@@\s*PATCH\s*@@/i).map((c) => c.trim()).filter(Boolean);
+  for (const chunk of chunks) {
+    const p = extractPatch(chunk);
+    if (p) patches.push(p);
+  }
+  // Sort descending by startLine so applying earlier patches doesn't shift later line numbers
+  patches.sort((a, b) => b.startLine - a.startLine);
+  return patches;
+}
+
+// Apply a list of patches (already sorted descending by startLine) to a file's lines.
+// Returns the new content. Out-of-range patches are clamped.
+function applyPatches(
+  original: string,
+  patches: { startLine: number; endLine: number; replacement: string }[]
+): string {
+  let lines = original.split("\n");
+  for (const p of patches) {
+    const s = Math.max(1, Math.min(lines.length, p.startLine));
+    const e = Math.max(s, Math.min(lines.length, p.endLine));
+    const before = lines.slice(0, s - 1);
+    const after = lines.slice(e);
+    const repl = p.replacement.split("\n");
+    lines = [...before, ...repl, ...after];
+  }
+  return lines.join("\n");
+}
+
 function jsonError(status: number, message: string) {
   return new Response(JSON.stringify({ error: message }), {
     status,
@@ -620,21 +661,138 @@ Do NOT add any explanation before or after.`;
           return [...before, ...patch.replacement.split("\n"), ...after].join("\n");
         };
 
+        // Helper: ask AI for DIFF PATCHES against an existing file (edit mode)
+        const writeDiffPatch = async (
+          path: string,
+          existing: string,
+          purpose: string
+        ): Promise<{ patches: { startLine: number; endLine: number; replacement: string }[] } | null> => {
+          const lines = existing.split("\n");
+          const numbered = lines.map((ln, i) => `${String(i + 1).padStart(4)} | ${ln}`).join("\n");
+
+          const sys = `You are a senior mobile-app engineer making a SURGICAL edit to an existing file. Do NOT rewrite the whole file. Return only the smallest set of line-range patches needed.
+
+${MOBILE_RULES}
+
+User request: ${userMessage}
+
+File: ${path}
+Purpose of this edit: ${purpose}
+Total lines: ${lines.length}
+
+CURRENT FILE CONTENT (with line numbers):
+${numbered}
+
+OUTPUT FORMAT — STRICT. Return ONE OR MORE patches. Each patch starts with a "@@ PATCH @@" marker on its own line, then START_LINE / END_LINE / REPLACEMENT, exactly like this:
+
+@@ PATCH @@
+START_LINE: 12
+END_LINE: 18
+REPLACEMENT:
+\`\`\`tsx
+// new code that REPLACES lines 12-18 (inclusive) of the original file
+\`\`\`
+
+@@ PATCH @@
+START_LINE: 45
+END_LINE: 45
+REPLACEMENT:
+\`\`\`tsx
+// new single-line replacement for line 45
+\`\`\`
+
+RULES:
+- START_LINE and END_LINE refer to the ORIGINAL file's line numbers shown above.
+- To INSERT new lines after line N without deleting anything, use START_LINE: N+1, END_LINE: N, and REPLACEMENT contains the new lines.
+- To DELETE lines without replacing, REPLACEMENT can be an empty code block.
+- Patches must NOT overlap each other.
+- Replacement code must be syntactically complete (matching brackets, closed JSX, semicolons).
+- Do NOT include line numbers inside the REPLACEMENT block — just raw code.
+- If the change touches more than ~60% of the file, reply with a single patch covering the whole file.
+- Output ONLY patches. No prose before or after.`;
+
+          const r = await callGateway(apiKey, {
+            model: "google/gemini-2.5-flash",
+            messages: [
+              { role: "system", content: sys },
+              { role: "user", content: `Produce the patch(es) for ${path} now.` },
+            ],
+          });
+          if (r.status === 429) throw new Error("RATE_LIMIT");
+          if (r.status === 402) throw new Error("CREDITS");
+          if (!r.ok) return null;
+          const data = await r.json();
+          const raw = data.choices?.[0]?.message?.content || "";
+          const patches = extractMultiPatches(raw);
+          if (patches.length === 0) return null;
+          return { patches };
+        };
+
+        // Map of existing files for quick lookup (edit mode)
+        const existingByPath = new Map<string, string>();
+        for (const ef of files || []) existingByPath.set(ef.path, ef.content);
+
         for (let i = 0; i < fileList.length; i++) {
           const f = fileList[i];
-          send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+          const existing = existingByPath.get(f.path);
+          const isDiffEligible = mode === "edit" && existing && existing.length > 0;
 
           let content = "";
-          try {
-            content = await writeFullFile(f);
-          } catch (e: any) {
-            if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
-              send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-              controller.close();
-              return;
+
+          if (isDiffEligible) {
+            send({
+              type: "status",
+              message: `✏️ Patching ${f.path.split("/").pop()} (${i + 1}/${fileList.length})...`,
+            });
+            try {
+              const result = await writeDiffPatch(f.path, existing!, f.purpose);
+              if (result && result.patches.length > 0) {
+                const patched = applyPatches(existing!, result.patches);
+                const errAfter = validateCode(f.path, patched);
+                if (!errAfter) {
+                  content = patched;
+                  send({
+                    type: "status",
+                    message: `🩹 Applied ${result.patches.length} patch${result.patches.length === 1 ? "" : "es"} to ${f.path.split("/").pop()}.`,
+                  });
+                } else {
+                  send({
+                    type: "status",
+                    message: `⚠️ Patch syntax invalid for ${f.path.split("/").pop()} (${errAfter.message}) — full rewrite fallback.`,
+                  });
+                }
+              } else {
+                send({
+                  type: "status",
+                  message: `⚠️ No valid patches for ${f.path.split("/").pop()} — full rewrite fallback.`,
+                });
+              }
+            } catch (e: any) {
+              if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                controller.close();
+                return;
+              }
+              send({
+                type: "status",
+                message: `⚠️ Patch gateway error for ${f.path.split("/").pop()} — full rewrite fallback.`,
+              });
             }
-            send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
-            continue;
+          }
+
+          if (!content) {
+            send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+            try {
+              content = await writeFullFile(f);
+            } catch (e: any) {
+              if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                controller.close();
+                return;
+              }
+              send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
+              continue;
+            }
           }
 
           if (!content) {
