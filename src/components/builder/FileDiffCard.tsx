@@ -85,7 +85,7 @@ const FileDiffCard = ({
         <Action size={11} />
       </div>
 
-      <Icon size={13} className="shrink-0 text-[hsl(var(--foreground-muted))]" />
+      <Icon size={13} className={cn("shrink-0", colorClass)} />
 
       <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
         <span className="text-[12.5px] font-medium text-foreground truncate">{fileName}</span>
