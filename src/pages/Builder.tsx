@@ -278,7 +278,7 @@ const Builder = () => {
       {/* 3-panel resizable workspace */}
       <ResizablePanelGroup orientation="horizontal" className="flex-1 min-h-0">
         {/* Chat — left, narrow */}
-        <ResizablePanel defaultSize={26} minSize={18} maxSize={45}>
+        <ResizablePanel defaultSize={38} minSize={28} maxSize={55}>
           <ChatPanel messages={project.messages} onSend={handleSend} loading={loading} />
         </ResizablePanel>
 
