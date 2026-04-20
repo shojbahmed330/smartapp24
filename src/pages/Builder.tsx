@@ -276,7 +276,7 @@ const Builder = () => {
       </header>
 
       {/* 3-panel resizable workspace */}
-      <ResizablePanelGroup orientation="horizontal" className="flex-1 min-h-0">
+      <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
         {/* Chat — left, narrow */}
         <ResizablePanel defaultSize={38} minSize={28} maxSize={55}>
           <ChatPanel messages={project.messages} onSend={handleSend} loading={loading} />
@@ -296,7 +296,7 @@ const Builder = () => {
               className="h-full"
             >
               {rightView === "code" ? (
-                <ResizablePanelGroup orientation="horizontal">
+                <ResizablePanelGroup direction="horizontal">
                   <ResizablePanel defaultSize={22} minSize={12} maxSize={40} collapsible>
                     <div className="h-full bg-[hsl(var(--bg-subtle))] border-r border-[hsl(0_0%_100%/0.06)]">
                       <FileTree
