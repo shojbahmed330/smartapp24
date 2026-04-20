@@ -416,7 +416,7 @@ async function handlePlanOrChat(mode: string, userMessage: string, apiKey: strin
       : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.`;
 
   const body: any = {
-    model: "google/gemini-2.5-flash",
+    model: MODEL,
     messages: [
       { role: "system", content: sys },
       { role: "user", content: userMessage },
@@ -510,7 +510,7 @@ For EDIT: only files that need to change.
 Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
 
         const listRes = await callGateway(apiKey, {
-          model: "google/gemini-2.5-flash",
+          model: MODEL,
           messages: [
             { role: "system", content: listSys },
             { role: "user", content: userMessage },
@@ -598,7 +598,7 @@ Reply with ONLY a single fenced code block, nothing else (no prose, no headings,
 Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path inside the block. Just write the raw code as it should be saved to disk.`;
 
           const r = await callGateway(apiKey, {
-            model: "google/gemini-2.5-flash",
+            model: MODEL,
             messages: [
               { role: "system", content: writeSys },
               { role: "user", content: `Write the file ${f.path} now. Output only the fenced code block.` },
@@ -652,7 +652,7 @@ REPLACEMENT:
 Do NOT add any explanation before or after.`;
 
           const r = await callGateway(apiKey, {
-            model: "google/gemini-2.5-flash",
+            model: MODEL,
             messages: [
               { role: "system", content: sys },
               { role: "user", content: `Output the patch in the required format.` },
@@ -721,7 +721,7 @@ RULES:
 - Output ONLY patches. No prose before or after.`;
 
           const r = await callGateway(apiKey, {
-            model: "google/gemini-2.5-flash",
+            model: MODEL,
             messages: [
               { role: "system", content: sys },
               { role: "user", content: `Produce the patch(es) for ${path} now.` },
