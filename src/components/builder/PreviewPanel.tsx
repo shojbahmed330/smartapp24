@@ -335,7 +335,12 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
 
   useEffect(() => {
     setErrorMsg(null);
+    setIframeLoaded(false);
   }, [files, reloadKey]);
+
+  useEffect(() => {
+    if (errorMsg) setShowConsole(true);
+  }, [errorMsg]);
 
   const html = useMemo(() => buildPreviewHtml(files), [files, reloadKey, PREVIEW_RUNTIME_VERSION]);
 
