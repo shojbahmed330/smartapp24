@@ -7,10 +7,10 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ChatMessage, ChatMode } from "@/lib/store";
 
 const MODES: { id: ChatMode; label: string; icon: typeof Bot; color: string }[] = [
-  { id: "plan", label: "Plan", icon: Sparkles, color: "from-cyan-400 to-blue-500" },
-  { id: "generate", label: "Generate", icon: Code2, color: "from-purple-400 to-fuchsia-500" },
-  { id: "edit", label: "Edit", icon: Edit3, color: "from-fuchsia-400 to-pink-500" },
-  { id: "chat", label: "Chat", icon: MessageSquare, color: "from-pink-400 to-rose-500" },
+  { id: "plan", label: "Plan", icon: Sparkles, color: "from-pink-500 to-rose-500" },
+  { id: "generate", label: "Generate", icon: Code2, color: "from-pink-500 to-fuchsia-600" },
+  { id: "edit", label: "Edit", icon: Edit3, color: "from-fuchsia-500 to-pink-600" },
+  { id: "chat", label: "Chat", icon: MessageSquare, color: "from-rose-500 to-pink-600" },
 ];
 
 type Props = {
