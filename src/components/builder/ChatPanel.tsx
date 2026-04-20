@@ -6,6 +6,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
+import { FileDiffList, type FileChange } from "./FileDiffCard";
 import type { ChatMessage } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +16,34 @@ type Props = {
   loading: boolean;
   onRegenerate?: (messageId: string) => void;
   onNewChat?: () => void;
+  existingPaths?: Set<string>;
+  activePath?: string;
+  onOpenFile?: (path: string) => void;
 };
+
+// Extract file paths mentioned in an assistant message.
+// Matches paths inside backticks OR bare paths with at least one slash and a known extension.
+const FILE_RE = /`([^`\n]+\.[a-z0-9]{1,6})`|([\w./-]+\/[\w./-]+\.[a-z0-9]{1,6})/gi;
+const STATUS_LINE_RE = /^\s*(?:✅|📝|📄|✏️|🚀)\s*`?[\w./-]+`?\s*$/gm;
+
+function extractFileChanges(content: string, existing: Set<string>): FileChange[] {
+  const found: FileChange[] = [];
+  const seen = new Set<string>();
+  let m: RegExpExecArray | null;
+  const re = new RegExp(FILE_RE.source, "gi");
+  while ((m = re.exec(content)) !== null) {
+    const path = (m[1] || m[2] || "").trim();
+    if (!path || seen.has(path)) continue;
+    // skip URLs
+    if (/^https?:\/\//.test(path)) continue;
+    seen.add(path);
+    found.push({
+      path,
+      kind: existing.has(path) ? "modified" : "created",
+    });
+  }
+  return found;
+}
 
 type Feedback = "up" | "down" | null;
 
@@ -99,7 +127,16 @@ const markdownComponents = {
   },
 };
 
-export const ChatPanel = ({ messages, onSend, loading, onRegenerate, onNewChat }: Props) => {
+export const ChatPanel = ({
+  messages,
+  onSend,
+  loading,
+  onRegenerate,
+  onNewChat,
+  existingPaths,
+  activePath,
+  onOpenFile,
+}: Props) => {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const isFirst = useMemo(
