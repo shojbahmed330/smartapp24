@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, Bot, User, Copy, RotateCcw, Check, Plus, History, Sparkles } from "lucide-react";
+import { Send, Bot, User, Copy, RotateCcw, Check, Plus, History, Sparkles, Pencil, ThumbsUp, ThumbsDown } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,8 +17,20 @@ type Props = {
   onNewChat?: () => void;
 };
 
-const MessageActions = ({ content, onRegenerate }: { content: string; onRegenerate?: () => void }) => {
+type Feedback = "up" | "down" | null;
+
+const MessageActions = ({
+  content,
+  onRegenerate,
+  onEdit,
+}: {
+  content: string;
+  onRegenerate?: () => void;
+  onEdit?: () => void;
+}) => {
   const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(content);
@@ -26,26 +38,44 @@ const MessageActions = ({ content, onRegenerate }: { content: string; onRegenera
       setTimeout(() => setCopied(false), 1400);
     } catch { /* noop */ }
   };
+
+  const btn =
+    "p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors duration-150";
+
   return (
-    <div className="absolute -bottom-3 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center gap-1 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)] rounded-md shadow-card px-1 py-0.5">
-      <button
-        onClick={handleCopy}
-        className="p-1 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
-        aria-label="Copy"
-        title="Copy"
-      >
-        {copied ? <Check size={11} className="text-primary" /> : <Copy size={11} />}
+    <div className="mt-2 -ml-1 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+      <button onClick={handleCopy} className={btn} aria-label="Copy" title="Copy">
+        {copied ? <Check size={13} className="text-primary" /> : <Copy size={13} />}
       </button>
       {onRegenerate && (
-        <button
-          onClick={onRegenerate}
-          className="p-1 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
-          aria-label="Regenerate"
-          title="Regenerate"
-        >
-          <RotateCcw size={11} />
+        <button onClick={onRegenerate} className={btn} aria-label="Retry" title="Retry">
+          <RotateCcw size={13} />
         </button>
       )}
+      {onEdit && (
+        <button onClick={onEdit} className={btn} aria-label="Edit" title="Edit">
+          <Pencil size={13} />
+        </button>
+      )}
+      <div className="mx-1 h-4 w-px bg-[hsl(0_0%_100%/0.08)]" />
+      <button
+        onClick={() => setFeedback((f) => (f === "up" ? null : "up"))}
+        className={cn(btn, feedback === "up" && "text-primary bg-primary/10 hover:text-primary")}
+        aria-label="Good response"
+        aria-pressed={feedback === "up"}
+        title="Good response"
+      >
+        <ThumbsUp size={13} />
+      </button>
+      <button
+        onClick={() => setFeedback((f) => (f === "down" ? null : "down"))}
+        className={cn(btn, feedback === "down" && "text-destructive bg-destructive/10 hover:text-destructive")}
+        aria-label="Bad response"
+        aria-pressed={feedback === "down"}
+        title="Bad response"
+      >
+        <ThumbsDown size={13} />
+      </button>
     </div>
   );
 };
