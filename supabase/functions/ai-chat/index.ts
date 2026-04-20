@@ -981,6 +981,10 @@ RULES:
         const existingByPath = new Map<string, string>();
         for (const ef of files || []) existingByPath.set(ef.path, ef.content);
 
+        // (t) Track recent validation errors so the snapshot can warn the model
+        // about problem patterns it just produced.
+        const recentErrors: RecentError[] = [];
+
         // (f) Smaller chunks per call — process file list in groups of CHUNK_SIZE so the AI's
         // attention stays focused. Each chunk announces its boundaries; per-file calls still
         // include all previously-written files in their context for cross-file consistency.
