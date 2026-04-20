@@ -453,7 +453,7 @@ Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
 
-        // Helper: ask AI to write a fresh full file
+        // Helper: ask AI to write a fresh full file (RAW text mode — no tool calls)
         const writeFullFile = async (
           f: { path: string; purpose: string },
           extraGuidance = ""
@@ -483,30 +483,31 @@ SYNTAX RULES (strict — file will be parsed by Babel; broken syntax is rejected
 - Output the full file (no diffs, no "// rest of code" placeholders)
 ${extraGuidance}
 
-Return via the write_file tool.`;
+OUTPUT FORMAT — STRICT:
+Reply with ONLY a single fenced code block, nothing else (no prose, no headings, no explanations before or after):
+
+\`\`\`tsx
+// ...the complete file content here...
+\`\`\`
+
+Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path inside the block. Just write the raw code as it should be saved to disk.`;
 
           const r = await callGateway(apiKey, {
             model: "google/gemini-2.5-flash",
             messages: [
               { role: "system", content: writeSys },
-              { role: "user", content: `Write the file ${f.path} now.` },
+              { role: "user", content: `Write the file ${f.path} now. Output only the fenced code block.` },
             ],
-            tools: [SINGLE_FILE_TOOL],
-            tool_choice: { type: "function", function: { name: "write_file" } },
           });
           if (r.status === 429) throw new Error("RATE_LIMIT");
           if (r.status === 402) throw new Error("CREDITS");
           if (!r.ok) throw new Error("GATEWAY");
           const data = await r.json();
-          const tc = data.choices?.[0]?.message?.tool_calls?.[0];
-          try {
-            return JSON.parse(tc?.function?.arguments || "{}").content || "";
-          } catch {
-            return "";
-          }
+          const raw = data.choices?.[0]?.message?.content || "";
+          return extractCodeBlock(raw);
         };
 
-        // Helper: ask AI for a TARGETED patch — minimal lines around the error
+        // Helper: ask AI for a TARGETED patch via raw text (no tool calls)
         const fixWithPatch = async (
           path: string,
           brokenContent: string,
@@ -532,31 +533,36 @@ Babel parse error:
 Context (with line numbers):
 ${numbered}
 
-Pick the SMALLEST contiguous range of lines (startLine..endLine, both 1-indexed inclusive, within ${ctxStart}..${ctxEnd}) that contains the bug, and return the corrected replacement via the fix_syntax tool. Keep replacement code minimal and consistent with surrounding code. Do NOT include line numbers in the replacement.`;
+Pick the SMALLEST contiguous range of lines (within ${ctxStart}..${ctxEnd}) that contains the bug. Keep replacement code minimal and consistent with surrounding code.
+
+OUTPUT FORMAT — STRICT, exactly this structure, nothing else:
+
+START_LINE: <number>
+END_LINE: <number>
+REPLACEMENT:
+\`\`\`tsx
+...corrected code (without line numbers)...
+\`\`\`
+
+Do NOT add any explanation before or after.`;
 
           const r = await callGateway(apiKey, {
             model: "google/gemini-2.5-flash",
             messages: [
               { role: "system", content: sys },
-              { role: "user", content: `Fix the syntax error.` },
+              { role: "user", content: `Output the patch in the required format.` },
             ],
-            tools: [FIX_PATCH_TOOL],
-            tool_choice: { type: "function", function: { name: "fix_syntax" } },
           });
           if (!r.ok) return null;
           const data = await r.json();
-          const tc = data.choices?.[0]?.message?.tool_calls?.[0];
-          try {
-            const args = JSON.parse(tc?.function?.arguments || "{}");
-            const s = Math.max(1, Math.min(lines.length, Number(args.startLine)));
-            const e = Math.max(s, Math.min(lines.length, Number(args.endLine)));
-            const replacement: string = String(args.replacement ?? "");
-            const before = lines.slice(0, s - 1);
-            const after = lines.slice(e);
-            return [...before, ...replacement.split("\n"), ...after].join("\n");
-          } catch {
-            return null;
-          }
+          const raw = data.choices?.[0]?.message?.content || "";
+          const patch = extractPatch(raw);
+          if (!patch) return null;
+          const s = Math.max(1, Math.min(lines.length, patch.startLine));
+          const e = Math.max(s, Math.min(lines.length, patch.endLine));
+          const before = lines.slice(0, s - 1);
+          const after = lines.slice(e);
+          return [...before, ...patch.replacement.split("\n"), ...after].join("\n");
         };
 
         for (let i = 0; i < fileList.length; i++) {
