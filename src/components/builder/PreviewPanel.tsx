@@ -215,6 +215,7 @@ createRoot(document.getElementById("root")!).render(<App />);`;
 <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
 <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body>
 <div id="root"></div>
@@ -234,6 +235,23 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     get: (_target, tag) => ({ children, ...props }) => React.createElement(tag, props, children)
   });
   const AnimatePresence = ({ children }) => children;
+
+  // Minimal shadcn-style component shims so generated code can use them.
+  const cn = (...args) => args.filter(Boolean).join(' ');
+  const __shadButton = ({ className = '', variant, size, ...p }) =>
+    React.createElement('button', { className: 'px-4 py-2 rounded-lg bg-pink-600 text-white font-medium ' + className, ...p });
+  const __shadCard = ({ className = '', ...p }) =>
+    React.createElement('div', { className: 'rounded-xl border bg-white shadow-sm ' + className, ...p });
+  const __shadInput = ({ className = '', ...p }) =>
+    React.createElement('input', { className: 'w-full px-3 py-2 rounded-lg border ' + className, ...p });
+  const __shadcn = {
+    Button: __shadButton,
+    Card: __shadCard, CardHeader: __shadCard, CardContent: __shadCard, CardFooter: __shadCard, CardTitle: ({className='',...p}) => React.createElement('h3',{className:'text-lg font-semibold '+className,...p}),
+    Input: __shadInput, Label: ({className='',...p}) => React.createElement('label',{className:'text-sm font-medium '+className,...p}),
+    Textarea: ({className='',...p}) => React.createElement('textarea',{className:'w-full px-3 py-2 rounded-lg border '+className,...p}),
+    Badge: ({className='',...p}) => React.createElement('span',{className:'inline-flex px-2 py-0.5 text-xs rounded-full bg-pink-100 text-pink-700 '+className,...p}),
+    Switch: ({className='',...p}) => React.createElement('input',{type:'checkbox', className:'h-5 w-9 '+className,...p}),
+  };
 
   function compileModuleSource(id) {
     if (__compiled[id]) return __compiled[id];
@@ -255,6 +273,8 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     if (id === 'react-dom/client') return ReactDOM;
     if (id === 'lucide-react') return __lucide;
     if (id === 'framer-motion') return { motion, AnimatePresence };
+    if (id === 'clsx' || id === 'class-variance-authority' || id === 'tailwind-merge') return { default: cn, cn, cva: () => cn };
+    if (id.startsWith('@/components/ui/') || id.startsWith('@/lib/utils')) return { ...__shadcn, cn, default: __shadcn[Object.keys(__shadcn)[0]] };
     if (id === 'react/jsx-runtime') {
       return {
         Fragment: React.Fragment,
@@ -273,10 +293,21 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     return module.exports;
   }
 
+  function reportError(error) {
+    const msg = (error && (error.stack || error.message)) || String(error);
+    document.getElementById('root').innerHTML =
+      '<div class="__err"><div style="font-weight:600;color:#ff4d6d;margin-bottom:8px">⚠️ Preview runtime error</div>' +
+      String(msg).replace(/[<>&]/g, (c) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])) +
+      '</div>';
+    try { parent.postMessage({ __preview_error: String(msg) }, '*'); } catch (e) {}
+  }
+  window.addEventListener('error', (e) => reportError(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
+
   try {
     require(${JSON.stringify(entryPath)});
   } catch (error) {
-    document.getElementById('root').innerHTML = '<div class="__err">Preview error:\n' + ((error && error.stack) || error) + '</div>';
+    reportError(error);
   }
 </script>
 </body>
@@ -286,6 +317,23 @@ createRoot(document.getElementById("root")!).render(<App />);`;
 export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [view, setView] = useState<View>("phone");
   const [reloadKey, setReloadKey] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handler = (e: MessageEvent) => {
+      if (e.data && typeof e.data === "object" && "__preview_error" in e.data) {
+        const msg = String((e.data as any).__preview_error);
+        setErrorMsg(msg);
+        window.dispatchEvent(new CustomEvent("preview-error", { detail: msg }));
+      }
+    };
+    window.addEventListener("message", handler);
+    return () => window.removeEventListener("message", handler);
+  }, []);
+
+  useEffect(() => {
+    setErrorMsg(null);
+  }, [files, reloadKey]);
 
   const html = useMemo(() => buildPreviewHtml(files), [files, reloadKey, PREVIEW_RUNTIME_VERSION]);
 
