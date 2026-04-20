@@ -670,7 +670,7 @@ ${blueprintCtx}
 
 ${planCtx}
 
-Files already written in this session:
+${buildReferenceBlock(f.path)}Files already written in this session (full source for context):
 ${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
 
 You are working on: ${f.path}
