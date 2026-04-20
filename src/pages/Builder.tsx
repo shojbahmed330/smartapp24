@@ -59,36 +59,97 @@ const Builder = () => {
       const userMsg = await addMessage(project.id, { role: "user", content: text, mode });
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
 
-      const res = await callAI(mode, text, { plan: project.plan, files: project.files });
+      // Streaming path for generate/edit — file-by-file progress
+      if (mode === "generate" || mode === "edit") {
+        setRightView("code");
+        const statusMsgId = `status-${Date.now()}`;
+        const statusMsg: ChatMessage = {
+          id: statusMsgId,
+          role: "assistant",
+          content: "🚀 Starting generation...",
+          mode,
+          createdAt: Date.now(),
+        };
+        setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, statusMsg] } : prev));
 
+        const newFiles: ProjectFile[] = [];
+        let statusLog = "🚀 Starting generation...\n\n";
+        const updateStatus = (line: string) => {
+          statusLog += line + "\n";
+          setProject((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  messages: prev.messages.map((m) =>
+                    m.id === statusMsgId ? { ...m, content: statusLog } : m
+                  ),
+                }
+              : prev
+          );
+        };
+
+        await streamAI(mode, text, { plan: project.plan, files: project.files }, (event) => {
+          if (event.type === "status") {
+            updateStatus(event.message);
+          } else if (event.type === "file") {
+            const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
+            newFiles.push(file);
+            updateStatus(`✅ \`${event.path}\``);
+            // Live-add the file to the project state and persist
+            setProject((prev) => {
+              if (!prev) return prev;
+              const others = prev.files.filter((f) => f.path !== file.path);
+              return { ...prev, files: [...others, file] };
+            });
+            setActivePath(event.path);
+            upsertFiles(project.id, [file]).catch((e) => console.error("save file", e));
+          } else if (event.type === "done") {
+            statusLog = event.summary;
+            setProject((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    messages: prev.messages.map((m) =>
+                      m.id === statusMsgId ? { ...m, content: event.summary } : m
+                    ),
+                  }
+                : prev
+            );
+            // Persist the final assistant message to DB (replace temp)
+            addMessage(project.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
+              setProject((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      messages: prev.messages.map((m) => (m.id === statusMsgId ? saved : m)),
+                    }
+                  : prev
+              );
+            });
+            if (newFiles.length > 0) setRightView("preview");
+          } else if (event.type === "error") {
+            updateStatus(`❌ ${event.message}`);
+            toast.error(event.message);
+          }
+        });
+        return;
+      }
+
+      // Non-streaming path for plan/chat
+      const res = await callAI(mode, text, { plan: project.plan, files: project.files });
       const aiMsg = await addMessage(project.id, { role: "assistant", content: res.text, mode });
 
       let nextPlan = project.plan;
-      let nextFiles = project.files;
-
       if (res.plan) {
         nextPlan = res.plan;
         await upsertPlan(project.id, res.plan);
       }
-      if (res.files && res.files.length > 0) {
-        nextFiles = [
-          ...project.files.filter((f) => !res.files!.some((nf) => nf.path === f.path)),
-          ...res.files,
-        ];
-        await upsertFiles(project.id, res.files);
-      }
 
       setProject((prev) =>
-        prev
-          ? { ...prev, messages: [...prev.messages, aiMsg], plan: nextPlan, files: nextFiles }
-          : prev
+        prev ? { ...prev, messages: [...prev.messages, aiMsg], plan: nextPlan } : prev
       );
 
       if (res.plan) setRightView("plan");
-      if (res.files && res.files.length > 0) {
-        setActivePath(res.files[0].path);
-        setRightView("preview");
-      }
     } catch (e: any) {
       toast.error(e.message || "AI request failed");
     } finally {
