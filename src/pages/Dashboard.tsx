@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createProject, deleteProject, listProjects, type Project } from "@/lib/store";
+import { TEMPLATES, type Template } from "@/lib/templates";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -17,6 +18,7 @@ const Dashboard = () => {
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   const navigate = useNavigate();
   const { user, loading, signOut } = useAuth();
 
@@ -28,6 +30,13 @@ const Dashboard = () => {
     if (user) listProjects().then(setProjects).catch((e) => toast.error(e.message));
   }, [user]);
 
+  const openWithTemplate = (tpl: Template | null) => {
+    setSelectedTemplate(tpl);
+    setName(tpl?.defaultName ?? "");
+    setDesc(tpl?.defaultDescription ?? "");
+    setOpen(true);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -35,9 +44,12 @@ const Dashboard = () => {
     try {
       const p = await createProject(name.trim(), desc.trim());
       setOpen(false);
+      const prompt = selectedTemplate?.starterPrompt;
+      setSelectedTemplate(null);
       setName("");
       setDesc("");
-      navigate(`/builder/${p.id}`);
+      // If a template was picked, auto-send its starter prompt in the Builder via URL state.
+      navigate(`/builder/${p.id}`, prompt ? { state: { autoPrompt: prompt, autoMode: "plan" } } : undefined);
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -82,25 +94,71 @@ const Dashboard = () => {
             <h1 className="text-3xl font-bold mb-1">Your projects</h1>
             <p className="text-muted-foreground">Build, ship, iterate with AI.</p>
           </div>
-          <Dialog open={open} onOpenChange={setOpen}>
+          <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setSelectedTemplate(null); }}>
             <DialogTrigger asChild>
-              <Button className="bg-gradient-primary text-primary-foreground shadow-glow">
+              <Button onClick={() => openWithTemplate(null)} className="bg-gradient-primary text-primary-foreground shadow-glow">
                 <Plus size={16} className="mr-2" /> New project
               </Button>
             </DialogTrigger>
             <DialogContent className="glass-strong">
               <DialogHeader>
-                <DialogTitle>Create new project</DialogTitle>
+                <DialogTitle>
+                  {selectedTemplate ? (
+                    <span className="flex items-center gap-2">
+                      <span className="text-2xl">{selectedTemplate.emoji}</span>
+                      Create {selectedTemplate.name} app
+                    </span>
+                  ) : (
+                    "Create new project"
+                  )}
+                </DialogTitle>
               </DialogHeader>
+              {selectedTemplate && (
+                <div className={`rounded-xl p-3 bg-gradient-to-r ${selectedTemplate.gradient} text-white text-sm`}>
+                  <div className="font-semibold mb-1">{selectedTemplate.tagline}</div>
+                  <div className="text-white/80 text-xs line-clamp-2">{selectedTemplate.starterPrompt}</div>
+                </div>
+              )}
               <form onSubmit={handleCreate} className="space-y-4 mt-2">
                 <Input placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} required />
                 <Textarea placeholder="What are you building? (optional)" value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} />
                 <Button type="submit" disabled={busy} className="w-full bg-gradient-primary text-primary-foreground">
-                  {busy ? "Creating..." : "Create & open builder"}
+                  {busy ? "Creating..." : selectedTemplate ? `Create & auto-build ${selectedTemplate.name}` : "Create & open builder"}
                 </Button>
               </form>
             </DialogContent>
           </Dialog>
+        </div>
+
+        {/* Template gallery */}
+        <div className="mb-10">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+              Start from a template
+            </h2>
+            <span className="text-xs text-muted-foreground">Click to auto-build</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {TEMPLATES.map((tpl, i) => (
+              <motion.button
+                key={tpl.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.04 }}
+                onClick={() => openWithTemplate(tpl)}
+                className="group relative overflow-hidden rounded-2xl p-4 text-left bg-card/50 border border-border/50 hover:border-primary/50 hover:scale-[1.02] transition-all"
+              >
+                <div className={`absolute inset-0 bg-gradient-to-br ${tpl.gradient} opacity-0 group-hover:opacity-100 transition-opacity`} />
+                <div className="relative">
+                  <div className="text-3xl mb-2">{tpl.emoji}</div>
+                  <div className="font-semibold text-sm group-hover:text-white transition-colors">{tpl.name}</div>
+                  <div className="text-xs text-muted-foreground group-hover:text-white/80 transition-colors line-clamp-2 mt-0.5">
+                    {tpl.tagline}
+                  </div>
+                </div>
+              </motion.button>
+            ))}
+          </div>
         </div>
 
         {projects.length === 0 ? (

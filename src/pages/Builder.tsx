@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, FileCode, Eye, Sparkles } from "lucide-react";
 import { Logo } from "@/components/Logo";
@@ -28,6 +28,7 @@ type RightView = "preview" | "code" | "plan";
 const Builder = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, loading: authLoading } = useAuth();
   const [project, setProject] = useState<Project | null>(null);
   const [mode, setMode] = useState<ChatMode>("plan");
@@ -36,6 +37,7 @@ const Builder = () => {
   const [rightView, setRightView] = useState<RightView>("preview");
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
+  const autoPromptFiredRef = useRef(false);
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
@@ -54,6 +56,22 @@ const Builder = () => {
       if (p.plan) setRightView("plan");
     });
   }, [id, user, navigate]);
+
+  // Auto-fire starter prompt when arriving from a template selection.
+  useEffect(() => {
+    const state = location.state as { autoPrompt?: string; autoMode?: ChatMode } | null;
+    if (!state?.autoPrompt || !project || autoPromptFiredRef.current || project.messages.length > 0) return;
+    autoPromptFiredRef.current = true;
+    const targetMode: ChatMode = state.autoMode ?? "plan";
+    setMode(targetMode);
+    // Clear navigation state so a refresh doesn't re-fire.
+    navigate(location.pathname, { replace: true, state: null });
+    // Defer one tick so mode state is applied before send.
+    setTimeout(() => {
+      handleSend(state.autoPrompt!);
+    }, 50);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project]);
 
   // Fully automatic self-heal: when the preview reports a runtime error,
   // automatically dispatch an "edit" request asking AI to fix exactly that error.
