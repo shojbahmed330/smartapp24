@@ -977,15 +977,31 @@ RULES:
             continue;
           }
 
-          // ---- Validation loop: targeted patch first, full rewrite as fallback ----
-          let err = validateCode(f.path, content);
+          // ---- Validation loop: syntax (Babel AST) + import resolution ----
+          // Build the universe of "known" paths so import resolution works:
+          // every planned file in this run + existing project files + already-written files.
+          const knownPaths = new Set<string>();
+          for (const pf of fileList) knownPaths.add(pf.path);
+          for (const ef of files || []) knownPaths.add(ef.path);
+          for (const wf of writtenFiles) knownPaths.add(wf.path);
+          knownPaths.add(f.path);
+          const allPathsArr = () => Array.from(knownPaths);
+
+          const runValidation = (c: string): ValidationError | null => {
+            const synErr = validateCode(f.path, c);
+            if (synErr) return synErr;
+            return validateImports(f.path, c, allPathsArr());
+          };
+
+          let err = runValidation(content);
           let patchAttempts = 0;
           let rewriteAttempts = 0;
           const MAX_PATCH = 2;
           const MAX_REWRITE = 1;
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
-            if (patchAttempts < MAX_PATCH) {
+            // Targeted patch only makes sense for syntax errors with a known line.
+            if (err.kind !== "import" && patchAttempts < MAX_PATCH) {
               patchAttempts++;
               send({
                 type: "status",
@@ -994,24 +1010,27 @@ RULES:
               const patched = await fixWithPatch(f.path, content, err);
               if (patched) {
                 content = patched;
-                err = validateCode(f.path, content);
+                err = runValidation(content);
                 continue;
               }
             }
             if (rewriteAttempts < MAX_REWRITE) {
               rewriteAttempts++;
+              const isImport = err.kind === "import";
               send({
                 type: "status",
-                message: `♻️ Patch failed — rewriting ${f.path.split("/").pop()} from scratch...`,
+                message: isImport
+                  ? `📦 Import error in ${f.path.split("/").pop()} — rewriting with valid imports...`
+                  : `♻️ Patch failed — rewriting ${f.path.split("/").pop()} from scratch...`,
               });
               try {
-                const fresh = await writeFullFile(
-                  f,
-                  `\nPREVIOUS ATTEMPT FAILED with this Babel parse error — DO NOT repeat it:\n  ${err.message}\n  at line ${err.line}, column ${err.column}\nWrite a fresh, simpler implementation that compiles cleanly.`
-                );
+                const guidance = isImport
+                  ? `\nPREVIOUS ATTEMPT FAILED IMPORT RESOLUTION:\n  ${err.message}\n  at line ${err.line}\n\nFIX RULES:\n- Only import from these packages: react, react-dom, lucide-react, framer-motion.\n- Local imports MUST point at one of these existing/planned project files (use relative paths like './foo' or '../bar/baz'):\n${allPathsArr().map((p) => `  - ${p}`).join("\n")}\n- Do NOT invent file paths. If you need a helper, inline it in this file.`
+                  : `\nPREVIOUS ATTEMPT FAILED with this Babel parse error — DO NOT repeat it:\n  ${err.message}\n  at line ${err.line}, column ${err.column}\nWrite a fresh, simpler implementation that compiles cleanly.`;
+                const fresh = await writeFullFile(f, guidance);
                 if (fresh) {
                   content = fresh;
-                  err = validateCode(f.path, content);
+                  err = runValidation(content);
                   continue;
                 }
               } catch (e: any) {
@@ -1026,9 +1045,10 @@ RULES:
           }
 
           if (err) {
+            const label = err.kind === "import" ? "import error" : "syntax error";
             send({
               type: "status",
-              message: `❌ ${f.path.split("/").pop()} still has a syntax error (${err.message}). Skipping to next file.`,
+              message: `❌ ${f.path.split("/").pop()} still has a ${label} (${err.message}). Skipping to next file.`,
             });
             continue;
           }
