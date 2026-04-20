@@ -9,6 +9,7 @@ import Dashboard from "./pages/Dashboard.tsx";
 import Builder from "./pages/Builder.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import { AuthProvider } from "./hooks/useAuth";
+import { PageTransition } from "./components/motion/PageTransition";
 
 const queryClient = new QueryClient();
 
@@ -19,13 +20,15 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <AuthProvider>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/auth" element={<Auth />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/builder/:id" element={<Builder />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+          <PageTransition>
+            <Routes>
+              <Route path="/" element={<Index />} />
+              <Route path="/auth" element={<Auth />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/builder/:id" element={<Builder />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </PageTransition>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
