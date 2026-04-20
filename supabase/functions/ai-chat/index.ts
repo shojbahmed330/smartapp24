@@ -26,7 +26,16 @@ CRITICAL — generated app MUST look like a NATIVE MOBILE APP (iOS/Android), not
 - Build a REAL working feature (todo, notes, fitness, recipes, chat, habits, etc.) with mock data and full interactivity
 - NO marketing landing pages, NO desktop layouts, NO hero CTAs
 
-Allowed packages ONLY: react, react-dom, lucide-react, framer-motion. Do not import anything else.
+STRICT runtime rules (the preview will crash if violated):
+- Allowed imports ONLY: 'react', 'react-dom', 'lucide-react', 'framer-motion', and local relative imports.
+- NEVER import: next/*, react-router*, react-native*, @supabase/*, axios, zod, react-query, any node built-in, any image/asset, any css framework package.
+- NO TypeScript namespaces, NO enums, NO decorators, NO 'as const' assertions on JSX, NO 'satisfies' operator.
+- Tailwind CSS classes ARE available (Tailwind CDN is preloaded in preview) — prefer Tailwind utility classes for styling.
+- Do NOT write a separate Tailwind config or directives. Do NOT import './styles.css' if you don't create it.
+- Every file must be self-contained and compile standalone. Default-export the main component.
+- The entry file MUST be /src/App.tsx exporting default a React component. Do NOT rely on /src/main.tsx or /src/index.tsx.
+- All imports of local files must use relative paths like './components/Foo' (no '@/' aliases except for Tailwind classes).
+- Use plain functional components with React hooks. Avoid React.forwardRef unless absolutely needed.
 `;
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
