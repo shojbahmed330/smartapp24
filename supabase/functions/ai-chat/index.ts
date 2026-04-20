@@ -317,12 +317,14 @@ Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
           message: `📋 Will create ${fileList.length} files: ${fileList.map((f) => f.path.split("/").pop()).join(", ")}`,
         });
 
-        // ---- Step 2: generate each file one by one ----
+        // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
-        for (let i = 0; i < fileList.length; i++) {
-          const f = fileList[i];
-          send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
 
+        // Helper: ask AI to write a fresh full file
+        const writeFullFile = async (
+          f: { path: string; purpose: string },
+          extraGuidance = ""
+        ): Promise<string> => {
           const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
 ${blueprintCtx}
 
@@ -336,15 +338,21 @@ ${filesCtx}
 Now write the COMPLETE content of: ${f.path}
 Purpose: ${f.purpose}
 
-Rules:
-- Output the full file (no diffs, no placeholders, no "// rest of code")
-- Make it consistent with files already written above (imports, component names)
-- Sandpack template is react-ts. /src/index.tsx and /index.html are auto-provided if missing — focus on app code.
-- For /src/styles.css use mobile-first global CSS (no Tailwind directives — Sandpack has no Tailwind)
-- Use ONLY: react, react-dom, lucide-react, framer-motion
-- Return via the write_file tool.`;
+SYNTAX RULES (strict — file will be parsed by Babel; broken syntax is rejected):
+- Every statement ends with a semicolon
+- Every JSX tag is closed; adjacent elements wrapped in <>...</> fragment
+- No TypeScript namespaces, enums, decorators, 'satisfies', or 'as const' on JSX
+- All template literals (backticks) are properly closed
+- All brackets, braces, and parentheses are balanced
+- Default-export the main component
+- Use only: react, react-dom, lucide-react, framer-motion (relative imports allowed)
+- Sandpack template is react-ts. Tailwind CDN is preloaded — use Tailwind classes.
+- Output the full file (no diffs, no "// rest of code" placeholders)
+${extraGuidance}
 
-          const fileRes = await callGateway(apiKey, {
+Return via the write_file tool.`;
+
+          const r = await callGateway(apiKey, {
             model: "google/gemini-2.5-flash",
             messages: [
               { role: "system", content: writeSys },
@@ -353,24 +361,86 @@ Rules:
             tools: [SINGLE_FILE_TOOL],
             tool_choice: { type: "function", function: { name: "write_file" } },
           });
-
-          if (fileRes.status === 429 || fileRes.status === 402) {
-            send({ type: "error", message: fileRes.status === 429 ? "Rate limit reached." : "Credits exhausted." });
-            controller.close();
-            return;
+          if (r.status === 429) throw new Error("RATE_LIMIT");
+          if (r.status === 402) throw new Error("CREDITS");
+          if (!r.ok) throw new Error("GATEWAY");
+          const data = await r.json();
+          const tc = data.choices?.[0]?.message?.tool_calls?.[0];
+          try {
+            return JSON.parse(tc?.function?.arguments || "{}").content || "";
+          } catch {
+            return "";
           }
-          if (!fileRes.ok) {
-            send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
-            continue;
-          }
+        };
 
-          const fileData = await fileRes.json();
-          const fc = fileData.choices?.[0]?.message?.tool_calls?.[0];
+        // Helper: ask AI for a TARGETED patch — minimal lines around the error
+        const fixWithPatch = async (
+          path: string,
+          brokenContent: string,
+          err: ValidationError
+        ): Promise<string | null> => {
+          const lines = brokenContent.split("\n");
+          const errLine = err.line ?? 1;
+          const ctxStart = Math.max(1, errLine - 6);
+          const ctxEnd = Math.min(lines.length, errLine + 6);
+          const numbered = lines
+            .slice(ctxStart - 1, ctxEnd)
+            .map((ln, i) => `${String(ctxStart + i).padStart(4)} | ${ln}`)
+            .join("\n");
+
+          const sys = `You are fixing a SYNTAX ERROR in a single file. Return ONLY a minimal patch — do NOT rewrite the file.
+
+File: ${path}
+Total lines: ${lines.length}
+Babel parse error:
+  ${err.message}
+  at line ${err.line}, column ${err.column}
+
+Context (with line numbers):
+${numbered}
+
+Pick the SMALLEST contiguous range of lines (startLine..endLine, both 1-indexed inclusive, within ${ctxStart}..${ctxEnd}) that contains the bug, and return the corrected replacement via the fix_syntax tool. Keep replacement code minimal and consistent with surrounding code. Do NOT include line numbers in the replacement.`;
+
+          const r = await callGateway(apiKey, {
+            model: "google/gemini-2.5-flash",
+            messages: [
+              { role: "system", content: sys },
+              { role: "user", content: `Fix the syntax error.` },
+            ],
+            tools: [FIX_PATCH_TOOL],
+            tool_choice: { type: "function", function: { name: "fix_syntax" } },
+          });
+          if (!r.ok) return null;
+          const data = await r.json();
+          const tc = data.choices?.[0]?.message?.tool_calls?.[0];
+          try {
+            const args = JSON.parse(tc?.function?.arguments || "{}");
+            const s = Math.max(1, Math.min(lines.length, Number(args.startLine)));
+            const e = Math.max(s, Math.min(lines.length, Number(args.endLine)));
+            const replacement: string = String(args.replacement ?? "");
+            const before = lines.slice(0, s - 1);
+            const after = lines.slice(e);
+            return [...before, ...replacement.split("\n"), ...after].join("\n");
+          } catch {
+            return null;
+          }
+        };
+
+        for (let i = 0; i < fileList.length; i++) {
+          const f = fileList[i];
+          send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+
           let content = "";
           try {
-            content = JSON.parse(fc?.function?.arguments || "{}").content || "";
-          } catch (e) {
-            console.error("file content parse error", e);
+            content = await writeFullFile(f);
+          } catch (e: any) {
+            if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+              send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+              controller.close();
+              return;
+            }
+            send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
+            continue;
           }
 
           if (!content) {
@@ -378,6 +448,63 @@ Rules:
             continue;
           }
 
+          // ---- Validation loop: targeted patch first, full rewrite as fallback ----
+          let err = validateCode(f.path, content);
+          let patchAttempts = 0;
+          let rewriteAttempts = 0;
+          const MAX_PATCH = 2;
+          const MAX_REWRITE = 1;
+
+          while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
+            if (patchAttempts < MAX_PATCH) {
+              patchAttempts++;
+              send({
+                type: "status",
+                message: `🔧 Syntax error in ${f.path.split("/").pop()} at line ${err.line ?? "?"} — targeted fix (${patchAttempts}/${MAX_PATCH})...`,
+              });
+              const patched = await fixWithPatch(f.path, content, err);
+              if (patched) {
+                content = patched;
+                err = validateCode(f.path, content);
+                continue;
+              }
+            }
+            if (rewriteAttempts < MAX_REWRITE) {
+              rewriteAttempts++;
+              send({
+                type: "status",
+                message: `♻️ Patch failed — rewriting ${f.path.split("/").pop()} from scratch...`,
+              });
+              try {
+                const fresh = await writeFullFile(
+                  f,
+                  `\nPREVIOUS ATTEMPT FAILED with this Babel parse error — DO NOT repeat it:\n  ${err.message}\n  at line ${err.line}, column ${err.column}\nWrite a fresh, simpler implementation that compiles cleanly.`
+                );
+                if (fresh) {
+                  content = fresh;
+                  err = validateCode(f.path, content);
+                  continue;
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+              }
+            }
+            break;
+          }
+
+          if (err) {
+            send({
+              type: "status",
+              message: `❌ ${f.path.split("/").pop()} still has a syntax error (${err.message}). Skipping to next file.`,
+            });
+            continue;
+          }
+
+          send({ type: "status", message: `✅ ${f.path.split("/").pop()} validated.` });
           writtenFiles.push({ path: f.path, content });
           send({ type: "file", path: f.path, content });
         }
