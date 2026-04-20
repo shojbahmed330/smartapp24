@@ -301,7 +301,8 @@ Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
           const f = fileList[i];
           send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
 
-          const writeSys = `You are a mobile-app engineer writing ONE file. ${MOBILE_RULES}
+          const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
+${blueprintCtx}
 
 ${planCtx}
 
