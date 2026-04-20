@@ -11,6 +11,32 @@ export default {
       screens: { "2xl": "1400px" },
     },
     extend: {
+      fontFamily: {
+        sans: ['Geist', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+        display: ['Geist', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        mono: ['Geist Mono', 'JetBrains Mono', 'Fira Code', 'ui-monospace', 'monospace'],
+      },
+      fontSize: {
+        // Tech-app tuned scale — body 14px, dense info hierarchy
+        'xs': ['0.75rem', { lineHeight: '1rem', letterSpacing: '0' }],
+        'sm': ['0.8125rem', { lineHeight: '1.25rem', letterSpacing: '0' }],
+        'base': ['0.875rem', { lineHeight: '1.5rem', letterSpacing: '-0.005em' }],
+        'md': ['0.9375rem', { lineHeight: '1.5rem', letterSpacing: '-0.005em' }],
+        'lg': ['1rem', { lineHeight: '1.5rem', letterSpacing: '-0.01em' }],
+        'xl': ['1.125rem', { lineHeight: '1.625rem', letterSpacing: '-0.015em' }],
+        '2xl': ['1.375rem', { lineHeight: '1.75rem', letterSpacing: '-0.02em' }],
+        '3xl': ['1.75rem', { lineHeight: '2rem', letterSpacing: '-0.025em' }],
+        '4xl': ['2.25rem', { lineHeight: '2.375rem', letterSpacing: '-0.03em' }],
+        '5xl': ['2.875rem', { lineHeight: '2.875rem', letterSpacing: '-0.035em' }],
+        '6xl': ['3.5rem', { lineHeight: '3.5rem', letterSpacing: '-0.04em' }],
+        '7xl': ['4.5rem', { lineHeight: '4.5rem', letterSpacing: '-0.04em' }],
+      },
+      letterSpacing: {
+        tightest: '-0.04em',
+        tighter: '-0.03em',
+        tight: '-0.02em',
+        snug: '-0.01em',
+      },
       colors: {
         border: "hsl(0 0% 100% / 0.08)",
         input: "hsl(var(--input))",
