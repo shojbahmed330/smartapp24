@@ -575,6 +575,43 @@
   .animate-fade-up {
     animation: fade-up 0.5s var(--transition-smooth) both;
   }
+  .animate-focus-pulse {
+    animation: focus-pulse 0.5s var(--transition-smooth) 1;
+  }
+
+  /* Mac-style thin auto-hide scrollbar */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color 0.2s;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+    transition: background 0.2s;
+  }
+  .scrollbar-thin:hover {
+    scrollbar-color: hsl(0 0% 100% / 0.18) transparent;
+  }
+  .scrollbar-thin:hover::-webkit-scrollbar-thumb {
+    background: hsl(0 0% 100% / 0.18);
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: hsl(0 0% 100% / 0.28);
+  }
+}
+
+@keyframes focus-pulse {
+  0% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0); }
+  40% { box-shadow: 0 0 0 6px hsl(var(--primary) / 0.18), 0 8px 32px -12px hsl(var(--primary) / 0.5); }
+  100% { box-shadow: 0 0 0 4px hsl(var(--primary) / 0.08), 0 8px 32px -12px hsl(var(--primary) / 0.4); }
 }
 
 @keyframes float {
