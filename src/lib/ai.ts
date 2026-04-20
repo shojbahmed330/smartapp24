@@ -1,4 +1,4 @@
-// Real AI service powered by Lovable AI Gateway via edge function.
+// AI service — supports both non-streaming (plan/chat) and streaming (generate/edit).
 import { supabase } from "@/integrations/supabase/client";
 import type { ChatMode, ProjectPlan, ProjectFile } from "./store";
 
@@ -9,6 +9,13 @@ export type AIResponse = {
   error?: string;
 };
 
+export type StreamEvent =
+  | { type: "status"; message: string }
+  | { type: "file"; path: string; content: string }
+  | { type: "done"; summary: string }
+  | { type: "error"; message: string };
+
+// Non-streaming call for plan/chat modes
 export async function callAI(
   mode: ChatMode,
   userMessage: string,
@@ -27,19 +34,68 @@ export async function callAI(
     const msg = error.message || "AI request failed";
     return { text: `⚠️ ${msg}`, error: msg };
   }
-  if (data?.error) {
-    return { text: `⚠️ ${data.error}`, error: data.error };
+  if (data?.error) return { text: `⚠️ ${data.error}`, error: data.error };
+
+  return { text: data?.text || "Done.", plan: data?.plan };
+}
+
+// Streaming call for generate/edit modes — emits events as files are written.
+export async function streamAI(
+  mode: "generate" | "edit",
+  userMessage: string,
+  context: { plan?: ProjectPlan | null; files?: ProjectFile[] },
+  onEvent: (e: StreamEvent) => void
+): Promise<void> {
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-chat`;
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${token || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+    },
+    body: JSON.stringify({
+      mode,
+      userMessage,
+      plan: context.plan ?? null,
+      files: context.files ?? [],
+    }),
+  });
+
+  if (!resp.ok || !resp.body) {
+    if (resp.status === 429) throw new Error("Rate limit reached. Please wait a moment.");
+    if (resp.status === 402) throw new Error("AI credits exhausted.");
+    throw new Error(`AI request failed (${resp.status})`);
   }
 
-  const files: ProjectFile[] | undefined = data?.files?.map((f: any) => ({
-    path: f.path,
-    content: f.content,
-    updatedAt: Date.now(),
-  }));
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
 
-  return {
-    text: data?.text || "Done.",
-    plan: data?.plan,
-    files,
-  };
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let idx: number;
+    while ((idx = buffer.indexOf("\n")) !== -1) {
+      let line = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 1);
+      if (line.endsWith("\r")) line = line.slice(0, -1);
+      if (!line.startsWith("data: ")) continue;
+      const json = line.slice(6).trim();
+      if (!json) continue;
+      try {
+        const event = JSON.parse(json) as StreamEvent;
+        onEvent(event);
+      } catch {
+        // partial JSON — put back
+        buffer = line + "\n" + buffer;
+        break;
+      }
+    }
+  }
 }
