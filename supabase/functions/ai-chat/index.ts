@@ -1,5 +1,9 @@
-// Lovable AI edge function — handles plan/generate/edit/chat modes
-// Generates MOBILE-FIRST React apps that look and feel like native iOS/Android apps.
+// Lovable AI edge function — STREAMING file-by-file mobile app generation.
+// PLAN/CHAT modes return JSON. GENERATE/EDIT modes stream SSE events:
+//   { type: "status", message }  — progress updates
+//   { type: "file", path, content }  — a finished file
+//   { type: "done", summary }  — final summary
+//   { type: "error", message }  — error
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -7,55 +11,64 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
+
 const MOBILE_RULES = `
-CRITICAL MOBILE APP RULES — the generated app MUST look and behave like a real native mobile app (iOS/Android), NOT a website:
+CRITICAL — generated app MUST look like a NATIVE MOBILE APP (iOS/Android), not a website:
+- Full-height (100vh/100dvh), single-column, max-width 420px centered
+- Fixed BOTTOM TAB BAR (4-5 icons via lucide-react) for navigation, top app bar with title
+- Use useState to switch between screens (simulate native nav)
+- Mobile patterns: cards, list rows, FAB, bottom sheets, segmented controls
+- 44x44px min touch targets, 16px+ font, system font stack
+- Safe area padding (top 44px, bottom 34px)
+- Smooth framer-motion transitions
+- Bold mobile palette with gradients
+- Build a REAL working feature (todo, notes, fitness, recipes, chat, habits, etc.) with mock data and full interactivity
+- NO marketing landing pages, NO desktop layouts, NO hero CTAs
 
-1. Layout: Full-height viewport (100vh / 100dvh). Single-column, mobile-first. Max width 420px centered. NEVER use desktop layouts, sidebars, or wide grids.
-2. Navigation: Use a fixed BOTTOM TAB BAR (4-5 icons) for primary nav, and a top app bar with title + back button. NO desktop navbar with horizontal links.
-3. Components: Use mobile patterns — cards, list rows with chevrons, floating action buttons (FAB), bottom sheets, pull-to-refresh feel, segmented controls, swipeable cards.
-4. Touch targets: Minimum 44x44px. Generous padding. Large tap areas.
-5. Typography: System font stack ("-apple-system, BlinkMacSystemFont, 'SF Pro Display', Roboto, sans-serif"). Larger base size (16px+).
-6. Safe areas: Add top padding for status bar (env(safe-area-inset-top) or 44px) and bottom padding for home indicator (34px).
-7. Icons: Use lucide-react icons everywhere — they look native.
-8. Animations: Smooth transitions with framer-motion (slide, fade) — feel snappy like a real app.
-9. Colors: Pick a bold mobile-app palette (e.g., iOS-style with vibrant accents, or Material You). Use gradients on hero/cards.
-10. State: Use useState for screen switching (simulate native navigation between Home / Search / Profile / Settings tabs).
-11. NO web tropes: NO hero sections with "Get Started" CTAs, NO marketing landing pages, NO desktop footers, NO breadcrumbs.
-12. Build a REAL app feature: todo list, notes, fitness tracker, recipe app, chat app, habit tracker, etc. — fully interactive with mock data.
-
-The user must look at the preview and immediately think "this is a mobile app", not "this is a website".
+Allowed packages ONLY: react, react-dom, lucide-react, framer-motion. Do not import anything else.
 `;
 
-const SYSTEM_PROMPTS: Record<string, string> = {
-  plan: `You are an expert MOBILE APP product architect. The user is building a NATIVE-FEELING mobile app (iOS/Android). Return a structured JSON plan via the "create_plan" tool.
+// Step 1: AI returns the LIST of files to create (paths + short purpose).
+const FILE_LIST_TOOL = {
+  type: "function",
+  function: {
+    name: "plan_files",
+    description: "List the files that will be generated for this mobile app",
+    parameters: {
+      type: "object",
+      properties: {
+        files: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              path: { type: "string", description: "Absolute path starting with /src/ or /index.html" },
+              purpose: { type: "string", description: "What this file does" },
+            },
+            required: ["path", "purpose"],
+          },
+        },
+      },
+      required: ["files"],
+    },
+  },
+};
 
-Rules:
-- Plan a MOBILE APP, not a website. Think iOS/Android app patterns.
-- Screens should be mobile screens (Home, Search, Detail, Profile, Settings) — typically 4-6 screens connected by a bottom tab bar.
-- Features should be mobile-app features (push-notification-style alerts, swipe gestures, camera/upload, offline cache, etc.).
-- Data models should be simple and mobile-app appropriate.
-- 4-7 features, 4-6 screens, 2-4 data models.
-- Summary should describe it as a mobile app.`,
-
-  generate: `You are an expert React + Tailwind mobile-app engineer. Generate a complete MOBILE APP codebase using the "generate_files" tool.
-
-${MOBILE_RULES}
-
-Tech: React 18 + TypeScript + inline styles OR Tailwind-style className via plain CSS. The Sandpack runtime is "react-ts" — use ONLY: react, react-dom, lucide-react, framer-motion. Do NOT import other packages.
-
-Files to generate (5-9 files):
-- /src/App.tsx — main app shell with bottom tab navigation, screen routing via useState
-- /src/screens/HomeScreen.tsx, SearchScreen.tsx, ProfileScreen.tsx, etc.
-- /src/components/BottomTabBar.tsx — fixed bottom tab bar
-- /src/components/TopBar.tsx — mobile app top bar
-- /src/components/Card.tsx or list components
-- /src/styles.css — mobile-first global styles with safe areas, system font, no-scroll-bounce
-
-Every file must be COMPLETE, production-ready code that runs in Sandpack react-ts template. App must be fully functional with mock data and real interactions.`,
-
-  edit: `You are an expert React mobile-app engineer. The user wants to modify their existing mobile app. Given the current files, propose the minimal set of file updates via the "generate_files" tool. Only return files that need to change. PRESERVE the mobile-app feel (bottom tabs, mobile layout, native patterns) — never convert it to a website.`,
-
-  chat: `You are a helpful mobile-app coding assistant. Answer the user's question about their mobile app project clearly using markdown.`,
+// Step 2: AI returns a single file's complete content.
+const SINGLE_FILE_TOOL = {
+  type: "function",
+  function: {
+    name: "write_file",
+    description: "Write the complete content of one file",
+    parameters: {
+      type: "object",
+      properties: {
+        content: { type: "string", description: "Complete file content, production-ready" },
+      },
+      required: ["content"],
+    },
+  },
 };
 
 const PLAN_TOOL = {
@@ -85,35 +98,240 @@ const PLAN_TOOL = {
             required: ["name", "fields"],
           },
         },
-        summary: { type: "string", description: "Short markdown summary describing the mobile app" },
+        summary: { type: "string" },
       },
       required: ["appName", "description", "features", "screens", "dataModels", "summary"],
     },
   },
 };
 
-const FILES_TOOL = {
-  type: "function",
-  function: {
-    name: "generate_files",
-    description: "Return generated/updated mobile-app project files",
-    parameters: {
-      type: "object",
-      properties: {
-        files: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: { path: { type: "string" }, content: { type: "string" } },
-            required: ["path", "content"],
-          },
-        },
-        summary: { type: "string", description: "Markdown summary of what was built" },
-      },
-      required: ["files", "summary"],
+async function callGateway(apiKey: string, body: any) {
+  const r = await fetch(GATEWAY, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return r;
+}
+
+function jsonError(status: number, message: string) {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+// ---------------- PLAN / CHAT (non-streaming) ----------------
+async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string) {
+  const sys =
+    mode === "plan"
+      ? `You are a mobile app product architect. Plan a NATIVE-FEELING mobile app (4-7 features, 4-6 screens with bottom-tab navigation, 2-4 data models). Return via the create_plan tool.`
+      : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.`;
+
+  const body: any = {
+    model: "google/gemini-2.5-flash",
+    messages: [
+      { role: "system", content: sys },
+      { role: "user", content: userMessage },
+    ],
+  };
+  if (mode === "plan") {
+    body.tools = [PLAN_TOOL];
+    body.tool_choice = { type: "function", function: { name: "create_plan" } };
+  }
+
+  const r = await callGateway(apiKey, body);
+  if (r.status === 429) return jsonError(429, "Rate limit reached. Please wait a moment.");
+  if (r.status === 402) return jsonError(402, "AI credits exhausted. Top up your Lovable workspace.");
+  if (!r.ok) return jsonError(500, "AI gateway error");
+
+  const data = await r.json();
+  const choice = data.choices?.[0];
+  const toolCall = choice?.message?.tool_calls?.[0];
+  const result: any = { text: choice?.message?.content || "" };
+
+  if (toolCall?.function?.name === "create_plan") {
+    try {
+      const args = JSON.parse(toolCall.function.arguments);
+      result.text = args.summary || "Plan created.";
+      result.plan = {
+        appName: args.appName,
+        description: args.description,
+        features: args.features,
+        screens: args.screens,
+        dataModels: args.dataModels,
+        approved: false,
+      };
+    } catch (e) {
+      console.error("plan parse error", e);
+    }
+  }
+
+  return new Response(JSON.stringify(result), {
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+// ---------------- GENERATE / EDIT (streaming file-by-file) ----------------
+async function handleGenerateStream(
+  mode: string,
+  userMessage: string,
+  plan: any,
+  files: any[],
+  apiKey: string
+) {
+  const stream = new ReadableStream({
+    async start(controller) {
+      const enc = new TextEncoder();
+      const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
+      const planCtx = plan ? `Approved plan:\n${JSON.stringify(plan, null, 2)}` : "";
+      const filesCtx =
+        files && files.length > 0
+          ? `Existing files:\n${files.map((f: any) => `--- ${f.path} ---\n${f.content}`).join("\n\n")}`
+          : "No existing files.";
+
+      try {
+        // ---- Step 1: ask AI for the file list ----
+        send({ type: "status", message: "🧠 Planning files to create..." });
+
+        const listSys = `You are a mobile-app engineer. ${MOBILE_RULES}
+
+The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.
+${planCtx}
+${filesCtx}
+
+Return via the plan_files tool the list of files to ${mode === "edit" ? "update" : "create"}.
+For a NEW app generate 5-9 files: /src/App.tsx, /src/styles.css, /src/components/BottomTabBar.tsx, /src/components/TopBar.tsx, plus screen files in /src/screens/.
+For EDIT: only files that need to change.
+Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
+
+        const listRes = await callGateway(apiKey, {
+          model: "google/gemini-2.5-flash",
+          messages: [
+            { role: "system", content: listSys },
+            { role: "user", content: userMessage },
+          ],
+          tools: [FILE_LIST_TOOL],
+          tool_choice: { type: "function", function: { name: "plan_files" } },
+        });
+
+        if (listRes.status === 429) {
+          send({ type: "error", message: "Rate limit reached." });
+          controller.close();
+          return;
+        }
+        if (listRes.status === 402) {
+          send({ type: "error", message: "AI credits exhausted." });
+          controller.close();
+          return;
+        }
+        if (!listRes.ok) {
+          send({ type: "error", message: "AI gateway error while planning files." });
+          controller.close();
+          return;
+        }
+
+        const listData = await listRes.json();
+        const listCall = listData.choices?.[0]?.message?.tool_calls?.[0];
+        let fileList: { path: string; purpose: string }[] = [];
+        try {
+          fileList = JSON.parse(listCall?.function?.arguments || "{}").files || [];
+        } catch (e) {
+          console.error("file list parse error", e);
+        }
+
+        if (fileList.length === 0) {
+          send({ type: "error", message: "AI did not return any files. Try again." });
+          controller.close();
+          return;
+        }
+
+        send({
+          type: "status",
+          message: `📋 Will create ${fileList.length} files: ${fileList.map((f) => f.path.split("/").pop()).join(", ")}`,
+        });
+
+        // ---- Step 2: generate each file one by one ----
+        const writtenFiles: { path: string; content: string }[] = [];
+        for (let i = 0; i < fileList.length; i++) {
+          const f = fileList[i];
+          send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+
+          const writeSys = `You are a mobile-app engineer writing ONE file. ${MOBILE_RULES}
+
+${planCtx}
+
+Files already written in this session:
+${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+
+${filesCtx}
+
+Now write the COMPLETE content of: ${f.path}
+Purpose: ${f.purpose}
+
+Rules:
+- Output the full file (no diffs, no placeholders, no "// rest of code")
+- Make it consistent with files already written above (imports, component names)
+- Sandpack template is react-ts. /src/index.tsx and /index.html are auto-provided if missing — focus on app code.
+- For /src/styles.css use mobile-first global CSS (no Tailwind directives — Sandpack has no Tailwind)
+- Use ONLY: react, react-dom, lucide-react, framer-motion
+- Return via the write_file tool.`;
+
+          const fileRes = await callGateway(apiKey, {
+            model: "google/gemini-2.5-flash",
+            messages: [
+              { role: "system", content: writeSys },
+              { role: "user", content: `Write the file ${f.path} now.` },
+            ],
+            tools: [SINGLE_FILE_TOOL],
+            tool_choice: { type: "function", function: { name: "write_file" } },
+          });
+
+          if (fileRes.status === 429 || fileRes.status === 402) {
+            send({ type: "error", message: fileRes.status === 429 ? "Rate limit reached." : "Credits exhausted." });
+            controller.close();
+            return;
+          }
+          if (!fileRes.ok) {
+            send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
+            continue;
+          }
+
+          const fileData = await fileRes.json();
+          const fc = fileData.choices?.[0]?.message?.tool_calls?.[0];
+          let content = "";
+          try {
+            content = JSON.parse(fc?.function?.arguments || "{}").content || "";
+          } catch (e) {
+            console.error("file content parse error", e);
+          }
+
+          if (!content) {
+            send({ type: "status", message: `⚠️ Empty content for ${f.path}, skipping` });
+            continue;
+          }
+
+          writtenFiles.push({ path: f.path, content });
+          send({ type: "file", path: f.path, content });
+        }
+
+        send({
+          type: "done",
+          summary: `✅ Generated **${writtenFiles.length} files**:\n\n${writtenFiles.map((w) => `- \`${w.path}\``).join("\n")}\n\nCheck the live preview to see your app running.`,
+        });
+        controller.close();
+      } catch (e) {
+        console.error("stream error", e);
+        send({ type: "error", message: e instanceof Error ? e.message : "Unknown error" });
+        controller.close();
+      }
     },
-  },
-};
+  });
+
+  return new Response(stream, {
+    headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+  });
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -123,96 +341,12 @@ serve(async (req) => {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
 
-    const systemPrompt = SYSTEM_PROMPTS[mode] || SYSTEM_PROMPTS.chat;
-    const messages: any[] = [{ role: "system", content: systemPrompt }];
-
     if (mode === "generate" || mode === "edit") {
-      const planCtx = plan
-        ? `Approved plan:\n${JSON.stringify(plan, null, 2)}`
-        : "No plan provided — infer a sensible mobile app from the user message.";
-      const filesCtx =
-        files && files.length > 0
-          ? `Current files:\n${files.map((f: any) => `--- ${f.path} ---\n${f.content}`).join("\n\n")}`
-          : "No existing files yet.";
-      messages.push({ role: "system", content: `${planCtx}\n\n${filesCtx}` });
+      return handleGenerateStream(mode, userMessage, plan, files || [], LOVABLE_API_KEY);
     }
-    messages.push({ role: "user", content: userMessage });
-
-    const body: any = {
-      model: "google/gemini-2.5-flash",
-      messages,
-    };
-
-    if (mode === "plan") {
-      body.tools = [PLAN_TOOL];
-      body.tool_choice = { type: "function", function: { name: "create_plan" } };
-    } else if (mode === "generate" || mode === "edit") {
-      body.tools = [FILES_TOOL];
-      body.tool_choice = { type: "function", function: { name: "generate_files" } };
-    }
-
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
-    if (response.status === 429) {
-      return new Response(JSON.stringify({ error: "Rate limit reached. Please wait a moment." }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (response.status === 402) {
-      return new Response(JSON.stringify({ error: "AI credits exhausted. Top up your Lovable workspace." }), {
-        status: 402,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (!response.ok) {
-      const t = await response.text();
-      console.error("AI gateway error:", response.status, t);
-      return new Response(JSON.stringify({ error: "AI gateway error" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const data = await response.json();
-    const choice = data.choices?.[0];
-    const toolCall = choice?.message?.tool_calls?.[0];
-
-    let result: any = { text: choice?.message?.content || "" };
-
-    if (toolCall) {
-      try {
-        const args = JSON.parse(toolCall.function.arguments);
-        result.text = args.summary || result.text || "Done.";
-        if (toolCall.function.name === "create_plan") {
-          result.plan = {
-            appName: args.appName,
-            description: args.description,
-            features: args.features,
-            screens: args.screens,
-            dataModels: args.dataModels,
-            approved: false,
-          };
-        } else if (toolCall.function.name === "generate_files") {
-          result.files = args.files;
-        }
-      } catch (e) {
-        console.error("tool args parse error", e);
-      }
-    }
-
-    return new Response(JSON.stringify(result), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return handlePlanOrChat(mode, userMessage, LOVABLE_API_KEY);
   } catch (e) {
     console.error("ai-chat error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonError(500, e instanceof Error ? e.message : "Unknown error");
   }
 });
