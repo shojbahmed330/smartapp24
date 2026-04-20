@@ -338,23 +338,97 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const html = useMemo(() => buildPreviewHtml(files), [files, reloadKey, PREVIEW_RUNTIME_VERSION]);
 
   return (
-    <div className="flex h-full flex-col bg-card">
-      <div className="flex items-center justify-between border-b border-border/50 px-4 py-2">
-        <div className="text-sm font-medium">Live Preview</div>
+    <div className="flex h-full flex-col bg-[hsl(var(--bg-subtle))]">
+      <div className="flex items-center justify-between border-b border-[hsl(0_0%_100%/0.06)] px-3 py-2">
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => setReloadKey((value) => value + 1)} title="Reload">
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-          <Button size="sm" variant={view === "phone" ? "default" : "outline"} onClick={() => setView("phone")}>
-            <Smartphone className="h-4 w-4" />
-          </Button>
-          <Button size="sm" variant={view === "desktop" ? "default" : "outline"} onClick={() => setView("desktop")}>
-            <Monitor className="h-4 w-4" />
-          </Button>
+          <span className="size-2 rounded-full bg-success animate-pulse-soft" aria-hidden />
+          <span className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--foreground-subtle))]">
+            Live Preview
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1">
+          {/* Device toggles */}
+          <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)]">
+            <button
+              onClick={() => setView("phone")}
+              title="Mobile preview"
+              aria-label="Mobile preview"
+              className={`p-1.5 rounded transition-colors duration-150 ${
+                view === "phone"
+                  ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
+                  : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => setView("desktop")}
+              title="Desktop preview"
+              aria-label="Desktop preview"
+              className={`p-1.5 rounded transition-colors duration-150 ${
+                view === "desktop"
+                  ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
+                  : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
+              }`}
+            >
+              <Monitor className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="w-px h-5 bg-[hsl(0_0%_100%/0.06)] mx-0.5" />
+
+          <button
+            onClick={() => setReloadKey((v) => v + 1)}
+            title="Reload preview"
+            aria-label="Reload preview"
+            className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() => {
+              const w = window.open("", "_blank");
+              if (w) {
+                w.document.open();
+                w.document.write(html);
+                w.document.close();
+              }
+            }}
+            title="Open in new tab"
+            aria-label="Open in new tab"
+            className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() => setShowConsole((v) => !v)}
+            title="Toggle console"
+            aria-label="Toggle console"
+            className={`p-1.5 rounded transition-colors ${
+              showConsole
+                ? "bg-primary/15 text-primary"
+                : "text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
+            }`}
+          >
+            <Terminal className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 
-      <div className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-card p-6">
+      <div className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
+        {/* Loading skeleton */}
+        {!iframeLoaded && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[hsl(var(--bg-subtle))]/80 backdrop-blur-sm z-10 animate-fade-in">
+            <div className="flex flex-col items-center gap-3">
+              <div className="size-10 rounded-xl bg-gradient-primary-soft border border-primary/20 flex items-center justify-center animate-pulse-glow">
+                <RefreshCw className="size-4 text-primary animate-spin" />
+              </div>
+              <p className="text-xs font-mono text-[hsl(var(--foreground-subtle))]">Booting preview…</p>
+            </div>
+          </div>
+        )}
+
         {view === "phone" ? (
           <div
             className="relative"
@@ -365,7 +439,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
               padding: 10,
               background: "linear-gradient(135deg,#1a1a1a,#0a0a0a)",
               boxShadow:
-                "0 25px 60px -15px hsl(var(--primary) / 0.35), 0 0 0 1.5px hsl(var(--border)), inset 0 0 0 1px rgba(255,255,255,0.04)",
+                "0 25px 60px -15px hsl(var(--primary) / 0.35), 0 0 0 1.5px hsl(0 0% 100% / 0.06), inset 0 0 0 1px rgba(255,255,255,0.04)",
             }}
           >
             <div className="relative h-full w-full overflow-hidden rounded-[32px] bg-black" style={{ boxShadow: "inset 0 0 0 1.5px #000" }}>
@@ -378,6 +452,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
                 title="preview"
                 sandbox="allow-scripts allow-same-origin"
                 srcDoc={html}
+                onLoad={() => setIframeLoaded(true)}
                 className="h-full w-full border-0 bg-black"
               />
               <div
@@ -387,17 +462,26 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
             </div>
           </div>
         ) : (
-          <div className="h-full w-full max-w-5xl overflow-hidden rounded-lg border border-border/50 shadow-xl">
+          <div className="h-full w-full max-w-5xl overflow-hidden rounded-lg border border-[hsl(0_0%_100%/0.08)] shadow-2xl">
             <iframe
                 key={`desktop-${PREVIEW_RUNTIME_VERSION}-${reloadKey}-${files.length}`}
               title="preview-desktop"
               sandbox="allow-scripts allow-same-origin"
               srcDoc={html}
+              onLoad={() => setIframeLoaded(true)}
               className="h-full w-full border-0 bg-black"
             />
           </div>
         )}
       </div>
+
+      {/* Console drawer */}
+      {showConsole && errorMsg && (
+        <div className="border-t border-destructive/30 bg-destructive/5 px-4 py-2 text-xs font-mono text-destructive max-h-32 overflow-auto animate-fade-in">
+          <div className="font-semibold mb-1">Runtime error</div>
+          <pre className="whitespace-pre-wrap break-all opacity-80">{errorMsg}</pre>
+        </div>
+      )}
     </div>
   );
 };
