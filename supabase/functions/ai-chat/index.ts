@@ -722,8 +722,8 @@ ${blueprintCtx}
 
 ${planCtx}
 
-Files already written in this session:
-${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+Files already written in this session (SUMMARIES — exports + prop signatures):
+${renderSummaries(writtenFiles) || "(none yet)"}
 
 You are completing: ${f.path}
 Purpose: ${f.purpose}
