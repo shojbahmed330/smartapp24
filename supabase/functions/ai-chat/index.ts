@@ -5,6 +5,7 @@
 //   { type: "done", summary }  — final summary
 //   { type: "error", message }  — error
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { detectBlueprint, listBlueprintNames } from "./blueprints.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,28 +15,45 @@ const corsHeaders = {
 const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
 
 const MOBILE_RULES = `
-CRITICAL — generated app MUST look like a NATIVE MOBILE APP (iOS/Android), not a website:
-- Full-height (100vh/100dvh), single-column, max-width 420px centered
-- Fixed BOTTOM TAB BAR (4-5 icons via lucide-react) for navigation, top app bar with title
-- Use useState to switch between screens (simulate native nav)
-- Mobile patterns: cards, list rows, FAB, bottom sheets, segmented controls
-- 44x44px min touch targets, 16px+ font, system font stack
-- Safe area padding (top 44px, bottom 34px)
-- Smooth framer-motion transitions
-- Bold mobile palette with gradients
-- Build a REAL working feature (todo, notes, fitness, recipes, chat, habits, etc.) with mock data and full interactivity
-- NO marketing landing pages, NO desktop layouts, NO hero CTAs
+CRITICAL — generated app MUST look and FEEL like a NATIVE MOBILE APP (iOS/Android), NOT a website, NOT a toy demo:
+
+LAYOUT (non-negotiable):
+- Root container: min-h-screen w-full flex items-center justify-center bg-neutral-100
+- Phone frame: relative mx-auto w-full max-w-[420px] h-[100dvh] bg-white overflow-hidden flex flex-col
+- TOP APP BAR: fixed-feel header (sticky top-0 z-30), title + optional left back icon + right action icon. Height 56px. Use safe-area top padding (pt-3).
+- CONTENT: flex-1 overflow-y-auto with bottom padding (pb-24) so the tab bar never covers content.
+- BOTTOM TAB BAR: sticky bottom-0 z-30, 4-5 icons via lucide-react, active tab highlighted (color + small dot/indicator), height 64px. MUST actually switch screens via useState (currentTab) — not just visual.
+- Page transitions between tabs/screens: framer-motion AnimatePresence with mode="wait", initial opacity+y, animate opacity+y0, exit opacity+y. Always.
+
+INTERACTION REALISM (this is what separates real app from toy):
+- Every button MUST do something visible (toggle state, navigate, show toast, open bottom sheet, animate).
+- All lists must have 8-20+ realistic items, NOT 1-2 placeholder items.
+- Cart/likes/bookmarks/checkboxes update LIVE with badge counts.
+- Use bottom-sheet style modals for filters/details (slide up from bottom with framer-motion).
+- Empty states must be designed (icon + message + CTA), not blank.
+
+VISUAL POLISH:
+- Bold gradient brand color, rounded-2xl cards, soft shadows (shadow-sm / shadow-lg), generous spacing (p-4, gap-3).
+- Typography: text-base for body, text-xl/2xl bold for titles, tracking-tight on headings.
+- Color: pick a vivid mobile palette (e.g. indigo→pink, emerald→teal, orange→rose). Use it consistently.
+- Placeholder images: tailwind gradient divs with optional initial/letter or lucide icon — never broken <img> tags or external URLs.
+- 44x44px min touch targets, 16px+ base font.
+
+FORBIDDEN (will be rejected):
+- NO marketing landing pages, NO hero "Get started" CTAs, NO pricing tables, NO desktop multi-column layouts.
+- NO single-screen apps with one card. Minimum 4 working screens with real data.
+- NO "Coming soon" placeholders.
 
 STRICT runtime rules (the preview will crash if violated):
 - Allowed imports ONLY: 'react', 'react-dom', 'lucide-react', 'framer-motion', and local relative imports.
 - NEVER import: next/*, react-router*, react-native*, @supabase/*, axios, zod, react-query, any node built-in, any image/asset, any css framework package.
 - NO TypeScript namespaces, NO enums, NO decorators, NO 'as const' assertions on JSX, NO 'satisfies' operator.
-- Tailwind CSS classes ARE available (Tailwind CDN is preloaded in preview) — prefer Tailwind utility classes for styling.
+- Tailwind CSS classes ARE available (Tailwind CDN is preloaded in preview) — use Tailwind utility classes.
 - Do NOT write a separate Tailwind config or directives. Do NOT import './styles.css' if you don't create it.
 - Every file must be self-contained and compile standalone. Default-export the main component.
-- The entry file MUST be /src/App.tsx exporting default a React component. Do NOT rely on /src/main.tsx or /src/index.tsx.
-- All imports of local files must use relative paths like './components/Foo' (no '@/' aliases except for Tailwind classes).
-- Use plain functional components with React hooks. Avoid React.forwardRef unless absolutely needed.
+- The entry file MUST be /src/App.tsx exporting default a React component.
+- All imports of local files must use relative paths like './components/Foo' (no '@/' aliases).
+- Use plain functional components with React hooks. Avoid React.forwardRef.
 `;
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
@@ -200,17 +218,34 @@ async function handleGenerateStream(
           : "No existing files.";
 
       try {
-        // ---- Step 1: ask AI for the file list ----
-        send({ type: "status", message: "🧠 Planning files to create..." });
+        // Detect domain blueprint (e-commerce, chat, social, etc.)
+        const blueprint = detectBlueprint(userMessage, plan);
+        const blueprintCtx = blueprint
+          ? `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
+          : `\n\nNo specific domain detected. Available blueprints: ${listBlueprintNames()}. Build a polished general-purpose mobile app following MOBILE_RULES strictly.`;
+        const minFiles = blueprint?.minFiles ?? 8;
 
-        const listSys = `You are a mobile-app engineer. ${MOBILE_RULES}
+        // ---- Step 1: ask AI for the file list ----
+        send({
+          type: "status",
+          message: blueprint ? `🧠 Detected: ${blueprint.name}. Planning files...` : "🧠 Planning files to create...",
+        });
+
+        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
+${blueprintCtx}
 
 The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.
 ${planCtx}
 ${filesCtx}
 
-Return via the plan_files tool the list of files to ${mode === "edit" ? "update" : "create"}.
-For a NEW app generate 5-9 files: /src/App.tsx, /src/styles.css, /src/components/BottomTabBar.tsx, /src/components/TopBar.tsx, plus screen files in /src/screens/.
+Return via the plan_files tool the FULL list of files to ${mode === "edit" ? "update" : "create"}.
+For a NEW app generate AT LEAST ${minFiles} files. Required structure:
+- /src/App.tsx (entry, holds global state like cart/currentTab, switches screens)
+- /src/components/BottomTabBar.tsx
+- /src/components/TopBar.tsx
+- /src/screens/*.tsx (one file per screen listed in the blueprint)
+- /src/components/*.tsx (each reusable component listed in the blueprint)
+- /src/data/*.ts (mock data — products/posts/messages/etc., RICH realistic dataset)
 For EDIT: only files that need to change.
 Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
 
@@ -266,7 +301,8 @@ Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
           const f = fileList[i];
           send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
 
-          const writeSys = `You are a mobile-app engineer writing ONE file. ${MOBILE_RULES}
+          const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
+${blueprintCtx}
 
 ${planCtx}
 
