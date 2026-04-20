@@ -16,8 +16,9 @@ import {
   upsertPlan,
   type ChatMode,
   type Project,
+  type ChatMessage,
 } from "@/lib/store";
-import { callAI } from "@/lib/ai";
+import { callAI, streamAI } from "@/lib/ai";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
