@@ -13,7 +13,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
+const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
+const MODEL = "anthropic/claude-haiku-4.5";
 
 const MOBILE_RULES = `
 CRITICAL — generated app MUST look and FEEL like a NATIVE MOBILE APP (iOS/Android), NOT a website, NOT a toy demo:
@@ -308,9 +309,17 @@ const PLAN_TOOL = {
 };
 
 async function callGateway(apiKey: string, body: any) {
+  // Default model if caller didn't set one
+  if (!body.model) body.model = MODEL;
   const r = await fetch(GATEWAY, {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      // OpenRouter recommends these for analytics + leaderboard ranking
+      "HTTP-Referer": "https://lovable.dev",
+      "X-Title": "Lovable App Builder",
+    },
     body: JSON.stringify(body),
   });
   return r;
@@ -407,7 +416,7 @@ async function handlePlanOrChat(mode: string, userMessage: string, apiKey: strin
       : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.`;
 
   const body: any = {
-    model: "google/gemini-2.5-flash",
+    model: MODEL,
     messages: [
       { role: "system", content: sys },
       { role: "user", content: userMessage },
@@ -501,7 +510,7 @@ For EDIT: only files that need to change.
 Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
 
         const listRes = await callGateway(apiKey, {
-          model: "google/gemini-2.5-flash",
+          model: MODEL,
           messages: [
             { role: "system", content: listSys },
             { role: "user", content: userMessage },
@@ -589,7 +598,7 @@ Reply with ONLY a single fenced code block, nothing else (no prose, no headings,
 Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path inside the block. Just write the raw code as it should be saved to disk.`;
 
           const r = await callGateway(apiKey, {
-            model: "google/gemini-2.5-flash",
+            model: MODEL,
             messages: [
               { role: "system", content: writeSys },
               { role: "user", content: `Write the file ${f.path} now. Output only the fenced code block.` },
@@ -643,7 +652,7 @@ REPLACEMENT:
 Do NOT add any explanation before or after.`;
 
           const r = await callGateway(apiKey, {
-            model: "google/gemini-2.5-flash",
+            model: MODEL,
             messages: [
               { role: "system", content: sys },
               { role: "user", content: `Output the patch in the required format.` },
@@ -712,7 +721,7 @@ RULES:
 - Output ONLY patches. No prose before or after.`;
 
           const r = await callGateway(apiKey, {
-            model: "google/gemini-2.5-flash",
+            model: MODEL,
             messages: [
               { role: "system", content: sys },
               { role: "user", content: `Produce the patch(es) for ${path} now.` },
@@ -884,13 +893,13 @@ serve(async (req) => {
 
   try {
     const { mode, userMessage, plan, files } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
+    const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
+    if (!OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY not configured");
 
     if (mode === "generate" || mode === "edit") {
-      return handleGenerateStream(mode, userMessage, plan, files || [], LOVABLE_API_KEY);
+      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY);
     }
-    return handlePlanOrChat(mode, userMessage, LOVABLE_API_KEY);
+    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY);
   } catch (e) {
     console.error("ai-chat error:", e);
     return jsonError(500, e instanceof Error ? e.message : "Unknown error");
