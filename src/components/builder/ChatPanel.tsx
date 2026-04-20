@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, Bot, User, Copy, RotateCcw, Check, Plus, History } from "lucide-react";
+import { Send, Bot, User, Copy, RotateCcw, Check, Plus, History, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
