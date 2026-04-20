@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot, User, Copy, RotateCcw, Check, Plus, History, Sparkles, Pencil, ThumbsUp, ThumbsDown } from "lucide-react";
+import { Bot, User, Copy, RotateCcw, Check, Plus, History, Pencil, ThumbsUp, ThumbsDown } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { CodeBlock } from "@/components/ui/code-block";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput } from "./ChatInput";
+import { ChatEmpty } from "./ChatEmpty";
 import type { ChatMessage } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -141,17 +142,7 @@ export const ChatPanel = ({ messages, onSend, loading, onRegenerate, onNewChat }
 
       {/* Messages */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        {messages.length === 0 && (
-          <div className="text-center text-[hsl(var(--foreground-muted))] text-sm mt-8 px-4 animate-fade-in">
-            <div className="mx-auto mb-3 size-12 rounded-xl flex items-center justify-center bg-gradient-primary-soft border border-primary/20">
-              <Sparkles size={20} className="text-primary" />
-            </div>
-            <p className="font-medium mb-1 text-foreground">Describe your app</p>
-            <p className="text-xs text-[hsl(var(--foreground-subtle))]">
-              Tell me what to build. I'll plan and generate it instantly.
-            </p>
-          </div>
-        )}
+        {messages.length === 0 && <ChatEmpty onSelect={(p) => setInput(p)} />}
 
         <AnimatePresence initial={false}>
           {messages.map((msg) => {
