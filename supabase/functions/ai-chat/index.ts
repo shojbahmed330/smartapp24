@@ -1,4 +1,5 @@
 // Lovable AI edge function — handles plan/generate/edit/chat modes
+// Generates MOBILE-FIRST React apps that look and feel like native iOS/Android apps.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -6,18 +7,62 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const MOBILE_RULES = `
+CRITICAL MOBILE APP RULES — the generated app MUST look and behave like a real native mobile app (iOS/Android), NOT a website:
+
+1. Layout: Full-height viewport (100vh / 100dvh). Single-column, mobile-first. Max width 420px centered. NEVER use desktop layouts, sidebars, or wide grids.
+2. Navigation: Use a fixed BOTTOM TAB BAR (4-5 icons) for primary nav, and a top app bar with title + back button. NO desktop navbar with horizontal links.
+3. Components: Use mobile patterns — cards, list rows with chevrons, floating action buttons (FAB), bottom sheets, pull-to-refresh feel, segmented controls, swipeable cards.
+4. Touch targets: Minimum 44x44px. Generous padding. Large tap areas.
+5. Typography: System font stack ("-apple-system, BlinkMacSystemFont, 'SF Pro Display', Roboto, sans-serif"). Larger base size (16px+).
+6. Safe areas: Add top padding for status bar (env(safe-area-inset-top) or 44px) and bottom padding for home indicator (34px).
+7. Icons: Use lucide-react icons everywhere — they look native.
+8. Animations: Smooth transitions with framer-motion (slide, fade) — feel snappy like a real app.
+9. Colors: Pick a bold mobile-app palette (e.g., iOS-style with vibrant accents, or Material You). Use gradients on hero/cards.
+10. State: Use useState for screen switching (simulate native navigation between Home / Search / Profile / Settings tabs).
+11. NO web tropes: NO hero sections with "Get Started" CTAs, NO marketing landing pages, NO desktop footers, NO breadcrumbs.
+12. Build a REAL app feature: todo list, notes, fitness tracker, recipe app, chat app, habit tracker, etc. — fully interactive with mock data.
+
+The user must look at the preview and immediately think "this is a mobile app", not "this is a website".
+`;
+
 const SYSTEM_PROMPTS: Record<string, string> = {
-  plan: `You are an expert product architect. Given a user's app idea, return a structured JSON plan via the "create_plan" tool. Include 5-8 features, 3-6 screens, 2-5 data models. Be concise and practical.`,
-  generate: `You are an expert React/TypeScript engineer. Given an approved plan, generate a complete starter codebase using the "generate_files" tool. Use React + Vite + Tailwind. Create 4-8 files including App.tsx, pages, and components. Each file must be production-ready code.`,
-  edit: `You are an expert React engineer. The user wants to modify their existing project. Given the current files, propose the minimal set of file updates via the "generate_files" tool. Only return files that need to change.`,
-  chat: `You are a helpful AI coding assistant. Answer the user's question about their project clearly and concisely using markdown.`,
+  plan: `You are an expert MOBILE APP product architect. The user is building a NATIVE-FEELING mobile app (iOS/Android). Return a structured JSON plan via the "create_plan" tool.
+
+Rules:
+- Plan a MOBILE APP, not a website. Think iOS/Android app patterns.
+- Screens should be mobile screens (Home, Search, Detail, Profile, Settings) — typically 4-6 screens connected by a bottom tab bar.
+- Features should be mobile-app features (push-notification-style alerts, swipe gestures, camera/upload, offline cache, etc.).
+- Data models should be simple and mobile-app appropriate.
+- 4-7 features, 4-6 screens, 2-4 data models.
+- Summary should describe it as a mobile app.`,
+
+  generate: `You are an expert React + Tailwind mobile-app engineer. Generate a complete MOBILE APP codebase using the "generate_files" tool.
+
+${MOBILE_RULES}
+
+Tech: React 18 + TypeScript + inline styles OR Tailwind-style className via plain CSS. The Sandpack runtime is "react-ts" — use ONLY: react, react-dom, lucide-react, framer-motion. Do NOT import other packages.
+
+Files to generate (5-9 files):
+- /src/App.tsx — main app shell with bottom tab navigation, screen routing via useState
+- /src/screens/HomeScreen.tsx, SearchScreen.tsx, ProfileScreen.tsx, etc.
+- /src/components/BottomTabBar.tsx — fixed bottom tab bar
+- /src/components/TopBar.tsx — mobile app top bar
+- /src/components/Card.tsx or list components
+- /src/styles.css — mobile-first global styles with safe areas, system font, no-scroll-bounce
+
+Every file must be COMPLETE, production-ready code that runs in Sandpack react-ts template. App must be fully functional with mock data and real interactions.`,
+
+  edit: `You are an expert React mobile-app engineer. The user wants to modify their existing mobile app. Given the current files, propose the minimal set of file updates via the "generate_files" tool. Only return files that need to change. PRESERVE the mobile-app feel (bottom tabs, mobile layout, native patterns) — never convert it to a website.`,
+
+  chat: `You are a helpful mobile-app coding assistant. Answer the user's question about their mobile app project clearly using markdown.`,
 };
 
 const PLAN_TOOL = {
   type: "function",
   function: {
     name: "create_plan",
-    description: "Return a structured project plan",
+    description: "Return a structured mobile app plan",
     parameters: {
       type: "object",
       properties: {
@@ -40,7 +85,7 @@ const PLAN_TOOL = {
             required: ["name", "fields"],
           },
         },
-        summary: { type: "string", description: "Short markdown summary for the chat" },
+        summary: { type: "string", description: "Short markdown summary describing the mobile app" },
       },
       required: ["appName", "description", "features", "screens", "dataModels", "summary"],
     },
@@ -51,7 +96,7 @@ const FILES_TOOL = {
   type: "function",
   function: {
     name: "generate_files",
-    description: "Return generated/updated project files",
+    description: "Return generated/updated mobile-app project files",
     parameters: {
       type: "object",
       properties: {
@@ -82,10 +127,14 @@ serve(async (req) => {
     const messages: any[] = [{ role: "system", content: systemPrompt }];
 
     if (mode === "generate" || mode === "edit") {
-      const ctx = `Current plan: ${JSON.stringify(plan || {})}\n\nCurrent files: ${(files || [])
-        .map((f: any) => `--- ${f.path} ---\n${f.content}`)
-        .join("\n\n")}`;
-      messages.push({ role: "system", content: ctx });
+      const planCtx = plan
+        ? `Approved plan:\n${JSON.stringify(plan, null, 2)}`
+        : "No plan provided — infer a sensible mobile app from the user message.";
+      const filesCtx =
+        files && files.length > 0
+          ? `Current files:\n${files.map((f: any) => `--- ${f.path} ---\n${f.content}`).join("\n\n")}`
+          : "No existing files yet.";
+      messages.push({ role: "system", content: `${planCtx}\n\n${filesCtx}` });
     }
     messages.push({ role: "user", content: userMessage });
 
