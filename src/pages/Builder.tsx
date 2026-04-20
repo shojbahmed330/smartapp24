@@ -279,7 +279,17 @@ const Builder = () => {
       <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
         {/* Chat — left, narrow */}
         <ResizablePanel defaultSize={38} minSize={28} maxSize={55}>
-          <ChatPanel messages={project.messages} onSend={handleSend} loading={loading} />
+          <ChatPanel
+            messages={project.messages}
+            onSend={handleSend}
+            loading={loading}
+            existingPaths={new Set(project.files.map((f) => f.path))}
+            activePath={activePath}
+            onOpenFile={(path) => {
+              setActivePath(path);
+              setRightView("code");
+            }}
+          />
         </ResizablePanel>
 
         <ResizableHandle withHandle />
