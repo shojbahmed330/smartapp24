@@ -485,6 +485,81 @@
   .btn-glow-hover:active {
     transform: translateY(1px);
   }
+
+  /* ─── Motion: Micro-interactions ──────────────────────────────── */
+  /* Button hover scale + glow (subtle, 1.02) */
+  .interactive-btn {
+    transition: transform 150ms var(--transition-smooth),
+                box-shadow 200ms var(--transition-smooth),
+                background-color 150ms var(--transition-smooth);
+  }
+  .interactive-btn:hover {
+    transform: scale(1.02);
+    box-shadow: 0 0 0 1px hsl(var(--primary) / 0.25),
+                0 0 20px hsl(var(--primary) / 0.25);
+  }
+  .interactive-btn:active {
+    transform: scale(0.98);
+    transition-duration: 80ms;
+  }
+
+  /* Card lift + border brightening on hover */
+  .interactive-card {
+    transition: transform 180ms var(--transition-smooth),
+                border-color 180ms var(--transition-smooth),
+                box-shadow 200ms var(--transition-smooth);
+  }
+  .interactive-card:hover {
+    transform: translateY(-3px);
+    border-color: hsl(0 0% 100% / 0.16);
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  /* Smooth focus ring for inputs */
+  .focus-ring {
+    transition: box-shadow 180ms var(--transition-smooth),
+                border-color 180ms var(--transition-smooth);
+  }
+  .focus-ring:focus-visible {
+    outline: none;
+    border-color: hsl(var(--primary) / 0.4);
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.18),
+                0 0 16px hsl(var(--primary) / 0.12);
+  }
+
+  /* Underline reveal link */
+  .story-link {
+    position: relative;
+    display: inline-block;
+  }
+  .story-link::after {
+    content: "";
+    position: absolute;
+    left: 0; bottom: -2px;
+    width: 100%;
+    height: 1.5px;
+    background: hsl(var(--primary));
+    transform: scaleX(0);
+    transform-origin: bottom right;
+    transition: transform 300ms var(--transition-smooth);
+  }
+  .story-link:hover::after {
+    transform: scaleX(1);
+    transform-origin: bottom left;
+  }
+
+  /* Custom cursor zone — subtle highlight on interactive area */
+  .cursor-spotlight { cursor: pointer; }
+
+  /* Honour reduced motion preference */
+  @media (prefers-reduced-motion: reduce) {
+    .interactive-btn:hover,
+    .interactive-card:hover { transform: none; }
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
 }
 
 @layer utilities {
