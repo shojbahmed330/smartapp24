@@ -16,7 +16,21 @@ const corsHeaders = {
 };
 
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
+// (m) Multi-model fallback chain. Different models make different mistakes —
+// when the primary keeps producing broken output, the next model in the chain takes over.
+// Order: cheap+fast strong coder → cheap diverse fallback → mid-tier safety net.
 const MODEL = "anthropic/claude-haiku-4.5";
+const FALLBACK_MODELS = [
+  "deepseek/deepseek-chat-v3.1",
+  "openai/gpt-4o-mini",
+];
+// Pick the next model in the chain; returns null when exhausted.
+function nextModel(current: string): string | null {
+  if (current === MODEL) return FALLBACK_MODELS[0] ?? null;
+  const idx = FALLBACK_MODELS.indexOf(current);
+  if (idx === -1) return null;
+  return FALLBACK_MODELS[idx + 1] ?? null;
+}
 
 const MOBILE_RULES = `
 CRITICAL — generated app MUST look and FEEL like a NATIVE MOBILE APP (iOS/Android), NOT a website, NOT a toy demo:
