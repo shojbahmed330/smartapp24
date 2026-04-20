@@ -1,11 +1,10 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, Bot, User, Copy, RotateCcw, Check, Plus, History, Sparkles, Pencil, ThumbsUp, ThumbsDown } from "lucide-react";
+import { Bot, User, Copy, RotateCcw, Check, Plus, History, Sparkles, Pencil, ThumbsUp, ThumbsDown } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { CodeBlock } from "@/components/ui/code-block";
 import { StreamingIndicator } from "./StreamingIndicator";
+import { ChatInput } from "./ChatInput";
 import type { ChatMessage } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -220,37 +219,13 @@ export const ChatPanel = ({ messages, onSend, loading, onRegenerate, onNewChat }
       </div>
 
       {/* Input */}
-      <div className="p-3 border-t border-[hsl(0_0%_100%/0.06)] bg-[hsl(var(--bg-subtle))]">
-        <div className="relative">
-          <Textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            placeholder={isFirst ? "Describe the app you want to build…" : "Ask for changes…"}
-            className="bg-[hsl(var(--bg-muted))] border-[hsl(0_0%_100%/0.08)] resize-none min-h-[88px] pr-11 text-sm focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
-            disabled={loading}
-          />
-          <Button
-            size="icon-sm"
-            variant="primary"
-            onClick={submit}
-            disabled={loading || !input.trim()}
-            loading={loading}
-            className="absolute bottom-2 right-2"
-            aria-label="Send"
-          >
-            <Send size={13} />
-          </Button>
-          <div className="mt-1.5 flex items-center justify-between text-[10px] text-[hsl(var(--foreground-subtle))] font-mono">
-            <span>⏎ to send · ⇧⏎ for newline</span>
-          </div>
-        </div>
-      </div>
+      <ChatInput
+        value={input}
+        onChange={setInput}
+        onSubmit={submit}
+        loading={loading}
+        isFirst={isFirst}
+      />
     </div>
   );
 };
