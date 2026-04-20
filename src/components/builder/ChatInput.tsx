@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import type { LucideIcon } from "lucide-react";
 
 type Mode = "build" | "chat";
 
@@ -22,7 +23,7 @@ type SlashCmd = {
   cmd: string;
   label: string;
   description: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: LucideIcon;
 };
 
 const SLASH_COMMANDS: SlashCmd[] = [
