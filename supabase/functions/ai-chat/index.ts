@@ -16,7 +16,21 @@ const corsHeaders = {
 };
 
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
+// (m) Multi-model fallback chain. Different models make different mistakes —
+// when the primary keeps producing broken output, the next model in the chain takes over.
+// Order: cheap+fast strong coder → cheap diverse fallback → mid-tier safety net.
 const MODEL = "anthropic/claude-haiku-4.5";
+const FALLBACK_MODELS = [
+  "deepseek/deepseek-chat-v3.1",
+  "openai/gpt-4o-mini",
+];
+// Pick the next model in the chain; returns null when exhausted.
+function nextModel(current: string): string | null {
+  if (current === MODEL) return FALLBACK_MODELS[0] ?? null;
+  const idx = FALLBACK_MODELS.indexOf(current);
+  if (idx === -1) return null;
+  return FALLBACK_MODELS[idx + 1] ?? null;
+}
 
 const MOBILE_RULES = `
 CRITICAL — generated app MUST look and FEEL like a NATIVE MOBILE APP (iOS/Android), NOT a website, NOT a toy demo:
@@ -670,10 +684,12 @@ Reply with ONLY one fenced code block, no prose:
           return extractCodeBlock(raw);
         };
 
-        // Helper: ask AI to write a fresh full file (RAW text mode — no tool calls)
+        // Helper: ask AI to write a fresh full file (RAW text mode — no tool calls).
+        // (m) `model` parameter lets the validation loop rotate to fallback models.
         const writeFullFile = async (
           f: { path: string; purpose: string },
-          extraGuidance = ""
+          extraGuidance = "",
+          model: string = MODEL
         ): Promise<string> => {
           const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
 ${blueprintCtx}
@@ -710,7 +726,7 @@ Reply with ONLY a single fenced code block, nothing else (no prose, no headings,
 Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path inside the block. Just write the raw code as it should be saved to disk.`;
 
           const r = await callGateway(apiKey, {
-            model: MODEL,
+            model,
             messages: [
               { role: "system", content: writeSys },
               { role: "user", content: `Write the file ${f.path} now. Output only the fenced code block.` },
@@ -725,10 +741,16 @@ Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path insi
         };
 
         // Helper: ask AI for a TARGETED patch via raw text (no tool calls)
+        // (l) Helper: ask AI for a TARGETED patch using rich error context.
+        // We pass: file path, total lines, exact Babel error (message + line + column),
+        // a numbered code window around the error, AND the previous failed attempts
+        // so the model doesn't propose the same fix again.
         const fixWithPatch = async (
           path: string,
           brokenContent: string,
-          err: ValidationError
+          err: ValidationError,
+          previousAttempts: string[] = [],
+          model: string = MODEL
         ): Promise<string | null> => {
           const lines = brokenContent.split("\n");
           const errLine = err.line ?? 1;
@@ -736,21 +758,45 @@ Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path insi
           const ctxEnd = Math.min(lines.length, errLine + 6);
           const numbered = lines
             .slice(ctxStart - 1, ctxEnd)
-            .map((ln, i) => `${String(ctxStart + i).padStart(4)} | ${ln}`)
+            .map((ln, i) => {
+              const n = ctxStart + i;
+              const marker = n === errLine ? ">>" : "  ";
+              return `${marker} ${String(n).padStart(4)} | ${ln}`;
+            })
             .join("\n");
 
-          const sys = `You are fixing a SYNTAX ERROR in a single file. Return ONLY a minimal patch — do NOT rewrite the file.
+          const previousBlock =
+            previousAttempts.length > 0
+              ? `\n\nPREVIOUS PATCH ATTEMPTS THAT DID NOT FIX THE PROBLEM (do NOT repeat these):\n${previousAttempts
+                  .map((p, i) => `--- attempt ${i + 1} ---\n${p}`)
+                  .join("\n")}`
+              : "";
+
+          const errorKindHint =
+            err.kind === "import"
+              ? "This is an IMPORT RESOLUTION error, not a parse error. The named import / file path does not exist. Fix the import statement to match a real file or remove it and inline a substitute."
+              : "This is a SYNTAX error from Babel. The exact line marked with >> below contains (or is adjacent to) the bug.";
+
+          const sys = `You are fixing ONE specific error in ONE file. Return ONLY a minimal patch — do NOT rewrite the file.
 
 File: ${path}
 Total lines: ${lines.length}
-Babel parse error:
-  ${err.message}
-  at line ${err.line}, column ${err.column}
 
-Context (with line numbers):
+═══ THE ERROR ═══
+${err.message}
+  at line ${err.line ?? "?"}, column ${err.column ?? "?"}
+
+${errorKindHint}
+
+═══ CODE CONTEXT (with line numbers, >> marks the error line) ═══
 ${numbered}
+${previousBlock}
 
-Pick the SMALLEST contiguous range of lines (within ${ctxStart}..${ctxEnd}) that contains the bug. Keep replacement code minimal and consistent with surrounding code.
+═══ INSTRUCTIONS ═══
+1. Identify the SMALLEST contiguous line range (within ${ctxStart}..${ctxEnd}) that contains the bug.
+2. Write a replacement for ONLY those lines that fixes the specific error above.
+3. Keep style consistent with surrounding code (indentation, quotes, semicolons).
+4. Do NOT add comments explaining the fix. Do NOT change unrelated lines.
 
 OUTPUT FORMAT — STRICT, exactly this structure, nothing else:
 
@@ -764,7 +810,7 @@ REPLACEMENT:
 Do NOT add any explanation before or after.`;
 
           const r = await callGateway(apiKey, {
-            model: MODEL,
+            model,
             messages: [
               { role: "system", content: sys },
               { role: "user", content: `Output the patch in the required format.` },
@@ -1013,21 +1059,44 @@ RULES:
           let err = runValidation(content);
           let patchAttempts = 0;
           let rewriteAttempts = 0;
+          // (l) Track every failed patch replacement so the AI doesn't propose the same fix twice.
+          const previousPatchAttempts: string[] = [];
+          // (m) Multi-model fallback — start with primary, rotate when it keeps failing.
+          let currentModel = MODEL;
           const MAX_PATCH = 2;
-          const MAX_REWRITE = 1;
+          const MAX_REWRITE = 2; // bumped to 2 so we can also retry with a fallback model
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
-            // Targeted patch only makes sense for syntax errors with a known line.
+            // (l) Targeted patch with rich error context. Skip for import errors
+            // (those need a full rewrite with the valid path list).
             if (err.kind !== "import" && patchAttempts < MAX_PATCH) {
               patchAttempts++;
               send({
                 type: "status",
-                message: `🔧 Syntax error in ${f.path.split("/").pop()} at line ${err.line ?? "?"} — targeted fix (${patchAttempts}/${MAX_PATCH})...`,
+                message: `🔧 Syntax error in ${f.path.split("/").pop()} at line ${err.line ?? "?"} — targeted fix (${patchAttempts}/${MAX_PATCH}, model: ${currentModel.split("/").pop()})...`,
               });
-              const patched = await fixWithPatch(f.path, content, err);
-              if (patched) {
+              const beforePatch = content;
+              const patched = await fixWithPatch(f.path, content, err, previousPatchAttempts, currentModel);
+              if (patched && patched !== beforePatch) {
+                // Remember the patched window so the next attempt sees what didn't work
+                previousPatchAttempts.push(
+                  patched.split("\n").slice(
+                    Math.max(0, (err.line ?? 1) - 7),
+                    (err.line ?? 1) + 6
+                  ).join("\n")
+                );
                 content = patched;
                 err = runValidation(content);
+                continue;
+              }
+              // Patch failed — escalate to next model on the next loop iteration if possible.
+              const nm = nextModel(currentModel);
+              if (nm) {
+                send({
+                  type: "status",
+                  message: `🔁 Patch produced no change — switching to fallback model ${nm.split("/").pop()}.`,
+                });
+                currentModel = nm;
                 continue;
               }
             }
@@ -1037,17 +1106,28 @@ RULES:
               send({
                 type: "status",
                 message: isImport
-                  ? `📦 Import error in ${f.path.split("/").pop()} — rewriting with valid imports...`
-                  : `♻️ Patch failed — rewriting ${f.path.split("/").pop()} from scratch...`,
+                  ? `📦 Import error in ${f.path.split("/").pop()} — rewriting with valid imports (model: ${currentModel.split("/").pop()})...`
+                  : `♻️ Patch failed — full rewrite of ${f.path.split("/").pop()} (model: ${currentModel.split("/").pop()})...`,
               });
               try {
                 const guidance = isImport
                   ? `\nPREVIOUS ATTEMPT FAILED IMPORT RESOLUTION:\n  ${err.message}\n  at line ${err.line}\n\nFIX RULES:\n- Only import from these packages: react, react-dom, lucide-react, framer-motion.\n- Local imports MUST point at one of these existing/planned project files (use relative paths like './foo' or '../bar/baz'):\n${allPathsArr().map((p) => `  - ${p}`).join("\n")}\n- Do NOT invent file paths. If you need a helper, inline it in this file.`
                   : `\nPREVIOUS ATTEMPT FAILED with this Babel parse error — DO NOT repeat it:\n  ${err.message}\n  at line ${err.line}, column ${err.column}\nWrite a fresh, simpler implementation that compiles cleanly.`;
-                const fresh = await writeFullFile(f, guidance);
+                const fresh = await writeFullFile(f, guidance, currentModel);
                 if (fresh) {
                   content = fresh;
                   err = runValidation(content);
+                  // (m) After the FIRST failed rewrite, rotate to fallback model for the NEXT rewrite.
+                  if (err) {
+                    const nm = nextModel(currentModel);
+                    if (nm) {
+                      send({
+                        type: "status",
+                        message: `🔁 Rewrite still failing — switching to fallback model ${nm.split("/").pop()}.`,
+                      });
+                      currentModel = nm;
+                    }
+                  }
                   continue;
                 }
               } catch (e: any) {
