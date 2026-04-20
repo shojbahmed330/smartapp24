@@ -181,42 +181,8 @@ const FILE_LIST_TOOL = {
   },
 };
 
-// Step 2: AI returns a single file's complete content.
-const SINGLE_FILE_TOOL = {
-  type: "function",
-  function: {
-    name: "write_file",
-    description: "Write the complete content of one file",
-    parameters: {
-      type: "object",
-      properties: {
-        content: { type: "string", description: "Complete file content, production-ready" },
-      },
-      required: ["content"],
-    },
-  },
-};
-
-// Step 2b: AI returns a TARGETED fix — only the broken lines, not the whole file.
-// We give AI the broken file + error location and ask it to return just the
-// minimal corrected code block to splice in. This saves tokens.
-const FIX_PATCH_TOOL = {
-  type: "function",
-  function: {
-    name: "fix_syntax",
-    description: "Return a minimal targeted fix for the syntax error",
-    parameters: {
-      type: "object",
-      properties: {
-        startLine: { type: "number", description: "First line (1-indexed) of the original file to replace" },
-        endLine: { type: "number", description: "Last line (1-indexed, inclusive) of the original file to replace" },
-        replacement: { type: "string", description: "New code to put in place of lines startLine..endLine. Can be multi-line." },
-        explanation: { type: "string", description: "One-sentence explanation of the fix." },
-      },
-      required: ["startLine", "endLine", "replacement"],
-    },
-  },
-};
+// (File writes and syntax patches use raw markdown extraction — no tool calls — to avoid
+// JSON escape bugs that corrupt code with extra \n / \" characters.)
 
 const PLAN_TOOL = {
   type: "function",
@@ -259,6 +225,41 @@ async function callGateway(apiKey: string, body: any) {
     body: JSON.stringify(body),
   });
   return r;
+}
+
+// ---- Raw-text extraction helpers ----
+// Pull a code block out of an AI markdown response. Handles ```tsx, ```ts, ```jsx, ```js, ```css, ```html, or plain ```.
+// Returns the code WITHOUT the fences. If no fenced block, returns the trimmed input as-is.
+function extractCodeBlock(raw: string): string {
+  if (!raw) return "";
+  const text = raw.trim();
+  // Match the FIRST fenced block (greedy on body, lazy not needed because we anchor end fence on its own line or end)
+  const fenceRe = /```(?:tsx|ts|jsx|js|javascript|typescript|css|html|json)?\s*\r?\n([\s\S]*?)```/;
+  const m = text.match(fenceRe);
+  if (m && m[1]) return m[1].replace(/\s+$/g, "") + "\n";
+  // No fence — strip leading/trailing prose lines that obviously aren't code
+  return text + (text.endsWith("\n") ? "" : "\n");
+}
+
+// Extract a numbered patch block from a raw AI reply. Expected format:
+//   START_LINE: 12
+//   END_LINE: 14
+//   REPLACEMENT:
+//   ```tsx
+//   ...code...
+//   ```
+function extractPatch(raw: string): { startLine: number; endLine: number; replacement: string } | null {
+  if (!raw) return null;
+  const startMatch = raw.match(/START_LINE\s*[:=]\s*(\d+)/i);
+  const endMatch = raw.match(/END_LINE\s*[:=]\s*(\d+)/i);
+  if (!startMatch || !endMatch) return null;
+  const startLine = parseInt(startMatch[1], 10);
+  const endLine = parseInt(endMatch[1], 10);
+  // Replacement is whatever code block follows the REPLACEMENT marker (or the first code block after END_LINE)
+  const afterEnd = raw.slice(raw.indexOf(endMatch[0]) + endMatch[0].length);
+  const replacement = extractCodeBlock(afterEnd);
+  if (!Number.isFinite(startLine) || !Number.isFinite(endLine)) return null;
+  return { startLine, endLine, replacement: replacement.replace(/\n$/, "") };
 }
 
 function jsonError(status: number, message: string) {
@@ -418,7 +419,7 @@ Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
 
-        // Helper: ask AI to write a fresh full file
+        // Helper: ask AI to write a fresh full file (RAW text mode — no tool calls)
         const writeFullFile = async (
           f: { path: string; purpose: string },
           extraGuidance = ""
@@ -448,30 +449,31 @@ SYNTAX RULES (strict — file will be parsed by Babel; broken syntax is rejected
 - Output the full file (no diffs, no "// rest of code" placeholders)
 ${extraGuidance}
 
-Return via the write_file tool.`;
+OUTPUT FORMAT — STRICT:
+Reply with ONLY a single fenced code block, nothing else (no prose, no headings, no explanations before or after):
+
+\`\`\`tsx
+// ...the complete file content here...
+\`\`\`
+
+Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path inside the block. Just write the raw code as it should be saved to disk.`;
 
           const r = await callGateway(apiKey, {
             model: "google/gemini-2.5-flash",
             messages: [
               { role: "system", content: writeSys },
-              { role: "user", content: `Write the file ${f.path} now.` },
+              { role: "user", content: `Write the file ${f.path} now. Output only the fenced code block.` },
             ],
-            tools: [SINGLE_FILE_TOOL],
-            tool_choice: { type: "function", function: { name: "write_file" } },
           });
           if (r.status === 429) throw new Error("RATE_LIMIT");
           if (r.status === 402) throw new Error("CREDITS");
           if (!r.ok) throw new Error("GATEWAY");
           const data = await r.json();
-          const tc = data.choices?.[0]?.message?.tool_calls?.[0];
-          try {
-            return JSON.parse(tc?.function?.arguments || "{}").content || "";
-          } catch {
-            return "";
-          }
+          const raw = data.choices?.[0]?.message?.content || "";
+          return extractCodeBlock(raw);
         };
 
-        // Helper: ask AI for a TARGETED patch — minimal lines around the error
+        // Helper: ask AI for a TARGETED patch via raw text (no tool calls)
         const fixWithPatch = async (
           path: string,
           brokenContent: string,
@@ -497,31 +499,36 @@ Babel parse error:
 Context (with line numbers):
 ${numbered}
 
-Pick the SMALLEST contiguous range of lines (startLine..endLine, both 1-indexed inclusive, within ${ctxStart}..${ctxEnd}) that contains the bug, and return the corrected replacement via the fix_syntax tool. Keep replacement code minimal and consistent with surrounding code. Do NOT include line numbers in the replacement.`;
+Pick the SMALLEST contiguous range of lines (within ${ctxStart}..${ctxEnd}) that contains the bug. Keep replacement code minimal and consistent with surrounding code.
+
+OUTPUT FORMAT — STRICT, exactly this structure, nothing else:
+
+START_LINE: <number>
+END_LINE: <number>
+REPLACEMENT:
+\`\`\`tsx
+...corrected code (without line numbers)...
+\`\`\`
+
+Do NOT add any explanation before or after.`;
 
           const r = await callGateway(apiKey, {
             model: "google/gemini-2.5-flash",
             messages: [
               { role: "system", content: sys },
-              { role: "user", content: `Fix the syntax error.` },
+              { role: "user", content: `Output the patch in the required format.` },
             ],
-            tools: [FIX_PATCH_TOOL],
-            tool_choice: { type: "function", function: { name: "fix_syntax" } },
           });
           if (!r.ok) return null;
           const data = await r.json();
-          const tc = data.choices?.[0]?.message?.tool_calls?.[0];
-          try {
-            const args = JSON.parse(tc?.function?.arguments || "{}");
-            const s = Math.max(1, Math.min(lines.length, Number(args.startLine)));
-            const e = Math.max(s, Math.min(lines.length, Number(args.endLine)));
-            const replacement: string = String(args.replacement ?? "");
-            const before = lines.slice(0, s - 1);
-            const after = lines.slice(e);
-            return [...before, ...replacement.split("\n"), ...after].join("\n");
-          } catch {
-            return null;
-          }
+          const raw = data.choices?.[0]?.message?.content || "";
+          const patch = extractPatch(raw);
+          if (!patch) return null;
+          const s = Math.max(1, Math.min(lines.length, patch.startLine));
+          const e = Math.max(s, Math.min(lines.length, patch.endLine));
+          const before = lines.slice(0, s - 1);
+          const after = lines.slice(e);
+          return [...before, ...patch.replacement.split("\n"), ...after].join("\n");
         };
 
         for (let i = 0; i < fileList.length; i++) {
