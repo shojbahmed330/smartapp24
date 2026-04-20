@@ -5,7 +5,7 @@
 //   { type: "done", summary }  — final summary
 //   { type: "error", message }  — error
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { detectBlueprint, listBlueprintNames } from "./blueprints.ts";
+import { detectBlueprint, listBlueprintNames, GENERIC_BLUEPRINT } from "./blueprints.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -222,8 +222,8 @@ async function handleGenerateStream(
         const blueprint = detectBlueprint(userMessage, plan);
         const blueprintCtx = blueprint
           ? `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
-          : `\n\nNo specific domain detected. Available blueprints: ${listBlueprintNames()}. Build a polished general-purpose mobile app following MOBILE_RULES strictly.`;
-        const minFiles = blueprint?.minFiles ?? 8;
+          : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`;
+        const minFiles = blueprint?.minFiles ?? 7;
 
         // ---- Step 1: ask AI for the file list ----
         send({
