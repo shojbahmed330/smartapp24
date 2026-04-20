@@ -1077,7 +1077,7 @@ RULES:
                 });
                 let skeleton = "";
                 try {
-                  skeleton = await writeSkeleton(f);
+                  skeleton = await writeSkeleton(f, stateSnapshot);
                 } catch (e: any) {
                   if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
                   skeleton = "";
@@ -1100,11 +1100,11 @@ RULES:
                     type: "status",
                     message: `⚠️ Two-pass failed for ${f.path.split("/").pop()} — single-pass fallback.`,
                   });
-                  content = await writeFullFile(f);
+                  content = await writeFullFile(f, "", MODEL, stateSnapshot);
                 }
               } else {
                 send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
-                content = await writeFullFile(f);
+                content = await writeFullFile(f, "", MODEL, stateSnapshot);
               }
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
