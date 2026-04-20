@@ -26,6 +26,7 @@ const App = () => (
           <Route path="/builder/:id" element={<Builder />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
