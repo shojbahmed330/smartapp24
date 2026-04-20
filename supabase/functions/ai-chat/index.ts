@@ -770,15 +770,16 @@ Reply with ONLY one fenced code block, no prose:
         const writeFullFile = async (
           f: { path: string; purpose: string },
           extraGuidance = "",
-          model: string = MODEL
+          model: string = MODEL,
+          stateSnapshot: string = ""
         ): Promise<string> => {
           const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
 ${blueprintCtx}
 
 ${planCtx}
 
-${buildReferenceBlock(f.path)}Files already written in this session (full source for context):
-${writtenFiles.map((w) => `--- ${w.path} ---\n${w.content}`).join("\n\n") || "(none yet)"}
+${stateSnapshot}${buildReferenceBlock(f.path)}Files already written in this session (SUMMARIES — exports + prop signatures only):
+${renderSummaries(writtenFiles) || "(none yet)"}
 
 ${filesCtx}
 
