@@ -49,7 +49,7 @@ const Dashboard = () => {
       setName("");
       setDesc("");
       // If a template was picked, auto-send its starter prompt in the Builder via URL state.
-      navigate(`/builder/${p.id}`, prompt ? { state: { autoPrompt: prompt, autoMode: "plan" } } : undefined);
+      navigate(`/builder/${p.id}`, prompt ? { state: { autoPrompt: prompt } } : undefined);
     } catch (err: any) {
       toast.error(err.message);
     } finally {
