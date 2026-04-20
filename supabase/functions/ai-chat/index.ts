@@ -218,17 +218,34 @@ async function handleGenerateStream(
           : "No existing files.";
 
       try {
-        // ---- Step 1: ask AI for the file list ----
-        send({ type: "status", message: "🧠 Planning files to create..." });
+        // Detect domain blueprint (e-commerce, chat, social, etc.)
+        const blueprint = detectBlueprint(userMessage, plan);
+        const blueprintCtx = blueprint
+          ? `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
+          : `\n\nNo specific domain detected. Available blueprints: ${listBlueprintNames()}. Build a polished general-purpose mobile app following MOBILE_RULES strictly.`;
+        const minFiles = blueprint?.minFiles ?? 8;
 
-        const listSys = `You are a mobile-app engineer. ${MOBILE_RULES}
+        // ---- Step 1: ask AI for the file list ----
+        send({
+          type: "status",
+          message: blueprint ? `🧠 Detected: ${blueprint.name}. Planning files...` : "🧠 Planning files to create...",
+        });
+
+        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
+${blueprintCtx}
 
 The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.
 ${planCtx}
 ${filesCtx}
 
-Return via the plan_files tool the list of files to ${mode === "edit" ? "update" : "create"}.
-For a NEW app generate 5-9 files: /src/App.tsx, /src/styles.css, /src/components/BottomTabBar.tsx, /src/components/TopBar.tsx, plus screen files in /src/screens/.
+Return via the plan_files tool the FULL list of files to ${mode === "edit" ? "update" : "create"}.
+For a NEW app generate AT LEAST ${minFiles} files. Required structure:
+- /src/App.tsx (entry, holds global state like cart/currentTab, switches screens)
+- /src/components/BottomTabBar.tsx
+- /src/components/TopBar.tsx
+- /src/screens/*.tsx (one file per screen listed in the blueprint)
+- /src/components/*.tsx (each reusable component listed in the blueprint)
+- /src/data/*.ts (mock data — products/posts/messages/etc., RICH realistic dataset)
 For EDIT: only files that need to change.
 Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
 
