@@ -492,6 +492,9 @@ async function handlePlanOrChat(mode: string, userMessage: string, apiKey: strin
 
   const body: any = {
     model: MODEL,
+    // (d) Slightly higher temperature for plan/chat — natural prose benefits
+    // from a bit of creativity, unlike code where determinism is king.
+    temperature: PROSE_TEMPERATURE,
     messages: [
       { role: "system", content: sys },
       { role: "user", content: userMessage },
