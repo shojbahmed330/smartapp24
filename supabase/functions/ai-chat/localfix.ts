@@ -217,6 +217,53 @@ function closeOrphanJsxTags(content: string): { content: string; changed: boolea
   return { content: content.replace(/\s*$/, "") + suffix + "\n", changed: true };
 }
 
+// ─── Fix 7: wrap adjacent JSX roots in a fragment ─────────────────────────────
+// Babel often reports: "Adjacent JSX elements must be wrapped..." for AI output like:
+// return (
+//   <Header />
+//   <Main />
+// );
+// This wraps the entire parenthesized return body in <>...</>.
+function wrapAdjacentJsxReturn(content: string, errLine: number, errMessage = ""): { content: string; changed: boolean } {
+  if (!/Adjacent JSX elements must be wrapped/i.test(errMessage)) return { content, changed: false };
+  if (!errLine || errLine <= 0) return { content, changed: false };
+
+  const lines = content.split("\n");
+  const errIdx = Math.min(lines.length - 1, errLine - 1);
+  let start = -1;
+
+  for (let i = errIdx; i >= Math.max(0, errIdx - 50); i--) {
+    if (/\breturn\s*\(\s*$/.test(lines[i]) || /=>\s*\(\s*$/.test(lines[i])) {
+      start = i;
+      break;
+    }
+  }
+
+  if (start < 0) return { content, changed: false };
+
+  const bodyStart = start + 1;
+  const firstBodyLine = lines.slice(bodyStart).find((line) => line.trim().length > 0)?.trim() ?? "";
+  if (firstBodyLine.startsWith("<>") || firstBodyLine.startsWith("<React.Fragment")) {
+    return { content, changed: false };
+  }
+
+  let end = -1;
+  for (let i = Math.max(bodyStart, errIdx); i < lines.length; i++) {
+    if (/^\s*\)\s*;?\s*$/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+
+  if (end <= bodyStart) return { content, changed: false };
+
+  const baseIndent = (lines[bodyStart].match(/^\s*/) ?? [""])[0];
+  const wrapped = [...lines];
+  wrapped.splice(end, 0, `${baseIndent}</>`);
+  wrapped.splice(bodyStart, 0, `${baseIndent}<>`);
+  return { content: wrapped.join("\n"), changed: true };
+}
+
 // ─── Public entry ─────────────────────────────────────────────────────────────
 export function localSyntaxFix(path: string, content: string): LocalFixResult {
   const fixes: string[] = [];
