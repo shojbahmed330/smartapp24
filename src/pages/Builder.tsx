@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save } from "lucide-react";
+import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/builder/ChatPanel";
@@ -28,16 +29,19 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
 type RightView = "preview" | "code";
+type MobileView = "chat" | "code" | "preview";
 
 const Builder = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
+  const isMobile = useIsMobile();
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(false);
   const [activePath, setActivePath] = useState<string>("");
   const [rightView, setRightView] = useState<RightView>("preview");
+  const [mobileView, setMobileView] = useState<MobileView>("chat");
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
   const healHistoryRef = useRef<string[]>([]);
