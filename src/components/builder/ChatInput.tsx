@@ -307,8 +307,9 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
 
   useEffect(() => () => recognitionRef.current?.stop?.(), []);
 
+  // Mobile: ≥44px tap targets per iOS HIG. Desktop: compact icons.
   const toolBtn =
-    "p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed";
+    "inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-2.5 md:p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] active:bg-[hsl(0_0%_100%/0.1)] transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed";
 
   return (
     <div
@@ -530,7 +531,7 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
                 aria-label="Attach file"
                 title="Attach file (text, code, json…)"
               >
-                <Paperclip size={14} />
+                <Paperclip className="size-[18px] md:size-[14px]" />
               </button>
               <button
                 type="button"
@@ -539,7 +540,7 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
                 aria-label="Add image"
                 title="Add image"
               >
-                <ImageIcon size={14} />
+                <ImageIcon className="size-[18px] md:size-[14px]" />
               </button>
               <button
                 type="button"
@@ -549,7 +550,7 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
                 title="Mention a project file (@)"
                 disabled={projectFiles.length === 0}
               >
-                <AtSign size={14} />
+                <AtSign className="size-[18px] md:size-[14px]" />
               </button>
               <button
                 type="button"
@@ -561,13 +562,13 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
                 aria-label={recording ? "Stop recording" : "Voice input"}
                 title={recording ? "Stop recording" : "Voice input"}
               >
-                <Mic size={14} />
+                <Mic className="size-[18px] md:size-[14px]" />
               </button>
             </div>
 
             {/* Right: mode + send */}
             <div className="flex items-center gap-2">
-              <div
+            <div
                 className="flex items-center rounded-md bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)] p-0.5"
                 title={mode === "build" ? "Build: generates & edits files" : "Chat: discuss without changes"}
               >
@@ -585,7 +586,8 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
                 aria-label={loading ? "Stop generation" : "Send message"}
                 title={loading ? "Stop generation" : "Send"}
                 className={cn(
-                  "relative size-8 rounded-full flex items-center justify-center transition-all duration-200",
+                  // Mobile: 44px tap target. Desktop: 32px compact.
+                  "relative size-11 md:size-8 rounded-full flex items-center justify-center transition-all duration-200",
                   loading
                     ? "bg-destructive text-destructive-foreground shadow-[0_0_16px_-2px_hsl(var(--destructive)/0.6)] hover:scale-105 hover:shadow-[0_0_24px_-2px_hsl(var(--destructive)/0.8)] active:scale-95"
                     : "bg-gradient-to-br from-primary to-[hsl(var(--primary-glow,var(--primary)))] shadow-[0_0_16px_-2px_hsl(var(--primary)/0.5)] hover:scale-105 hover:shadow-[0_0_24px_-2px_hsl(var(--primary)/0.7)] active:scale-95",
@@ -593,9 +595,9 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
                 )}
               >
                 {loading ? (
-                  <Square size={11} className="text-destructive-foreground fill-current" />
+                  <Square className="size-[14px] md:size-[11px] text-destructive-foreground fill-current" />
                 ) : (
-                  <Send size={13} className="text-background -translate-x-px translate-y-px" />
+                  <Send className="size-[16px] md:size-[13px] text-background -translate-x-px translate-y-px" />
                 )}
               </button>
             </div>
@@ -627,10 +629,11 @@ const ModePill = ({
     type="button"
     onClick={onClick}
     className={cn(
-      "px-2.5 py-1 text-[11px] font-medium rounded transition-all duration-150",
+      // Mobile: larger tap area. Desktop: compact.
+      "px-3 py-2 md:px-2.5 md:py-1 text-[13px] md:text-[11px] font-medium rounded transition-all duration-150 min-h-[36px] md:min-h-0",
       active
         ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-sm"
-        : "text-[hsl(var(--foreground-muted))] hover:text-foreground",
+        : "text-[hsl(var(--foreground-muted))] hover:text-foreground active:text-foreground",
     )}
   >
     {children}
