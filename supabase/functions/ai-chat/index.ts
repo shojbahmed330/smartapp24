@@ -483,6 +483,45 @@ function jsonError(status: number, message: string) {
   });
 }
 
+function escapeForDoubleQuotedString(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ").trim();
+}
+
+function toPascalCase(value: string): string {
+  const cleaned = value.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9]+/g, " ").trim();
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "GeneratedFile";
+  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("");
+}
+
+function toCamelCase(value: string): string {
+  const pascal = toPascalCase(value);
+  return pascal.charAt(0).toLowerCase() + pascal.slice(1);
+}
+
+function buildDeterministicFallback(path: string, purpose: string): string | null {
+  const normalized = path.toLowerCase();
+  const baseName = path.split("/").pop() || "GeneratedFile.tsx";
+  const componentName = toPascalCase(baseName);
+  const variableName = toCamelCase(baseName);
+  const safePurpose = escapeForDoubleQuotedString(purpose || "Generated placeholder content.");
+  const safeTitle = escapeForDoubleQuotedString(componentName.replace(/([a-z])([A-Z])/g, "$1 $2"));
+
+  if (normalized.endsWith("/src/app.tsx") || normalized.endsWith("/app.tsx")) {
+    return `export default function App() {\n  return (\n    <div className="min-h-screen w-full flex items-center justify-center bg-neutral-100 p-4">\n      <div className="w-full max-w-[420px] rounded-[28px] border border-neutral-200 bg-white p-5 shadow-sm">\n        <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">Project created</p>\n        <h1 className="mt-2 text-2xl font-semibold text-neutral-900">Safe fallback app</h1>\n        <p className="mt-2 text-sm leading-6 text-neutral-600">The generator hit a complex file error, so a working baseline was created. Send \"continue from where you stopped\" to replace placeholders incrementally.</p>\n      </div>\n    </div>\n  );\n}\n`;
+  }
+
+  if (normalized.includes("/screens/") || normalized.includes("/pages/") || normalized.includes("/components/")) {
+    return `type ${componentName}Props = {\n  title?: string;\n};\n\nexport function ${componentName}({ title }: ${componentName}Props) {\n  return (\n    <div className="min-h-full p-4">\n      <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">\n        <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">Placeholder</p>\n        <h2 className="mt-2 text-xl font-semibold text-neutral-900">{title ?? "${safeTitle}"}</h2>\n        <p className="mt-2 text-sm leading-6 text-neutral-600">${safePurpose}</p>\n      </div>\n    </div>\n  );\n}\n\nexport default ${componentName};\n`;
+  }
+
+  if (normalized.includes("/data/") || normalized.endsWith(".ts")) {
+    return `export const ${variableName} = [];\n\nexport default ${variableName};\n`;
+  }
+
+  return null;
+}
+
 // ---------------- PLAN / CHAT (non-streaming) ----------------
 async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string) {
   const sys =
