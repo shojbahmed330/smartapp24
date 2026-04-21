@@ -80,16 +80,21 @@ const Builder = () => {
 
   useEffect(() => {
     const handler = async (event: Event) => {
-      const detail = (event as CustomEvent<string>).detail;
+      const raw = (event as CustomEvent<any>).detail;
+      // Accept both string (legacy) and { message, stack, componentStack } (new boundary payload).
+      const detail =
+        typeof raw === "string"
+          ? raw
+          : [raw?.message, raw?.stack, raw?.componentStack].filter(Boolean).join("\n\n");
       if (!detail || !project || loading) return;
       if (detail === lastHealedErrorRef.current) return;
       if (healAttemptsRef.current >= 2) return;
       lastHealedErrorRef.current = detail;
       healAttemptsRef.current += 1;
-      const trimmed = detail.length > 1200 ? detail.slice(0, 1200) + "…" : detail;
+      const trimmed = detail.length > 1800 ? detail.slice(0, 1800) + "…" : detail;
       toast.info(`Auto-fixing preview error (attempt ${healAttemptsRef.current}/2)…`);
       await handleSend(
-        `The live preview crashed with this runtime error. Please fix only this error and keep all other behavior the same.\n\nError:\n${trimmed}`
+        `The live preview crashed with this runtime error. Please fix ONLY this error and keep all other behavior the same. Use the component stack to identify which file to patch.\n\nError details:\n${trimmed}`
       );
     };
     window.addEventListener("preview-error", handler as EventListener);
