@@ -144,14 +144,15 @@
     @apply h-full;
   }
 
-  /* Smooth color transition for any future theme switching (system pref). */
+  /* Smooth color transition (e.g. when system theme changes). Scoped to
+     html/body/headings only so framer-motion + interactive components keep
+     their own crisp transitions and aren't slowed by a global animation. */
   html {
     color-scheme: dark;
   }
-  html, body, * {
-    transition-property: background-color, border-color, color, fill, stroke;
-    transition-duration: 200ms;
-    transition-timing-function: var(--transition-smooth);
+  html, body {
+    transition: background-color 250ms var(--transition-smooth),
+                color 250ms var(--transition-smooth);
   }
 
   body {
