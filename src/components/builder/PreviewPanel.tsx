@@ -259,7 +259,7 @@ function buildPreviewHtml(files: ProjectFile[]): string {
     const source = __modules[id];
     const output = Babel.transform(source, {
       filename: id,
-      sourceType: 'script',
+      sourceType: 'unambiguous',
       presets: [
         ['react', { runtime: 'classic' }],
         ['typescript', { allExtensions: true, isTSX: true }]
