@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, Check, Sparkles, ShieldCheck, Coins, Clock, History } from "lucide-react";
+import { ArrowLeft, Check, Sparkles, ShieldCheck, Coins, Clock, History, Tag, X as XIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useCredits } from "@/hooks/useCredits";
@@ -80,6 +80,16 @@ const Shop = () => {
   const [cryptoCurrency, setCryptoCurrency] = useState("USDT");
   const [submitting, setSubmitting] = useState(false);
 
+  // Promo state
+  const [promoInput, setPromoInput] = useState("");
+  const [promoApplied, setPromoApplied] = useState<{
+    code: string;
+    discount: number;
+    bonus: number;
+    final: number;
+  } | null>(null);
+  const [promoChecking, setPromoChecking] = useState(false);
+
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
   }, [authLoading, user, navigate]);
@@ -111,7 +121,39 @@ const Shop = () => {
     setSenderAccount("");
     setTransactionId("");
     setCryptoCurrency("USDT");
+    setPromoInput("");
+    setPromoApplied(null);
   };
+
+  const applyPromo = async () => {
+    if (!selected) return;
+    const code = promoInput.trim();
+    if (!code) return;
+    setPromoChecking(true);
+    const { data, error } = await supabase.rpc("validate_promo", {
+      _code: code,
+      _package_id: selected.id,
+      _amount: selected.price,
+    });
+    setPromoChecking(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    const row = (data ?? [])[0] as { promo_id: string | null; discount_amount: number; bonus_credits: number; final_amount: number; message: string } | undefined;
+    if (!row || !row.promo_id) {
+      toast.error(row?.message ?? "Invalid code");
+      return;
+    }
+    setPromoApplied({
+      code: code.toUpperCase(),
+      discount: Number(row.discount_amount),
+      bonus: Number(row.bonus_credits),
+      final: Number(row.final_amount),
+    });
+    toast.success(`Code applied! ৳${row.discount_amount} off`);
+  };
+
 
   const handleSubmitOrder = async () => {
     if (!selected || !selectedMethod || !user) return;
@@ -124,17 +166,21 @@ const Shop = () => {
       return;
     }
     setSubmitting(true);
+    const finalAmount = promoApplied ? promoApplied.final : selected.price;
     const { error } = await supabase.from("orders").insert({
       user_id: user.id,
       package_id: selected.id,
       package_name: selected.name,
-      amount: selected.price,
+      amount: finalAmount,
       credits: selected.credits,
       payment_method: selectedMethod.type,
       sender_account: senderAccount.trim(),
       transaction_id: transactionId.trim(),
       crypto_currency: selectedMethod.type === "crypto" ? cryptoCurrency : "",
       status: "pending",
+      promo_code: promoApplied?.code ?? null,
+      promo_discount: promoApplied?.discount ?? 0,
+      promo_bonus_credits: promoApplied?.bonus ?? 0,
     });
     setSubmitting(false);
     if (error) {
@@ -384,9 +430,78 @@ const Shop = () => {
                 {selectedMethod.instructions && (
                   <p className="mt-2 text-xs text-muted-foreground">{selectedMethod.instructions}</p>
                 )}
-                <div className="mt-2 text-sm">
-                  Amount: <span className="font-semibold">৳{selected?.price}</span>
+                <div className="mt-2 space-y-1 text-sm">
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>Subtotal</span>
+                    <span>৳{selected?.price}</span>
+                  </div>
+                  {promoApplied && (
+                    <>
+                      <div className="flex items-center justify-between text-emerald-300">
+                        <span className="flex items-center gap-1.5">
+                          <Tag size={12} /> {promoApplied.code}
+                        </span>
+                        <span>-৳{promoApplied.discount}</span>
+                      </div>
+                      {promoApplied.bonus > 0 && (
+                        <div className="flex items-center justify-between text-pink-300 text-xs">
+                          <span>Bonus credits</span>
+                          <span>+{promoApplied.bonus}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <div className="flex items-center justify-between font-semibold pt-1 border-t border-[hsl(0_0%_100%/0.08)]">
+                    <span>Total to pay</span>
+                    <span className="text-base">৳{promoApplied ? promoApplied.final : selected?.price}</span>
+                  </div>
                 </div>
+              </div>
+
+              {/* Promo code input */}
+              <div>
+                <Label className="text-xs flex items-center gap-1">
+                  <Tag size={12} /> Promo code (optional)
+                </Label>
+                {promoApplied ? (
+                  <div className="flex items-center gap-2 mt-1.5 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+                    <Check size={14} className="text-emerald-300" />
+                    <span className="font-mono text-sm font-semibold text-emerald-300">
+                      {promoApplied.code}
+                    </span>
+                    <span className="text-xs text-muted-foreground ml-auto">
+                      -৳{promoApplied.discount}
+                      {promoApplied.bonus > 0 && ` · +${promoApplied.bonus}c`}
+                    </span>
+                    <button
+                      onClick={() => {
+                        setPromoApplied(null);
+                        setPromoInput("");
+                      }}
+                      className="text-muted-foreground hover:text-foreground"
+                      aria-label="Remove promo"
+                    >
+                      <XIcon size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2 mt-1.5">
+                    <Input
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                      placeholder="SAVE10"
+                      className="font-mono uppercase"
+                    />
+                    <Button
+                      variant="secondary"
+                      onClick={applyPromo}
+                      loading={promoChecking}
+                      disabled={!promoInput.trim()}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {selectedMethod.type === "crypto" ? (

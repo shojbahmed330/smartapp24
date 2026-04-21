@@ -52,6 +52,42 @@ export type Database = {
           },
         ]
       }
+      credit_transactions: {
+        Row: {
+          balance_after: number
+          created_at: string
+          created_by: string | null
+          delta: number
+          id: string
+          reason: string
+          reference_id: string | null
+          source: Database["public"]["Enums"]["credit_source"]
+          user_id: string
+        }
+        Insert: {
+          balance_after: number
+          created_at?: string
+          created_by?: string | null
+          delta: number
+          id?: string
+          reason?: string
+          reference_id?: string | null
+          source: Database["public"]["Enums"]["credit_source"]
+          user_id: string
+        }
+        Update: {
+          balance_after?: number
+          created_at?: string
+          created_by?: string | null
+          delta?: number
+          id?: string
+          reason?: string
+          reference_id?: string | null
+          source?: Database["public"]["Enums"]["credit_source"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       orders: {
         Row: {
           admin_notes: string | null
@@ -64,6 +100,9 @@ export type Database = {
           package_id: string
           package_name: string
           payment_method: Database["public"]["Enums"]["payment_method_type"]
+          promo_bonus_credits: number
+          promo_code: string | null
+          promo_discount: number
           sender_account: string | null
           status: Database["public"]["Enums"]["order_status"]
           transaction_id: string | null
@@ -81,6 +120,9 @@ export type Database = {
           package_id: string
           package_name: string
           payment_method: Database["public"]["Enums"]["payment_method_type"]
+          promo_bonus_credits?: number
+          promo_code?: string | null
+          promo_discount?: number
           sender_account?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           transaction_id?: string | null
@@ -98,6 +140,9 @@ export type Database = {
           package_id?: string
           package_name?: string
           payment_method?: Database["public"]["Enums"]["payment_method_type"]
+          promo_bonus_credits?: number
+          promo_code?: string | null
+          promo_discount?: number
           sender_account?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           transaction_id?: string | null
@@ -323,6 +368,107 @@ export type Database = {
         }
         Relationships: []
       }
+      promo_codes: {
+        Row: {
+          applicable_package_ids: string[]
+          bonus_credits: number
+          code: string
+          created_at: string
+          created_by: string | null
+          description: string
+          discount_type: Database["public"]["Enums"]["promo_discount_type"]
+          discount_value: number
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          max_discount: number | null
+          min_amount: number
+          per_user_limit: number
+          starts_at: string
+          updated_at: string
+          usage_limit: number | null
+          used_count: number
+        }
+        Insert: {
+          applicable_package_ids?: string[]
+          bonus_credits?: number
+          code: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          discount_type: Database["public"]["Enums"]["promo_discount_type"]
+          discount_value: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_discount?: number | null
+          min_amount?: number
+          per_user_limit?: number
+          starts_at?: string
+          updated_at?: string
+          usage_limit?: number | null
+          used_count?: number
+        }
+        Update: {
+          applicable_package_ids?: string[]
+          bonus_credits?: number
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          discount_type?: Database["public"]["Enums"]["promo_discount_type"]
+          discount_value?: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_discount?: number | null
+          min_amount?: number
+          per_user_limit?: number
+          starts_at?: string
+          updated_at?: string
+          usage_limit?: number | null
+          used_count?: number
+        }
+        Relationships: []
+      }
+      promo_redemptions: {
+        Row: {
+          bonus_credits: number
+          discount_amount: number
+          id: string
+          order_id: string | null
+          promo_id: string
+          redeemed_at: string
+          user_id: string
+        }
+        Insert: {
+          bonus_credits?: number
+          discount_amount?: number
+          id?: string
+          order_id?: string | null
+          promo_id: string
+          redeemed_at?: string
+          user_id: string
+        }
+        Update: {
+          bonus_credits?: number
+          discount_amount?: number
+          id?: string
+          order_id?: string | null
+          promo_id?: string
+          redeemed_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "promo_redemptions_promo_id_fkey"
+            columns: ["promo_id"]
+            isOneToOne: false
+            referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_bans: {
         Row: {
           banned_at: string
@@ -395,6 +541,27 @@ export type Database = {
         Args: { _delta: number; _reason?: string; _user_id: string }
         Returns: undefined
       }
+      admin_list_credit_transactions: {
+        Args: {
+          _from?: string
+          _limit?: number
+          _source?: Database["public"]["Enums"]["credit_source"]
+          _to?: string
+          _user_id?: string
+        }
+        Returns: {
+          balance_after: number
+          created_at: string
+          delta: number
+          display_name: string
+          email: string
+          id: string
+          reason: string
+          reference_id: string
+          source: Database["public"]["Enums"]["credit_source"]
+          user_id: string
+        }[]
+      }
       admin_list_users: {
         Args: never
         Returns: {
@@ -420,6 +587,10 @@ export type Database = {
         Args: { _make_admin: boolean; _user_id: string }
         Returns: undefined
       }
+      consume_credits: {
+        Args: { _amount: number; _reason?: string }
+        Returns: number
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -427,11 +598,45 @@ export type Database = {
         }
         Returns: boolean
       }
+      log_credit_tx: {
+        Args: {
+          _created_by?: string
+          _delta: number
+          _reason?: string
+          _reference_id?: string
+          _source: Database["public"]["Enums"]["credit_source"]
+          _user_id: string
+        }
+        Returns: undefined
+      }
+      redeem_promo_for_order: {
+        Args: { _order_id: string }
+        Returns: undefined
+      }
+      validate_promo: {
+        Args: { _amount: number; _code: string; _package_id: string }
+        Returns: {
+          bonus_credits: number
+          discount_amount: number
+          final_amount: number
+          message: string
+          promo_id: string
+        }[]
+      }
     }
     Enums: {
       app_role: "admin" | "user"
+      credit_source:
+        | "purchase"
+        | "admin_gift"
+        | "admin_deduct"
+        | "refund"
+        | "ai_usage"
+        | "promo_bonus"
+        | "signup_bonus"
       order_status: "pending" | "approved" | "rejected"
       payment_method_type: "bkash" | "nagad" | "rocket" | "crypto"
+      promo_discount_type: "percent" | "flat"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -560,8 +765,18 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "user"],
+      credit_source: [
+        "purchase",
+        "admin_gift",
+        "admin_deduct",
+        "refund",
+        "ai_usage",
+        "promo_bonus",
+        "signup_bonus",
+      ],
       order_status: ["pending", "approved", "rejected"],
       payment_method_type: ["bkash", "nagad", "rocket", "crypto"],
+      promo_discount_type: ["percent", "flat"],
     },
   },
 } as const
