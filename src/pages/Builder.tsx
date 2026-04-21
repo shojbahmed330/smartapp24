@@ -12,6 +12,7 @@ import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
 import { PreviewPanel } from "@/components/builder/PreviewPanel";
+import { BuilderProjectPicker } from "@/components/builder/BuilderProjectPicker";
 import { UserMenu } from "@/components/UserMenu";
 import {
   ResizablePanelGroup,
@@ -137,7 +138,8 @@ const Builder = () => {
     loadProject(id).then((p) => {
       if (!p) {
         toast.error("Project not found");
-        navigate("/dashboard");
+        // Send them back to the picker (not dashboard) so they can choose another.
+        navigate("/builder", { replace: true });
         return;
       }
       setProject(p);
@@ -452,6 +454,12 @@ const Builder = () => {
     }
   };
 
+  // No project id in the URL → show the picker so the user can choose one
+  // (or back out to the dashboard). This is the landing screen after login.
+  if (!id) {
+    return <BuilderProjectPicker />;
+  }
+
   if (!project) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
@@ -477,9 +485,10 @@ const Builder = () => {
       >
         <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
           <Link
-            to="/dashboard"
+            to="/builder"
             className="text-[hsl(var(--foreground-muted))] hover:text-foreground p-1.5 rounded-md hover:bg-[hsl(0_0%_100%/0.06)] transition-colors shrink-0"
-            aria-label="Back to dashboard"
+            aria-label="Back to projects"
+            title="Switch project"
           >
             <ArrowLeft size={16} />
           </Link>

@@ -47,6 +47,8 @@ const App = () => (
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/profile" element={<Profile />} />
+                {/* /builder (no id) → project picker; /builder/:id → workspace */}
+                <Route path="/builder" element={<Builder />} />
                 <Route path="/builder/:id" element={<Builder />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
