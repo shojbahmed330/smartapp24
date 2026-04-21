@@ -33,7 +33,10 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
     <style>
       *,*::before,*::after{box-sizing:border-box}
       html,body,#root{height:100%;margin:0;padding:0}
-      body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased}
+      body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
+      /* Force the user's <App/> root to fill the phone frame even if they forgot h-screen / flex-1.
+         Targets only the FIRST child of #root so it never affects portals/modals. */
+      #root > *:first-child{min-height:100%;height:100%;display:flex;flex-direction:column}
     </style>
   </head>
   <body>
