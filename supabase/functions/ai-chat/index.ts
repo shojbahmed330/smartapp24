@@ -40,38 +40,19 @@ function nextModel(current: string): string | null {
 }
 
 const MOBILE_RULES = `
-You generate a NATIVE-FEELING MOBILE APP (not a website). Every file must compile through Babel-standalone in the browser.
-
-LAYOUT
-- Preview is ALREADY inside a phone frame (~280x580px). DO NOT add another phone frame, do NOT center on a gray page, do NOT use min-h-screen on outer wrappers.
-- /src/App.tsx root MUST be: <div className="flex h-full w-full flex-col bg-[theme-bg] text-[theme-text]"> ... </div>. Use h-full (not h-screen). Children fill 100% via flex-1.
-- Layout: Sticky TopBar (h-14 shrink-0). Scrollable content area (flex-1 overflow-y-auto). Sticky BottomTabBar (h-16 shrink-0) with 3-5 lucide icons that ACTUALLY switch screens via useState in App.tsx.
-- Build EVERY screen the user asked for. A calculator MUST have: large display area (flex-1 showing current/previous expression) + full keypad grid (digits 0-9, operators + - * / =, clear, decimal, backspace) + optional history tab. Never ship a half-built screen.
-- Page transitions: framer-motion AnimatePresence mode="wait", initial/animate/exit on opacity+y.
-- Tailwind utility classes only (CDN preloaded). Rounded-2xl cards, soft shadows, generous spacing, vivid dark mobile palette. Placeholder images = gradient divs, NEVER <img src="http...">.
-- Buttons must be touch-friendly: min-h-[48px], text-lg, active:scale-95 transition.
-
-ALLOWED IMPORTS ONLY: 'react', 'react-dom', 'lucide-react', 'framer-motion', and relative paths ('./x', '../x'). NEVER next/*, react-router*, react-native*, @supabase/*, axios, zod, react-query, node built-ins, css frameworks, image assets, '@/' aliases. Entry is /src/App.tsx with default export.
-
-SYNTAX (Babel will reject otherwise)
-- Semicolons on every statement. Balanced (), {}, [], strings, and template literals (close every \` and \${...}).
-- JSX: every tag closed; siblings wrapped in <>...</>; camelCase attrs (className, onClick, htmlFor); use {cond && <X/>} or ternary, never if/else inside JSX.
-- TypeScript-lite only: NO 'import type', 'export type' re-export, namespace, declare, enum, decorators, satisfies, 'as const' on JSX. Plain interfaces / type aliases OK. Generic arrow in TSX uses '<T,>(x: T) => ...'.
-- Hooks at top level only. Functional components only; avoid React.forwardRef.
-
-ANTI-CRASH (every common runtime crash must be guarded)
-- Arrays: (items ?? []).map(...), always provide stable key={it.id ?? idx}, never key={Math.random()}.
-- Objects: optional chaining + ?? fallback for any data that could be undefined.
-- Component props: destructure with defaults — { title = '', items = [], onPress = () => {} }.
-- useState init values: arrays []; strings ''; numbers 0; booleans false; nullable T|null = null (then guard before use).
-- useEffect: always provide dep array; clean up timers.
-- Inputs: controlled with defined value (value={text}, text starts as '').
-- Numbers: (price ?? 0).toFixed(2). Length checks: {arr.length > 0 && <X/>}, never {arr.length && <X/>}.
-- Mock data files in /src/data/*: every record has every field consumers read; export both 'export const items' AND 'export default items'.
-
-OUTPUT
-- Each file is self-contained, default-exports its main component, uses only relative imports for local files.
-- No "Coming soon" placeholders, no marketing landing pages, no single-screen apps.
+Build a complete, native-feeling mobile React app for the user's exact request.
+- The preview already supplies the phone frame and full-height root; do not create another device frame or desktop page.
+- Use the whole available area naturally. Root can use w-full min-h-full or h-full; avoid fixed 280/580 wrappers.
+- App-specific UI beats a forced skeleton. Add tabs/nav only when useful for the requested app.
+- If the user asks for a tool (calculator, converter, timer, notes), make the main tool usable on the first screen.
+- Use Tailwind utility classes; CDN Tailwind is preloaded. Keep controls touch-friendly.
+- Allowed imports only: react, react-dom, lucide-react, framer-motion, and relative local imports.
+- Never use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, image URLs, or @/ aliases.
+- Entry is /src/App.tsx with a default export.
+- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
+- Hooks only at component top level. Functional components only.
+- Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined.
+- No "coming soon", no placeholder-only screens, no marketing landing page when an app/tool was requested.
 `;
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
