@@ -454,6 +454,12 @@ const Builder = () => {
     }
   };
 
+  // No project id in the URL → show the picker so the user can choose one
+  // (or back out to the dashboard). This is the landing screen after login.
+  if (!id) {
+    return <BuilderProjectPicker />;
+  }
+
   if (!project) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
