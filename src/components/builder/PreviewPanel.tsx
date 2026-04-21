@@ -32,10 +32,9 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
       *,*::before,*::after{box-sizing:border-box}
-      html,body,#root{height:100%;margin:0;padding:0}
+      html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0}
       body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
       #root{display:flex;flex-direction:column;overflow:hidden}
-      #root > *{width:100%;min-height:100%}
     </style>
   </head>
   <body>
@@ -48,7 +47,31 @@ const PREVIEW_RESET_CSS = `
 html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
 #root{display:flex;flex-direction:column;overflow:hidden}
-#root > *{width:100%;min-height:100%}
+#preview-viewport{
+  position:relative;
+  width:100%;
+  height:100%;
+  min-height:100%;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  background:#000;
+  padding-top:env(safe-area-inset-top, 24px);
+  padding-bottom:env(safe-area-inset-bottom, 8px);
+}
+#preview-viewport > *{
+  flex:1 1 auto !important;
+  width:100% !important;
+  min-height:0 !important;
+  height:100% !important;
+  display:flex;
+  flex-direction:column;
+}
+/* Neutralize fixed viewport units inside the phone frame so apps fit the
+   actual preview height instead of the desktop window height. */
+#preview-viewport .h-screen{height:100% !important}
+#preview-viewport .min-h-screen{min-height:100% !important}
+#preview-viewport .w-screen{width:100% !important}
 button,input,textarea,select{font:inherit}
 `;
 
@@ -81,7 +104,11 @@ const ensureTailwind = () =>
 const container = document.getElementById("root");
 if (container) {
   ensureTailwind().finally(() => {
-    createRoot(container).render(<App />);
+    createRoot(container).render(
+      <div id="preview-viewport">
+        <App />
+      </div>
+    );
   });
 }
 `;
@@ -307,8 +334,8 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
           <div
             className="relative"
             style={{
-              width: 280,
-              height: 580,
+              width: 320,
+              height: 680,
               borderRadius: 40,
               padding: 10,
               background: "linear-gradient(135deg,#1a1a1a,#0a0a0a)",
