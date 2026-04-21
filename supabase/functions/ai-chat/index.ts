@@ -21,6 +21,16 @@ import {
   validateMockAgainstContract,
   findMockFilePath,
 } from "./contract.ts";
+import {
+  validateInteractions,
+  renderInteractionIssuesForPrompt,
+  type InteractionIssue,
+} from "./interactions.ts";
+import {
+  smokeTraceFlow,
+  pickPrimaryFixTarget,
+  renderFlowIssuesForPrompt,
+} from "./flowtrace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
