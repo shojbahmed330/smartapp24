@@ -401,6 +401,9 @@ const Shop = () => {
             </div>
           )}
         </section>
+
+        {/* FAQ section (managed by admin) */}
+        <FaqSection />
       </main>
 
       {/* Buy dialog */}
