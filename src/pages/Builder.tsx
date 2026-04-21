@@ -602,6 +602,8 @@ const Builder = () => {
                       setMobileView("code");
                     }}
                     projectFiles={project.files}
+                    lastFailed={lastFailed}
+                    onRetry={handleRetry}
                   />
                 )}
                 {mobileView === "code" && (
