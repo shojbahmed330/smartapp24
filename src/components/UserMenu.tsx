@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { LogOut, User as UserIcon, LayoutDashboard, Settings, ShoppingBag, MessageSquare } from "lucide-react";
+import { LogOut, User as UserIcon, LayoutDashboard, Settings, ShoppingBag, MessageSquare, FolderKanban } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,6 +101,12 @@ export const UserMenu = ({ variant = "default" }: Props) => {
           <Link to="/dashboard" className="flex items-center gap-2">
             <LayoutDashboard size={14} />
             <span>Dashboard</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="cursor-pointer">
+          <Link to="/projects" className="flex items-center gap-2">
+            <FolderKanban size={14} />
+            <span>Projects</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="cursor-pointer">
