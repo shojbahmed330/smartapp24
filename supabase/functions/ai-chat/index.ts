@@ -21,6 +21,16 @@ import {
   validateMockAgainstContract,
   findMockFilePath,
 } from "./contract.ts";
+import {
+  validateInteractions,
+  renderInteractionIssuesForPrompt,
+  type InteractionIssue,
+} from "./interactions.ts";
+import {
+  smokeTraceFlow,
+  pickPrimaryFixTarget,
+  renderFlowIssuesForPrompt,
+} from "./flowtrace.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -1401,6 +1411,56 @@ RULES:
             continue;
           }
 
+          // ═══ INTERACTION VALIDATOR ═══
+          // After Babel passes, statically check that buttons/tabs aren't dead.
+          // For tab bars + App.tsx errors are blocking — try ONE rewrite to fix.
+          // For other files we only emit a warning status (don't block shipping).
+          if (!usedFallback) {
+            const ix = validateInteractions(f.path, content);
+            const ixErrs = ix.filter((i) => i.severity === "error");
+            const ixWarns = ix.filter((i) => i.severity === "warn");
+            const isCriticalFile = /BottomTabBar|TabBar|BottomNav|Tabs|\/App\.tsx$/i.test(f.path);
+
+            if (ixErrs.length > 0 && isCriticalFile) {
+              send({
+                type: "status",
+                message: `🖱️ Interaction issue in ${f.path.split("/").pop()}: ${ixErrs[0].message} — asking AI to wire real handlers...`,
+              });
+              try {
+                const guidance = `\nPREVIOUS ATTEMPT HAD BROKEN INTERACTIONS — fix these:\n${renderInteractionIssuesForPrompt(ix)}\n\nMUST: every <button>/<Pressable> needs a real onClick that calls back into a setter prop (onTabChange / setActiveTab / onSelect). NEVER use onClick={() => {}} dead handlers. App.tsx must hold useState for the active tab and pass setActiveTab down to the tab bar.`;
+                const fresh = await writeFullFile(f, guidance, currentModel, "");
+                if (fresh && fresh.trim().length > 0) {
+                  const freshErr = runValidation(fresh);
+                  if (!freshErr) {
+                    content = fresh;
+                    const ix2 = validateInteractions(f.path, content);
+                    const ix2Errs = ix2.filter((i) => i.severity === "error");
+                    if (ix2Errs.length === 0) {
+                      send({ type: "status", message: `🖱️ Interactions wired correctly now ✓` });
+                    } else {
+                      send({
+                        type: "status",
+                        message: `⚠️ ${f.path.split("/").pop()} still has interaction issues — shipping anyway, smoke test will retry.`,
+                      });
+                    }
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+              }
+            } else if (ixWarns.length > 0) {
+              send({
+                type: "status",
+                message: `🖱️ ${f.path.split("/").pop()}: ${ixWarns[0].message}`,
+              });
+            }
+          }
+          // ═══ END INTERACTION VALIDATOR ═══
+
           send({
             type: "status",
             message: usedFallback
@@ -1477,6 +1537,79 @@ RULES:
           });
         }
         // ═══ End Layer 6 ═══
+
+        // ═══ POST-GENERATION SMOKE TEST ═══
+        // Trace the main user flow across files: App.tsx → tab bar → setter →
+        // conditional screen rendering → mock data consumption. If the chain is
+        // broken, ask the AI to fix the SINGLE most-responsible file (usually
+        // App.tsx) — one targeted rewrite, capped at 1 attempt.
+        if (mode === "generate" && writtenFiles.length >= 2) {
+          const filesForTrace = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
+          const contractKeys = dataContract ? dataContract.keys.map((k) => k.name) : [];
+          let flowIssues = smokeTraceFlow(filesForTrace, contractKeys);
+          let flowErrs = flowIssues.filter((i) => i.severity === "error");
+
+          if (flowErrs.length === 0 && flowIssues.length === 0) {
+            send({ type: "status", message: `🧪 Smoke test passed — main user flow is wired end-to-end.` });
+          } else if (flowErrs.length === 0) {
+            send({
+              type: "status",
+              message: `🧪 Smoke test: ${flowIssues.length} warning${flowIssues.length === 1 ? "" : "s"} (non-blocking) — ${flowIssues[0].message}`,
+            });
+          } else {
+            const target = pickPrimaryFixTarget(flowIssues);
+            send({
+              type: "status",
+              message: `🧪 Smoke test FAILED (${flowErrs.length} error${flowErrs.length === 1 ? "" : "s"}) — main flow broken. Auto-fixing ${target?.split("/").pop() ?? "primary file"}...`,
+            });
+
+            if (target) {
+              const targetIdx = writtenFiles.findIndex((w) => w.path === target);
+              const purposeFromPlan = (fileList as any[]).find((x) => x.path === target)?.purpose ?? "Orchestration entry";
+
+              try {
+                const guidance = `\nPOST-GENERATION SMOKE TEST FAILED — the main user flow of this app is broken. Fix this file so all flow errors below are resolved:\n\n${renderFlowIssuesForPrompt(flowIssues)}\n\nMUST:\n- App.tsx must hold useState for the active tab (e.g. const [activeTab, setActiveTab] = useState('home'))\n- App.tsx must import and render the tab bar with a setter prop (e.g. <BottomTabBar activeTab={activeTab} onTabChange={setActiveTab} />)\n- App.tsx must conditionally render every screen based on activeTab (switch/ternary/object map)\n- Tab bar buttons must call onTabChange(tab.id) on click — no dead handlers\n- Every screen must actually consume the mock data fields it was given\n\nReturn the COMPLETE fixed file. Keep all existing UI/styling unless it directly causes a flow error.`;
+                const fresh = await writeFullFile(
+                  { path: target, purpose: purposeFromPlan },
+                  guidance,
+                  MODEL,
+                  ""
+                );
+                if (fresh && fresh.trim().length > 20) {
+                  const ferr = validateCode(target, fresh);
+                  if (!ferr) {
+                    if (targetIdx >= 0) (writtenFiles[targetIdx] as any) = { path: target, content: fresh, isFallback: false };
+                    send({ type: "file", path: target, content: fresh });
+                    const filesForTrace2 = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
+                    flowIssues = smokeTraceFlow(filesForTrace2, contractKeys);
+                    flowErrs = flowIssues.filter((i) => i.severity === "error");
+                    if (flowErrs.length === 0) {
+                      send({ type: "status", message: `🧪 Smoke test now passes after auto-fix ✓` });
+                    } else {
+                      send({
+                        type: "status",
+                        message: `🧪 Smoke test still failing after auto-fix (${flowErrs.length} error${flowErrs.length === 1 ? "" : "s"}) — first issue: ${flowErrs[0].message}`,
+                      });
+                    }
+                  } else {
+                    send({
+                      type: "status",
+                      message: `🧪 Auto-fix produced syntax error (${ferr.message}) — keeping previous version. Ask me to "fix ${target.split("/").pop()}" to retry.`,
+                    });
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+                send({ type: "status", message: `🧪 Smoke test auto-fix failed (${e.message ?? "unknown"}) — proceeding with current files.` });
+              }
+            }
+          }
+        }
+        // ═══ END SMOKE TEST ═══
 
         send({
           type: "done",
