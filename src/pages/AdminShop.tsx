@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity, ShieldAlert, MessageSquare } from "lucide-react";
+import { SupportInbox } from "@/components/admin/SupportInbox";
 import { UserManagement } from "@/components/admin/UserManagement";
 import { CreditTransactionsLog } from "@/components/admin/CreditTransactionsLog";
 import { PromoCodesManager } from "@/components/admin/PromoCodesManager";
@@ -61,6 +62,7 @@ const AdminShop = () => {
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   const [fraudCount, setFraudCount] = useState(0);
+  const [supportUnread, setSupportUnread] = useState(0);
   const [editingMethod, setEditingMethod] = useState<PaymentMethod | (Omit<PaymentMethod, "id"> & { id?: string }) | null>(null);
 
   useEffect(() => {
@@ -95,11 +97,25 @@ const AdminShop = () => {
     setFraudCount(count ?? 0);
   };
 
+  const refreshSupportUnread = async () => {
+    const { data } = await supabase.rpc("admin_support_stats");
+    const stats = (data ?? {}) as { unread_admin?: number };
+    setSupportUnread(Number(stats.unread_admin ?? 0));
+  };
+
   useEffect(() => {
     if (isAdmin) {
       refreshMethods();
       refreshPendingCount();
       refreshFraudCount();
+      refreshSupportUnread();
+      const ch = supabase
+        .channel("admin-support-badge")
+        .on("postgres_changes", { event: "*", schema: "public", table: "support_tickets" }, () => refreshSupportUnread())
+        .subscribe();
+      return () => {
+        supabase.removeChannel(ch);
+      };
     }
   }, [isAdmin]);
 
@@ -223,6 +239,14 @@ const AdminShop = () => {
                   </span>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="support" className="gap-1.5 whitespace-nowrap relative">
+                <MessageSquare size={14} /> Support
+                {supportUnread > 0 && (
+                  <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-red-500 text-white animate-pulse">
+                    {supportUnread}
+                  </span>
+                )}
+              </TabsTrigger>
               <TabsTrigger value="users" className="gap-1.5 whitespace-nowrap">
                 <Users size={14} /> Users
               </TabsTrigger>
@@ -269,6 +293,10 @@ const AdminShop = () => {
 
           <TabsContent value="fraud" className="mt-6">
             <FraudReview />
+          </TabsContent>
+
+          <TabsContent value="support" className="mt-6">
+            <SupportInbox />
           </TabsContent>
 
           <TabsContent value="packages" className="mt-6">

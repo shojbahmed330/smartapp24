@@ -712,6 +712,98 @@ export type Database = {
           },
         ]
       }
+      support_messages: {
+        Row: {
+          attachment_url: string | null
+          body: string
+          created_at: string
+          id: string
+          sender_email: string | null
+          sender_id: string | null
+          sender_type: Database["public"]["Enums"]["support_sender_type"]
+          ticket_id: string
+        }
+        Insert: {
+          attachment_url?: string | null
+          body: string
+          created_at?: string
+          id?: string
+          sender_email?: string | null
+          sender_id?: string | null
+          sender_type: Database["public"]["Enums"]["support_sender_type"]
+          ticket_id: string
+        }
+        Update: {
+          attachment_url?: string | null
+          body?: string
+          created_at?: string
+          id?: string
+          sender_email?: string | null
+          sender_id?: string | null
+          sender_type?: Database["public"]["Enums"]["support_sender_type"]
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_tickets: {
+        Row: {
+          admin_unread_count: number
+          closed_at: string | null
+          created_at: string
+          id: string
+          last_message_at: string
+          last_message_preview: string
+          last_sender: Database["public"]["Enums"]["support_sender_type"]
+          message_count: number
+          priority: Database["public"]["Enums"]["support_ticket_priority"]
+          status: Database["public"]["Enums"]["support_ticket_status"]
+          subject: string
+          updated_at: string
+          user_id: string
+          user_unread_count: number
+        }
+        Insert: {
+          admin_unread_count?: number
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          last_message_at?: string
+          last_message_preview?: string
+          last_sender?: Database["public"]["Enums"]["support_sender_type"]
+          message_count?: number
+          priority?: Database["public"]["Enums"]["support_ticket_priority"]
+          status?: Database["public"]["Enums"]["support_ticket_status"]
+          subject: string
+          updated_at?: string
+          user_id: string
+          user_unread_count?: number
+        }
+        Update: {
+          admin_unread_count?: number
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          last_message_at?: string
+          last_message_preview?: string
+          last_sender?: Database["public"]["Enums"]["support_sender_type"]
+          message_count?: number
+          priority?: Database["public"]["Enums"]["support_ticket_priority"]
+          status?: Database["public"]["Enums"]["support_ticket_status"]
+          subject?: string
+          updated_at?: string
+          user_id?: string
+          user_unread_count?: number
+        }
+        Relationships: []
+      }
       user_bans: {
         Row: {
           banned_at: string
@@ -894,6 +986,28 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_list_tickets: {
+        Args: {
+          _limit?: number
+          _status?: Database["public"]["Enums"]["support_ticket_status"]
+        }
+        Returns: {
+          admin_unread_count: number
+          created_at: string
+          display_name: string
+          id: string
+          last_message_at: string
+          last_message_preview: string
+          last_sender: Database["public"]["Enums"]["support_sender_type"]
+          message_count: number
+          priority: Database["public"]["Enums"]["support_ticket_priority"]
+          status: Database["public"]["Enums"]["support_ticket_status"]
+          subject: string
+          user_email: string
+          user_id: string
+          user_unread_count: number
+        }[]
+      }
       admin_list_users: {
         Args: never
         Returns: {
@@ -931,11 +1045,20 @@ export type Database = {
         Args: { _make_admin: boolean; _user_id: string }
         Returns: undefined
       }
+      admin_support_stats: { Args: never; Returns: Json }
       auto_reject_stale_orders: { Args: never; Returns: number }
       auto_reject_stale_orders_cron: { Args: never; Returns: number }
       consume_credits: {
         Args: { _amount: number; _reason?: string }
         Returns: number
+      }
+      create_support_ticket: {
+        Args: {
+          _body: string
+          _priority?: Database["public"]["Enums"]["support_ticket_priority"]
+          _subject: string
+        }
+        Returns: string
       }
       has_role: {
         Args: {
@@ -978,6 +1101,11 @@ export type Database = {
         Returns: undefined
       }
       mark_all_notifications_read: { Args: never; Returns: number }
+      mark_ticket_read: { Args: { _ticket_id: string }; Returns: undefined }
+      post_support_message: {
+        Args: { _body: string; _ticket_id: string }
+        Returns: string
+      }
       redeem_promo_for_order: {
         Args: { _order_id: string }
         Returns: undefined
@@ -991,6 +1119,13 @@ export type Database = {
           _user_id: string
         }
         Returns: string
+      }
+      set_ticket_status: {
+        Args: {
+          _status: Database["public"]["Enums"]["support_ticket_status"]
+          _ticket_id: string
+        }
+        Returns: undefined
       }
       validate_promo: {
         Args: { _amount: number; _code: string; _package_id: string }
@@ -1025,6 +1160,9 @@ export type Database = {
       order_status: "pending" | "approved" | "rejected" | "refunded"
       payment_method_type: "bkash" | "nagad" | "rocket" | "crypto"
       promo_discount_type: "percent" | "flat"
+      support_sender_type: "user" | "admin" | "system"
+      support_ticket_priority: "low" | "normal" | "high" | "urgent"
+      support_ticket_status: "open" | "pending" | "resolved" | "closed"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1175,6 +1313,9 @@ export const Constants = {
       order_status: ["pending", "approved", "rejected", "refunded"],
       payment_method_type: ["bkash", "nagad", "rocket", "crypto"],
       promo_discount_type: ["percent", "flat"],
+      support_sender_type: ["user", "admin", "system"],
+      support_ticket_priority: ["low", "normal", "high", "urgent"],
+      support_ticket_status: ["open", "pending", "resolved", "closed"],
     },
   },
 } as const
