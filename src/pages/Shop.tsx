@@ -169,6 +169,16 @@ const Shop = () => {
     }
     setSubmitting(true);
     const finalAmount = promoApplied ? promoApplied.final : selected.price;
+
+    // Best-effort IP capture for fraud detection (non-blocking)
+    let ipAddress: string | null = null;
+    try {
+      const r = await fetch("https://api.ipify.org?format=json", { signal: AbortSignal.timeout(2500) });
+      if (r.ok) ipAddress = (await r.json())?.ip ?? null;
+    } catch {
+      /* IP capture optional */
+    }
+
     const { error } = await supabase.from("orders").insert({
       user_id: user.id,
       package_id: selected.id,
@@ -183,6 +193,8 @@ const Shop = () => {
       promo_code: promoApplied?.code ?? null,
       promo_discount: promoApplied?.discount ?? 0,
       promo_bonus_credits: promoApplied?.bonus ?? 0,
+      ip_address: ipAddress,
+      user_agent: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 500) : null,
     });
     setSubmitting(false);
     if (error) {
