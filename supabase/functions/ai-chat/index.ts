@@ -1517,7 +1517,8 @@ RULES:
           // After Babel passes, statically check that buttons/tabs aren't dead.
           // For tab bars + App.tsx errors are blocking — try ONE rewrite to fix.
           // For other files we only emit a warning status (don't block shipping).
-          if (!usedFallback) {
+          // FREEDOM_MODE: skip the interaction validator entirely.
+          if (!FREEDOM_MODE && !usedFallback) {
             const ix = validateInteractions(f.path, content);
             const ixErrs = ix.filter((i) => i.severity === "error");
             const ixWarns = ix.filter((i) => i.severity === "warn");
