@@ -541,6 +541,7 @@ export type Database = {
         Args: { _delta: number; _reason?: string; _user_id: string }
         Returns: undefined
       }
+      admin_get_analytics: { Args: never; Returns: Json }
       admin_list_credit_transactions: {
         Args: {
           _from?: string
