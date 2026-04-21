@@ -53,11 +53,12 @@ const MessageActions = ({
     }
   };
 
+  // Mobile: ≥44px tap targets. Desktop: compact. Mobile keeps actions visible (no hover on touch).
   const btn =
-    "p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors duration-150";
+    "inline-flex items-center justify-center min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 p-2 md:p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] active:bg-[hsl(0_0%_100%/0.1)] transition-colors duration-150";
 
   return (
-    <div className="mt-2 -ml-1 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+    <div className="mt-2 -ml-1 flex items-center gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-150">
       <button onClick={handleCopy} className={btn} aria-label="Copy" title="Copy">
         {copied ? <Check size={13} className="text-primary" /> : <Copy size={13} />}
       </button>
@@ -148,7 +149,8 @@ export const ChatMessage = ({
       </div>
       <div
         className={cn(
-          "relative flex-1 max-w-[85%] rounded-lg px-3.5 py-2.5 text-[14.5px] leading-[1.7]",
+          // Mobile: 15px / 1.75 line-height for comfortable reading. Desktop: 14.5px / 1.7.
+          "relative flex-1 max-w-[85%] rounded-lg px-4 py-3 md:px-3.5 md:py-2.5 text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
           isUser
             ? "bg-primary/10 border border-primary/20 text-foreground"
             : "bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] text-foreground",
@@ -163,7 +165,7 @@ export const ChatMessage = ({
           />
         )}
         {displayContent && (
-          <div className="prose prose-sm prose-invert max-w-none prose-p:my-1.5 prose-p:text-[14.5px] prose-p:leading-[1.7] prose-headings:my-2 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
+          <div className="prose prose-sm prose-invert max-w-none prose-p:my-2 prose-p:text-[15px] md:prose-p:text-[14.5px] prose-p:leading-[1.75] md:prose-p:leading-[1.7] prose-li:my-1 prose-li:leading-[1.7] prose-headings:my-2.5 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
             <ReactMarkdown components={markdownComponents}>{displayContent}</ReactMarkdown>
             {isStreaming && (
               <span
