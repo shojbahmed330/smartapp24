@@ -40,289 +40,35 @@ function nextModel(current: string): string | null {
 }
 
 const MOBILE_RULES = `
-CRITICAL — generated app MUST look and FEEL like a NATIVE MOBILE APP (iOS/Android), NOT a website, NOT a toy demo:
+You generate a NATIVE-FEELING MOBILE APP (not a website). Every file must compile through Babel-standalone in the browser.
 
-LAYOUT (non-negotiable):
-- Root container: min-h-screen w-full flex items-center justify-center bg-neutral-100
-- Phone frame: relative mx-auto w-full max-w-[420px] h-[100dvh] bg-white overflow-hidden flex flex-col
-- TOP APP BAR: fixed-feel header (sticky top-0 z-30), title + optional left back icon + right action icon. Height 56px. Use safe-area top padding (pt-3).
-- CONTENT: flex-1 overflow-y-auto with bottom padding (pb-24) so the tab bar never covers content.
-- BOTTOM TAB BAR: sticky bottom-0 z-30, 4-5 icons via lucide-react, active tab highlighted (color + small dot/indicator), height 64px. MUST actually switch screens via useState (currentTab) — not just visual.
-- Page transitions between tabs/screens: framer-motion AnimatePresence with mode="wait", initial opacity+y, animate opacity+y0, exit opacity+y. Always.
+LAYOUT
+- Root: min-h-screen flex items-center justify-center bg-neutral-100. Phone frame: relative mx-auto w-full max-w-[420px] h-[100dvh] bg-white overflow-hidden flex flex-col.
+- Sticky TopBar (top-0 z-30, h-14). Scrollable content (flex-1 overflow-y-auto pb-24). Sticky BottomTabBar (bottom-0 z-30) with 3-5 lucide icons that ACTUALLY switch screens via useState in /src/App.tsx.
+- Page transitions: framer-motion AnimatePresence mode="wait", initial/animate/exit on opacity+y.
+- Tailwind utility classes only (CDN preloaded). Rounded-2xl cards, soft shadows, generous spacing, vivid mobile palette. Placeholder images = gradient divs, NEVER <img src="http...">.
 
-INTERACTION REALISM (this is what separates real app from toy):
-- Every button MUST do something visible (toggle state, navigate, show toast, open bottom sheet, animate).
-- All lists must have 8-20+ realistic items, NOT 1-2 placeholder items.
-- Cart/likes/bookmarks/checkboxes update LIVE with badge counts.
-- Use bottom-sheet style modals for filters/details (slide up from bottom with framer-motion).
-- Empty states must be designed (icon + message + CTA), not blank.
+ALLOWED IMPORTS ONLY: 'react', 'react-dom', 'lucide-react', 'framer-motion', and relative paths ('./x', '../x'). NEVER next/*, react-router*, react-native*, @supabase/*, axios, zod, react-query, node built-ins, css frameworks, image assets, '@/' aliases. Entry is /src/App.tsx with default export.
 
-VISUAL POLISH:
-- Bold gradient brand color, rounded-2xl cards, soft shadows (shadow-sm / shadow-lg), generous spacing (p-4, gap-3).
-- Typography: text-base for body, text-xl/2xl bold for titles, tracking-tight on headings.
-- Color: pick a vivid mobile palette (e.g. indigo→pink, emerald→teal, orange→rose). Use it consistently.
-- Placeholder images: tailwind gradient divs with optional initial/letter or lucide icon — never broken <img> tags or external URLs.
-- 44x44px min touch targets, 16px+ base font.
+SYNTAX (Babel will reject otherwise)
+- Semicolons on every statement. Balanced (), {}, [], strings, and template literals (close every \` and \${...}).
+- JSX: every tag closed; siblings wrapped in <>...</>; camelCase attrs (className, onClick, htmlFor); use {cond && <X/>} or ternary, never if/else inside JSX.
+- TypeScript-lite only: NO 'import type', 'export type' re-export, namespace, declare, enum, decorators, satisfies, 'as const' on JSX. Plain interfaces / type aliases OK. Generic arrow in TSX uses '<T,>(x: T) => ...'.
+- Hooks at top level only. Functional components only; avoid React.forwardRef.
 
-FORBIDDEN (will be rejected):
-- NO marketing landing pages, NO hero "Get started" CTAs, NO pricing tables, NO desktop multi-column layouts.
-- NO single-screen apps with one card. Minimum 4 working screens with real data.
-- NO "Coming soon" placeholders.
+ANTI-CRASH (every common runtime crash must be guarded)
+- Arrays: (items ?? []).map(...), always provide stable key={it.id ?? idx}, never key={Math.random()}.
+- Objects: optional chaining + ?? fallback for any data that could be undefined.
+- Component props: destructure with defaults — { title = '', items = [], onPress = () => {} }.
+- useState init values: arrays []; strings ''; numbers 0; booleans false; nullable T|null = null (then guard before use).
+- useEffect: always provide dep array; clean up timers.
+- Inputs: controlled with defined value (value={text}, text starts as '').
+- Numbers: (price ?? 0).toFixed(2). Length checks: {arr.length > 0 && <X/>}, never {arr.length && <X/>}.
+- Mock data files in /src/data/*: every record has every field consumers read; export both 'export const items' AND 'export default items'.
 
-STRICT runtime rules (the preview will crash if violated):
-- Allowed imports ONLY: 'react', 'react-dom', 'lucide-react', 'framer-motion', and local relative imports.
-- NEVER import: next/*, react-router*, react-native*, @supabase/*, axios, zod, react-query, any node built-in, any image/asset, any css framework package.
-- Tailwind CSS classes ARE available (Tailwind CDN is preloaded in preview) — use Tailwind utility classes.
-- Do NOT write a separate Tailwind config or directives. Do NOT import './styles.css' if you don't create it.
-- Every file must be self-contained and compile standalone. Default-export the main component.
-- The entry file MUST be /src/App.tsx exporting default a React component.
-- All imports of local files must use relative paths like './components/Foo' (no '@/' aliases).
-- Use plain functional components with React hooks. Avoid React.forwardRef.
-
-═══ SYNTAX RULES — Babel standalone parses every file. Any violation = file rejected ═══
-
-GENERAL SYNTAX:
-- Every statement MUST end with a semicolon (;). No ASI shortcuts.
-- All brackets {}, parentheses (), and square brackets [] MUST be balanced.
-- Every string literal MUST be properly closed. Single, double, and backtick quotes must match.
-- Every template literal (\`...\`) MUST be closed on the same expression. Never leave a dangling backtick.
-
-JSX RULES:
-- Every JSX tag MUST be closed: <div>...</div> or self-closing <Foo />.
-- Adjacent sibling JSX elements MUST be wrapped in a fragment <>...</> or a parent element.
-- JSX attributes use = (no colon): <div className="x" /> NOT <div className: "x" />.
-- Use camelCase for DOM attributes (className, onClick, htmlFor, tabIndex), NOT class/onclick/for.
-- Conditional rendering uses {cond && <X />} or {cond ? <A /> : <B />} — never if/else inside JSX directly.
-
-TEMPLATE LITERALS in className (most common bug):
-- BAD:  className={\`px-4 py-2 \${active ? "bg-blue-500" : "bg-gray-200"}}     ← missing closing backtick
-- GOOD: className={\`px-4 py-2 \${active ? "bg-blue-500" : "bg-gray-200"}\`}
-- BAD:  className={"flex " + active && "bg-blue-500"}                          ← operator precedence bug
-- GOOD: className={\`flex \${active ? "bg-blue-500" : ""}\`}
-- Always close \${...} with a matching } AND close the backtick \` after.
-
-TYPESCRIPT — Babel standalone has limited TS support. AVOID:
-- NO 'import type {...}' statements — use plain 'import {...}'.
-- NO 'export type' re-exports — define types in the file that uses them.
-- NO TypeScript 'namespace' or 'declare' blocks.
-- NO 'enum' — use a plain object: const Status = { Open: 'open', Done: 'done' };
-- NO decorators (@something).
-- NO 'satisfies' operator.
-- NO 'as const' assertions on JSX expressions.
-- Type annotations on variables/params/returns are OK: 'const x: number = 1;', '(p: Props) => ...'.
-- Generic arrow in TSX: use '<T,>(x: T) => ...' (with trailing comma) to disambiguate from JSX.
-- Interfaces and 'type' aliases are OK; keep them simple.
-
-REACT HOOKS:
-- Always import hooks: import { useState, useEffect, useRef, useMemo } from 'react';
-- Hooks called only at top level of components, never inside conditions/loops.
-
-═══ ANTI-CRASH RULES (preview WILL crash if violated — every file is checked) ═══
-
-1. SAFE ARRAY ACCESS (most common crash):
-   - BEFORE every .map/.filter/.reduce/.forEach/.find/.some/.every: ensure the value is an array.
-   - GOOD: {(items ?? []).map((it) => ...)}        or  {Array.isArray(items) && items.map(...)}
-   - GOOD: {items?.map((it) => ...)}                 (only if you ALSO default the prop to [])
-   - BAD:  {items.map((it) => ...)}                   ← crashes if items is undefined
-   - BAD:  {props.list.map(...)}                      ← crashes if list prop missing
-   - Inside .map callback: ALWAYS provide a stable key (key={it.id ?? idx}). Never key={Math.random()}.
-
-2. SAFE PROPERTY ACCESS:
-   - Use optional chaining for ANY chained access on data that could be undefined: user?.profile?.name, item?.images?.[0]?.url.
-   - Provide a fallback with ??: {user?.name ?? 'Guest'}, src={photo?.url ?? ''}.
-   - NEVER dereference an object without checking: BAD: const { name } = user; (if user could be undefined).
-     GOOD: const { name = '' } = user ?? {};
-
-3. DEFAULT PROPS — every component prop that is used inside JSX/logic MUST have a default:
-   - GOOD: function Card({ title = '', items = [], onPress = () => {} }: Props) { ... }
-   - BAD:  function Card({ title, items, onPress }: Props) { ... }
-   - For TypeScript Props type: mark optional fields with ? and provide defaults in destructuring.
-   - Callback props default to no-op functions (() => {}). Never call props.onX() without a default.
-
-4. SAFE useState INITIAL VALUES:
-   - Arrays:   useState<Item[]>([])           NEVER useState<Item[]>()
-   - Objects:  useState<Form>({} as Form)     or a fully populated default
-   - Strings:  useState<string>('')           NEVER useState<string>()
-   - Numbers:  useState<number>(0)            NEVER useState<number>()
-   - Booleans: useState<boolean>(false)
-   - Nullable refs: useState<T | null>(null)  — and ALWAYS guard with if (value) before use.
-
-5. SAFE useEffect:
-   - Always include the dependency array (even if empty: []).
-   - Inside the effect, guard against unmounted state: don't call setState on a value that may be undefined without checking.
-   - Cleanup intervals/timeouts in the return function.
-
-6. SAFE EVENT HANDLERS:
-   - onClick={() => doThing()}    not  onClick={doThing()}  (the second runs on render).
-   - For form inputs: always controlled with a defined value (value={text} where text starts as '').
-
-7. SAFE CONDITIONAL RENDERING:
-   - {cond && <X />} — fine when cond is boolean. NEVER do {arr.length && <X />} (renders 0 if empty). Use {arr.length > 0 && <X />}.
-   - Ternary for either-or: {loading ? <Spinner /> : <Content />}.
-
-8. SAFE IMAGE / ICON RENDERING:
-   - lucide-react icons: <Heart size={20} /> — never pass undefined as an icon component.
-   - For dynamic icon picking: const Icon = ICONS[type] ?? Heart; then <Icon size={20} />.
-
-9. SAFE NUMBER FORMATTING:
-   - (price ?? 0).toFixed(2)   NEVER price.toFixed(2)
-   - (count ?? 0).toString()   NEVER count.toString()
-
-10. SAFE DATA SHAPE:
-    - When defining mock data arrays in /src/data/*, every object MUST have ALL fields that any consumer reads. No partial records.
-    - Always export arrays with \`export const items: Item[] = [...]\` AND \`export default items;\` so both import styles work.
-
-═══ END ANTI-CRASH RULES ═══
-
-IMPORT/EXPORT:
-- Default export the main component of each file: 'export default function App() {...}' or 'export default App;'.
-- Named exports are OK for components/utilities used by other files.
-- Relative imports only: './foo' or '../foo'. NEVER '@/foo'.
-
-EXAMPLES (study these — copy this style exactly):
-
-✅ GOOD — a clean screen file:
-\`\`\`tsx
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Heart } from 'lucide-react';
-
-type Product = { id: string; name: string; price: number };
-
-const PRODUCTS: Product[] = [
-  { id: '1', name: 'Sneakers', price: 89 },
-  { id: '2', name: 'Watch', price: 199 },
-];
-
-export default function HomeScreen() {
-  const [liked, setLiked] = useState<Record<string, boolean>>({});
-  const toggle = (id: string) => setLiked((p) => ({ ...p, [id]: !p[id] }));
-  return (
-    <div className="p-4 space-y-3">
-      {PRODUCTS.map((p) => (
-        <motion.div
-          key={p.id}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={\`rounded-2xl p-4 shadow-sm \${liked[p.id] ? 'bg-pink-50' : 'bg-white'}\`}
-        >
-          <div className="flex justify-between items-center">
-            <span className="font-semibold">{p.name}</span>
-            <button onClick={() => toggle(p.id)} className="p-2">
-              <Heart size={18} className={liked[p.id] ? 'fill-pink-500 text-pink-500' : 'text-gray-400'} />
-            </button>
-          </div>
-        </motion.div>
-      ))}
-    </div>
-  );
-}
-\`\`\`
-
-❌ BAD — common mistakes that crash Babel:
-\`\`\`tsx
-import type { FC } from 'react';                                   // ❌ 'import type'
-import { useState } from 'react'                                   // ❌ no semicolon
-
-export const Foo: FC = () => {
-  const [open, setOpen] = useState(false)                          // ❌ no semicolon
-  return (
-    <div className={\`p-4 \${open ? 'bg-blue-500' : 'bg-gray-100'}>   // ❌ unclosed backtick
-      <h1>Hello                                                    // ❌ unclosed JSX tag
-      <button onclick={() => setOpen(!open)}>Click</button>        // ❌ should be onClick
-    </div>
-  )
-}
-\`\`\`
-
-✅ GOLDEN EXAMPLE — /src/App.tsx (entry with tab switching, copy this exact pattern):
-\`\`\`tsx
-import { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import BottomTabBar from './components/BottomTabBar';
-import TopBar from './components/TopBar';
-import HomeScreen from './screens/HomeScreen';
-import SearchScreen from './screens/SearchScreen';
-import CartScreen from './screens/CartScreen';
-import ProfileScreen from './screens/ProfileScreen';
-
-type TabId = 'home' | 'search' | 'cart' | 'profile';
-
-export default function App() {
-  const [tab, setTab] = useState<TabId>('home');
-  const [cart, setCart] = useState<string[]>([]);
-  const addToCart = (id: string) => setCart((c) => [...c, id]);
-
-  const renderScreen = () => {
-    if (tab === 'home') return <HomeScreen onAdd={addToCart} />;
-    if (tab === 'search') return <SearchScreen />;
-    if (tab === 'cart') return <CartScreen items={cart} />;
-    return <ProfileScreen />;
-  };
-
-  return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-neutral-100">
-      <div className="relative mx-auto w-full max-w-[420px] h-[100dvh] bg-white overflow-hidden flex flex-col">
-        <TopBar title="Shop" cartCount={cart.length} />
-        <div className="flex-1 overflow-y-auto pb-24">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={tab}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              {renderScreen()}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-        <BottomTabBar active={tab} onChange={setTab} />
-      </div>
-    </div>
-  );
-}
-\`\`\`
-
-✅ GOLDEN EXAMPLE — /src/components/BottomTabBar.tsx (sticky tab bar, lucide icons, active state):
-\`\`\`tsx
-import { Home, Search, ShoppingBag, User } from 'lucide-react';
-
-type TabId = 'home' | 'search' | 'cart' | 'profile';
-
-type Props = {
-  active: TabId;
-  onChange: (id: TabId) => void;
-};
-
-const TABS: { id: TabId; label: string; Icon: typeof Home }[] = [
-  { id: 'home', label: 'Home', Icon: Home },
-  { id: 'search', label: 'Search', Icon: Search },
-  { id: 'cart', label: 'Cart', Icon: ShoppingBag },
-  { id: 'profile', label: 'Profile', Icon: User },
-];
-
-export default function BottomTabBar({ active, onChange }: Props) {
-  return (
-    <nav className="sticky bottom-0 z-30 h-16 bg-white border-t border-neutral-200 flex items-center justify-around">
-      {TABS.map(({ id, label, Icon }) => {
-        const isActive = id === active;
-        return (
-          <button
-            key={id}
-            onClick={() => onChange(id)}
-            className={\`flex flex-col items-center justify-center gap-1 w-16 h-full \${isActive ? 'text-indigo-600' : 'text-neutral-400'}\`}
-          >
-            <Icon size={22} />
-            <span className="text-[11px] font-medium">{label}</span>
-            {isActive ? <span className="w-1 h-1 rounded-full bg-indigo-600" /> : null}
-          </button>
-        );
-      })}
-    </nav>
-  );
-}
-\`\`\`
+OUTPUT
+- Each file is self-contained, default-exports its main component, uses only relative imports for local files.
+- No "Coming soon" placeholders, no marketing landing pages, no single-screen apps.
 `;
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
