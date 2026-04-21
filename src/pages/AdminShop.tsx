@@ -266,6 +266,9 @@ const AdminShop = () => {
               <TabsTrigger value="invoices" className="gap-1.5 whitespace-nowrap">
                 <FileText size={14} /> Invoices
               </TabsTrigger>
+              <TabsTrigger value="content" className="gap-1.5 whitespace-nowrap">
+                <Megaphone size={14} /> Content
+              </TabsTrigger>
               <TabsTrigger value="settings" className="gap-1.5 whitespace-nowrap">
                 <SettingsIcon size={14} /> Settings
               </TabsTrigger>
@@ -335,6 +338,10 @@ const AdminShop = () => {
 
           <TabsContent value="invoices" className="mt-6">
             <InvoicesManager />
+          </TabsContent>
+
+          <TabsContent value="content" className="mt-6">
+            <ContentManager />
           </TabsContent>
 
           <TabsContent value="settings" className="mt-6">
