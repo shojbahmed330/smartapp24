@@ -22,6 +22,8 @@ import { toast } from "sonner";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
 import { UserInvoices } from "@/components/UserInvoices";
+import { AnnouncementsBar } from "@/components/AnnouncementsBar";
+import { FaqSection } from "@/components/FaqSection";
 
 type Package = {
   id: string;
