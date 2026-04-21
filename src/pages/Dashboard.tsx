@@ -77,30 +77,31 @@ const Dashboard = () => {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-10 glass-strong border-b border-border">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Logo />
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-muted-foreground hidden sm:block">{user?.email}</span>
-            <Button variant="ghost" size="sm" onClick={onSignOut}>
-              <LogOut size={16} className="mr-2" /> Sign out
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
+          <Logo size="sm" />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="text-xs sm:text-sm text-muted-foreground hidden sm:block max-w-[180px] truncate">{user?.email}</span>
+            <Button variant="ghost" size="sm" onClick={onSignOut} className="px-2 sm:px-3">
+              <LogOut size={16} className="sm:mr-2" />
+              <span className="hidden sm:inline">Sign out</span>
             </Button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-12">
-        <div className="flex items-center justify-between mb-8">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-20">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 sm:mb-8">
           <div>
-            <h1 className="text-3xl font-bold mb-1">Your projects</h1>
-            <p className="text-muted-foreground">Build, ship, iterate with AI.</p>
+            <h1 className="text-2xl sm:text-3xl font-bold mb-1">Your projects</h1>
+            <p className="text-sm sm:text-base text-muted-foreground">Build, ship, iterate with AI.</p>
           </div>
           <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setSelectedTemplate(null); }}>
             <DialogTrigger asChild>
-              <Button onClick={() => openWithTemplate(null)} className="bg-gradient-primary text-primary-foreground shadow-glow">
+              <Button onClick={() => openWithTemplate(null)} className="w-full sm:w-auto h-11 sm:h-10 bg-gradient-primary text-primary-foreground shadow-glow">
                 <Plus size={16} className="mr-2" /> New project
               </Button>
             </DialogTrigger>
-            <DialogContent className="glass-strong">
+            <DialogContent className="glass-strong w-[calc(100vw-2rem)] sm:max-w-md rounded-2xl">
               <DialogHeader>
                 <DialogTitle>
                   {selectedTemplate ? (
@@ -120,9 +121,9 @@ const Dashboard = () => {
                 </div>
               )}
               <form onSubmit={handleCreate} className="space-y-4 mt-2">
-                <Input placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} required />
+                <Input placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} required className="h-11" />
                 <Textarea placeholder="What are you building? (optional)" value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} />
-                <Button type="submit" disabled={busy} className="w-full bg-gradient-primary text-primary-foreground">
+                <Button type="submit" disabled={busy} className="w-full h-11 bg-gradient-primary text-primary-foreground">
                   {busy ? "Creating..." : selectedTemplate ? `Create & auto-build ${selectedTemplate.name}` : "Create & open builder"}
                 </Button>
               </form>
