@@ -1555,6 +1555,88 @@ RULES:
           send({ type: "file", path: f.path, content });
         }
 
+        // ═══ Layer 6: Hybrid Auto-Retry for placeholders ═══
+        // After main generation, retry fallback placeholders with a STRONGER model
+        // using a MINIMAL-implementation prompt. Cost-controlled:
+        //   • 0 fallbacks → nothing to do
+        //   • 1-3 fallbacks → auto-retry each (1 attempt, strong model)
+        //   • 4+ fallbacks → skip (structural problem; would burn tokens)
+        const fallbackEntries = writtenFiles.filter((w: any) => w.isFallback);
+        const fallbackCount = fallbackEntries.length;
+
+        if (fallbackCount > 0 && fallbackCount <= 3) {
+          const RETRY_MODEL = "anthropic/claude-haiku-4.5";
+          send({
+            type: "status",
+            message: `🔄 Auto-retrying ${fallbackCount} placeholder${fallbackCount === 1 ? "" : "s"} with stronger model (${RETRY_MODEL.split("/").pop()})...`,
+          });
+
+          const allPathsArr2 = () => {
+            const set = new Set<string>();
+            for (const w of writtenFiles) set.add(w.path);
+            for (const ef of (files || [])) set.add(ef.path);
+            return Array.from(set);
+          };
+          const runValidation2 = (path: string, c: string): ValidationError | null => {
+            const synErr = validateCode(path, c);
+            if (synErr) return synErr;
+            const impErr = validateImports(path, c, allPathsArr2());
+            if (impErr) return impErr;
+            const typeErr = lightTypeCheck(path, c);
+            if (typeErr) return typeErr;
+            const smoke = runtimeSmokeCheck(path, c);
+            if (smoke) return { message: `[smoke-test] ${smoke.message}`, line: smoke.line, snippet: smoke.snippet, kind: "syntax" };
+            return null;
+          };
+
+          let retrySucceeded = 0;
+          for (const fb of fallbackEntries) {
+            const fileName = fb.path.split("/").pop();
+            try {
+              const minimalGuidance = `\nIMPORTANT — this is a SIMPLE RETRY because previous attempts failed.\nWrite the MINIMUM working version of this file:\n- Skip complex animations, fancy state, edge-case handling\n- Use only basic UI primitives that are guaranteed to compile\n- Prioritize SYNTAX CORRECTNESS over feature completeness\n- Keep it short (under 80 lines if possible)\n- Must default-export the main component\n- Use only react / lucide-react imports unless absolutely necessary\n`;
+              const original = (fileList as any[]).find((x) => x.path === fb.path);
+              const purpose = original?.purpose ?? "Screen/component (minimal working version)";
+              const retried = await writeFullFile(
+                { path: fb.path, purpose },
+                minimalGuidance,
+                RETRY_MODEL,
+              );
+              if (!retried || retried.trim().length < 20) {
+                send({ type: "status", message: `⚠️ Retry of ${fileName} returned empty — keeping placeholder.` });
+                continue;
+              }
+              const localFixed = localSyntaxFix(fb.path, retried);
+              const finalContent = localFixed.fixes.length > 0 ? localFixed.content : retried;
+              const verr = runValidation2(fb.path, finalContent);
+              if (verr) {
+                send({ type: "status", message: `⚠️ Retry of ${fileName} still invalid (${verr.message}) — keeping placeholder.` });
+                continue;
+              }
+              const idx = writtenFiles.findIndex((w) => w.path === fb.path);
+              if (idx >= 0) (writtenFiles[idx] as any) = { path: fb.path, content: finalContent, isFallback: false };
+              send({ type: "file", path: fb.path, content: finalContent });
+              send({ type: "status", message: `✨ ${fileName} successfully regenerated on retry.` });
+              retrySucceeded++;
+            } catch (retryErr) {
+              const msg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+              send({ type: "status", message: `⚠️ Retry of ${fileName} failed (${msg}) — keeping placeholder.` });
+            }
+          }
+
+          if (retrySucceeded > 0) {
+            send({
+              type: "status",
+              message: `🎉 Auto-retry recovered ${retrySucceeded}/${fallbackCount} placeholder${retrySucceeded === 1 ? "" : "s"}.`,
+            });
+          }
+        } else if (fallbackCount >= 4) {
+          send({
+            type: "status",
+            message: `⚠️ ${fallbackCount} files failed to compile cleanly — skipping auto-retry to avoid token waste. Try simplifying your request, then ask me to "fix [filename]" for individual placeholders.`,
+          });
+        }
+        // ═══ End Layer 6 ═══
+
         send({
           type: "done",
           summary: (() => {
