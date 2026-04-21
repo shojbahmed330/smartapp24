@@ -59,7 +59,31 @@ function nextModel(current: string): string | null {
   return FALLBACK_MODELS[idx + 1] ?? null;
 }
 
-const MOBILE_RULES = `
+// ═══ FREEDOM MODE ═══
+// When true, the AI is given creative freedom: NO data contract, NO interaction
+// validator, NO smoke-test, NO feature-coverage / screen-completeness rules.
+// We only keep what prevents crashes: TSX syntax check, import resolution,
+// auto-fix, and light type check. Flip back to false to re-enable all the
+// guard rails (contract.ts / interactions.ts / flowtrace.ts and the strict
+// MOBILE_RULES below). All the call sites read this single flag, so nothing
+// else needs to be touched to toggle.
+const FREEDOM_MODE = true;
+
+const MOBILE_RULES = FREEDOM_MODE
+  ? `
+Build a complete, native-feeling mobile React app for the user's exact request.
+- The preview already supplies the phone frame and full-height root; do not create another device frame or desktop page.
+- Use the whole available area naturally. Root can use w-full min-h-full or h-full; avoid fixed 280/580 wrappers.
+- Make it FEEL like a real native mobile app: touch-friendly controls, comfortable spacing, mobile-style navigation.
+- Use Tailwind utility classes; CDN Tailwind is preloaded.
+- Allowed imports only: react, react-dom, lucide-react, framer-motion, and relative local imports.
+- Never use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, image URLs, or @/ aliases.
+- Entry is /src/App.tsx with a default export.
+- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
+- Hooks only at component top level. Functional components only.
+- Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined.
+`
+  : `
 Build a complete, native-feeling mobile React app for the user's exact request.
 - The preview already supplies the phone frame and full-height root; do not create another device frame or desktop page.
 - Use the whole available area naturally. Root can use w-full min-h-full or h-full; avoid fixed 280/580 wrappers.
@@ -739,7 +763,8 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
         // the "_mock.default is undefined" / shape-mismatch class of bugs.
         // Skip in targeted-fix and resume modes (we keep existing shape there).
         let dataContract: DataContract | null = null;
-        const mockFileInPlan = mode === "generate" && !targetedFix && !isResume
+        // FREEDOM_MODE: skip data-contract derivation entirely. Re-enable by flipping the flag.
+        const mockFileInPlan = (!FREEDOM_MODE && mode === "generate" && !targetedFix && !isResume)
           ? findMockFilePath(fileList)
           : null;
 
@@ -1492,7 +1517,8 @@ RULES:
           // After Babel passes, statically check that buttons/tabs aren't dead.
           // For tab bars + App.tsx errors are blocking — try ONE rewrite to fix.
           // For other files we only emit a warning status (don't block shipping).
-          if (!usedFallback) {
+          // FREEDOM_MODE: skip the interaction validator entirely.
+          if (!FREEDOM_MODE && !usedFallback) {
             const ix = validateInteractions(f.path, content);
             const ixErrs = ix.filter((i) => i.severity === "error");
             const ixWarns = ix.filter((i) => i.severity === "warn");
@@ -1620,7 +1646,8 @@ RULES:
         // conditional screen rendering → mock data consumption. If the chain is
         // broken, ask the AI to fix the SINGLE most-responsible file (usually
         // App.tsx) — one targeted rewrite, capped at 1 attempt.
-        if (mode === "generate" && writtenFiles.length >= 2) {
+        // FREEDOM_MODE: skip the post-generation smoke trace entirely.
+        if (!FREEDOM_MODE && mode === "generate" && writtenFiles.length >= 2) {
           const filesForTrace = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
           const contractKeys = dataContract ? dataContract.keys.map((k) => k.name) : [];
           let flowIssues = smokeTraceFlow(filesForTrace, contractKeys);
