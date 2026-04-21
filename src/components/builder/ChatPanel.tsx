@@ -1,11 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
 import { ChatHeader } from "./ChatHeader";
 import { ChatMessage } from "./ChatMessage";
+import { ChatMessageSkeleton } from "./Skeletons";
 import { type FileChange } from "./FileDiffCard";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
 
@@ -127,12 +127,12 @@ export const ChatPanel = ({
           <motion.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex gap-2.5"
+            transition={{ duration: 0.18 }}
           >
-            <div className="shrink-0 size-7 rounded-md bg-gradient-primary border border-primary/30 flex items-center justify-center shadow-[0_0_12px_hsl(var(--primary)/0.3)]">
-              <Bot size={13} className="text-background" />
-            </div>
-            <div className="flex-1 max-w-[85%] bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] rounded-lg px-3.5 py-3">
+            {/* Skeleton bubble while waiting for the first token, then a thin
+                streaming indicator inside it once content begins to flow. */}
+            <ChatMessageSkeleton />
+            <div className="mt-2 pl-10">
               <StreamingIndicator />
             </div>
           </motion.div>

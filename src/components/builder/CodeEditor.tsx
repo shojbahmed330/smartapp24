@@ -1,6 +1,11 @@
-import Editor from "@monaco-editor/react";
+import { lazy, Suspense } from "react";
 import { FileCode } from "lucide-react";
 import type { ProjectFile } from "@/lib/store";
+import { CodeEditorSkeleton } from "./Skeletons";
+
+// Monaco is ~2MB — keep it out of the initial bundle. It only loads when a user
+// actually opens a file in the Builder.
+const Editor = lazy(() => import("@monaco-editor/react").then((m) => ({ default: m.default })));
 
 const langFor = (path: string) => {
   if (path.endsWith(".tsx") || path.endsWith(".ts")) return "typescript";
@@ -35,22 +40,25 @@ export const CodeEditor = ({
         {file.path}
       </div>
       <div className="flex-1 min-h-0">
-        <Editor
-          height="100%"
-          path={file.path}
-          language={langFor(file.path)}
-          value={file.content}
-          onChange={(v) => onChange(v ?? "")}
-          theme="vs-dark"
-          options={{
-            fontSize: 13,
-            minimap: { enabled: false },
-            scrollBeyondLastLine: false,
-            padding: { top: 12 },
-            fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-            smoothScrolling: true,
-          }}
-        />
+        <Suspense fallback={<CodeEditorSkeleton />}>
+          <Editor
+            height="100%"
+            path={file.path}
+            language={langFor(file.path)}
+            value={file.content}
+            onChange={(v) => onChange(v ?? "")}
+            theme="vs-dark"
+            loading={<CodeEditorSkeleton />}
+            options={{
+              fontSize: 13,
+              minimap: { enabled: false },
+              scrollBeyondLastLine: false,
+              padding: { top: 12 },
+              fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+              smoothScrolling: true,
+            }}
+          />
+        </Suspense>
       </div>
     </div>
   );
