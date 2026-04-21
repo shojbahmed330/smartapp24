@@ -60,6 +60,7 @@ const AdminShop = () => {
 
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
+  const [fraudCount, setFraudCount] = useState(0);
   const [editingMethod, setEditingMethod] = useState<PaymentMethod | (Omit<PaymentMethod, "id"> & { id?: string }) | null>(null);
 
   useEffect(() => {
@@ -86,10 +87,19 @@ const AdminShop = () => {
     setPendingCount(count ?? 0);
   };
 
+  const refreshFraudCount = async () => {
+    const { count } = await supabase
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("needs_review", true);
+    setFraudCount(count ?? 0);
+  };
+
   useEffect(() => {
     if (isAdmin) {
       refreshMethods();
       refreshPendingCount();
+      refreshFraudCount();
     }
   }, [isAdmin]);
 
