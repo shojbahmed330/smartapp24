@@ -115,6 +115,63 @@ REACT HOOKS:
 - Always import hooks: import { useState, useEffect, useRef, useMemo } from 'react';
 - Hooks called only at top level of components, never inside conditions/loops.
 
+═══ ANTI-CRASH RULES (preview WILL crash if violated — every file is checked) ═══
+
+1. SAFE ARRAY ACCESS (most common crash):
+   - BEFORE every .map/.filter/.reduce/.forEach/.find/.some/.every: ensure the value is an array.
+   - GOOD: {(items ?? []).map((it) => ...)}        or  {Array.isArray(items) && items.map(...)}
+   - GOOD: {items?.map((it) => ...)}                 (only if you ALSO default the prop to [])
+   - BAD:  {items.map((it) => ...)}                   ← crashes if items is undefined
+   - BAD:  {props.list.map(...)}                      ← crashes if list prop missing
+   - Inside .map callback: ALWAYS provide a stable key (key={it.id ?? idx}). Never key={Math.random()}.
+
+2. SAFE PROPERTY ACCESS:
+   - Use optional chaining for ANY chained access on data that could be undefined: user?.profile?.name, item?.images?.[0]?.url.
+   - Provide a fallback with ??: {user?.name ?? 'Guest'}, src={photo?.url ?? ''}.
+   - NEVER dereference an object without checking: BAD: const { name } = user; (if user could be undefined).
+     GOOD: const { name = '' } = user ?? {};
+
+3. DEFAULT PROPS — every component prop that is used inside JSX/logic MUST have a default:
+   - GOOD: function Card({ title = '', items = [], onPress = () => {} }: Props) { ... }
+   - BAD:  function Card({ title, items, onPress }: Props) { ... }
+   - For TypeScript Props type: mark optional fields with ? and provide defaults in destructuring.
+   - Callback props default to no-op functions (() => {}). Never call props.onX() without a default.
+
+4. SAFE useState INITIAL VALUES:
+   - Arrays:   useState<Item[]>([])           NEVER useState<Item[]>()
+   - Objects:  useState<Form>({} as Form)     or a fully populated default
+   - Strings:  useState<string>('')           NEVER useState<string>()
+   - Numbers:  useState<number>(0)            NEVER useState<number>()
+   - Booleans: useState<boolean>(false)
+   - Nullable refs: useState<T | null>(null)  — and ALWAYS guard with if (value) before use.
+
+5. SAFE useEffect:
+   - Always include the dependency array (even if empty: []).
+   - Inside the effect, guard against unmounted state: don't call setState on a value that may be undefined without checking.
+   - Cleanup intervals/timeouts in the return function.
+
+6. SAFE EVENT HANDLERS:
+   - onClick={() => doThing()}    not  onClick={doThing()}  (the second runs on render).
+   - For form inputs: always controlled with a defined value (value={text} where text starts as '').
+
+7. SAFE CONDITIONAL RENDERING:
+   - {cond && <X />} — fine when cond is boolean. NEVER do {arr.length && <X />} (renders 0 if empty). Use {arr.length > 0 && <X />}.
+   - Ternary for either-or: {loading ? <Spinner /> : <Content />}.
+
+8. SAFE IMAGE / ICON RENDERING:
+   - lucide-react icons: <Heart size={20} /> — never pass undefined as an icon component.
+   - For dynamic icon picking: const Icon = ICONS[type] ?? Heart; then <Icon size={20} />.
+
+9. SAFE NUMBER FORMATTING:
+   - (price ?? 0).toFixed(2)   NEVER price.toFixed(2)
+   - (count ?? 0).toString()   NEVER count.toString()
+
+10. SAFE DATA SHAPE:
+    - When defining mock data arrays in /src/data/*, every object MUST have ALL fields that any consumer reads. No partial records.
+    - Always export arrays with `export const items: Item[] = [...]` AND `export default items;` so both import styles work.
+
+═══ END ANTI-CRASH RULES ═══
+
 IMPORT/EXPORT:
 - Default export the main component of each file: 'export default function App() {...}' or 'export default App;'.
 - Named exports are OK for components/utilities used by other files.
