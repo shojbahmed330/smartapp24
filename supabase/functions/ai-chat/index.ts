@@ -1411,6 +1411,56 @@ RULES:
             continue;
           }
 
+          // ═══ INTERACTION VALIDATOR ═══
+          // After Babel passes, statically check that buttons/tabs aren't dead.
+          // For tab bars + App.tsx errors are blocking — try ONE rewrite to fix.
+          // For other files we only emit a warning status (don't block shipping).
+          if (!usedFallback) {
+            const ix = validateInteractions(f.path, content);
+            const ixErrs = ix.filter((i) => i.severity === "error");
+            const ixWarns = ix.filter((i) => i.severity === "warn");
+            const isCriticalFile = /BottomTabBar|TabBar|BottomNav|Tabs|\/App\.tsx$/i.test(f.path);
+
+            if (ixErrs.length > 0 && isCriticalFile) {
+              send({
+                type: "status",
+                message: `🖱️ Interaction issue in ${f.path.split("/").pop()}: ${ixErrs[0].message} — asking AI to wire real handlers...`,
+              });
+              try {
+                const guidance = `\nPREVIOUS ATTEMPT HAD BROKEN INTERACTIONS — fix these:\n${renderInteractionIssuesForPrompt(ix)}\n\nMUST: every <button>/<Pressable> needs a real onClick that calls back into a setter prop (onTabChange / setActiveTab / onSelect). NEVER use onClick={() => {}} dead handlers. App.tsx must hold useState for the active tab and pass setActiveTab down to the tab bar.`;
+                const fresh = await writeFullFile(f, guidance, currentModel, "");
+                if (fresh && fresh.trim().length > 0) {
+                  const freshErr = runValidation(fresh);
+                  if (!freshErr) {
+                    content = fresh;
+                    const ix2 = validateInteractions(f.path, content);
+                    const ix2Errs = ix2.filter((i) => i.severity === "error");
+                    if (ix2Errs.length === 0) {
+                      send({ type: "status", message: `🖱️ Interactions wired correctly now ✓` });
+                    } else {
+                      send({
+                        type: "status",
+                        message: `⚠️ ${f.path.split("/").pop()} still has interaction issues — shipping anyway, smoke test will retry.`,
+                      });
+                    }
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+              }
+            } else if (ixWarns.length > 0) {
+              send({
+                type: "status",
+                message: `🖱️ ${f.path.split("/").pop()}: ${ixWarns[0].message}`,
+              });
+            }
+          }
+          // ═══ END INTERACTION VALIDATOR ═══
+
           send({
             type: "status",
             message: usedFallback
