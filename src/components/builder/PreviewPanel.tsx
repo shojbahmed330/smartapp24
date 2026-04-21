@@ -199,11 +199,12 @@ function buildPreviewHtml(files: ProjectFile[]): string {
 <html>
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=5,user-scalable=yes,viewport-fit=cover" />
 <style>
   *,*::before,*::after{box-sizing:border-box}
-  html,body,#root{height:100%;margin:0;padding:0;overflow:hidden}
-  body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+  html,body,#root{height:100%;margin:0;padding:0}
+  html{overflow:hidden;-webkit-text-size-adjust:100%}
+  body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overscroll-behavior:none;touch-action:pan-x pan-y pinch-zoom;-webkit-touch-callout:default}
   button,input,textarea,select{font-family:inherit}
   button{cursor:pointer}
   img{max-width:100%;display:block}

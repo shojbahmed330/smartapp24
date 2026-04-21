@@ -7,6 +7,7 @@ import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/builder/ChatPanel";
 import { FileTree } from "@/components/builder/FileTree";
+import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
 import { PreviewPanel } from "@/components/builder/PreviewPanel";
 import {
@@ -528,20 +529,39 @@ const Builder = () => {
                 )}
                 {mobileView === "code" && (
                   <div className="h-full flex flex-col bg-[hsl(var(--bg-subtle))]">
-                    <div className="h-32 shrink-0 border-b border-[hsl(0_0%_100%/0.06)]">
-                      <FileTree
-                        files={project.files}
-                        activePath={activePath}
-                        onSelect={setActivePath}
-                        onAction={handleFileAction}
-                      />
-                    </div>
+                    <MobileFileTreeDrawer
+                      files={project.files}
+                      activePath={activePath}
+                      onSelect={setActivePath}
+                      onAction={handleFileAction}
+                    />
                     <div className="flex-1 min-h-0">
                       <CodeEditor file={activeFile} onChange={handleFileChange} />
                     </div>
                   </div>
                 )}
-                {mobileView === "preview" && <PreviewPanel files={project.files} />}
+                {mobileView === "preview" && (
+                  <div className="h-full relative">
+                    <PreviewPanel files={project.files} />
+                    {/* Floating "Chat with AI" FAB — quick jump back to chat without losing preview position */}
+                    <motion.button
+                      initial={{ opacity: 0, scale: 0.6, y: 20 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      transition={{ type: "spring", stiffness: 380, damping: 24, delay: 0.15 }}
+                      whileTap={{ scale: 0.92 }}
+                      onClick={() => {
+                        haptic("medium");
+                        setMobileView("chat");
+                      }}
+                      className="absolute right-4 bottom-4 z-30 size-14 rounded-full bg-gradient-primary text-background shadow-[0_10px_28px_-8px_hsl(var(--primary)/0.7),0_0_0_1px_hsl(var(--primary)/0.3)] flex items-center justify-center active:scale-95"
+                      style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+                      aria-label="Chat with AI"
+                    >
+                      <MessageSquare size={22} />
+                      <span className="absolute -top-1 -right-1 size-3 rounded-full bg-success ring-2 ring-[hsl(var(--bg-subtle))]" />
+                    </motion.button>
+                  </div>
+                )}
               </motion.div>
             </AnimatePresence>
           </motion.div>
