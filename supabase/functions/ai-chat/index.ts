@@ -1167,11 +1167,11 @@ RULES:
             break;
           }
 
-          // (Layer 3) Smart Fallback — AI exhausted retries. Drop in a rich,
-          // informative stub so the preview keeps working AND the user sees
-          // exactly which surface needs another try. Saves ~1 full rewrite call.
+          // Smart Fallback disabled — user prefers the AI to write real code.
+          // If generation fails, we skip the file (preserving last-known-good or nothing)
+          // so the user can ask the AI to retry it without placeholders polluting the project.
           let usedFallback = false;
-          if (err) {
+          if (err && ENABLE_SMART_FALLBACK) {
             const label = err.kind === "import" ? "import error" : "syntax error";
             const deterministic = buildDeterministicFallback(f.path, f.purpose);
             if (deterministic) {
