@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity, ShieldAlert } from "lucide-react";
 import { UserManagement } from "@/components/admin/UserManagement";
 import { CreditTransactionsLog } from "@/components/admin/CreditTransactionsLog";
 import { PromoCodesManager } from "@/components/admin/PromoCodesManager";
@@ -9,6 +9,7 @@ import { OrdersManager } from "@/components/admin/OrdersManager";
 import { PackagesManager } from "@/components/admin/PackagesManager";
 import { SettingsManager } from "@/components/admin/SettingsManager";
 import { InvoicesManager } from "@/components/admin/InvoicesManager";
+import { FraudReview } from "@/components/admin/FraudReview";
 import { NotificationBell } from "@/components/NotificationBell";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -59,6 +60,7 @@ const AdminShop = () => {
 
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
+  const [fraudCount, setFraudCount] = useState(0);
   const [editingMethod, setEditingMethod] = useState<PaymentMethod | (Omit<PaymentMethod, "id"> & { id?: string }) | null>(null);
 
   useEffect(() => {
@@ -85,10 +87,19 @@ const AdminShop = () => {
     setPendingCount(count ?? 0);
   };
 
+  const refreshFraudCount = async () => {
+    const { count } = await supabase
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("needs_review", true);
+    setFraudCount(count ?? 0);
+  };
+
   useEffect(() => {
     if (isAdmin) {
       refreshMethods();
       refreshPendingCount();
+      refreshFraudCount();
     }
   }, [isAdmin]);
 
@@ -204,6 +215,14 @@ const AdminShop = () => {
                   </span>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="fraud" className="gap-1.5 whitespace-nowrap relative">
+                <ShieldAlert size={14} /> Fraud
+                {fraudCount > 0 && (
+                  <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-red-500 text-white animate-pulse">
+                    {fraudCount}
+                  </span>
+                )}
+              </TabsTrigger>
               <TabsTrigger value="users" className="gap-1.5 whitespace-nowrap">
                 <Users size={14} /> Users
               </TabsTrigger>
@@ -246,6 +265,10 @@ const AdminShop = () => {
 
           <TabsContent value="orders" className="mt-6">
             <OrdersManager />
+          </TabsContent>
+
+          <TabsContent value="fraud" className="mt-6">
+            <FraudReview />
           </TabsContent>
 
           <TabsContent value="packages" className="mt-6">

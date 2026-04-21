@@ -262,6 +262,51 @@ export type Database = {
         }
         Relationships: []
       }
+      order_flags: {
+        Row: {
+          created_at: string
+          details: Json | null
+          flag_type: Database["public"]["Enums"]["fraud_flag_type"]
+          id: string
+          order_id: string
+          reason: string
+          resolution_note: string | null
+          resolved: boolean
+          resolved_at: string | null
+          resolved_by: string | null
+          severity: Database["public"]["Enums"]["activity_severity"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          details?: Json | null
+          flag_type: Database["public"]["Enums"]["fraud_flag_type"]
+          id?: string
+          order_id: string
+          reason?: string
+          resolution_note?: string | null
+          resolved?: boolean
+          resolved_at?: string | null
+          resolved_by?: string | null
+          severity?: Database["public"]["Enums"]["activity_severity"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          details?: Json | null
+          flag_type?: Database["public"]["Enums"]["fraud_flag_type"]
+          id?: string
+          order_id?: string
+          reason?: string
+          resolution_note?: string | null
+          resolved?: boolean
+          resolved_at?: string | null
+          resolved_by?: string | null
+          severity?: Database["public"]["Enums"]["activity_severity"]
+          user_id?: string
+        }
+        Relationships: []
+      }
       orders: {
         Row: {
           admin_notes: string | null
@@ -270,7 +315,10 @@ export type Database = {
           created_at: string
           credits: number
           crypto_currency: string | null
+          device_fingerprint: string | null
           id: string
+          ip_address: string | null
+          needs_review: boolean
           package_id: string
           package_name: string
           payment_method: Database["public"]["Enums"]["payment_method_type"]
@@ -280,10 +328,12 @@ export type Database = {
           refund_reason: string | null
           refunded_at: string | null
           refunded_credits: number | null
+          risk_score: number
           sender_account: string | null
           status: Database["public"]["Enums"]["order_status"]
           transaction_id: string | null
           updated_at: string
+          user_agent: string | null
           user_id: string
         }
         Insert: {
@@ -293,7 +343,10 @@ export type Database = {
           created_at?: string
           credits: number
           crypto_currency?: string | null
+          device_fingerprint?: string | null
           id?: string
+          ip_address?: string | null
+          needs_review?: boolean
           package_id: string
           package_name: string
           payment_method: Database["public"]["Enums"]["payment_method_type"]
@@ -303,10 +356,12 @@ export type Database = {
           refund_reason?: string | null
           refunded_at?: string | null
           refunded_credits?: number | null
+          risk_score?: number
           sender_account?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           transaction_id?: string | null
           updated_at?: string
+          user_agent?: string | null
           user_id: string
         }
         Update: {
@@ -316,7 +371,10 @@ export type Database = {
           created_at?: string
           credits?: number
           crypto_currency?: string | null
+          device_fingerprint?: string | null
           id?: string
+          ip_address?: string | null
+          needs_review?: boolean
           package_id?: string
           package_name?: string
           payment_method?: Database["public"]["Enums"]["payment_method_type"]
@@ -326,10 +384,12 @@ export type Database = {
           refund_reason?: string | null
           refunded_at?: string | null
           refunded_credits?: number | null
+          risk_score?: number
           sender_account?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           transaction_id?: string | null
           updated_at?: string
+          user_agent?: string | null
           user_id?: string
         }
         Relationships: []
@@ -757,6 +817,7 @@ export type Database = {
         }
         Returns: string
       }
+      admin_fraud_stats: { Args: never; Returns: Json }
       admin_get_activity_alerts: { Args: never; Returns: Json }
       admin_get_analytics: { Args: never; Returns: Json }
       admin_list_activity: {
@@ -810,6 +871,29 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_list_flagged_orders: {
+        Args: { _limit?: number; _resolved?: boolean }
+        Returns: {
+          amount: number
+          created_at: string
+          display_name: string
+          flag_count: number
+          flag_types: string[]
+          flags: Json
+          ip_address: string
+          max_severity: Database["public"]["Enums"]["activity_severity"]
+          needs_review: boolean
+          order_id: string
+          package_name: string
+          payment_method: Database["public"]["Enums"]["payment_method_type"]
+          risk_score: number
+          sender_account: string
+          status: Database["public"]["Enums"]["order_status"]
+          transaction_id: string
+          user_email: string
+          user_id: string
+        }[]
+      }
       admin_list_users: {
         Args: never
         Returns: {
@@ -830,6 +914,14 @@ export type Database = {
       admin_refund_order: {
         Args: { _order_id: string; _reason?: string }
         Returns: undefined
+      }
+      admin_resolve_flag: {
+        Args: { _flag_id: string; _note?: string }
+        Returns: undefined
+      }
+      admin_resolve_order_flags: {
+        Args: { _note?: string; _order_id: string }
+        Returns: number
       }
       admin_set_ban: {
         Args: { _ban: boolean; _reason?: string; _user_id: string }
@@ -922,6 +1014,14 @@ export type Database = {
         | "ai_usage"
         | "promo_bonus"
         | "signup_bonus"
+      fraud_flag_type:
+        | "duplicate_txid"
+        | "repeat_account"
+        | "repeat_ip"
+        | "velocity"
+        | "banned_user"
+        | "mismatched_account"
+        | "high_risk_score"
       order_status: "pending" | "approved" | "rejected" | "refunded"
       payment_method_type: "bkash" | "nagad" | "rocket" | "crypto"
       promo_discount_type: "percent" | "flat"
@@ -1062,6 +1162,15 @@ export const Constants = {
         "ai_usage",
         "promo_bonus",
         "signup_bonus",
+      ],
+      fraud_flag_type: [
+        "duplicate_txid",
+        "repeat_account",
+        "repeat_ip",
+        "velocity",
+        "banned_user",
+        "mismatched_account",
+        "high_risk_score",
       ],
       order_status: ["pending", "approved", "rejected", "refunded"],
       payment_method_type: ["bkash", "nagad", "rocket", "crypto"],
