@@ -1316,7 +1316,7 @@ RULES:
             }
           }
 
-
+          // Simplified validation: only Babel parse. Import/type/smoke errors
           // surface at runtime (caught by the preview's auto-heal pipeline).
           const runValidation = (c: string): ValidationError | null =>
             validateCode(f.path, c);
