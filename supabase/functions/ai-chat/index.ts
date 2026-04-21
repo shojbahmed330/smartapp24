@@ -33,18 +33,24 @@ import {
   renderFlowIssuesForPrompt,
 } from "./flowtrace.ts";
 
+// ═══ RAW MODE (NUCLEAR) ═══
+// When true, EVERYTHING extra is bypassed: blueprints, validators
+// (Babel/import/typecheck), autofix, localfix, contract checks, interaction
+// checks, smoke trace, fallback retries. Whatever the AI returns is streamed
+// straight to the preview as-is. Only thing kept: extracting the code block
+// from the AI response (so we don't write markdown fences to disk).
+// Flip back to false to re-enable all guard rails.
+const RAW_MODE = true;
+
 // ═══ RAW_MODE wrappers ═══
-// When RAW_MODE is true (set below), every guard-rail helper becomes a no-op so
-// whatever the AI generates is streamed straight to the preview. The original
+// When RAW_MODE is true, every guard-rail helper becomes a no-op so whatever
+// the AI generates is streamed straight to the preview. The original
 // implementations are kept under the `_real` suffix so flipping RAW_MODE = false
 // instantly restores all guard rails.
-// NOTE: We re-declare these AFTER the RAW_MODE constant is defined further down,
-// so we just forward to wrapper functions here. The wrappers read RAW_MODE at
-// call time (not at module load) so the order is safe.
 const detectBlueprint = (...args: Parameters<typeof detectBlueprint_real>) =>
   RAW_MODE ? null : detectBlueprint_real(...args);
 const listBlueprintNames = () => (RAW_MODE ? "" : listBlueprintNames_real());
-const GENERIC_BLUEPRINT = ""; // RAW_MODE: never inject a generic skeleton.
+const GENERIC_BLUEPRINT = RAW_MODE ? "" : GENERIC_BLUEPRINT_real;
 const validateCode = (...args: Parameters<typeof validateCode_real>): ValidationError | null =>
   RAW_MODE ? null : validateCode_real(...args);
 const autoFix = (path: string, content: string) =>
@@ -61,6 +67,7 @@ const validateInteractions = (...args: Parameters<typeof validateInteractions_re
   RAW_MODE ? [] : validateInteractions_real(...args);
 const smokeTraceFlow = (...args: Parameters<typeof smokeTraceFlow_real>) =>
   RAW_MODE ? [] : smokeTraceFlow_real(...args);
+
 
 
 const corsHeaders = {
