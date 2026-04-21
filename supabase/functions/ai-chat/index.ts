@@ -1220,14 +1220,32 @@ RULES:
                 controller.close();
                 return;
               }
-              send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
-              continue;
+              const deterministic = buildDeterministicFallback(f.path, f.purpose);
+              if (deterministic) {
+                content = deterministic;
+                send({
+                  type: "status",
+                  message: `🛟 Gateway failed for ${f.path.split("/").pop()} — inserted safe fallback file.`,
+                });
+              } else {
+                send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
+                continue;
+              }
             }
           }
         
           if (!content) {
-            send({ type: "status", message: `⚠️ Empty content for ${f.path}, skipping` });
-            continue;
+            const deterministic = buildDeterministicFallback(f.path, f.purpose);
+            if (deterministic) {
+              content = deterministic;
+              send({
+                type: "status",
+                message: `🛟 ${f.path.split("/").pop()} returned empty output — inserted safe fallback file.`,
+              });
+            } else {
+              send({ type: "status", message: `⚠️ Empty content for ${f.path}, skipping` });
+              continue;
+            }
           }
 
           // ---- Pipeline: (k) auto-fix → (validator) syntax → (validator) imports → (j) light type check ----
@@ -1348,7 +1366,22 @@ RULES:
 
           if (err) {
             const label = err.kind === "import" ? "import error" : "syntax error";
-            // (t) Remember this failure so the snapshot warns the model on subsequent files.
+            const deterministic = buildDeterministicFallback(f.path, f.purpose);
+            if (deterministic) {
+              const fallbackErr = runValidation(deterministic);
+              if (!fallbackErr) {
+                content = deterministic;
+                err = null;
+                send({
+                  type: "status",
+                  message: `🛟 ${f.path.split("/").pop()} still had a ${label} — replaced with a validated fallback so generation can continue.`,
+                });
+              }
+            }
+          }
+
+          if (err) {
+            const label = err.kind === "import" ? "import error" : "syntax error";
             recentErrors.push({ path: f.path, message: err.message, line: err.line });
             send({
               type: "status",
