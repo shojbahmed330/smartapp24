@@ -515,6 +515,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
                 srcDoc={html}
                 onLoad={() => setIframeLoaded(true)}
                 className="h-full w-full border-0 bg-black"
+                style={{ touchAction: "pan-x pan-y pinch-zoom" }}
               />
               <div
                 className="absolute bottom-1 left-1/2 z-50 -translate-x-1/2 rounded-full bg-white/70"
@@ -525,12 +526,13 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
         ) : (
           <div className="h-full w-full max-w-5xl overflow-hidden rounded-lg border border-[hsl(0_0%_100%/0.08)] shadow-2xl">
             <iframe
-                key={`desktop-${PREVIEW_RUNTIME_VERSION}-${reloadKey}-${files.length}`}
+              key={`desktop-${PREVIEW_RUNTIME_VERSION}-${reloadKey}-${files.length}`}
               title="preview-desktop"
               sandbox="allow-scripts allow-same-origin"
               srcDoc={html}
               onLoad={() => setIframeLoaded(true)}
               className="h-full w-full border-0 bg-black"
+              style={{ touchAction: "pan-x pan-y pinch-zoom" }}
             />
           </div>
         )}
