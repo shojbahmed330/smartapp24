@@ -396,7 +396,10 @@ const Builder = () => {
       style={{ height: "var(--app-height, 100dvh)" }}
     >
       {/* Top bar — responsive: compact on mobile, full on desktop */}
-      <header className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2">
+      <header
+        className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2 pt-safe"
+        style={{ paddingLeft: "max(0.5rem, env(safe-area-inset-left))", paddingRight: "max(0.5rem, env(safe-area-inset-right))" }}
+      >
         <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
           <Link
             to="/dashboard"
@@ -597,22 +600,41 @@ const Builder = () => {
                       transition={{ type: "spring", stiffness: 380, damping: 30 }}
                     />
                   )}
+                  {/* Active glow halo — subtle, GPU-cheap (radial gradient, not blur) */}
+                  {active && (
+                    <motion.span
+                      layoutId="mobile-tab-glow"
+                      className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[60%] size-12 rounded-full pointer-events-none"
+                      style={{
+                        background:
+                          "radial-gradient(circle, hsl(var(--primary) / 0.22) 0%, transparent 70%)",
+                      }}
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                      aria-hidden
+                    />
+                  )}
                   <motion.span
-                    animate={{ scale: active ? 1.1 : 1 }}
-                    transition={{ type: "spring", stiffness: 400, damping: 22 }}
+                    animate={{
+                      scale: active ? 1.22 : 1,
+                      y: active ? -1 : 0,
+                    }}
+                    transition={{ type: "spring", stiffness: 420, damping: 18 }}
+                    className="relative"
                   >
                     <Icon
                       size={18}
-                      className={active ? "text-primary" : "text-[hsl(var(--foreground-muted))]"}
+                      className={active ? "text-primary drop-shadow-[0_0_6px_hsl(var(--primary)/0.6)]" : "text-[hsl(var(--foreground-muted))]"}
                     />
                   </motion.span>
-                  <span
+                  <motion.span
+                    animate={{ opacity: active ? 1 : 0.7, scale: active ? 1 : 0.96 }}
+                    transition={{ duration: 0.15 }}
                     className={`text-[10px] font-medium ${
                       active ? "text-foreground" : "text-[hsl(var(--foreground-muted))]"
                     }`}
                   >
                     {label}
-                  </span>
+                  </motion.span>
                 </button>
               );
             })}
