@@ -485,7 +485,7 @@ const Builder = () => {
       >
         <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
           <Link
-            to="/builder"
+            to="/dashboard"
             className="text-[hsl(var(--foreground-muted))] hover:text-foreground p-1.5 rounded-md hover:bg-[hsl(0_0%_100%/0.06)] transition-colors shrink-0"
             aria-label="Back to projects"
             title="Switch project"
