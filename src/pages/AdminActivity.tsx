@@ -47,7 +47,7 @@ const AdminActivity = () => {
       <header className="sticky top-0 z-30 backdrop-blur-xl bg-background/70 border-b border-[hsl(0_0%_100%/0.06)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <Button variant="ghost" size="icon-sm" onClick={() => navigate("/admin/shop")} aria-label="Back">
+            <Button variant="ghost" size="icon-sm" onClick={() => navigate("/admin")} aria-label="Back">
               <ArrowLeft size={16} />
             </Button>
             <div className="flex items-center gap-2 min-w-0">

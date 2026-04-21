@@ -138,8 +138,8 @@ const Builder = () => {
     loadProject(id).then((p) => {
       if (!p) {
         toast.error("Project not found");
-        // Send them back to the picker (not dashboard) so they can choose another.
-        navigate("/builder", { replace: true });
+        // Send them back to the picker (not projects list) so they can choose another.
+        navigate("/dashboard", { replace: true });
         return;
       }
       setProject(p);

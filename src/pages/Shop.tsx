@@ -249,7 +249,7 @@ const Shop = () => {
             </div>
             {isAdmin && (
               <Button asChild variant="secondary" size="sm">
-                <Link to="/admin/shop">
+                <Link to="/admin">
                   <ShieldCheck size={14} />
                   Admin
                 </Link>
