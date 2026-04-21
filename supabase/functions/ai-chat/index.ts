@@ -1542,7 +1542,17 @@ RULES:
 
         send({
           type: "done",
-          summary: `✅ Generated **${writtenFiles.length} files**:\n\n${writtenFiles.map((w) => `- \`${w.path}\``).join("\n")}\n\nCheck the live preview to see your app running.`,
+          summary: (() => {
+            const total = fileList.length;
+            const ok = writtenFiles.length;
+            const stubsKept = mode === "generate"
+              ? fileList.filter((f) => stubByPath.has(f.path) && !writtenFiles.some((w) => w.path === f.path)).length
+              : 0;
+            const header = stubsKept > 0
+              ? `✅ Generated **${ok}/${total} files** (real code) + **${stubsKept} placeholder${stubsKept === 1 ? "" : "s"}** kept as baseline.\n\nThe preview is fully working. Ask me to "fix [filename]" to retry any placeholder.`
+              : `✅ Generated **${ok} files**`;
+            return `${header}\n\n${writtenFiles.map((w) => `- \`${w.path}\``).join("\n")}\n\nCheck the live preview to see your app running.`;
+          })(),
         });
         controller.close();
       } catch (e) {
