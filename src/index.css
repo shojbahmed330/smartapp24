@@ -295,11 +295,21 @@
   }
 
   /* ─── Glass surfaces ──────────────────────────────────────────── */
+  /* Mobile / low-end Android: backdrop-blur is GPU-heavy and causes jank.
+     We use lighter blur on small screens and fall back to a solid surface
+     when the user has reduced-motion enabled (proxy for low-end devices). */
   .glass {
     background: var(--glass-bg);
     backdrop-filter: blur(20px) saturate(180%);
     -webkit-backdrop-filter: blur(20px) saturate(180%);
     border: 1px solid var(--glass-border);
+  }
+  @media (max-width: 767px) {
+    .glass {
+      background: hsl(240 8% 6% / 0.85);
+      backdrop-filter: blur(8px) saturate(140%);
+      -webkit-backdrop-filter: blur(8px) saturate(140%);
+    }
   }
 
   .glass-strong {
@@ -307,6 +317,13 @@
     backdrop-filter: blur(28px) saturate(200%);
     -webkit-backdrop-filter: blur(28px) saturate(200%);
     border: 1px solid var(--glass-border);
+  }
+  @media (max-width: 767px) {
+    .glass-strong {
+      background: hsl(240 8% 5% / 0.94);
+      backdrop-filter: blur(10px) saturate(150%);
+      -webkit-backdrop-filter: blur(10px) saturate(150%);
+    }
   }
 
   /* Navbar — strategic glass: light blur, blends with hero behind */
@@ -316,6 +333,13 @@
     -webkit-backdrop-filter: blur(16px) saturate(180%);
     border-bottom: 1px solid hsl(0 0% 100% / 0.06);
   }
+  @media (max-width: 767px) {
+    .glass-nav {
+      background: hsl(240 10% 3.5% / 0.92);
+      backdrop-filter: blur(6px) saturate(140%);
+      -webkit-backdrop-filter: blur(6px) saturate(140%);
+    }
+  }
 
   /* Modal/popover — readable on top of content */
   .glass-overlay {
@@ -324,6 +348,32 @@
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     border: 1px solid hsl(0 0% 100% / 0.1);
     box-shadow: var(--shadow-2xl);
+  }
+  @media (max-width: 767px) {
+    .glass-overlay {
+      background: hsl(240 8% 5% / 0.96);
+      backdrop-filter: blur(8px) saturate(140%);
+      -webkit-backdrop-filter: blur(8px) saturate(140%);
+    }
+  }
+
+  /* Reduced-motion / Save-Data: drop blur entirely — pure solid surfaces */
+  @media (prefers-reduced-motion: reduce) {
+    .glass, .glass-strong, .glass-nav, .glass-overlay {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: hsl(240 8% 6% / 0.98) !important;
+    }
+  }
+
+  /* Safe-area utility — for fixed/full-screen overlays on notched devices */
+  .pt-safe { padding-top: env(safe-area-inset-top); }
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+  .pl-safe { padding-left: env(safe-area-inset-left); }
+  .pr-safe { padding-right: env(safe-area-inset-right); }
+  .px-safe {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 
   /* ─── Surface tier helpers ────────────────────────────────────── */
