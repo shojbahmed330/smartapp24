@@ -623,7 +623,11 @@ ${planCtx}
 ${filesCtx}
 
 Return via the plan_files tool the FULL list of files to ${mode === "edit" ? (targetedFix ? "patch surgically (TARGETED FIX MODE)" : isResume ? "create (ONLY missing files — see RESUME MODE above)" : "update") : "create"}.
-${isResume || targetedFix ? "" : `For a NEW app generate AT LEAST ${minFiles} files. Required structure:
+${isResume || targetedFix
+  ? ""
+  : (FREEDOM_MODE
+      ? `For a NEW app, decide the file structure yourself based on what fits the user's request best. Always include /src/App.tsx as the entry. Use mobile-friendly layouts. Paths must start with / and be valid.`
+      : `For a NEW app generate AT LEAST ${minFiles} files. Required structure:
 - /src/App.tsx (entry, holds global state like cart/currentTab, switches screens)
 - /src/components/BottomTabBar.tsx
 - /src/components/TopBar.tsx
@@ -631,7 +635,7 @@ ${isResume || targetedFix ? "" : `For a NEW app generate AT LEAST ${minFiles} fi
 - /src/components/*.tsx (each reusable component listed in the blueprint)
 - /src/data/*.ts (mock data — products/posts/messages/etc., RICH realistic dataset)
 For EDIT: only files that need to change.
-Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`;
+Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.`;
 
         const listRes = await callGateway(apiKey, {
           model: MODEL,
