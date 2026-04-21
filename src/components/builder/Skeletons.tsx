@@ -1,10 +1,14 @@
+import { forwardRef } from "react";
 import { Skeleton } from "@/components/motion/Skeleton";
 
 /** Skeleton bubble that mimics a chat message while it streams in. */
-export const ChatMessageSkeleton = ({ side = "assistant" }: { side?: "user" | "assistant" }) => {
+export const ChatMessageSkeleton = forwardRef<
+  HTMLDivElement,
+  { side?: "user" | "assistant" }
+>(({ side = "assistant" }, ref) => {
   const isUser = side === "user";
   return (
-    <div className={`flex gap-2.5 ${isUser ? "flex-row-reverse" : ""}`}>
+    <div ref={ref} className={`flex gap-2.5 ${isUser ? "flex-row-reverse" : ""}`}>
       <Skeleton variant="circle" className="size-7 shrink-0 rounded-md" />
       <div
         className={`flex-1 max-w-[85%] rounded-lg px-3.5 py-3 space-y-2 ${
@@ -19,7 +23,8 @@ export const ChatMessageSkeleton = ({ side = "assistant" }: { side?: "user" | "a
       </div>
     </div>
   );
-};
+});
+ChatMessageSkeleton.displayName = "ChatMessageSkeleton";
 
 /** Full-screen Builder skeleton shown while route lazy-chunk + project load. */
 export const BuilderSkeleton = () => (
@@ -50,9 +55,12 @@ export const BuilderSkeleton = () => (
   </div>
 );
 
-/** Full-screen Monaco editor skeleton — shown while the heavy chunk loads. */
-export const CodeEditorSkeleton = () => (
-  <div className="h-full flex flex-col bg-[hsl(var(--bg-subtle))]">
+/**
+ * Full-screen Monaco editor skeleton — shown while the heavy chunk loads.
+ * forwardRef'd because Suspense's loading fallback receives a ref from Monaco's wrapper.
+ */
+export const CodeEditorSkeleton = forwardRef<HTMLDivElement>((_props, ref) => (
+  <div ref={ref} className="h-full flex flex-col bg-[hsl(var(--bg-subtle))]">
     <div className="px-4 py-2 border-b border-[hsl(0_0%_100%/0.06)] flex items-center gap-2">
       <Skeleton className="size-3 rounded" />
       <Skeleton className="h-3 w-48" />
@@ -69,4 +77,5 @@ export const CodeEditorSkeleton = () => (
       ))}
     </div>
   </div>
-);
+));
+CodeEditorSkeleton.displayName = "CodeEditorSkeleton";

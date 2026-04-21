@@ -1,3 +1,4 @@
+import { forwardRef } from "react";
 import { motion } from "framer-motion";
 import { FilePlus2, FilePen } from "lucide-react";
 import { getFileIcon } from "./file-icons";
@@ -17,29 +18,32 @@ type Props = {
   onOpen: (path: string) => void;
 };
 
-export const FileDiffList = ({ changes, existingPaths, activePath, onOpen }: Props) => {
-  if (changes.length === 0) return null;
+export const FileDiffList = forwardRef<HTMLDivElement, Props>(
+  ({ changes, existingPaths, activePath, onOpen }, ref) => {
+    if (changes.length === 0) return null;
 
-  // Dedupe by path (keep last occurrence)
-  const seen = new Map<string, FileChange>();
-  for (const c of changes) seen.set(c.path, c);
-  const list = Array.from(seen.values());
+    // Dedupe by path (keep last occurrence)
+    const seen = new Map<string, FileChange>();
+    for (const c of changes) seen.set(c.path, c);
+    const list = Array.from(seen.values());
 
-  return (
-    <div className="mt-2.5 space-y-1 not-prose">
-      {list.map((c, i) => (
-        <FileDiffCard
-          key={c.path}
-          change={c}
-          isNew={!existingPaths.has(c.path) || c.kind === "created"}
-          isActive={activePath === c.path}
-          onOpen={() => onOpen(c.path)}
-          delay={i * 0.04}
-        />
-      ))}
-    </div>
-  );
-};
+    return (
+      <div ref={ref} className="mt-2.5 space-y-1 not-prose">
+        {list.map((c, i) => (
+          <FileDiffCard
+            key={c.path}
+            change={c}
+            isNew={!existingPaths.has(c.path) || c.kind === "created"}
+            isActive={activePath === c.path}
+            onOpen={() => onOpen(c.path)}
+            delay={i * 0.04}
+          />
+        ))}
+      </div>
+    );
+  },
+);
+FileDiffList.displayName = "FileDiffList";
 
 const FileDiffCard = ({
   change,
