@@ -453,7 +453,9 @@ async function handleGenerateStream(
           ? targetedFix
             ? `\n\n═══ DOMAIN HINT: ${blueprint.name} ═══\nUse this only to understand the existing app domain. Do NOT expand scope, rebuild all screens, or create a fresh architecture.`
             : `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
-          : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`;
+          : targetedFix
+            ? "\n\n═══ TARGETED FIX DOMAIN HINT ═══\nNo new blueprint is needed. Infer the existing app from the current file summaries and patch only the bug."
+            : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`;
         const minFiles = blueprint?.minFiles ?? 5;
 
         // ---- Step 1: ask AI for the file list ----
@@ -488,7 +490,7 @@ ${planCtx}
 ${filesCtx}
 
 Return via the plan_files tool the FULL list of files to ${mode === "edit" ? (targetedFix ? "patch surgically (TARGETED FIX MODE)" : isResume ? "create (ONLY missing files — see RESUME MODE above)" : "update") : "create"}.
-${isResume ? "" : `For a NEW app generate AT LEAST ${minFiles} files. Required structure:
+${isResume || targetedFix ? "" : `For a NEW app generate AT LEAST ${minFiles} files. Required structure:
 - /src/App.tsx (entry, holds global state like cart/currentTab, switches screens)
 - /src/components/BottomTabBar.tsx
 - /src/components/TopBar.tsx
