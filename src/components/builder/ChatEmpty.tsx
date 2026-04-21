@@ -149,7 +149,7 @@ export const ChatEmpty = ({ onSelect }: Props) => {
       </div>
 
       {/* ─── Full starter prompts ─── */}
-      <div className="mt-6 w-full max_w-[460px]">
+      <div className="mt-6 w-full max-w-[460px]">
         <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[hsl(var(--foreground-subtle))] mb-2.5 text-left">
           ✨ Or start with a template
         </div>
