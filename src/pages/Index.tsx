@@ -3,6 +3,7 @@ import { ArrowRight, Bot, Code2, Eye, MessageSquare, Sparkles, Zap, Layers, Rock
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Navbar } from "@/components/Navbar";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 const features = [
   { icon: Bot, title: "Plan Mode", desc: "AI architects your app with screens, features and data models before writing a single line.", color: "from-cyan-400 to-blue-500" },
@@ -19,6 +20,14 @@ const steps = [
 ];
 
 const Index = () => {
+  const reduce = useReducedMotion();
+  // When motion is reduced (low-end device, save-data, OS preference), drop
+  // the in/out transitions entirely so we don't waste CPU/GPU.
+  const fade = (delay = 0) =>
+    reduce
+      ? { initial: false, animate: { opacity: 1, y: 0 } }
+      : { initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 }, transition: { delay } };
+
   return (
     <div className="min-h-[100dvh] bg-background overflow-x-hidden">
       <Navbar />
@@ -26,7 +35,8 @@ const Index = () => {
       {/* Hero */}
       <section className="relative pt-24 sm:pt-32 pb-16 sm:pb-24 px-4 sm:px-6">
         <div className="absolute inset-0 grid-bg opacity-20 pointer-events-none" />
-        <div className="absolute top-1/4 left-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-primary/20 rounded-full blur-3xl animate-pulse-glow" />
+        {/* Heavy blur orbs are GPU-expensive — skip the pulse animation on low-end */}
+        <div className={`absolute top-1/4 left-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-primary/20 rounded-full blur-3xl ${reduce ? "" : "animate-pulse-glow"}`} />
         <div className="absolute top-1/3 right-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-accent/20 rounded-full blur-3xl" />
 
         <div className="relative max-w-5xl mx-auto text-center">
