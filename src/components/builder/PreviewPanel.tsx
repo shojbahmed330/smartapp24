@@ -367,9 +367,19 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   useEffect(() => {
     const handler = (e: MessageEvent) => {
       if (e.data && typeof e.data === "object" && "__preview_error" in e.data) {
-        const msg = String((e.data as any).__preview_error);
-        setErrorMsg(msg);
-        window.dispatchEvent(new CustomEvent("preview-error", { detail: msg }));
+        const raw = (e.data as any).__preview_error;
+        // Payload is { message, stack, componentStack } (object) or string fallback.
+        const detail =
+          typeof raw === "string"
+            ? { message: raw, stack: raw, componentStack: "" }
+            : {
+                message: String(raw?.message ?? ""),
+                stack: String(raw?.stack ?? raw?.message ?? ""),
+                componentStack: String(raw?.componentStack ?? ""),
+              };
+        setErrorMsg(detail.stack || detail.message);
+        // Builder.tsx auto-heal listens for this event.
+        window.dispatchEvent(new CustomEvent("preview-error", { detail }));
       }
     };
     window.addEventListener("message", handler);
