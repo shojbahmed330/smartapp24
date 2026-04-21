@@ -772,6 +772,30 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
           console.error("file list parse error", e);
         }
 
+        if (isResume && fallbackPaths.length > 0) {
+          const planned = new Set(fileList.map((f) => f.path));
+          const repairEntries = resumeRepairPaths
+            .filter((path) => !planned.has(path))
+            .map((path) => {
+              const existing = fallbackExistingFiles.find((ef: any) => ef.path === path);
+              const base = path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "file";
+              return {
+                path,
+                purpose: `Replace the current baseline placeholder for ${base} with real production code that matches the existing app structure.`,
+              };
+            });
+          fileList = [...repairEntries, ...fileList];
+        }
+
+        if (isResume && realExistingPathsList.length > 0) {
+          const realSet = new Set(realExistingPathsList);
+          fileList = fileList.filter((f) => !realSet.has(f.path));
+        }
+
+        const deduped = new Map<string, { path: string; purpose: string }>();
+        for (const f of fileList) deduped.set(f.path, f);
+        fileList = Array.from(deduped.values());
+
         if (fileList.length === 0) {
           send({ type: "error", message: "AI did not return any files. Try again." });
           controller.close();
