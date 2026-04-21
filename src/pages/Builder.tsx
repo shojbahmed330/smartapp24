@@ -467,6 +467,8 @@ const Builder = () => {
       className="flex flex-col bg-background overflow-hidden"
       style={{ height: "var(--app-height, 100dvh)" }}
     >
+      {/* Network resilience banner — surfaces offline / slow-link state. */}
+      <NetworkStatusBanner queuedCount={queue.length} />
       {/* Top bar — responsive: compact on mobile, full on desktop */}
       <header
         className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2 pt-safe"
