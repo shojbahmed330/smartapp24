@@ -11,6 +11,7 @@ import { AuthProvider } from "./hooks/useAuth";
 import { PageTransition } from "./components/motion/PageTransition";
 import { useViewportHeight } from "./hooks/useViewportHeight";
 import { BuilderSkeleton } from "./components/builder/Skeletons";
+import { MaintenanceGate } from "./components/MaintenanceGate";
 
 // Builder + Dashboard ship Monaco, framer animations, code-block libs etc.
 // Splitting them dramatically shrinks the initial bundle (great for mobile data).
@@ -43,6 +44,7 @@ const App = () => (
         <AuthProvider>
           <ViewportSetup>
           <PageTransition>
+            <MaintenanceGate>
             <Suspense fallback={<RouteLoading />}>
               <Routes>
                 <Route path="/" element={<Index />} />
@@ -57,6 +59,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            </MaintenanceGate>
           </PageTransition>
           </ViewportSetup>
         </AuthProvider>
