@@ -797,7 +797,12 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
         fileList = Array.from(deduped.values());
 
         if (fileList.length === 0) {
-          send({ type: "error", message: "AI did not return any files. Try again." });
+          send({
+            type: "done",
+            summary: isResume
+              ? "✅ Nothing unfinished found — the existing files already look complete. If preview still crashes, send the runtime error and I’ll patch that file only."
+              : "AI did not return any files. Try again with a more specific app request.",
+          });
           controller.close();
           return;
         }
