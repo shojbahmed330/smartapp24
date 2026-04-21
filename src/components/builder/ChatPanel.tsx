@@ -141,7 +141,7 @@ export const ChatPanel = ({
       <ChatInput
         value={input}
         onChange={setInput}
-        onSubmit={submit}
+        onSubmit={handleSubmit}
         loading={loading}
         isFirst={isFirst}
       />
