@@ -145,6 +145,29 @@ export const ChatPanel = ({
         )}
       </div>
 
+      {/* Retry banner — appears when the last AI request failed (network or server). */}
+      <AnimatePresence>
+        {lastFailed && onRetry && !loading && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18 }}
+            className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive"
+          >
+            <AlertCircle className="size-4 shrink-0" />
+            <span className="flex-1 truncate">Last request failed.</span>
+            <button
+              onClick={onRetry}
+              className="inline-flex items-center gap-1 rounded-md bg-destructive/20 hover:bg-destructive/30 px-2.5 py-1 font-medium min-h-[32px] transition-colors"
+            >
+              <RotateCcw className="size-3.5" />
+              Retry
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Input */}
       <ChatInput
         value={input}
