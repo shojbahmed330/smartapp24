@@ -336,6 +336,9 @@ function isGeneratedFallbackContent(content: string | null | undefined): boolean
 
 const RESUME_REPAIR_BATCH_SIZE = 4;
 const ENABLE_BASELINE_STUBS = false;
+// When true, failed AI generations get replaced with a "Coming soon" placeholder.
+// User prefers AI to write real code instead, so we skip placeholders entirely.
+const ENABLE_SMART_FALLBACK = false;
 
 function extractMentionedPaths(userMessage: string, existingPaths: string[] = []): string[] {
   const found = new Set<string>();
@@ -1015,32 +1018,14 @@ RULES:
                 controller.close();
                 return;
               }
-              const deterministic = buildDeterministicFallback(f.path, f.purpose);
-              if (deterministic) {
-                content = deterministic;
-                send({
-                  type: "status",
-                  message: `🛟 Gateway failed for ${f.path.split("/").pop()} — inserted safe fallback file.`,
-                });
-              } else {
-                send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
-                continue;
-              }
+              send({ type: "status", message: `⚠️ Skipped ${f.path.split("/").pop()} (gateway error) — ask me to retry it.` });
+              continue;
             }
           }
         
           if (!content) {
-            const deterministic = buildDeterministicFallback(f.path, f.purpose);
-            if (deterministic) {
-              content = deterministic;
-              send({
-                type: "status",
-                message: `🛟 ${f.path.split("/").pop()} returned empty output — inserted safe fallback file.`,
-              });
-            } else {
-              send({ type: "status", message: `⚠️ Empty content for ${f.path}, skipping` });
-              continue;
-            }
+            send({ type: "status", message: `⚠️ Empty output for ${f.path.split("/").pop()} — skipping. Ask me to retry it.` });
+            continue;
           }
 
           // ---- Pipeline: (k) auto-fix → (validator) syntax → (validator) imports → (j) light type check ----
@@ -1182,11 +1167,11 @@ RULES:
             break;
           }
 
-          // (Layer 3) Smart Fallback — AI exhausted retries. Drop in a rich,
-          // informative stub so the preview keeps working AND the user sees
-          // exactly which surface needs another try. Saves ~1 full rewrite call.
+          // Smart Fallback disabled — user prefers the AI to write real code.
+          // If generation fails, we skip the file (preserving last-known-good or nothing)
+          // so the user can ask the AI to retry it without placeholders polluting the project.
           let usedFallback = false;
-          if (err) {
+          if (err && ENABLE_SMART_FALLBACK) {
             const label = err.kind === "import" ? "import error" : "syntax error";
             const deterministic = buildDeterministicFallback(f.path, f.purpose);
             if (deterministic) {
