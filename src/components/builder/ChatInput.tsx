@@ -563,20 +563,20 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
               </div>
 
               <button
-                onClick={submit}
-                disabled={loading || (!value.trim() && attachments.length === 0)}
-                aria-label="Send message"
+                onClick={loading ? onStop : submit}
+                disabled={loading ? !onStop : !value.trim() && attachments.length === 0}
+                aria-label={loading ? "Stop generation" : "Send message"}
+                title={loading ? "Stop generation" : "Send"}
                 className={cn(
                   "relative size-8 rounded-full flex items-center justify-center transition-all duration-200",
-                  "bg-gradient-to-br from-primary to-[hsl(var(--primary-glow,var(--primary)))]",
-                  "shadow-[0_0_16px_-2px_hsl(var(--primary)/0.5)]",
-                  "hover:scale-105 hover:shadow-[0_0_24px_-2px_hsl(var(--primary)/0.7)]",
-                  "active:scale-95",
+                  loading
+                    ? "bg-destructive text-destructive-foreground shadow-[0_0_16px_-2px_hsl(var(--destructive)/0.6)] hover:scale-105 hover:shadow-[0_0_24px_-2px_hsl(var(--destructive)/0.8)] active:scale-95"
+                    : "bg-gradient-to-br from-primary to-[hsl(var(--primary-glow,var(--primary)))] shadow-[0_0_16px_-2px_hsl(var(--primary)/0.5)] hover:scale-105 hover:shadow-[0_0_24px_-2px_hsl(var(--primary)/0.7)] active:scale-95",
                   "disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:shadow-none",
                 )}
               >
                 {loading ? (
-                  <Loader2 size={14} className="text-background animate-spin" />
+                  <Square size={11} className="text-destructive-foreground fill-current" />
                 ) : (
                   <Send size={13} className="text-background -translate-x-px translate-y-px" />
                 )}
