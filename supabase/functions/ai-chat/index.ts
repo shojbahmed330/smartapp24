@@ -69,6 +69,16 @@ function nextModel(current: string): string | null {
 // else needs to be touched to toggle.
 const FREEDOM_MODE = true;
 
+// ═══ RAW MODE (NUCLEAR) ═══
+// When true, EVERYTHING extra is bypassed: blueprints, validators
+// (Babel/import/typecheck), autofix, localfix, contract checks, interaction
+// checks, smoke trace, fallback retries. Whatever the AI returns is streamed
+// straight to the preview as-is. Only thing kept: extracting the code block
+// from the AI response (so we don't write markdown fences to disk).
+// Flip back to false to re-enable all guard rails.
+const RAW_MODE = true;
+
+
 const MOBILE_RULES = FREEDOM_MODE
   ? `
 Build a complete, native-feeling mobile React app for the user's exact request.
