@@ -12,6 +12,7 @@ import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
 import { PreviewPanel } from "@/components/builder/PreviewPanel";
+import { BuilderProjectPicker } from "@/components/builder/BuilderProjectPicker";
 import { UserMenu } from "@/components/UserMenu";
 import {
   ResizablePanelGroup,
@@ -137,7 +138,8 @@ const Builder = () => {
     loadProject(id).then((p) => {
       if (!p) {
         toast.error("Project not found");
-        navigate("/dashboard");
+        // Send them back to the picker (not dashboard) so they can choose another.
+        navigate("/builder", { replace: true });
         return;
       }
       setProject(p);
