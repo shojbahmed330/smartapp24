@@ -335,6 +335,7 @@ const Builder = () => {
               handleSend((text || "(see attachments)") + attachBlock + modeHint);
             }}
             loading={loading}
+            onStop={handleStop}
             existingPaths={new Set(project.files.map((f) => f.path))}
             activePath={activePath}
             onOpenFile={(path) => {
