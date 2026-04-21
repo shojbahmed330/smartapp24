@@ -1520,9 +1520,17 @@ RULES:
           if (err) {
             const label = err.kind === "import" ? "import error" : "syntax error";
             recentErrors.push({ path: f.path, message: err.message, line: err.line });
+            // Layer 2: Last-Known-Good cache. We never emit a `file` event for a broken file,
+            // so the client keeps the previous valid version (edit mode) or the stub (generate mode).
+            const fileName = f.path.split("/").pop();
+            const keptMsg = mode === "edit" && existingByPath.has(f.path)
+              ? `❌ ${fileName} still has a ${label} (${err.message}). Kept the previous working version — preview is intact.`
+              : stubByPath.has(f.path)
+                ? `❌ ${fileName} still has a ${label} (${err.message}). Kept the baseline stub — preview is intact.`
+                : `❌ ${fileName} still has a ${label} (${err.message}). Skipping to next file.`;
             send({
               type: "status",
-              message: `❌ ${f.path.split("/").pop()} still has a ${label} (${err.message}). Skipping to next file.`,
+              message: keptMsg,
             });
             continue;
           }
