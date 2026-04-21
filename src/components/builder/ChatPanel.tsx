@@ -58,6 +58,8 @@ export const ChatPanel = ({
   activePath,
   onOpenFile,
   projectFiles = [],
+  lastFailed,
+  onRetry,
 }: Props) => {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
