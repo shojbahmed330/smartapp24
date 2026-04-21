@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { UserMenu } from "@/components/UserMenu";
+import { NotificationBell } from "@/components/NotificationBell";
 
 type Package = {
   id: string;
@@ -239,6 +240,7 @@ const Shop = () => {
                 </Link>
               </Button>
             )}
+            <NotificationBell />
             <UserMenu variant="compact" />
           </div>
         </div>
