@@ -269,15 +269,34 @@ async function callGateway(apiKey: string, body: any) {
 // ---- Raw-text extraction helpers ----
 // Pull a code block out of an AI markdown response. Handles ```tsx, ```ts, ```jsx, ```js, ```css, ```html, or plain ```.
 // Returns the code WITHOUT the fences. If no fenced block, returns the trimmed input as-is.
+// Strip leaked patch-instruction marker comments that the AI sometimes copies
+// verbatim from our diff-patch prompt example (e.g. "// new code that REPLACES
+// lines 12-23 (inclusive) of the original file"). These are never valid in a
+// generated source file and confuse the user.
+function stripPatchMarkerComments(code: string): string {
+  if (!code) return code;
+  return code
+    .split("\n")
+    .filter((ln) => {
+      const t = ln.trim();
+      if (!t.startsWith("//")) return true;
+      if (/new code that REPLACES lines/i.test(t)) return false;
+      if (/new single-line replacement for line/i.test(t)) return false;
+      if (/of the original file\b/i.test(t) && /REPLACES|replacement/i.test(t)) return false;
+      return true;
+    })
+    .join("\n");
+}
+
 function extractCodeBlock(raw: string): string {
   if (!raw) return "";
   const text = raw.trim();
   // Match the FIRST fenced block (greedy on body, lazy not needed because we anchor end fence on its own line or end)
   const fenceRe = /```(?:tsx|ts|jsx|js|javascript|typescript|css|html|json)?\s*\r?\n([\s\S]*?)```/;
   const m = text.match(fenceRe);
-  if (m && m[1]) return m[1].replace(/\s+$/g, "") + "\n";
+  if (m && m[1]) return stripPatchMarkerComments(m[1].replace(/\s+$/g, "")) + "\n";
   // No fence — strip leading/trailing prose lines that obviously aren't code
-  return text + (text.endsWith("\n") ? "" : "\n");
+  return stripPatchMarkerComments(text) + (text.endsWith("\n") ? "" : "\n");
 }
 
 // Extract a numbered patch block from a raw AI reply. Expected format:
