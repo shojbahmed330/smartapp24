@@ -38,13 +38,12 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>`;
 
 const ENTRY_INDEX = `import React from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
+import App from "./src/App";
 
 const container = document.getElementById("root");
 if (container) {
@@ -71,8 +70,8 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   if (!map["/src/App.tsx"] && !map["/src/App.jsx"] && !map["/src/App.ts"] && !map["/src/App.js"]) {
     map["/src/App.tsx"] = { code: DEFAULT_APP };
   }
-  // Sandpack's react-ts template needs an entry that mounts <App />.
-  map["/src/index.tsx"] = { code: ENTRY_INDEX };
+  // Sandpack's react-ts template uses a root entry file, not /src/index.tsx.
+  map["/index.tsx"] = { code: ENTRY_INDEX };
   // Inject Tailwind CDN via a custom index.html so generated apps using
   // Tailwind classes look right out-of-the-box.
   map["/public/index.html"] = { code: TAILWIND_INDEX_HTML };
