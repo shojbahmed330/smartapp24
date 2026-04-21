@@ -697,7 +697,7 @@ async function handleGenerateStream(
         const blueprintCtx = blueprint
           ? `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
           : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`;
-        const minFiles = blueprint?.minFiles ?? 7;
+        const minFiles = blueprint?.minFiles ?? 5;
 
         // ---- Step 1: ask AI for the file list ----
         send({
@@ -707,7 +707,7 @@ async function handleGenerateStream(
 
         // Detect resume intent — when set, planner must ONLY list MISSING files,
         // not re-plan the entire app from scratch.
-        const isResume = /RESUME REQUEST|\b(resume|continue from where|pick up where)\b/i.test(userMessage);
+        const isResume = /RESUME REQUEST|\b(resume|continue|keep going|continue from where|pick up where|where you stopped|finish|complete|next theke|start koro|ses korecho|shesh korecho)\b/i.test(userMessage);
         const existingPathsList = (files || []).map((ef: any) => ef.path);
         const fallbackExistingFiles = (files || []).filter((ef: any) => isGeneratedFallbackContent(ef.content));
         const fallbackPaths = orderResumeRepairPaths(fallbackExistingFiles.map((ef: any) => ef.path));
@@ -716,7 +716,7 @@ async function handleGenerateStream(
           .filter((ef: any) => !isGeneratedFallbackContent(ef.content))
           .map((ef: any) => ef.path);
         const resumeBlock = isResume && existingPathsList.length > 0
-          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThe previous generation was interrupted. These REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
+          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThis is NOT a new app request. Continue the SAME existing app. Do NOT create a fresh architecture.\n\nThese REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the current app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
           : "";
 
         const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
@@ -835,7 +835,9 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
 
         send({
           type: "status",
-          message: `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
+            message: isResume
+              ? `📋 Continuing with ${fileList.length} unfinished/missing files: ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`
+              : `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
         });
 
         // ---- Layer 2.5: Pre-generate STUBS for every planned file ----
