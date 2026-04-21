@@ -856,11 +856,21 @@ STRICT IMPORT RULES:
           model: string = MODEL,
           stateSnapshot: string = ""
         ): Promise<string> => {
+          // ── Inject the data contract into either the mock file or its consumers ──
+          let contractBlock = "";
+          if (dataContract) {
+            if (f.path === dataContract.filePath) {
+              contractBlock = `\n${renderContractForMockFile(dataContract)}\n`;
+            } else {
+              contractBlock = `\n${renderContractForConsumer(dataContract)}\n`;
+            }
+          }
+
           const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
 ${blueprintCtx}
 
 ${planCtx}
-
+${contractBlock}
 ${stateSnapshot}${buildReferenceBlock(f.path)}Files already written in this session (SUMMARIES — exports + prop signatures only):
 ${renderSummaries(writtenFiles) || "(none yet)"}
 
