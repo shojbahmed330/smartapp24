@@ -372,8 +372,11 @@ const Builder = () => {
         } else if (event.type === "error") {
           updateStatus(`❌ ${event.message}`);
           toast.error(event.message);
+          setLastFailed(text);
         }
       }, controller.signal);
+      // Stream completed cleanly — clear any prior failure.
+      setLastFailed(null);
     } catch (e: any) {
       if (e?.name === "AbortError" || /aborted/i.test(e?.message ?? "")) {
         // User stopped — leave whatever files were saved as-is.
@@ -387,13 +390,45 @@ const Builder = () => {
           );
         } catch {}
       } else {
-        toast.error(e.message || "AI request failed");
+        // Network / fetch failure — likely lost connection mid-stream. Queue if we
+        // went offline during the call, otherwise expose a Retry button.
+        if (!navigator.onLine) {
+          setQueue((q) => [...q, text]);
+          toast.warning("Connection lost — message re-queued for when you're back online.");
+        } else {
+          toast.error(e.message || "AI request failed", {
+            action: { label: "Retry", onClick: () => handleSend(text) },
+          });
+          setLastFailed(text);
+        }
       }
     } finally {
       abortRef.current = null;
       setLoading(false);
     }
   };
+
+  // ─── Reconnect: flush queued prompts FIFO ───
+  // When the browser reports it's back online and we have queued prompts and
+  // we're not mid-generation, send them one at a time.
+  useEffect(() => {
+    if (!network.online || queue.length === 0 || loading || !project) return;
+    const [next, ...rest] = queue;
+    setQueue(rest);
+    toast.success(`Back online — sending ${rest.length + 1} queued message${rest.length ? "s" : ""}…`);
+    handleSend(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [network.online, queue, loading, project]);
+
+  const handleRetry = useCallback(() => {
+    if (lastFailed) {
+      const text = lastFailed;
+      setLastFailed(null);
+      handleSend(text);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastFailed]);
+
 
   const handleFileChange = async (content: string) => {
     if (!project || !activePath) return;
