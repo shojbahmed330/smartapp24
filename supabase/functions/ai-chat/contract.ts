@@ -268,6 +268,101 @@ export function validateMockAgainstContract(
   return issues;
 }
 
+// ---------- Consumer (screen) validation: do screens use ONLY contract fields? ----------
+
+// Checks a non-mock file (a screen/component) against the contract. We look for
+// `mockData.<key>` or `<destructuredKey>.<field>` patterns and flag anything not
+// in the contract. Heuristic — best-effort, no AST. Returns issues; an empty
+// array means "looks fine".
+export function validateConsumerAgainstContract(
+  path: string,
+  content: string,
+  contract: DataContract
+): ContractIssue[] {
+  const issues: ContractIssue[] = [];
+  if (!content || content.trim().length === 0) return issues;
+
+  // Skip the mock file itself — it's validated separately.
+  if (path === contract.filePath) return issues;
+
+  // Only check files that actually import the mock data file. This keeps us
+  // from yelling about unrelated UI components.
+  const mockBaseName =
+    contract.filePath.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "mock";
+  const importsMock = new RegExp(
+    `import\\s+(?:[\\w*{}\\s,]+\\s+from\\s+)?['"][^'"]*${mockBaseName}['"]`,
+    "m"
+  ).test(content);
+  if (!importsMock) return issues;
+
+  const validKeys = new Set(contract.keys.map((k) => k.name));
+  const fieldsByKey = new Map<string, Set<string>>();
+  for (const k of contract.keys) {
+    fieldsByKey.set(k.name, new Set(k.fields.map((f) => f.name)));
+  }
+
+  // 1. Find `mockData.<key>` accesses (the mock data may be imported under any
+  // local name — capture the local identifier from the import line).
+  const importMatch = content.match(
+    new RegExp(
+      `import\\s+(?:(\\w+)|\\{\\s*([^}]+?)\\s*\\})\\s+from\\s+['"][^'"]*${mockBaseName}['"]`,
+      "m"
+    )
+  );
+  let localName: string | null = null;
+  if (importMatch) {
+    if (importMatch[1]) {
+      localName = importMatch[1]; // default import: `import mock from '...'`
+    } else if (importMatch[2]) {
+      // named import: `import { data as mock } from '...'` or `import { data } from '...'`
+      const first = importMatch[2].split(",")[0].trim();
+      const asMatch = first.match(/(\w+)\s+as\s+(\w+)/);
+      localName = asMatch ? asMatch[2] : first;
+    }
+  }
+
+  if (localName) {
+    const accessRe = new RegExp(`\\b${localName}\\??\\.(\\w+)`, "g");
+    const seen = new Set<string>();
+    let m: RegExpExecArray | null;
+    while ((m = accessRe.exec(content)) !== null) {
+      const key = m[1];
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!validKeys.has(key)) {
+        issues.push({
+          severity: "error",
+          message: `${path.split("/").pop()} accesses \`${localName}.${key}\` but \`${key}\` is not in the data contract. Valid keys: ${[...validKeys].join(", ")}.`,
+        });
+      }
+    }
+  }
+
+  // 2. Defensive-access guard for arrays. If a screen iterates a contract array
+  // key WITHOUT an Array.isArray guard or `?? []` fallback, warn (non-blocking).
+  for (const k of contract.keys) {
+    if (k.shape !== "array" || !localName) continue;
+    const usesKey = new RegExp(`\\b${localName}\\??\\.${k.name}\\b`).test(content);
+    if (!usesKey) continue;
+    const hasMapOrFor = new RegExp(`\\.${k.name}[?.]?\\s*\\.(map|forEach|filter|reduce|find|some|every)\\(`).test(
+      content
+    );
+    if (!hasMapOrFor) continue;
+    const hasGuard =
+      new RegExp(`Array\\.isArray\\(\\s*${localName}\\??\\.${k.name}\\s*\\)`).test(content) ||
+      new RegExp(`${localName}\\??\\.${k.name}\\s*\\?\\?\\s*\\[\\s*\\]`).test(content) ||
+      new RegExp(`${localName}\\??\\.${k.name}\\s*\\|\\|\\s*\\[\\s*\\]`).test(content);
+    if (!hasGuard) {
+      issues.push({
+        severity: "warn",
+        message: `${path.split("/").pop()} iterates \`${localName}.${k.name}\` without an Array.isArray / fallback guard — may crash if mock data is empty.`,
+      });
+    }
+  }
+
+  return issues;
+}
+
 // Identify the mock data file path among a planned file list.
 // Heuristics: look for /data/ in the path, or filenames like mock/mockData/data.
 export function findMockFilePath(files: { path: string }[]): string | null {
