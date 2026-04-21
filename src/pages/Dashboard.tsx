@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, Trash2, Sparkles, LogOut } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { Logo } from "@/components/Logo";
+import { UserMenu } from "@/components/UserMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -81,13 +82,7 @@ const Dashboard = () => {
       <header className="sticky top-0 z-10 glass-strong border-b border-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
           <Logo size="sm" />
-          <div className="flex items-center gap-2 sm:gap-3">
-            <span className="text-xs sm:text-sm text-muted-foreground hidden sm:block max-w-[180px] truncate">{user?.email}</span>
-            <Button variant="ghost" size="sm" onClick={onSignOut} className="px-2 sm:px-3">
-              <LogOut size={16} className="sm:mr-2" />
-              <span className="hidden sm:inline">Sign out</span>
-            </Button>
-          </div>
+          <UserMenu />
         </div>
       </header>
 
