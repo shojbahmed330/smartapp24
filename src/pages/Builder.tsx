@@ -40,8 +40,10 @@ const Builder = () => {
   const [rightView, setRightView] = useState<RightView>("preview");
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
+  const healHistoryRef = useRef<string[]>([]);
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const MAX_HEAL_ATTEMPTS = 3;
 
   const handleStop = () => {
     abortRef.current?.abort();
@@ -49,6 +51,66 @@ const Builder = () => {
     setLoading(false);
     toast.info("Generation stopped. Type 'continue' to resume from where it left off.");
   };
+
+  // Extract a probable culprit file path + line number from an error stack.
+  // We scan the stack for any path that matches one of the project's files.
+  const extractCulprit = (
+    text: string,
+    files: ProjectFile[]
+  ): { path: string | null; line: number | null; column: number | null } => {
+    if (!text) return { path: null, line: null, column: null };
+    const paths = files.map((f) => f.path);
+    // Normalize: remove leading slash for matching against bundler-style paths.
+    let bestMatch: { path: string; line: number | null; column: number | null } | null = null;
+    for (const p of paths) {
+      const needle = p.replace(/^\//, "");
+      const idx = text.indexOf(needle);
+      if (idx === -1) continue;
+      // Look for ":<line>:<col>" right after the path.
+      const tail = text.slice(idx + needle.length, idx + needle.length + 32);
+      const m = tail.match(/^:(\d+)(?::(\d+))?/);
+      const line = m ? parseInt(m[1], 10) : null;
+      const column = m && m[2] ? parseInt(m[2], 10) : null;
+      bestMatch = { path: p, line, column };
+      // Prefer the LAST mention (deepest stack frame is usually the culprit).
+    }
+    // Also scan the React componentStack for "in ComponentName (at File.tsx:12)".
+    const compStackRe = /\(at\s+([^\s:)]+):(\d+)(?::(\d+))?\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = compStackRe.exec(text))) {
+      const fileName = m[1];
+      const matchPath = paths.find((p) => p.endsWith(fileName) || p.endsWith("/" + fileName));
+      if (matchPath) {
+        bestMatch = { path: matchPath, line: parseInt(m[2], 10), column: m[3] ? parseInt(m[3], 10) : null };
+      }
+    }
+    return bestMatch ?? { path: null, line: null, column: null };
+  };
+
+  // Build a small numbered code window around the suspected culprit line.
+  const buildCodeWindow = (file: ProjectFile, line: number | null): string => {
+    if (!line) return "";
+    const lines = file.content.split("\n");
+    const start = Math.max(1, line - 6);
+    const end = Math.min(lines.length, line + 6);
+    return lines
+      .slice(start - 1, end)
+      .map((ln, i) => {
+        const n = start + i;
+        const marker = n === line ? ">>" : "  ";
+        return `${marker} ${String(n).padStart(4)} | ${ln}`;
+      })
+      .join("\n");
+  };
+
+  // Deterministic safe component used as a last-resort replacement when
+  // the AI cannot fix a file after MAX_HEAL_ATTEMPTS attempts.
+  const buildSafeFallbackForFile = (file: ProjectFile): string => {
+    const baseName = (file.path.split("/").pop() ?? "Component").replace(/\.[^.]+$/, "");
+    const componentName = baseName.replace(/[^a-zA-Z0-9]/g, "") || "SafePlaceholder";
+    return `import React from 'react';\n\nexport default function ${componentName}() {\n  return (\n    <div style={{ padding: 16, borderRadius: 12, background: '#fff7f7', border: '1px solid #ffd1d1', color: '#7a1f1f', fontSize: 13, lineHeight: 1.5 }}>\n      <div style={{ fontWeight: 600, marginBottom: 4 }}>⚠️ ${componentName} placeholder</div>\n      <div>The original file kept crashing — a safe placeholder is shown so the rest of the app can run. Ask the AI to rebuild this screen.</div>\n    </div>\n  );\n}\n`;
+  };
+
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
@@ -82,20 +144,82 @@ const Builder = () => {
     const handler = async (event: Event) => {
       const raw = (event as CustomEvent<any>).detail;
       // Accept both string (legacy) and { message, stack, componentStack } (new boundary payload).
-      const detail =
-        typeof raw === "string"
-          ? raw
-          : [raw?.message, raw?.stack, raw?.componentStack].filter(Boolean).join("\n\n");
-      if (!detail || !project || loading) return;
-      if (detail === lastHealedErrorRef.current) return;
-      if (healAttemptsRef.current >= 2) return;
-      lastHealedErrorRef.current = detail;
+      const message = typeof raw === "string" ? raw : String(raw?.message ?? "");
+      const stack = typeof raw === "string" ? raw : String(raw?.stack ?? "");
+      const componentStack = typeof raw === "string" ? "" : String(raw?.componentStack ?? "");
+      const detailKey = `${message}|${stack.slice(0, 200)}`;
+      if (!message && !stack) return;
+      if (!project || loading) return;
+      if (detailKey === lastHealedErrorRef.current) return;
+
+      // (3) After MAX attempts, swap the culprit file with a deterministic safe fallback.
+      if (healAttemptsRef.current >= MAX_HEAL_ATTEMPTS) {
+        const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
+        if (culprit.path) {
+          const file = project.files.find((f) => f.path === culprit.path);
+          if (file) {
+            const safe = buildSafeFallbackForFile(file);
+            try {
+              await updateFileContent(project.id, file.path, safe);
+              setProject((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      files: prev.files.map((f) => (f.path === file.path ? { ...f, content: safe } : f)),
+                    }
+                  : prev,
+              );
+              toast.warning(
+                `Auto-heal exhausted (${MAX_HEAL_ATTEMPTS} attempts) — replaced ${file.path.split("/").pop()} with a safe placeholder.`,
+              );
+            } catch (e) {
+              toast.error(`Auto-heal exhausted and fallback write failed: ${(e as Error).message}`);
+            }
+          } else {
+            toast.error(`Auto-heal exhausted (${MAX_HEAL_ATTEMPTS} attempts). Please fix manually.`);
+          }
+        } else {
+          toast.error(`Auto-heal exhausted (${MAX_HEAL_ATTEMPTS} attempts). Please fix manually.`);
+        }
+        // Reset so a NEW (different) error can trigger a fresh round.
+        lastHealedErrorRef.current = detailKey;
+        return;
+      }
+
+      lastHealedErrorRef.current = detailKey;
       healAttemptsRef.current += 1;
-      const trimmed = detail.length > 1800 ? detail.slice(0, 1800) + "…" : detail;
-      toast.info(`Auto-fixing preview error (attempt ${healAttemptsRef.current}/2)…`);
-      await handleSend(
-        `The live preview crashed with this runtime error. Please fix ONLY this error and keep all other behavior the same. Use the component stack to identify which file to patch.\n\nError details:\n${trimmed}`
+      healHistoryRef.current.push(message);
+
+      // (1) Find the culprit file + line so the AI patches one specific file.
+      const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
+      const culpritFile = culprit.path ? project.files.find((f) => f.path === culprit.path) : null;
+      const codeWindow = culpritFile ? buildCodeWindow(culpritFile, culprit.line) : "";
+      const previousAttempts =
+        healHistoryRef.current.length > 1
+          ? `\n\n═══ PREVIOUS HEAL ATTEMPTS (do NOT repeat the same fix) ═══\n${healHistoryRef.current
+              .slice(0, -1)
+              .map((m, i) => `Attempt ${i + 1}: ${m}`)
+              .join("\n")}`
+          : "";
+
+      const trimmedStack = stack.length > 1500 ? stack.slice(0, 1500) + "…" : stack;
+      const trimmedCompStack =
+        componentStack.length > 800 ? componentStack.slice(0, 800) + "…" : componentStack;
+
+      // (2) Targeted fix prompt — tells the AI EXACTLY which file & line to patch.
+      const targetBlock = culprit.path
+        ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file. Do NOT touch any other file. Do NOT re-plan the project.`
+        : `\n\n(Could not pinpoint the culprit file from the stack — fix the most likely file based on the error message.)`;
+
+      toast.info(
+        `Auto-fixing preview error (attempt ${healAttemptsRef.current}/${MAX_HEAL_ATTEMPTS})${
+          culprit.path ? ` — ${culprit.path.split("/").pop()}` : ""
+        }…`,
       );
+
+      const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- Add optional chaining / default values to fix the runtime crash.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
+
+      await handleSend(prompt);
     };
     window.addEventListener("preview-error", handler as EventListener);
     return () => window.removeEventListener("preview-error", handler as EventListener);
@@ -105,7 +229,9 @@ const Builder = () => {
   const resetHeal = () => {
     healAttemptsRef.current = 0;
     lastHealedErrorRef.current = "";
+    healHistoryRef.current = [];
   };
+
 
   const handleSend = async (text: string) => {
     if (!project) return;
