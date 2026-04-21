@@ -75,6 +75,25 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Ro
 button,input,textarea,select{font:inherit}
 `;
 
+const BROWSER_PREVIEW_HTML = `<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>${PREVIEW_RESET_CSS}</style>
+  </head>
+  <body>
+    <div id="preview-viewport">
+      <iframe
+        title="Live app preview"
+        src="about:blank"
+        style="width:100%;height:100%;border:0;background:#000;display:block;"
+      ></iframe>
+    </div>
+  </body>
+</html>`;
+
 const ENTRY_INDEX = `import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./src/App";
@@ -223,22 +242,23 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
         recompileMode: "delayed",
         recompileDelay: 400,
         classes: {
-          "sp-wrapper": "h-full w-full",
-          "sp-layout": "h-full w-full border-0",
-          "sp-preview-container": "h-full w-full bg-black",
-          "sp-preview-iframe": "h-full w-full bg-black",
+          "sp-wrapper": "!h-full !w-full !min-h-full",
+          "sp-layout": "!h-full !w-full !min-h-full !border-0",
+          "sp-preview": "!h-full !w-full !min-h-full",
+          "sp-preview-container": "!h-full !w-full !min-h-full !bg-black",
+          "sp-preview-iframe": "!h-full !w-full !min-h-full !bg-black",
         },
       }}
     >
       <SandpackErrorBridge onError={setErrorMsg} />
-      <SandpackLayout style={{ height: "100%", width: "100%", border: 0, borderRadius: 0 }}>
+      <SandpackLayout style={{ height: "100%", minHeight: "100%", width: "100%", border: 0, borderRadius: 0 }}>
         <SandpackPreview
           showOpenInCodeSandbox={false}
           showRefreshButton={false}
           showRestartButton={false}
           showNavigator={false}
           showSandpackErrorOverlay={false}
-          style={{ height: "100%", width: "100%", border: 0 }}
+          style={{ height: "100%", minHeight: "100%", width: "100%", border: 0, display: "flex" }}
         />
       </SandpackLayout>
     </SandpackProvider>
