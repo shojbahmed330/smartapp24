@@ -242,22 +242,23 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
         recompileMode: "delayed",
         recompileDelay: 400,
         classes: {
-          "sp-wrapper": "h-full w-full",
-          "sp-layout": "h-full w-full border-0",
-          "sp-preview-container": "h-full w-full bg-black",
-          "sp-preview-iframe": "h-full w-full bg-black",
+          "sp-wrapper": "!h-full !w-full !min-h-full",
+          "sp-layout": "!h-full !w-full !min-h-full !border-0",
+          "sp-preview": "!h-full !w-full !min-h-full",
+          "sp-preview-container": "!h-full !w-full !min-h-full !bg-black",
+          "sp-preview-iframe": "!h-full !w-full !min-h-full !bg-black",
         },
       }}
     >
       <SandpackErrorBridge onError={setErrorMsg} />
-      <SandpackLayout style={{ height: "100%", width: "100%", border: 0, borderRadius: 0 }}>
+      <SandpackLayout style={{ height: "100%", minHeight: "100%", width: "100%", border: 0, borderRadius: 0 }}>
         <SandpackPreview
           showOpenInCodeSandbox={false}
           showRefreshButton={false}
           showRestartButton={false}
           showNavigator={false}
           showSandpackErrorOverlay={false}
-          style={{ height: "100%", width: "100%", border: 0 }}
+          style={{ height: "100%", minHeight: "100%", width: "100%", border: 0, display: "flex" }}
         />
       </SandpackLayout>
     </SandpackProvider>
