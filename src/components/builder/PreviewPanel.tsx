@@ -176,15 +176,11 @@ function compileModule(source: string, filePath: string, fileMap: Record<string,
 
 function buildPreviewHtml(files: ProjectFile[]): string {
   const fileMap = buildFileMap(files);
-  let entryPath = ["/src/main.tsx", "/src/main.jsx", "/src/index.tsx", "/src/index.jsx"].find((path) => fileMap[path]);
-
-  if (!entryPath) {
-    fileMap["/src/__preview-entry.tsx"] = `import React from "react";
-import { createRoot } from "react-dom/client";
-import App from "./App";
-createRoot(document.getElementById("root")!).render(<App />);`;
-    entryPath = "/src/__preview-entry.tsx";
-  }
+  // (boundary) Always mount through our synthetic entry so the ErrorBoundary
+  // wraps the user's <App /> — even if they wrote their own main.tsx.
+  // We pick the App module path: explicit /src/App.tsx, else first /src/App.* found.
+  const appPath = ["/src/App.tsx", "/src/App.jsx", "/src/App.ts", "/src/App.js"].find((p) => fileMap[p])
+    ?? "/src/App.tsx";
 
   const styles = Object.entries(fileMap)
     .filter(([path]) => path.endsWith(".css"))
@@ -196,6 +192,8 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     .filter(([path]) => /\.(tsx|ts|jsx|js)$/.test(path))
     .map(([path, content]) => `${JSON.stringify(path)}: ${JSON.stringify(compileModule(content, path, fileMap))}`)
     .join(",\n");
+
+  const entryPath = appPath;
 
   return `<!DOCTYPE html>
 <html>
@@ -293,21 +291,66 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     return module.exports;
   }
 
-  function reportError(error) {
+  function reportError(error, info) {
+    const stack = (error && (error.stack || error.message)) || String(error);
+    const componentStack = (info && info.componentStack) || '';
+    const payload = { message: String((error && error.message) || error), stack: String(stack), componentStack: String(componentStack) };
+    try { parent.postMessage({ __preview_error: payload }, '*'); } catch (e) {}
+  }
+  function fatalError(error) {
     const msg = (error && (error.stack || error.message)) || String(error);
     document.getElementById('root').innerHTML =
       '<div class="__err"><div style="font-weight:600;color:#ff4d6d;margin-bottom:8px">⚠️ Preview runtime error</div>' +
       String(msg).replace(/[<>&]/g, (c) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])) +
       '</div>';
-    try { parent.postMessage({ __preview_error: String(msg) }, '*'); } catch (e) {}
+    reportError(error, null);
   }
-  window.addEventListener('error', (e) => reportError(e.error || e.message));
-  window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
+  window.addEventListener('error', (e) => fatalError(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => fatalError(e.reason));
+
+  // ── React ErrorBoundary so a crash in ONE screen doesn't blank the whole preview.
+  class PreviewErrorBoundary extends React.Component {
+    constructor(props) { super(props); this.state = { error: null, info: null }; }
+    static getDerivedStateFromError(error) { return { error: error }; }
+    componentDidCatch(error, info) {
+      this.setState({ error: error, info: info });
+      reportError(error, info);
+    }
+    render() {
+      if (this.state.error) {
+        const err = this.state.error;
+        const stack = (err && (err.stack || err.message)) || String(err);
+        return React.createElement(
+          'div',
+          { style: { padding: 16, height: '100%', overflow: 'auto', background: '#140811', color: '#ff7b9f', font: '12px/1.6 ui-monospace,monospace' } },
+          React.createElement('div', { style: { fontWeight: 600, color: '#ff4d6d', marginBottom: 8, fontSize: 13 } }, '⚠️ A screen crashed — auto-heal triggered'),
+          React.createElement('div', { style: { whiteSpace: 'pre-wrap', opacity: 0.85 } }, String(stack)),
+          React.createElement(
+            'button',
+            {
+              onClick: () => this.setState({ error: null, info: null }),
+              style: { marginTop: 12, padding: '6px 12px', borderRadius: 6, border: '1px solid #ff4d6d', background: 'transparent', color: '#ff4d6d', cursor: 'pointer', font: 'inherit' }
+            },
+            'Try again'
+          )
+        );
+      }
+      return this.props.children;
+    }
+  }
 
   try {
-    require(${JSON.stringify(entryPath)});
+    const entry = require(${JSON.stringify(entryPath)});
+    const App = entry && (entry.default || entry.App);
+    if (App && typeof App === 'function') {
+      const rootEl = document.getElementById('root');
+      const root = ReactDOM.createRoot(rootEl);
+      root.render(React.createElement(PreviewErrorBoundary, null, React.createElement(App)));
+    } else {
+      // Entry already self-mounted (e.g. main.tsx with createRoot) — nothing to do.
+    }
   } catch (error) {
-    reportError(error);
+    fatalError(error);
   }
 </script>
 </body>
@@ -324,9 +367,19 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   useEffect(() => {
     const handler = (e: MessageEvent) => {
       if (e.data && typeof e.data === "object" && "__preview_error" in e.data) {
-        const msg = String((e.data as any).__preview_error);
-        setErrorMsg(msg);
-        window.dispatchEvent(new CustomEvent("preview-error", { detail: msg }));
+        const raw = (e.data as any).__preview_error;
+        // Payload is { message, stack, componentStack } (object) or string fallback.
+        const detail =
+          typeof raw === "string"
+            ? { message: raw, stack: raw, componentStack: "" }
+            : {
+                message: String(raw?.message ?? ""),
+                stack: String(raw?.stack ?? raw?.message ?? ""),
+                componentStack: String(raw?.componentStack ?? ""),
+              };
+        setErrorMsg(detail.stack || detail.message);
+        // Builder.tsx auto-heal listens for this event.
+        window.dispatchEvent(new CustomEvent("preview-error", { detail }));
       }
     };
     window.addEventListener("message", handler);
