@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/builder/ChatPanel";
@@ -46,6 +48,11 @@ const Builder = () => {
   const [activePath, setActivePath] = useState<string>("");
   const [rightView, setRightView] = useState<RightView>("preview");
   const [mobileView, setMobileView] = useState<MobileView>("chat");
+  // Last failed prompt — Retry button in ChatInput re-fires it.
+  const [lastFailed, setLastFailed] = useState<string | null>(null);
+  // Offline send queue — flushed FIFO when the browser comes back online.
+  const [queue, setQueue] = useState<string[]>([]);
+  const network = useNetworkStatus();
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
   const healHistoryRef = useRef<string[]>([]);
@@ -245,6 +252,36 @@ const Builder = () => {
     if (!project) return;
     if (!text.startsWith("The live preview crashed")) resetHeal();
 
+    // ─── Offline queue ───
+    // If the browser is offline, push the prompt onto a queue + show a friendly
+    // assistant note. The queue is auto-flushed by the reconnect effect below.
+    if (!network.online) {
+      setQueue((q) => [...q, text]);
+      const note: ChatMessage = {
+        id: `queued-${Date.now()}`,
+        role: "assistant",
+        content: `📥 Queued — you're offline. I'll send "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}" as soon as you're back online.`,
+        mode: "chat",
+        createdAt: Date.now(),
+      };
+      setProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: [
+                ...prev.messages,
+                { id: `user-${Date.now()}`, role: "user", content: text, mode: "chat", createdAt: Date.now() },
+                note,
+              ],
+            }
+          : prev,
+      );
+      toast.warning("Offline — message queued", {
+        description: "It'll send automatically when your connection returns.",
+      });
+      return;
+    }
+
     const hasFiles = project.files.length > 0;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
 
@@ -335,8 +372,11 @@ const Builder = () => {
         } else if (event.type === "error") {
           updateStatus(`❌ ${event.message}`);
           toast.error(event.message);
+          setLastFailed(text);
         }
       }, controller.signal);
+      // Stream completed cleanly — clear any prior failure.
+      setLastFailed(null);
     } catch (e: any) {
       if (e?.name === "AbortError" || /aborted/i.test(e?.message ?? "")) {
         // User stopped — leave whatever files were saved as-is.
@@ -350,13 +390,45 @@ const Builder = () => {
           );
         } catch {}
       } else {
-        toast.error(e.message || "AI request failed");
+        // Network / fetch failure — likely lost connection mid-stream. Queue if we
+        // went offline during the call, otherwise expose a Retry button.
+        if (!navigator.onLine) {
+          setQueue((q) => [...q, text]);
+          toast.warning("Connection lost — message re-queued for when you're back online.");
+        } else {
+          toast.error(e.message || "AI request failed", {
+            action: { label: "Retry", onClick: () => handleSend(text) },
+          });
+          setLastFailed(text);
+        }
       }
     } finally {
       abortRef.current = null;
       setLoading(false);
     }
   };
+
+  // ─── Reconnect: flush queued prompts FIFO ───
+  // When the browser reports it's back online and we have queued prompts and
+  // we're not mid-generation, send them one at a time.
+  useEffect(() => {
+    if (!network.online || queue.length === 0 || loading || !project) return;
+    const [next, ...rest] = queue;
+    setQueue(rest);
+    toast.success(`Back online — sending ${rest.length + 1} queued message${rest.length ? "s" : ""}…`);
+    handleSend(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [network.online, queue, loading, project]);
+
+  const handleRetry = useCallback(() => {
+    if (lastFailed) {
+      const text = lastFailed;
+      setLastFailed(null);
+      handleSend(text);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastFailed]);
+
 
   const handleFileChange = async (content: string) => {
     if (!project || !activePath) return;
@@ -395,6 +467,8 @@ const Builder = () => {
       className="flex flex-col bg-background overflow-hidden"
       style={{ height: "var(--app-height, 100dvh)" }}
     >
+      {/* Network resilience banner — surfaces offline / slow-link state. */}
+      <NetworkStatusBanner queuedCount={queue.length} />
       {/* Top bar — responsive: compact on mobile, full on desktop */}
       <header
         className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2 pt-safe"
@@ -528,6 +602,8 @@ const Builder = () => {
                       setMobileView("code");
                     }}
                     projectFiles={project.files}
+                    lastFailed={lastFailed}
+                    onRetry={handleRetry}
                   />
                 )}
                 {mobileView === "code" && (
@@ -673,6 +749,8 @@ const Builder = () => {
                 setRightView("code");
               }}
               projectFiles={project.files}
+              lastFailed={lastFailed}
+              onRetry={handleRetry}
             />
           </ResizablePanel>
 

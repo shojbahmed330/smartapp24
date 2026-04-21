@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { RotateCcw, AlertCircle } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
@@ -22,6 +23,9 @@ type Props = {
   activePath?: string;
   onOpenFile?: (path: string) => void;
   projectFiles?: ProjectFile[];
+  // Network resilience: last failed prompt + retry handler.
+  lastFailed?: string | null;
+  onRetry?: () => void;
 };
 
 // Extract file paths mentioned in an assistant message.
@@ -54,6 +58,8 @@ export const ChatPanel = ({
   activePath,
   onOpenFile,
   projectFiles = [],
+  lastFailed,
+  onRetry,
 }: Props) => {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -138,6 +144,29 @@ export const ChatPanel = ({
           </motion.div>
         )}
       </div>
+
+      {/* Retry banner — appears when the last AI request failed (network or server). */}
+      <AnimatePresence>
+        {lastFailed && onRetry && !loading && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18 }}
+            className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive"
+          >
+            <AlertCircle className="size-4 shrink-0" />
+            <span className="flex-1 truncate">Last request failed.</span>
+            <button
+              onClick={onRetry}
+              className="inline-flex items-center gap-1 rounded-md bg-destructive/20 hover:bg-destructive/30 px-2.5 py-1 font-medium min-h-[32px] transition-colors"
+            >
+              <RotateCcw className="size-3.5" />
+              Retry
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Input */}
       <ChatInput
