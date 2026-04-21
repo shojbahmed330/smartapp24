@@ -12,12 +12,25 @@ import {
   Wand2,
   HelpCircle,
   Bug,
+  X,
+  FileText,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
+import type { ProjectFile } from "@/lib/store";
 
-type Mode = "build" | "chat";
+export type ChatMode = "build" | "chat";
+
+export type Attachment = {
+  id: string;
+  name: string;
+  kind: "file" | "image";
+  size: number;
+  content: string; // text content or data URL for images
+  mime?: string;
+};
 
 type SlashCmd = {
   cmd: string;
@@ -35,21 +48,37 @@ const SLASH_COMMANDS: SlashCmd[] = [
 ];
 
 const TOKEN_LIMIT = 4000;
+const MAX_FILE_SIZE = 1024 * 1024; // 1 MB
 
 type Props = {
   value: string;
   onChange: (v: string) => void;
-  onSubmit: () => void;
+  onSubmit: (payload: { text: string; mode: ChatMode; attachments: Attachment[] }) => void;
   loading: boolean;
   isFirst: boolean;
+  projectFiles?: ProjectFile[];
 };
 
-export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props) => {
-  const [mode, setMode] = useState<Mode>("build");
+// Speech Recognition (vendor-prefixed)
+const SpeechRecognition: any =
+  typeof window !== "undefined" &&
+  ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+
+export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst, projectFiles = [] }: Props) => {
+  const [mode, setMode] = useState<ChatMode>("build");
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
-  const taRef = useRef<HTMLTextAreaElement>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [recording, setRecording] = useState(false);
+  const [mentionState, setMentionState] = useState<{ query: string; start: number } | null>(null);
+  const [mentionIdx, setMentionIdx] = useState(0);
 
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<any>(null);
+
+  // ── Slash commands ─────────────────────────────────────────
   const showSlash = useMemo(() => {
     const t = value.trimStart();
     return t.startsWith("/") && !t.includes(" ") && !t.includes("\n");
@@ -61,11 +90,49 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
     return SLASH_COMMANDS.filter((s) => s.cmd.startsWith(q));
   }, [value, showSlash]);
 
-  useEffect(() => {
-    setSlashIdx(0);
-  }, [value]);
+  useEffect(() => setSlashIdx(0), [value]);
 
-  const tokenEstimate = Math.ceil(value.length / 4);
+  // ── Mentions: detect "@..." at caret ────────────────────────
+  const detectMention = (text: string, caret: number) => {
+    const before = text.slice(0, caret);
+    const m = /(?:^|\s)@([\w./-]*)$/.exec(before);
+    if (!m) return null;
+    return { query: m[1], start: caret - m[1].length - 1 };
+  };
+
+  const filteredMentions = useMemo(() => {
+    if (!mentionState) return [];
+    const q = mentionState.query.toLowerCase();
+    return projectFiles
+      .filter((f) => f.path.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [mentionState, projectFiles]);
+
+  useEffect(() => setMentionIdx(0), [mentionState?.query]);
+
+  const insertMention = (path: string) => {
+    if (!mentionState) return;
+    const before = value.slice(0, mentionState.start);
+    const after = value.slice(mentionState.start + 1 + mentionState.query.length);
+    const next = `${before}@${path} ${after}`;
+    onChange(next);
+    setMentionState(null);
+    requestAnimationFrame(() => taRef.current?.focus());
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const next = e.target.value;
+    onChange(next);
+    const caret = e.target.selectionStart ?? next.length;
+    setMentionState(detectMention(next, caret));
+  };
+
+  // ── Token counter ──────────────────────────────────────────
+  const attachmentTokens = useMemo(
+    () => attachments.reduce((sum, a) => sum + Math.ceil(a.content.length / 4), 0),
+    [attachments],
+  );
+  const tokenEstimate = Math.ceil(value.length / 4) + attachmentTokens;
   const tokenPct = tokenEstimate / TOKEN_LIMIT;
   const tokenColor =
     tokenPct > 0.95
@@ -74,9 +141,11 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
         ? "text-amber-400"
         : "text-[hsl(var(--foreground-subtle))]";
 
+  // ── Submit ─────────────────────────────────────────────────
   const submit = () => {
-    if (!value.trim() || loading) return;
-    onSubmit();
+    if ((!value.trim() && attachments.length === 0) || loading) return;
+    onSubmit({ text: value.trim(), mode, attachments });
+    setAttachments([]);
   };
 
   const applySlash = (cmd: string) => {
@@ -84,7 +153,31 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
     requestAnimationFrame(() => taRef.current?.focus());
   };
 
+  // ── Keyboard ───────────────────────────────────────────────
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Mention picker takes priority
+    if (mentionState && filteredMentions.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setMentionIdx((i) => (i + 1) % filteredMentions.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setMentionIdx((i) => (i - 1 + filteredMentions.length) % filteredMentions.length);
+        return;
+      }
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        insertMention(filteredMentions[mentionIdx].path);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMentionState(null);
+        return;
+      }
+    }
     if (showSlash && filteredSlash.length > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -113,14 +206,185 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
     }
   };
 
+  // ── Attachments ────────────────────────────────────────────
+  const handleFiles = async (files: FileList | null, kind: "file" | "image") => {
+    if (!files || files.length === 0) return;
+    const next: Attachment[] = [];
+    for (const f of Array.from(files)) {
+      if (f.size > MAX_FILE_SIZE) {
+        toast.error(`${f.name} is too large (max 1 MB)`);
+        continue;
+      }
+      try {
+        const content =
+          kind === "image"
+            ? await readAsDataURL(f)
+            : await readAsText(f);
+        next.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: f.name,
+          kind,
+          size: f.size,
+          content,
+          mime: f.type,
+        });
+      } catch {
+        toast.error(`Failed to read ${f.name}`);
+      }
+    }
+    if (next.length) {
+      setAttachments((prev) => [...prev, ...next]);
+      toast.success(`Attached ${next.length} ${kind === "image" ? "image" : "file"}${next.length > 1 ? "s" : ""}`);
+    }
+  };
+
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  // ── @ button: insert @ at caret to open picker ─────────────
+  const triggerMention = () => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.focus();
+    const caret = ta.selectionStart ?? value.length;
+    const needsSpace = caret > 0 && !/\s/.test(value[caret - 1] ?? "");
+    const insert = (needsSpace ? " " : "") + "@";
+    const next = value.slice(0, caret) + insert + value.slice(caret);
+    onChange(next);
+    requestAnimationFrame(() => {
+      const newCaret = caret + insert.length;
+      ta.setSelectionRange(newCaret, newCaret);
+      setMentionState({ query: "", start: newCaret - 1 });
+    });
+  };
+
+  // ── Voice (Web Speech API) ─────────────────────────────────
+  const toggleVoice = () => {
+    if (!SpeechRecognition) {
+      toast.error("Voice input not supported in this browser");
+      return;
+    }
+    if (recording) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    try {
+      const rec = new SpeechRecognition();
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.lang = "en-US";
+      let finalText = "";
+      rec.onresult = (e: any) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) finalText += r[0].transcript;
+          else interim += r[0].transcript;
+        }
+        const append = (finalText + interim).trim();
+        if (append) {
+          const base = value.replace(/\s*\[listening…\].*$/, "").trimEnd();
+          onChange(base + (base ? " " : "") + append);
+        }
+      };
+      rec.onend = () => setRecording(false);
+      rec.onerror = (e: any) => {
+        setRecording(false);
+        if (e.error !== "aborted" && e.error !== "no-speech") {
+          toast.error(`Voice error: ${e.error}`);
+        }
+      };
+      rec.start();
+      recognitionRef.current = rec;
+      setRecording(true);
+    } catch {
+      toast.error("Could not start voice input");
+    }
+  };
+
+  useEffect(() => () => recognitionRef.current?.stop?.(), []);
+
   const toolBtn =
     "p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed";
 
   return (
     <div className="px-3 pt-2 pb-3 bg-[hsl(var(--bg-subtle))] relative">
+      {/* Hidden file inputs */}
+      <input
+        ref={fileRef}
+        type="file"
+        multiple
+        className="hidden"
+        accept=".txt,.md,.json,.ts,.tsx,.js,.jsx,.css,.html,.svg,.yml,.yaml,.csv,.log"
+        onChange={(e) => {
+          handleFiles(e.target.files, "file");
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={imageRef}
+        type="file"
+        multiple
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          handleFiles(e.target.files, "image");
+          e.target.value = "";
+        }}
+      />
+
+      {/* Mention picker */}
+      <AnimatePresence>
+        {mentionState && filteredMentions.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.12 }}
+            className="absolute left-3 right-3 bottom-[calc(100%-8px)] z-30 mb-2 rounded-xl border border-[hsl(0_0%_100%/0.08)] bg-[hsl(var(--bg-elevated))] shadow-2xl shadow-black/40 backdrop-blur-xl overflow-hidden"
+          >
+            <div className="px-3 py-1.5 border-b border-[hsl(0_0%_100%/0.06)] flex items-center justify-between">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--foreground-subtle))]">
+                Mention file
+              </span>
+              <span className="text-[10px] font-mono text-[hsl(var(--foreground-subtle))]">
+                ↑↓ ⏎ to insert
+              </span>
+            </div>
+            <div className="py-1 max-h-64 overflow-y-auto scrollbar-thin">
+              {filteredMentions.map((f, i) => {
+                const active = i === mentionIdx;
+                const name = f.path.split("/").pop();
+                const dir = f.path.slice(0, f.path.length - (name?.length ?? 0)).replace(/\/$/, "");
+                return (
+                  <button
+                    key={f.path}
+                    onMouseEnter={() => setMentionIdx(i)}
+                    onClick={() => insertMention(f.path)}
+                    className={cn(
+                      "w-full flex items-center gap-2.5 px-3 py-1.5 text-left transition-colors",
+                      active ? "bg-primary/10" : "hover:bg-[hsl(0_0%_100%/0.04)]",
+                    )}
+                  >
+                    <FileText size={12} className="text-[hsl(var(--foreground-subtle))]" />
+                    <span className="text-[12.5px] font-medium text-foreground">{name}</span>
+                    {dir && (
+                      <span className="text-[10.5px] font-mono text-[hsl(var(--foreground-subtle))] truncate">
+                        {dir}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Slash command palette */}
       <AnimatePresence>
-        {showSlash && filteredSlash.length > 0 && (
+        {showSlash && filteredSlash.length > 0 && !mentionState && (
           <motion.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -190,14 +454,48 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
         )}
       >
         <div className="rounded-[15px] bg-[hsl(var(--bg-muted))] shadow-inner shadow-black/20 overflow-hidden">
+          {/* Attachment chips */}
+          {attachments.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 px-3 pt-3">
+              {attachments.map((a) => (
+                <div
+                  key={a.id}
+                  className="group/chip flex items-center gap-1.5 pl-1.5 pr-1 py-1 rounded-md bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.08)] text-[11.5px]"
+                >
+                  {a.kind === "image" ? (
+                    <img
+                      src={a.content}
+                      alt={a.name}
+                      className="size-5 rounded object-cover"
+                    />
+                  ) : (
+                    <FileText size={12} className="text-[hsl(var(--foreground-subtle))]" />
+                  )}
+                  <span className="font-medium text-foreground truncate max-w-[140px]">{a.name}</span>
+                  <span className="text-[10px] font-mono text-[hsl(var(--foreground-subtle))]">
+                    {formatBytes(a.size)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeAttachment(a.id)}
+                    className="ml-0.5 p-0.5 rounded hover:bg-[hsl(0_0%_100%/0.08)] text-[hsl(var(--foreground-subtle))] hover:text-foreground transition-colors"
+                    aria-label={`Remove ${a.name}`}
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <Textarea
             ref={taRef}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={handleChange}
             onKeyDown={handleKeyDown}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            placeholder={isFirst ? "Describe the app you want to build…" : "Ask for changes, or type / for commands…"}
+            placeholder={isFirst ? "Describe the app you want to build…" : "Ask for changes, type / for commands or @ to mention…"}
             disabled={loading}
             className="bg-transparent border-0 resize-none min-h-[84px] max-h-[240px] px-4 pt-3 pb-1 text-[14.5px] leading-[1.6] focus-visible:ring-0 focus-visible:border-0 placeholder:text-[hsl(var(--foreground-subtle))]"
           />
@@ -206,23 +504,54 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
           <div className="flex items-center justify-between px-2 pb-2 pt-1">
             {/* Left: utility icons */}
             <div className="flex items-center gap-0.5">
-              <button type="button" className={toolBtn} aria-label="Attach file" title="Attach file" disabled>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className={toolBtn}
+                aria-label="Attach file"
+                title="Attach file (text, code, json…)"
+              >
                 <Paperclip size={14} />
               </button>
-              <button type="button" className={toolBtn} aria-label="Add image" title="Add image" disabled>
+              <button
+                type="button"
+                onClick={() => imageRef.current?.click()}
+                className={toolBtn}
+                aria-label="Add image"
+                title="Add image"
+              >
                 <ImageIcon size={14} />
               </button>
-              <button type="button" className={toolBtn} aria-label="Mention" title="Mention file (@)" disabled>
+              <button
+                type="button"
+                onClick={triggerMention}
+                className={toolBtn}
+                aria-label="Mention file"
+                title="Mention a project file (@)"
+                disabled={projectFiles.length === 0}
+              >
                 <AtSign size={14} />
               </button>
-              <button type="button" className={toolBtn} aria-label="Voice input" title="Voice input" disabled>
+              <button
+                type="button"
+                onClick={toggleVoice}
+                className={cn(
+                  toolBtn,
+                  recording && "text-destructive bg-destructive/10 hover:text-destructive animate-pulse",
+                )}
+                aria-label={recording ? "Stop recording" : "Voice input"}
+                title={recording ? "Stop recording" : "Voice input"}
+              >
                 <Mic size={14} />
               </button>
             </div>
 
             {/* Right: mode + send */}
             <div className="flex items-center gap-2">
-              <div className="flex items-center rounded-md bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)] p-0.5">
+              <div
+                className="flex items-center rounded-md bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)] p-0.5"
+                title={mode === "build" ? "Build: generates & edits files" : "Chat: discuss without changes"}
+              >
                 <ModePill active={mode === "build"} onClick={() => setMode("build")}>
                   Build
                 </ModePill>
@@ -233,7 +562,7 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
 
               <button
                 onClick={submit}
-                disabled={loading || !value.trim()}
+                disabled={loading || (!value.trim() && attachments.length === 0)}
                 aria-label="Send message"
                 className={cn(
                   "relative size-8 rounded-full flex items-center justify-center transition-all duration-200",
@@ -257,7 +586,7 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst }: Props
 
       {/* Footer hint + token counter */}
       <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono text-[hsl(var(--foreground-subtle))] px-1">
-        <span>⏎ send · ⇧⏎ newline · / commands</span>
+        <span>⏎ send · ⇧⏎ newline · / commands · @ mention</span>
         <span className={cn("tabular-nums transition-colors", tokenColor)}>
           {tokenEstimate.toLocaleString()} / {TOKEN_LIMIT.toLocaleString()}
         </span>
@@ -288,3 +617,27 @@ const ModePill = ({
     {children}
   </button>
 );
+
+function readAsText(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+}
+
+function readAsDataURL(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n}B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)}KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)}MB`;
+}

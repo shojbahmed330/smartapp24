@@ -2,22 +2,25 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bot } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
-import { ChatInput } from "./ChatInput";
+import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
 import { ChatHeader } from "./ChatHeader";
 import { ChatMessage } from "./ChatMessage";
 import { type FileChange } from "./FileDiffCard";
-import type { ChatMessage as ChatMessageType } from "@/lib/store";
+import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
+
+export type SendPayload = { text: string; mode: ChatMode; attachments: Attachment[] };
 
 type Props = {
   messages: ChatMessageType[];
-  onSend: (text: string) => void;
+  onSend: (payload: SendPayload) => void;
   loading: boolean;
   onRegenerate?: (messageId: string) => void;
   onNewChat?: () => void;
   existingPaths?: Set<string>;
   activePath?: string;
   onOpenFile?: (path: string) => void;
+  projectFiles?: ProjectFile[];
 };
 
 // Extract file paths mentioned in an assistant message.
@@ -48,6 +51,7 @@ export const ChatPanel = ({
   existingPaths,
   activePath,
   onOpenFile,
+  projectFiles = [],
 }: Props) => {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -68,9 +72,9 @@ export const ChatPanel = ({
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, loading]);
 
-  const submit = () => {
-    if (!input.trim() || loading) return;
-    onSend(input.trim());
+  const handleSubmit = (payload: SendPayload) => {
+    if ((!payload.text && payload.attachments.length === 0) || loading) return;
+    onSend(payload);
     setInput("");
   };
 
@@ -137,7 +141,7 @@ export const ChatPanel = ({
       <ChatInput
         value={input}
         onChange={setInput}
-        onSubmit={submit}
+        onSubmit={handleSubmit}
         loading={loading}
         isFirst={isFirst}
       />

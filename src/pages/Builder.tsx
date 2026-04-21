@@ -281,7 +281,26 @@ const Builder = () => {
         <ResizablePanel defaultSize={38} minSize={28} maxSize={55}>
           <ChatPanel
             messages={project.messages}
-            onSend={handleSend}
+            onSend={({ text, mode: chatMode, attachments }) => {
+              // Compose attachments into the prompt so the AI receives them as context.
+              const attachBlock =
+                attachments.length === 0
+                  ? ""
+                  : "\n\n---\n**Attachments:**\n" +
+                    attachments
+                      .map((a) =>
+                        a.kind === "image"
+                          ? `- 🖼 \`${a.name}\` (${a.mime || "image"})`
+                          : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
+                      )
+                      .join("\n");
+              // Chat mode hint — instruct the AI not to modify files.
+              const modeHint =
+                chatMode === "chat"
+                  ? "\n\n_(Chat mode — please discuss without modifying any files.)_"
+                  : "";
+              handleSend((text || "(see attachments)") + attachBlock + modeHint);
+            }}
             loading={loading}
             existingPaths={new Set(project.files.map((f) => f.path))}
             activePath={activePath}
@@ -289,6 +308,7 @@ const Builder = () => {
               setActivePath(path);
               setRightView("code");
             }}
+            projectFiles={project.files}
           />
         </ResizablePanel>
 
