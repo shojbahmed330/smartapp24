@@ -14,6 +14,60 @@ export type Database = {
   }
   public: {
     Tables: {
+      activity_logs: {
+        Row: {
+          action: string
+          actor_email: string | null
+          actor_id: string | null
+          actor_role: string | null
+          created_at: string
+          id: string
+          ip_address: string | null
+          metadata: Json | null
+          new_values: Json | null
+          old_values: Json | null
+          severity: Database["public"]["Enums"]["activity_severity"]
+          summary: string
+          target_id: string | null
+          target_type: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          action: string
+          actor_email?: string | null
+          actor_id?: string | null
+          actor_role?: string | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json | null
+          new_values?: Json | null
+          old_values?: Json | null
+          severity?: Database["public"]["Enums"]["activity_severity"]
+          summary?: string
+          target_id?: string | null
+          target_type?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          action?: string
+          actor_email?: string | null
+          actor_id?: string | null
+          actor_role?: string | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json | null
+          new_values?: Json | null
+          old_values?: Json | null
+          severity?: Database["public"]["Enums"]["activity_severity"]
+          summary?: string
+          target_id?: string | null
+          target_type?: string | null
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
       app_settings: {
         Row: {
           contact_email: string
@@ -703,7 +757,38 @@ export type Database = {
         }
         Returns: string
       }
+      admin_get_activity_alerts: { Args: never; Returns: Json }
       admin_get_analytics: { Args: never; Returns: Json }
+      admin_list_activity: {
+        Args: {
+          _action?: string
+          _actor_id?: string
+          _from?: string
+          _limit?: number
+          _search?: string
+          _severity?: Database["public"]["Enums"]["activity_severity"]
+          _target_id?: string
+          _target_type?: string
+          _to?: string
+        }
+        Returns: {
+          action: string
+          actor_email: string
+          actor_id: string
+          actor_role: string
+          created_at: string
+          id: string
+          ip_address: string
+          metadata: Json
+          new_values: Json
+          old_values: Json
+          severity: Database["public"]["Enums"]["activity_severity"]
+          summary: string
+          target_id: string
+          target_type: string
+          user_agent: string
+        }[]
+      }
       admin_list_credit_transactions: {
         Args: {
           _from?: string
@@ -767,6 +852,28 @@ export type Database = {
         }
         Returns: boolean
       }
+      log_activity: {
+        Args: {
+          _action: string
+          _metadata?: Json
+          _new?: Json
+          _old?: Json
+          _severity?: Database["public"]["Enums"]["activity_severity"]
+          _summary?: string
+          _target_id?: string
+          _target_type?: string
+        }
+        Returns: string
+      }
+      log_auth_event: {
+        Args: {
+          _action: string
+          _email?: string
+          _metadata?: Json
+          _success?: boolean
+        }
+        Returns: string
+      }
       log_credit_tx: {
         Args: {
           _created_by?: string
@@ -805,6 +912,7 @@ export type Database = {
       }
     }
     Enums: {
+      activity_severity: "info" | "warn" | "critical"
       app_role: "admin" | "user"
       credit_source:
         | "purchase"
@@ -944,6 +1052,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      activity_severity: ["info", "warn", "critical"],
       app_role: ["admin", "user"],
       credit_source: [
         "purchase",
