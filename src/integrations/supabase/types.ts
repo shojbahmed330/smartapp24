@@ -323,6 +323,27 @@ export type Database = {
         }
         Relationships: []
       }
+      user_bans: {
+        Row: {
+          banned_at: string
+          banned_by: string
+          reason: string
+          user_id: string
+        }
+        Insert: {
+          banned_at?: string
+          banned_by: string
+          reason?: string
+          user_id: string
+        }
+        Update: {
+          banned_at?: string
+          banned_by?: string
+          reason?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_credits: {
         Row: {
           balance: number
@@ -370,6 +391,35 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_adjust_credits: {
+        Args: { _delta: number; _reason?: string; _user_id: string }
+        Returns: undefined
+      }
+      admin_list_users: {
+        Args: never
+        Returns: {
+          avatar_url: string
+          ban_reason: string
+          created_at: string
+          credit_balance: number
+          display_name: string
+          email: string
+          is_admin: boolean
+          is_banned: boolean
+          order_count: number
+          total_purchased: number
+          total_spent: number
+          user_id: string
+        }[]
+      }
+      admin_set_ban: {
+        Args: { _ban: boolean; _reason?: string; _user_id: string }
+        Returns: undefined
+      }
+      admin_set_role: {
+        Args: { _make_admin: boolean; _user_id: string }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
