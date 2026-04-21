@@ -12,6 +12,15 @@ import { autoFix } from "./autofix.ts";
 import { localSyntaxFix } from "./localfix.ts";
 import { lightTypeCheck } from "./typecheck.ts";
 import { renderSummaries, buildStateSnapshot, type RecentError } from "./summarize.ts";
+import {
+  CONTRACT_TOOL,
+  type DataContract,
+  renderContractSummary,
+  renderContractForMockFile,
+  renderContractForConsumer,
+  validateMockAgainstContract,
+  findMockFilePath,
+} from "./contract.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
