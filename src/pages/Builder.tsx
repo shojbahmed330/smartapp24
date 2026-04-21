@@ -749,6 +749,8 @@ const Builder = () => {
                 setRightView("code");
               }}
               projectFiles={project.files}
+              lastFailed={lastFailed}
+              onRetry={handleRetry}
             />
           </ResizablePanel>
 
