@@ -11,6 +11,7 @@ export type AIResponse = {
 
 export type StreamEvent =
   | { type: "status"; message: string }
+  | { type: "stub"; path: string; content: string }
   | { type: "file"; path: string; content: string }
   | { type: "done"; summary: string }
   | { type: "error"; message: string };
