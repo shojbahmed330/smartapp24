@@ -329,11 +329,27 @@ KEY INTERACTIONS: send → typing dots → mock reply appended; tap history → 
 `,
 };
 
+const CALCULATOR: Blueprint = {
+  id: "calculator",
+  name: "Calculator / Utility",
+  keywords: ["calculator", "calculate", "calc", "hisab", "hishab", "গণনা", "ক্যালকুলেটর"],
+  minFiles: 4,
+  description: `
+DOMAIN: CALCULATOR / UTILITY APP — keep it compact and reliable.
+
+SCREENS: CalculatorScreen (display + keypad + history drawer), HistoryScreen (recent calculations with tap-to-reuse), SettingsScreen (theme/accent + haptic toggle), ConverterScreen (simple percent/tip/unit helper).
+COMPONENTS: BottomTabBar (Calculator, History, Converter, Settings), Display, KeypadButton, HistoryItem.
+DATA MODEL: CalculationHistoryItem { id, expression, result, createdAt }. Keep mock data small (5-8 items).
+KEY INTERACTIONS: number/operator buttons update expression, equals evaluates safely, clear/backspace work, completed calculations append to history, tapping history restores it.
+IMPLEMENTATION: Prefer 4-6 files only. Avoid complex parser libraries; implement a small safe evaluator for numbers and + - * / % parentheses or simpler operation chaining.
+`,
+};
+
 const ALL: Blueprint[] = [
   // Tier 1 (detailed)
   ECOMMERCE, SOCIAL, CHAT, TODO, DASHBOARD, BLOG, BOOKING, FOOD,
   // Tier 2 (medium)
-  FITNESS, HABIT, EXPENSE, RECIPE, EDUCATION, REALESTATE, DATING, EVENT, MUSIC, NEWS, QUIZ, AICHAT,
+  FITNESS, HABIT, EXPENSE, RECIPE, EDUCATION, REALESTATE, DATING, EVENT, MUSIC, NEWS, QUIZ, AICHAT, CALCULATOR,
 ];
 
 export function detectBlueprint(userMessage: string, plan: any): Blueprint | null {
@@ -363,12 +379,11 @@ NO SPECIFIC DOMAIN BLUEPRINT MATCHED — apply this generic mobile app contract.
 STEP 1 (THINK FIRST): Identify the domain from the user's request. Decide what 5-7 screens a real mobile app in this domain would have. Decide the core data model (2-4 entities with realistic fields).
 
 STEP 2 (BUILD COMPLETELY): Produce a real working app, NOT a placeholder:
-- MINIMUM 5 screens, each its own file in /src/screens/
+- MINIMUM 3-5 screens depending on app complexity, each its own file in /src/screens/
 - Working bottom tab bar (4-5 tabs) that switches screens via useState — NOT just visual decoration
 - Top app bar on every screen
-- At least one "detail" screen reachable from a list (tap item → opens detail with back button)
-- At least one "create/add" screen or modal that actually adds to state
-- Rich mock data: 10+ items in main list, multiple categories
+- At least one meaningful interactive flow (detail, create/add, calculate, filter, or edit depending on domain)
+- Rich mock data only where useful; simple utility apps can use 5-8 history/sample items
 - Page transitions via framer-motion AnimatePresence
 
 REQUIRED FILE STRUCTURE:
