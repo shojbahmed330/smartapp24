@@ -106,18 +106,17 @@ function nextModel(current: string): string | null {
 // else needs to be touched to toggle.
 const FREEDOM_MODE = true;
 
-// ═══ RAW MODE (NUCLEAR) ═══
-// When true, EVERYTHING extra is bypassed: blueprints, validators
-// (Babel/import/typecheck), autofix, localfix, contract checks, interaction
-// checks, smoke trace, fallback retries. Whatever the AI returns is streamed
-// straight to the preview as-is. Only thing kept: extracting the code block
-// from the AI response (so we don't write markdown fences to disk).
-// Flip back to false to re-enable all guard rails.
-const RAW_MODE = true;
-
-
-const MOBILE_RULES = FREEDOM_MODE
+const MOBILE_RULES = RAW_MODE
   ? `
+Build exactly what the user asked for as a working React app.
+- Entry is /src/App.tsx with a default export.
+- Tailwind utility classes are available (CDN Tailwind is preloaded).
+- Allowed imports: react, react-dom, lucide-react, framer-motion, and relative local imports.
+- Do not use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, or @/ aliases.
+`
+  : FREEDOM_MODE
+  ? `
+
 Build a complete, native-feeling mobile React app for the user's exact request.
 - The preview already supplies the phone frame and full-height root; do not create another device frame or desktop page.
 - Use the whole available area naturally. Root can use w-full min-h-full or h-full; avoid fixed 280/580 wrappers.
