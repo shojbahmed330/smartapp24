@@ -535,6 +535,18 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
           console.error("file list parse error", e);
         }
 
+        if (targetedFix) {
+          const existingSet = new Set(existingPathsList);
+          const mentionedSet = new Set(mentionedPaths);
+          const plannedExisting = fileList.filter((f) => existingSet.has(f.path));
+          const forcedMentioned = mentionedPaths
+            .filter((path) => existingSet.has(path) && !plannedExisting.some((f) => f.path === path))
+            .map((path) => ({ path, purpose: `Surgically fix the user-reported issue in ${path}; do not change unrelated logic or styling.` }));
+          fileList = [...forcedMentioned, ...plannedExisting]
+            .filter((f) => mentionedSet.size === 0 || mentionedSet.has(f.path))
+            .slice(0, mentionedSet.size > 0 ? mentionedSet.size : 3);
+        }
+
         if (isResume && fallbackPaths.length > 0) {
           const planned = new Set(fileList.map((f) => f.path));
           const repairEntries = resumeRepairPaths
@@ -605,7 +617,9 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
           type: "status",
             message: isResume
               ? `📋 Continuing with ${fileList.length} unfinished/missing files: ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`
-              : `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
+              : targetedFix
+                ? `📋 Will patch ${fileList.length} file${fileList.length === 1 ? "" : "s"}: ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`
+                : `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
         });
 
         // ---- Layer 2.5: Pre-generate STUBS for every planned file ----
@@ -613,7 +627,7 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
         // If AI generation later fails for any file, the stub stays — preview never breaks.
         // For EDIT mode the file already exists in `files` (= previous_version), so we skip stubs.
         const stubByPath = new Map<string, string>();
-        if (mode === "generate") {
+        if (false && mode === "generate") {
           let stubCount = 0;
           for (const f of fileList) {
             // Don't stub a file the user already has (resume mode)
