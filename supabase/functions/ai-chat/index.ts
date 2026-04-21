@@ -336,6 +336,9 @@ function isGeneratedFallbackContent(content: string | null | undefined): boolean
 
 const RESUME_REPAIR_BATCH_SIZE = 4;
 const ENABLE_BASELINE_STUBS = false;
+// When true, failed AI generations get replaced with a "Coming soon" placeholder.
+// User prefers AI to write real code instead, so we skip placeholders entirely.
+const ENABLE_SMART_FALLBACK = false;
 
 function extractMentionedPaths(userMessage: string, existingPaths: string[] = []): string[] {
   const found = new Set<string>();
