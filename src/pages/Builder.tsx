@@ -40,8 +40,10 @@ const Builder = () => {
   const [rightView, setRightView] = useState<RightView>("preview");
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
+  const healHistoryRef = useRef<string[]>([]);
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const MAX_HEAL_ATTEMPTS = 3;
 
   const handleStop = () => {
     abortRef.current?.abort();
@@ -49,6 +51,66 @@ const Builder = () => {
     setLoading(false);
     toast.info("Generation stopped. Type 'continue' to resume from where it left off.");
   };
+
+  // Extract a probable culprit file path + line number from an error stack.
+  // We scan the stack for any path that matches one of the project's files.
+  const extractCulprit = (
+    text: string,
+    files: ProjectFile[]
+  ): { path: string | null; line: number | null; column: number | null } => {
+    if (!text) return { path: null, line: null, column: null };
+    const paths = files.map((f) => f.path);
+    // Normalize: remove leading slash for matching against bundler-style paths.
+    let bestMatch: { path: string; line: number | null; column: number | null } | null = null;
+    for (const p of paths) {
+      const needle = p.replace(/^\//, "");
+      const idx = text.indexOf(needle);
+      if (idx === -1) continue;
+      // Look for ":<line>:<col>" right after the path.
+      const tail = text.slice(idx + needle.length, idx + needle.length + 32);
+      const m = tail.match(/^:(\d+)(?::(\d+))?/);
+      const line = m ? parseInt(m[1], 10) : null;
+      const column = m && m[2] ? parseInt(m[2], 10) : null;
+      bestMatch = { path: p, line, column };
+      // Prefer the LAST mention (deepest stack frame is usually the culprit).
+    }
+    // Also scan the React componentStack for "in ComponentName (at File.tsx:12)".
+    const compStackRe = /\(at\s+([^\s:)]+):(\d+)(?::(\d+))?\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = compStackRe.exec(text))) {
+      const fileName = m[1];
+      const matchPath = paths.find((p) => p.endsWith(fileName) || p.endsWith("/" + fileName));
+      if (matchPath) {
+        bestMatch = { path: matchPath, line: parseInt(m[2], 10), column: m[3] ? parseInt(m[3], 10) : null };
+      }
+    }
+    return bestMatch ?? { path: null, line: null, column: null };
+  };
+
+  // Build a small numbered code window around the suspected culprit line.
+  const buildCodeWindow = (file: ProjectFile, line: number | null): string => {
+    if (!line) return "";
+    const lines = file.content.split("\n");
+    const start = Math.max(1, line - 6);
+    const end = Math.min(lines.length, line + 6);
+    return lines
+      .slice(start - 1, end)
+      .map((ln, i) => {
+        const n = start + i;
+        const marker = n === line ? ">>" : "  ";
+        return `${marker} ${String(n).padStart(4)} | ${ln}`;
+      })
+      .join("\n");
+  };
+
+  // Deterministic safe component used as a last-resort replacement when
+  // the AI cannot fix a file after MAX_HEAL_ATTEMPTS attempts.
+  const buildSafeFallbackForFile = (file: ProjectFile): string => {
+    const baseName = (file.path.split("/").pop() ?? "Component").replace(/\.[^.]+$/, "");
+    const componentName = baseName.replace(/[^a-zA-Z0-9]/g, "") || "SafePlaceholder";
+    return `import React from 'react';\n\nexport default function ${componentName}() {\n  return (\n    <div style={{ padding: 16, borderRadius: 12, background: '#fff7f7', border: '1px solid #ffd1d1', color: '#7a1f1f', fontSize: 13, lineHeight: 1.5 }}>\n      <div style={{ fontWeight: 600, marginBottom: 4 }}>⚠️ ${componentName} placeholder</div>\n      <div>The original file kept crashing — a safe placeholder is shown so the rest of the app can run. Ask the AI to rebuild this screen.</div>\n    </div>\n  );\n}\n`;
+  };
+
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
