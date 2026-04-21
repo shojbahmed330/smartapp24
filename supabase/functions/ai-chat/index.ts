@@ -573,15 +573,23 @@ async function handleGenerateStream(
           message: blueprint ? `🧠 Detected: ${blueprint.name}. Planning files...` : "🧠 Planning files to create...",
         });
 
+        // Detect resume intent — when set, planner must ONLY list MISSING files,
+        // not re-plan the entire app from scratch.
+        const isResume = /RESUME REQUEST|\b(resume|continue from where|pick up where)\b/i.test(userMessage);
+        const existingPathsList = (files || []).map((ef: any) => ef.path);
+        const resumeBlock = isResume && existingPathsList.length > 0
+          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThe previous generation was interrupted. These files ALREADY EXIST and MUST NOT be re-planned or rewritten:\n${existingPathsList.map((p: string) => `  ✅ ${p}`).join("\n")}\n\nReturn ONLY the MISSING files needed to complete the app. Do NOT include any path from the list above. If everything looks complete, return an empty list.\n═══ END RESUME MODE ═══\n`
+          : "";
+
         const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
-${blueprintCtx}
+${blueprintCtx}${resumeBlock}
 
 The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.
 ${planCtx}
 ${filesCtx}
 
-Return via the plan_files tool the FULL list of files to ${mode === "edit" ? "update" : "create"}.
-For a NEW app generate AT LEAST ${minFiles} files. Required structure:
+Return via the plan_files tool the FULL list of files to ${mode === "edit" ? (isResume ? "create (ONLY missing files — see RESUME MODE above)" : "update") : "create"}.
+${isResume ? "" : `For a NEW app generate AT LEAST ${minFiles} files. Required structure:
 - /src/App.tsx (entry, holds global state like cart/currentTab, switches screens)
 - /src/components/BottomTabBar.tsx
 - /src/components/TopBar.tsx
@@ -589,7 +597,7 @@ For a NEW app generate AT LEAST ${minFiles} files. Required structure:
 - /src/components/*.tsx (each reusable component listed in the blueprint)
 - /src/data/*.ts (mock data — products/posts/messages/etc., RICH realistic dataset)
 For EDIT: only files that need to change.
-Always include /src/App.tsx if missing. Paths must start with / and be valid.`;
+Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`;
 
         const listRes = await callGateway(apiKey, {
           model: MODEL,
