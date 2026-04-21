@@ -34,12 +34,8 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
       *,*::before,*::after{box-sizing:border-box}
       html,body,#root{height:100%;margin:0;padding:0}
       body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
-      /* Force the user's <App/> root + its immediate children to fill the phone frame
-         even if they forgot h-screen / flex-1. Without this, content collapses to
-         intrinsic height and the bottom of the frame goes black. */
-      #root{display:flex;flex-direction:column}
-      #root > *{flex:1 1 auto;min-height:100%;display:flex;flex-direction:column}
-      #root > * > *{flex:1 1 auto}
+      #root{display:flex;flex-direction:column;overflow:hidden}
+      #root > *{width:100%;min-height:100%}
     </style>
   </head>
   <body>
@@ -47,13 +43,46 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
   </body>
 </html>`;
 
+const PREVIEW_RESET_CSS = `
+*,*::before,*::after{box-sizing:border-box}
+html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
+#root{display:flex;flex-direction:column;overflow:hidden}
+#root > *{width:100%;min-height:100%}
+button,input,textarea,select{font:inherit}
+`;
+
 const ENTRY_INDEX = `import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./src/App";
+import "./src/preview-reset.css";
+
+const ensureTailwind = () =>
+  new Promise<void>((resolve) => {
+    if ((window as any).tailwind) {
+      resolve();
+      return;
+    }
+    const existing = document.querySelector('script[src="https://cdn.tailwindcss.com"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => resolve(), { once: true });
+      setTimeout(() => resolve(), 1200);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://cdn.tailwindcss.com";
+    script.onload = () => resolve();
+    script.onerror = () => resolve();
+    document.head.appendChild(script);
+    setTimeout(() => resolve(), 1200);
+  });
 
 const container = document.getElementById("root");
 if (container) {
-  createRoot(container).render(<App />);
+  ensureTailwind().finally(() => {
+    createRoot(container).render(<App />);
+  });
 }
 `;
 
@@ -78,6 +107,7 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   }
   // Sandpack's react-ts template uses a root entry file, not /src/index.tsx.
   map["/index.tsx"] = { code: ENTRY_INDEX };
+  map["/src/preview-reset.css"] = { code: PREVIEW_RESET_CSS };
   // Inject Tailwind CDN via a custom index.html so generated apps using
   // Tailwind classes look right out-of-the-box.
   map["/public/index.html"] = { code: TAILWIND_INDEX_HTML };
