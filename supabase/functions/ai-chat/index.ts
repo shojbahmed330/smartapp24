@@ -1337,7 +1337,20 @@ RULES:
             const impErr = validateImports(f.path, c, allPathsArr());
             if (impErr) return impErr;
             // (j) Lightweight type check — undefined identifiers, unknown JSX components
-            return lightTypeCheck(f.path, c);
+            const typeErr = lightTypeCheck(f.path, c);
+            if (typeErr) return typeErr;
+            // (smoke) Virtual smoke test — catches runtime crash patterns
+            // (unguarded .map, missing default props, etc.) before browser sees it.
+            const smoke = runtimeSmokeCheck(f.path, c);
+            if (smoke) {
+              return {
+                message: `[smoke-test] ${smoke.message}`,
+                line: smoke.line,
+                snippet: smoke.snippet,
+                kind: "syntax", // routed through the same patch/rewrite loop
+              };
+            }
+            return null;
           };
 
           let err = runValidation(content);
