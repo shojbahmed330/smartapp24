@@ -15,6 +15,7 @@ type Props = {
   messages: ChatMessageType[];
   onSend: (payload: SendPayload) => void;
   loading: boolean;
+  onStop?: () => void;
   onRegenerate?: (messageId: string) => void;
   onNewChat?: () => void;
   existingPaths?: Set<string>;
@@ -46,6 +47,7 @@ export const ChatPanel = ({
   messages,
   onSend,
   loading,
+  onStop,
   onRegenerate,
   onNewChat,
   existingPaths,
@@ -143,7 +145,9 @@ export const ChatPanel = ({
         onChange={setInput}
         onSubmit={handleSubmit}
         loading={loading}
+        onStop={onStop}
         isFirst={isFirst}
+        projectFiles={projectFiles}
       />
     </div>
   );

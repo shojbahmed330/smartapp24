@@ -14,6 +14,7 @@ import {
   Bug,
   X,
   FileText,
+  Square,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -55,6 +56,7 @@ type Props = {
   onChange: (v: string) => void;
   onSubmit: (payload: { text: string; mode: ChatMode; attachments: Attachment[] }) => void;
   loading: boolean;
+  onStop?: () => void;
   isFirst: boolean;
   projectFiles?: ProjectFile[];
 };
@@ -64,7 +66,7 @@ const SpeechRecognition: any =
   typeof window !== "undefined" &&
   ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
-export const ChatInput = ({ value, onChange, onSubmit, loading, isFirst, projectFiles = [] }: Props) => {
+export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props) => {
   const [mode, setMode] = useState<ChatMode>("build");
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
