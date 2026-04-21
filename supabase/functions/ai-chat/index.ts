@@ -168,7 +168,7 @@ REACT HOOKS:
 
 10. SAFE DATA SHAPE:
     - When defining mock data arrays in /src/data/*, every object MUST have ALL fields that any consumer reads. No partial records.
-    - Always export arrays with `export const items: Item[] = [...]` AND `export default items;` so both import styles work.
+    - Always export arrays with \`export const items: Item[] = [...]\` AND \`export default items;\` so both import styles work.
 
 ═══ END ANTI-CRASH RULES ═══
 
