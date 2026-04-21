@@ -44,7 +44,8 @@ export async function streamAI(
   mode: "generate" | "edit",
   userMessage: string,
   context: { plan?: ProjectPlan | null; files?: ProjectFile[] },
-  onEvent: (e: StreamEvent) => void
+  onEvent: (e: StreamEvent) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-chat`;
   const { data: sess } = await supabase.auth.getSession();
@@ -63,6 +64,7 @@ export async function streamAI(
       plan: context.plan ?? null,
       files: context.files ?? [],
     }),
+    signal,
   });
 
   if (!resp.ok || !resp.body) {

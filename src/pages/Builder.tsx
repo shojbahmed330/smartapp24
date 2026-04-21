@@ -41,6 +41,14 @@ const Builder = () => {
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
   const autoPromptFiredRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    toast.info("Generation stopped. Type 'continue' to resume from where it left off.");
+  };
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
@@ -101,7 +109,18 @@ const Builder = () => {
     const hasFiles = project.files.length > 0;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
 
+    // Detect "resume / continue" intent so we can hint the AI to ONLY produce
+    // the missing files instead of re-planning the whole project from scratch.
+    const isResume = /\b(resume|continue|keep going|pick up where|finish (the|it)|complete (the|it))\b/i.test(text);
+    const resumeHint =
+      isResume && hasFiles
+        ? `\n\n---\n**RESUME REQUEST**\nThe previous generation was interrupted. ${project.files.length} files already exist (listed above as "Existing files").\nDO NOT re-plan or rewrite existing files. ONLY plan the MISSING files needed to complete the app, and continue from where the previous run stopped.`
+        : "";
+    const finalText = text + resumeHint;
+
     setLoading(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const userMsg = await addMessage(project.id, { role: "user", content: text, mode });
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
@@ -111,7 +130,7 @@ const Builder = () => {
       const statusMsg: ChatMessage = {
         id: statusMsgId,
         role: "assistant",
-        content: hasFiles ? "✏️ Updating your app..." : "🚀 Building your app...",
+        content: hasFiles ? (isResume ? "▶️ Resuming from where we stopped..." : "✏️ Updating your app...") : "🚀 Building your app...",
         mode,
         createdAt: Date.now(),
       };
@@ -133,7 +152,7 @@ const Builder = () => {
         );
       };
 
-      await streamAI(mode, text, { plan: project.plan, files: project.files }, (event) => {
+      await streamAI(mode, finalText, { plan: project.plan, files: project.files }, (event) => {
         if (event.type === "status") {
           updateStatus(event.message);
         } else if (event.type === "file") {
@@ -174,10 +193,24 @@ const Builder = () => {
           updateStatus(`❌ ${event.message}`);
           toast.error(event.message);
         }
-      });
+      }, controller.signal);
     } catch (e: any) {
-      toast.error(e.message || "AI request failed");
+      if (e?.name === "AbortError" || /aborted/i.test(e?.message ?? "")) {
+        // User stopped — leave whatever files were saved as-is.
+        const partialNote = `⏸️ Stopped by user. ${project.files.length > 0 ? "Type \"continue\" to resume from here." : ""}`;
+        try {
+          await addMessage(project.id, { role: "assistant", content: partialNote, mode });
+          setProject((prev) =>
+            prev
+              ? { ...prev, messages: [...prev.messages, { id: `stopped-${Date.now()}`, role: "assistant", content: partialNote, mode, createdAt: Date.now() }] }
+              : prev,
+          );
+        } catch {}
+      } else {
+        toast.error(e.message || "AI request failed");
+      }
     } finally {
+      abortRef.current = null;
       setLoading(false);
     }
   };
@@ -302,6 +335,7 @@ const Builder = () => {
               handleSend((text || "(see attachments)") + attachBlock + modeHint);
             }}
             loading={loading}
+            onStop={handleStop}
             existingPaths={new Set(project.files.map((f) => f.path))}
             activePath={activePath}
             onOpenFile={(path) => {
