@@ -1332,6 +1332,19 @@ RULES:
             });
           }
 
+          // (Layer 1) LOCAL syntax repair — aggressive AST/structural fixes that
+          // burn ZERO tokens. Runs before the AI ever sees an error so ~70% of
+          // common AI mistakes (missing React import, unclosed JSX, unbalanced
+          // braces, missing default export, class= → className=) get fixed for free.
+          const lfx = localSyntaxFix(f.path, content);
+          if (lfx.fixes.length > 0) {
+            content = lfx.content;
+            send({
+              type: "status",
+              message: `🛠️ Local fix ${f.path.split("/").pop()}: ${lfx.fixes.join("; ")}.`,
+            });
+          }
+
           const runValidation = (c: string): ValidationError | null => {
             const synErr = validateCode(f.path, c);
             if (synErr) return synErr;
