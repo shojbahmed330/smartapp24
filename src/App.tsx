@@ -17,6 +17,8 @@ import { BuilderSkeleton } from "./components/builder/Skeletons";
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const Builder = lazy(() => import("./pages/Builder.tsx"));
 const Profile = lazy(() => import("./pages/Profile.tsx"));
+const Shop = lazy(() => import("./pages/Shop.tsx"));
+const AdminShop = lazy(() => import("./pages/AdminShop.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
 const queryClient = new QueryClient();
@@ -50,6 +52,8 @@ const App = () => (
                 {/* /builder (no id) → project picker; /builder/:id → workspace */}
                 <Route path="/builder" element={<Builder />} />
                 <Route path="/builder/:id" element={<Builder />} />
+                <Route path="/shop" element={<Shop />} />
+                <Route path="/admin/shop" element={<AdminShop />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
