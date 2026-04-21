@@ -1330,46 +1330,10 @@ RULES:
           }
 
           if (!content) {
-            // (g) Two-pass generation for complex files: skeleton → flesh out.
-            // Simpler files use the original single-pass writeFullFile.
-            const useTwoPass = mode === "generate" && isComplexFile(f);
+            // Single-pass generation only — simpler, fewer AI calls, less confusion.
             try {
-              if (useTwoPass) {
-                send({
-                  type: "status",
-                  message: `🦴 Pass 1/2 — skeleton for ${f.path.split("/").pop()} (${i + 1}/${fileList.length})...`,
-                });
-                let skeleton = "";
-                try {
-                  skeleton = await writeSkeleton(f, stateSnapshot);
-                } catch (e: any) {
-                  if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
-                  skeleton = "";
-                }
-                // Validate skeleton; if it doesn't parse, fall back to single-pass.
-                if (skeleton && !validateCode(f.path, skeleton)) {
-                  send({
-                    type: "status",
-                    message: `🎨 Pass 2/2 — implementation for ${f.path.split("/").pop()}...`,
-                  });
-                  try {
-                    content = await fleshOutSkeleton(f, skeleton);
-                  } catch (e: any) {
-                    if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
-                    content = "";
-                  }
-                }
-                if (!content) {
-                  send({
-                    type: "status",
-                    message: `⚠️ Two-pass failed for ${f.path.split("/").pop()} — single-pass fallback.`,
-                  });
-                  content = await writeFullFile(f, "", MODEL, stateSnapshot);
-                }
-              } else {
-                send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
-                content = await writeFullFile(f, "", MODEL, stateSnapshot);
-              }
+              send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+              content = await writeFullFile(f, "", MODEL, stateSnapshot);
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
@@ -1439,27 +1403,10 @@ RULES:
             });
           }
 
-          const runValidation = (c: string): ValidationError | null => {
-            const synErr = validateCode(f.path, c);
-            if (synErr) return synErr;
-            const impErr = validateImports(f.path, c, allPathsArr());
-            if (impErr) return impErr;
-            // (j) Lightweight type check — undefined identifiers, unknown JSX components
-            const typeErr = lightTypeCheck(f.path, c);
-            if (typeErr) return typeErr;
-            // (smoke) Virtual smoke test — catches runtime crash patterns
-            // (unguarded .map, missing default props, etc.) before browser sees it.
-            const smoke = runtimeSmokeCheck(f.path, c);
-            if (smoke) {
-              return {
-                message: `[smoke-test] ${smoke.message}`,
-                line: smoke.line,
-                snippet: smoke.snippet,
-                kind: "syntax", // routed through the same patch/rewrite loop
-              };
-            }
-            return null;
-          };
+          // Simplified validation: only Babel parse. Import/type/smoke errors
+          // surface at runtime (caught by the preview's auto-heal pipeline).
+          const runValidation = (c: string): ValidationError | null =>
+            validateCode(f.path, c);
 
           let err = runValidation(content);
           let patchAttempts = 0;
@@ -1631,17 +1578,8 @@ RULES:
             for (const ef of (files || [])) set.add(ef.path);
             return Array.from(set);
           };
-          const runValidation2 = (path: string, c: string): ValidationError | null => {
-            const synErr = validateCode(path, c);
-            if (synErr) return synErr;
-            const impErr = validateImports(path, c, allPathsArr2());
-            if (impErr) return impErr;
-            const typeErr = lightTypeCheck(path, c);
-            if (typeErr) return typeErr;
-            const smoke = runtimeSmokeCheck(path, c);
-            if (smoke) return { message: `[smoke-test] ${smoke.message}`, line: smoke.line, snippet: smoke.snippet, kind: "syntax" };
-            return null;
-          };
+          const runValidation2 = (path: string, c: string): ValidationError | null =>
+            validateCode(path, c);
 
           let retrySucceeded = 0;
           for (const fb of fallbackEntries) {
