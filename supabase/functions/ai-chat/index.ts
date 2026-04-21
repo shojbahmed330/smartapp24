@@ -6,11 +6,11 @@
 //   { type: "done", summary }  — final summary
 //   { type: "error", message }  — error
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { detectBlueprint, listBlueprintNames, GENERIC_BLUEPRINT } from "./blueprints.ts";
-import { validateCode, type ValidationError } from "./validator.ts";
-import { autoFix } from "./autofix.ts";
-import { localSyntaxFix } from "./localfix.ts";
-import { lightTypeCheck } from "./typecheck.ts";
+import { detectBlueprint as detectBlueprint_real, listBlueprintNames as listBlueprintNames_real, GENERIC_BLUEPRINT as GENERIC_BLUEPRINT_real } from "./blueprints.ts";
+import { validateCode as validateCode_real, type ValidationError } from "./validator.ts";
+import { autoFix as autoFix_real } from "./autofix.ts";
+import { localSyntaxFix as localSyntaxFix_real } from "./localfix.ts";
+import { lightTypeCheck as lightTypeCheck_real } from "./typecheck.ts";
 import { renderSummaries, buildStateSnapshot, type RecentError } from "./summarize.ts";
 import {
   CONTRACT_TOOL,
@@ -18,20 +18,50 @@ import {
   renderContractSummary,
   renderContractForMockFile,
   renderContractForConsumer,
-  validateMockAgainstContract,
-  validateConsumerAgainstContract,
+  validateMockAgainstContract as validateMockAgainstContract_real,
+  validateConsumerAgainstContract as validateConsumerAgainstContract_real,
   findMockFilePath,
 } from "./contract.ts";
 import {
-  validateInteractions,
+  validateInteractions as validateInteractions_real,
   renderInteractionIssuesForPrompt,
   type InteractionIssue,
 } from "./interactions.ts";
 import {
-  smokeTraceFlow,
+  smokeTraceFlow as smokeTraceFlow_real,
   pickPrimaryFixTarget,
   renderFlowIssuesForPrompt,
 } from "./flowtrace.ts";
+
+// ═══ RAW_MODE wrappers ═══
+// When RAW_MODE is true (set below), every guard-rail helper becomes a no-op so
+// whatever the AI generates is streamed straight to the preview. The original
+// implementations are kept under the `_real` suffix so flipping RAW_MODE = false
+// instantly restores all guard rails.
+// NOTE: We re-declare these AFTER the RAW_MODE constant is defined further down,
+// so we just forward to wrapper functions here. The wrappers read RAW_MODE at
+// call time (not at module load) so the order is safe.
+const detectBlueprint = (...args: Parameters<typeof detectBlueprint_real>) =>
+  RAW_MODE ? null : detectBlueprint_real(...args);
+const listBlueprintNames = () => (RAW_MODE ? "" : listBlueprintNames_real());
+const GENERIC_BLUEPRINT = ""; // RAW_MODE: never inject a generic skeleton.
+const validateCode = (...args: Parameters<typeof validateCode_real>): ValidationError | null =>
+  RAW_MODE ? null : validateCode_real(...args);
+const autoFix = (path: string, content: string) =>
+  RAW_MODE ? { content, fixes: [] as string[] } : autoFix_real(path, content);
+const localSyntaxFix = (path: string, content: string) =>
+  RAW_MODE ? { content, fixes: [] as string[] } : localSyntaxFix_real(path, content);
+const lightTypeCheck = (...args: Parameters<typeof lightTypeCheck_real>) =>
+  RAW_MODE ? [] : lightTypeCheck_real(...args);
+const validateMockAgainstContract = (...args: Parameters<typeof validateMockAgainstContract_real>) =>
+  RAW_MODE ? [] : validateMockAgainstContract_real(...args);
+const validateConsumerAgainstContract = (...args: Parameters<typeof validateConsumerAgainstContract_real>) =>
+  RAW_MODE ? [] : validateConsumerAgainstContract_real(...args);
+const validateInteractions = (...args: Parameters<typeof validateInteractions_real>): InteractionIssue[] =>
+  RAW_MODE ? [] : validateInteractions_real(...args);
+const smokeTraceFlow = (...args: Parameters<typeof smokeTraceFlow_real>) =>
+  RAW_MODE ? [] : smokeTraceFlow_real(...args);
+
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
