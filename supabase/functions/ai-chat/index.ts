@@ -1215,6 +1215,49 @@ RULES:
             });
           }
 
+          // ── Contract validation for the mock data file ──
+          // If this is the mock file and it doesn't match the agreed shape,
+          // give the AI ONE chance to rewrite it with the contract enforced.
+          if (dataContract && f.path === dataContract.filePath) {
+            const issues = validateMockAgainstContract(content, dataContract);
+            const errors = issues.filter((i) => i.severity === "error");
+            if (errors.length > 0) {
+              send({
+                type: "status",
+                message: `📐 Mock file violates contract: ${errors.map((e) => e.message).join(" | ")} — regenerating...`,
+              });
+              try {
+                const fresh = await writeFullFile(
+                  f,
+                  `\nPREVIOUS ATTEMPT VIOLATED THE DATA CONTRACT:\n${errors.map((e) => `  - ${e.message}`).join("\n")}\n\nFIX: re-read the DATA CONTRACT block above and produce a file that matches it EXACTLY (correct export type, all required keys, all required fields).`,
+                  MODEL,
+                  ""
+                );
+                if (fresh && fresh.trim().length > 0) {
+                  content = fresh;
+                  const issues2 = validateMockAgainstContract(content, dataContract);
+                  const errs2 = issues2.filter((i) => i.severity === "error");
+                  if (errs2.length === 0) {
+                    send({ type: "status", message: `📐 Mock file now matches contract.` });
+                  } else {
+                    send({
+                      type: "status",
+                      message: `⚠️ Mock file still violates contract after retry — accepting anyway (consumers may crash).`,
+                    });
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+              }
+            } else {
+              send({ type: "status", message: `📐 Mock file matches contract ✓` });
+            }
+          }
+
           // Simplified validation: only Babel parse. Import/type/smoke errors
           // surface at runtime (caught by the preview's auto-heal pipeline).
           const runValidation = (c: string): ValidationError | null =>
