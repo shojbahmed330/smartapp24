@@ -778,6 +778,31 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
           message: `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
         });
 
+        // ---- Layer 2.5: Pre-generate STUBS for every planned file ----
+        // Save them immediately so the preview ALWAYS has a working baseline.
+        // If AI generation later fails for any file, the stub stays — preview never breaks.
+        // For EDIT mode the file already exists in `files` (= previous_version), so we skip stubs.
+        const stubByPath = new Map<string, string>();
+        if (mode === "generate") {
+          let stubCount = 0;
+          for (const f of fileList) {
+            // Don't stub a file the user already has (resume mode)
+            if ((files || []).some((ef: any) => ef.path === f.path)) continue;
+            const stub = buildDeterministicFallback(f.path, f.purpose);
+            if (stub) {
+              stubByPath.set(f.path, stub);
+              send({ type: "stub", path: f.path, content: stub });
+              stubCount++;
+            }
+          }
+          if (stubCount > 0) {
+            send({
+              type: "status",
+              message: `🦴 Saved ${stubCount} stub file${stubCount === 1 ? "" : "s"} as baseline — preview is live now. Filling in real code next…`,
+            });
+          }
+        }
+
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
 
