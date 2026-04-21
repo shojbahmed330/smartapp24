@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { RotateCcw, AlertCircle } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
@@ -22,6 +23,9 @@ type Props = {
   activePath?: string;
   onOpenFile?: (path: string) => void;
   projectFiles?: ProjectFile[];
+  // Network resilience: last failed prompt + retry handler.
+  lastFailed?: string | null;
+  onRetry?: () => void;
 };
 
 // Extract file paths mentioned in an assistant message.
