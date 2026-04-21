@@ -10,8 +10,14 @@ import Builder from "./pages/Builder.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import { AuthProvider } from "./hooks/useAuth";
 import { PageTransition } from "./components/motion/PageTransition";
+import { useViewportHeight } from "./hooks/useViewportHeight";
 
 const queryClient = new QueryClient();
+
+const ViewportSetup = ({ children }: { children: React.ReactNode }) => {
+  useViewportHeight();
+  return <>{children}</>;
+};
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -20,6 +26,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <AuthProvider>
+          <ViewportSetup>
           <PageTransition>
             <Routes>
               <Route path="/" element={<Index />} />
@@ -29,6 +36,7 @@ const App = () => (
               <Route path="*" element={<NotFound />} />
             </Routes>
           </PageTransition>
+          </ViewportSetup>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

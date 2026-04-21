@@ -380,7 +380,7 @@ const Builder = () => {
 
   if (!project) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
+      <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
         <div className="size-2 rounded-full bg-primary animate-pulse" />
         Loading workspace…
       </div>
@@ -390,7 +390,10 @@ const Builder = () => {
   const activeFile = project.files.find((f) => f.path === activePath) ?? null;
 
   return (
-    <div className="h-screen flex flex-col bg-background overflow-hidden">
+    <div
+      className="flex flex-col bg-background overflow-hidden"
+      style={{ height: "var(--app-height, 100dvh)" }}
+    >
       {/* Top bar — responsive: compact on mobile, full on desktop */}
       <header className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2">
         <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
