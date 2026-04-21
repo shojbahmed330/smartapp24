@@ -430,9 +430,78 @@ const Shop = () => {
                 {selectedMethod.instructions && (
                   <p className="mt-2 text-xs text-muted-foreground">{selectedMethod.instructions}</p>
                 )}
-                <div className="mt-2 text-sm">
-                  Amount: <span className="font-semibold">৳{selected?.price}</span>
+                <div className="mt-2 space-y-1 text-sm">
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>Subtotal</span>
+                    <span>৳{selected?.price}</span>
+                  </div>
+                  {promoApplied && (
+                    <>
+                      <div className="flex items-center justify-between text-emerald-300">
+                        <span className="flex items-center gap-1.5">
+                          <Tag size={12} /> {promoApplied.code}
+                        </span>
+                        <span>-৳{promoApplied.discount}</span>
+                      </div>
+                      {promoApplied.bonus > 0 && (
+                        <div className="flex items-center justify-between text-pink-300 text-xs">
+                          <span>Bonus credits</span>
+                          <span>+{promoApplied.bonus}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <div className="flex items-center justify-between font-semibold pt-1 border-t border-[hsl(0_0%_100%/0.08)]">
+                    <span>Total to pay</span>
+                    <span className="text-base">৳{promoApplied ? promoApplied.final : selected?.price}</span>
+                  </div>
                 </div>
+              </div>
+
+              {/* Promo code input */}
+              <div>
+                <Label className="text-xs flex items-center gap-1">
+                  <Tag size={12} /> Promo code (optional)
+                </Label>
+                {promoApplied ? (
+                  <div className="flex items-center gap-2 mt-1.5 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+                    <Check size={14} className="text-emerald-300" />
+                    <span className="font-mono text-sm font-semibold text-emerald-300">
+                      {promoApplied.code}
+                    </span>
+                    <span className="text-xs text-muted-foreground ml-auto">
+                      -৳{promoApplied.discount}
+                      {promoApplied.bonus > 0 && ` · +${promoApplied.bonus}c`}
+                    </span>
+                    <button
+                      onClick={() => {
+                        setPromoApplied(null);
+                        setPromoInput("");
+                      }}
+                      className="text-muted-foreground hover:text-foreground"
+                      aria-label="Remove promo"
+                    >
+                      <XIcon size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2 mt-1.5">
+                    <Input
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                      placeholder="SAVE10"
+                      className="font-mono uppercase"
+                    />
+                    <Button
+                      variant="secondary"
+                      onClick={applyPromo}
+                      loading={promoChecking}
+                      disabled={!promoInput.trim()}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {selectedMethod.type === "crypto" ? (
