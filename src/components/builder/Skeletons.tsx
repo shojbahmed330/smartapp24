@@ -61,7 +61,10 @@ export const CodeEditorSkeleton = () => (
       {Array.from({ length: 14 }).map((_, i) => (
         <div key={i} className="flex gap-3 items-center">
           <Skeleton className="h-3 w-6 opacity-50" />
-          <Skeleton className="h-3" style={{ width: `${30 + ((i * 13) % 60)}%` }} />
+          <div
+            className="relative overflow-hidden bg-[hsl(0_0%_100%/0.04)] rounded h-3 before:absolute before:inset-0 before:-translate-x-full before:animate-[shimmer_1.6s_linear_infinite] before:bg-gradient-to-r before:from-transparent before:via-[hsl(0_0%_100%/0.06)] before:to-transparent"
+            style={{ width: `${30 + ((i * 13) % 60)}%` }}
+          />
         </div>
       ))}
     </div>
