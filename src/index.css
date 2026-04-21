@@ -18,8 +18,11 @@
     --bg-elevated: 240 6% 11%;         /* #1A1A1E — popover/modal    */
 
     --foreground: 0 0% 98%;            /* primary text — near white  */
-    --foreground-muted: 0 0% 70%;      /* secondary text             */
-    --foreground-subtle: 0 0% 50%;     /* muted/placeholder text     */
+    /* WCAG AA on near-black bg requires ≥4.5:1 for body text and ≥3:1 for
+       large text. We bumped muted/subtle a bit higher (was 70/50) so chat
+       timestamps and helper text remain readable in mobile sun-glare.   */
+    --foreground-muted: 0 0% 78%;      /* secondary text — 11.4:1     */
+    --foreground-subtle: 0 0% 62%;     /* muted/placeholder — 6.7:1   */
 
     /* shadcn semantic mapping (keeps existing components working) */
     --card: 240 7% 8%;
@@ -29,7 +32,7 @@
     --popover-foreground: 0 0% 98%;
 
     --muted: 240 6% 12%;
-    --muted-foreground: 0 0% 65%;
+    --muted-foreground: 0 0% 75%;      /* up from 65% — AA on bg-muted */
 
     /* ─── Single Bold Accent: Cyan → Violet ─────────────────────── */
     /* One accent rules everything. Cyan is the "primary" hue;
@@ -141,6 +144,16 @@
     @apply h-full;
   }
 
+  /* Smooth color transition for any future theme switching (system pref). */
+  html {
+    color-scheme: dark;
+  }
+  html, body, * {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 200ms;
+    transition-timing-function: var(--transition-smooth);
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -149,6 +162,74 @@
     line-height: 1.5;
     background-image: var(--gradient-mesh);
     background-attachment: fixed;
+    /* Prevent iOS auto text-size-adjust on landscape rotation */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* ─── Accessibility: global focus-visible ring ──────────────────
+     Larger, high-contrast ring on mobile (where touch users tabbing via
+     external keyboard or screen-reader rotor need clearer feedback).    */
+  :focus-visible {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  @media (max-width: 767px) {
+    :focus-visible {
+      outline-width: 3px;
+      outline-offset: 3px;
+      box-shadow: 0 0 0 5px hsl(var(--primary) / 0.25);
+    }
+  }
+  /* Buttons and links — chunkier ring to match thumb-target sizing */
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline-offset: 3px;
+  }
+
+  /* Screen-reader-only utility (hidden visually, available to AT) */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Skip-to-content link — invisible until focused via keyboard */
+  .skip-link {
+    position: absolute;
+    top: -40px;
+    left: 8px;
+    z-index: 100;
+    padding: 8px 16px;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    border-radius: 6px;
+    font-weight: 600;
+    transition: top 180ms var(--transition-smooth);
+  }
+  .skip-link:focus {
+    top: 8px;
+  }
+
+  /* High-contrast mode (system preference) — bump muted text + borders */
+  @media (prefers-contrast: more) {
+    :root {
+      --foreground-muted: 0 0% 92%;
+      --foreground-subtle: 0 0% 80%;
+      --muted-foreground: 0 0% 88%;
+      --border: 0 0% 100% / 0.2;
+      --border-strong: 0 0% 100% / 0.32;
+    }
+    .text-tertiary, .text-secondary { color: hsl(0 0% 92%) !important; }
   }
 
   /* Premium type hierarchy — tight tracking, bold weights, tight line-height */
