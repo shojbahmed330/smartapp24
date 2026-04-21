@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
+import { UserInvoices } from "@/components/UserInvoices";
 
 type Package = {
   id: string;
@@ -331,6 +332,9 @@ const Shop = () => {
             ))}
           </div>
         )}
+
+        {/* Invoices (auto-generated on approved orders) */}
+        <UserInvoices />
 
         {/* Order history */}
         <section className="mt-14">

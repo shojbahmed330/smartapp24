@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText } from "lucide-react";
 import { UserManagement } from "@/components/admin/UserManagement";
 import { CreditTransactionsLog } from "@/components/admin/CreditTransactionsLog";
 import { PromoCodesManager } from "@/components/admin/PromoCodesManager";
 import { AnalyticsDashboard } from "@/components/admin/AnalyticsDashboard";
 import { OrdersManager } from "@/components/admin/OrdersManager";
 import { PackagesManager } from "@/components/admin/PackagesManager";
+import { SettingsManager } from "@/components/admin/SettingsManager";
+import { InvoicesManager } from "@/components/admin/InvoicesManager";
 import { NotificationBell } from "@/components/NotificationBell";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -199,6 +201,12 @@ const AdminShop = () => {
               <TabsTrigger value="methods" className="gap-1.5 whitespace-nowrap">
                 <CreditCard size={14} /> Methods
               </TabsTrigger>
+              <TabsTrigger value="invoices" className="gap-1.5 whitespace-nowrap">
+                <FileText size={14} /> Invoices
+              </TabsTrigger>
+              <TabsTrigger value="settings" className="gap-1.5 whitespace-nowrap">
+                <SettingsIcon size={14} /> Settings
+              </TabsTrigger>
             </TabsList>
           </div>
 
@@ -253,6 +261,14 @@ const AdminShop = () => {
                 </div>
               ))}
             </div>
+          </TabsContent>
+
+          <TabsContent value="invoices" className="mt-6">
+            <InvoicesManager />
+          </TabsContent>
+
+          <TabsContent value="settings" className="mt-6">
+            <SettingsManager />
           </TabsContent>
         </Tabs>
       </main>

@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_settings: {
+        Row: {
+          contact_email: string
+          contact_phone: string
+          id: boolean
+          invoice_prefix: string
+          maintenance_message: string
+          maintenance_mode: boolean
+          order_auto_reject_days: number
+          site_logo_url: string
+          site_name: string
+          updated_at: string
+          vat_percent: number
+        }
+        Insert: {
+          contact_email?: string
+          contact_phone?: string
+          id?: boolean
+          invoice_prefix?: string
+          maintenance_message?: string
+          maintenance_mode?: boolean
+          order_auto_reject_days?: number
+          site_logo_url?: string
+          site_name?: string
+          updated_at?: string
+          vat_percent?: number
+        }
+        Update: {
+          contact_email?: string
+          contact_phone?: string
+          id?: boolean
+          invoice_prefix?: string
+          maintenance_message?: string
+          maintenance_mode?: boolean
+          order_auto_reject_days?: number
+          site_logo_url?: string
+          site_name?: string
+          updated_at?: string
+          vat_percent?: number
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           content: string
@@ -85,6 +127,51 @@ export type Database = {
           reference_id?: string | null
           source?: Database["public"]["Enums"]["credit_source"]
           user_id?: string
+        }
+        Relationships: []
+      }
+      invoices: {
+        Row: {
+          created_at: string
+          currency: string
+          id: string
+          invoice_number: string
+          issued_at: string
+          order_id: string
+          pdf_url: string | null
+          subtotal: number
+          total: number
+          user_id: string
+          vat_amount: number
+          vat_percent: number
+        }
+        Insert: {
+          created_at?: string
+          currency?: string
+          id?: string
+          invoice_number: string
+          issued_at?: string
+          order_id: string
+          pdf_url?: string | null
+          subtotal?: number
+          total?: number
+          user_id: string
+          vat_amount?: number
+          vat_percent?: number
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          id?: string
+          invoice_number?: string
+          issued_at?: string
+          order_id?: string
+          pdf_url?: string | null
+          subtotal?: number
+          total?: number
+          user_id?: string
+          vat_amount?: number
+          vat_percent?: number
         }
         Relationships: []
       }
@@ -667,6 +754,7 @@ export type Database = {
         Args: { _make_admin: boolean; _user_id: string }
         Returns: undefined
       }
+      auto_reject_stale_orders: { Args: never; Returns: number }
       consume_credits: {
         Args: { _amount: number; _reason?: string }
         Returns: number
