@@ -19,6 +19,7 @@ import {
   renderContractForMockFile,
   renderContractForConsumer,
   validateMockAgainstContract,
+  validateConsumerAgainstContract,
   findMockFilePath,
 } from "./contract.ts";
 import {
