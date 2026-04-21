@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Check, X, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Check, X, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck } from "lucide-react";
 import { UserManagement } from "@/components/admin/UserManagement";
 import { CreditTransactionsLog } from "@/components/admin/CreditTransactionsLog";
 import { PromoCodesManager } from "@/components/admin/PromoCodesManager";
+import { AnalyticsDashboard } from "@/components/admin/AnalyticsDashboard";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -227,44 +228,77 @@ const AdminShop = () => {
 
   return (
     <div className="min-h-[100dvh] bg-background text-foreground">
+      {/* Decorative gradient backdrop */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-x-0 top-0 h-[420px] -z-10 opacity-60"
+        style={{
+          background:
+            "radial-gradient(60% 60% at 30% 0%, hsl(var(--primary)/0.18), transparent 60%), radial-gradient(50% 50% at 80% 10%, hsl(280 90% 60% / 0.12), transparent 70%)",
+        }}
+      />
+
       <header className="sticky top-0 z-30 backdrop-blur-xl bg-background/70 border-b border-[hsl(0_0%_100%/0.06)]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <Button variant="ghost" size="icon-sm" onClick={() => navigate("/shop")} aria-label="Back">
               <ArrowLeft size={16} />
             </Button>
-            <span className="font-semibold tracking-tight">Shop Admin</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary to-primary/40 grid place-items-center shrink-0">
+                <ShieldCheck size={14} className="text-primary-foreground" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-semibold tracking-tight leading-none truncate">Shop Admin</div>
+                <div className="text-[10px] text-muted-foreground hidden sm:block">Control center</div>
+              </div>
+            </div>
           </div>
           {pendingCount > 0 && (
-            <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30">
+            <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30 animate-pulse shrink-0">
               {pendingCount} pending
             </Badge>
           )}
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-        <Tabs defaultValue="orders">
-          <TabsList className="flex-wrap h-auto">
-            <TabsTrigger value="orders" className="gap-1.5">
-              <ListChecks size={14} /> Orders
-            </TabsTrigger>
-            <TabsTrigger value="users" className="gap-1.5">
-              <Users size={14} /> Users
-            </TabsTrigger>
-            <TabsTrigger value="transactions" className="gap-1.5">
-              <Receipt size={14} /> Credits Log
-            </TabsTrigger>
-            <TabsTrigger value="promos" className="gap-1.5">
-              <Tag size={14} /> Promos
-            </TabsTrigger>
-            <TabsTrigger value="packages" className="gap-1.5">
-              <PkgIcon size={14} /> Packages
-            </TabsTrigger>
-            <TabsTrigger value="methods" className="gap-1.5">
-              <CreditCard size={14} /> Methods
-            </TabsTrigger>
-          </TabsList>
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-8">
+        <Tabs defaultValue="analytics">
+          {/* Mobile-friendly scrollable tab strip */}
+          <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
+            <TabsList className="inline-flex w-auto h-auto p-1 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.06)]">
+              <TabsTrigger value="analytics" className="gap-1.5 whitespace-nowrap">
+                <BarChart3 size={14} /> Analytics
+              </TabsTrigger>
+              <TabsTrigger value="orders" className="gap-1.5 whitespace-nowrap relative">
+                <ListChecks size={14} /> Orders
+                {pendingCount > 0 && (
+                  <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-amber-500 text-amber-950">
+                    {pendingCount}
+                  </span>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="users" className="gap-1.5 whitespace-nowrap">
+                <Users size={14} /> Users
+              </TabsTrigger>
+              <TabsTrigger value="transactions" className="gap-1.5 whitespace-nowrap">
+                <Receipt size={14} /> Credits Log
+              </TabsTrigger>
+              <TabsTrigger value="promos" className="gap-1.5 whitespace-nowrap">
+                <Tag size={14} /> Promos
+              </TabsTrigger>
+              <TabsTrigger value="packages" className="gap-1.5 whitespace-nowrap">
+                <PkgIcon size={14} /> Packages
+              </TabsTrigger>
+              <TabsTrigger value="methods" className="gap-1.5 whitespace-nowrap">
+                <CreditCard size={14} /> Methods
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent value="analytics" className="mt-6">
+            <AnalyticsDashboard />
+          </TabsContent>
 
           <TabsContent value="users" className="mt-6">
             <UserManagement />
