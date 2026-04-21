@@ -763,7 +763,8 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
         // the "_mock.default is undefined" / shape-mismatch class of bugs.
         // Skip in targeted-fix and resume modes (we keep existing shape there).
         let dataContract: DataContract | null = null;
-        const mockFileInPlan = mode === "generate" && !targetedFix && !isResume
+        // FREEDOM_MODE: skip data-contract derivation entirely. Re-enable by flipping the flag.
+        const mockFileInPlan = (!FREEDOM_MODE && mode === "generate" && !targetedFix && !isResume)
           ? findMockFilePath(fileList)
           : null;
 
