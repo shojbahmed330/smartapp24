@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/builder/ChatPanel";
