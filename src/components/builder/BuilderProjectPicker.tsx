@@ -8,9 +8,9 @@ import { UserMenu } from "@/components/UserMenu";
 import { listProjects, type Project } from "@/lib/store";
 import { toast } from "sonner";
 
-// Shown at /builder when no project id is in the URL — lets the user pick
-// one of their existing projects to open in the workspace, or jump back to
-// the dashboard to create a new one.
+// Shown at /dashboard when no project id is in the URL — lets the user pick
+// one of their existing projects to open in the workspace, or jump to the
+// projects list to create / manage them.
 export const BuilderProjectPicker = () => {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -31,9 +31,9 @@ export const BuilderProjectPicker = () => {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <Link
-              to="/dashboard"
+              to="/projects"
               className="p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
-              aria-label="Back to dashboard"
+              aria-label="Back to projects"
             >
               <ArrowLeft size={18} />
             </Link>
@@ -65,22 +65,22 @@ export const BuilderProjectPicker = () => {
             Pick a project to continue
           </h1>
           <p className="text-sm text-[hsl(var(--foreground-muted))]">
-            Or head back to the dashboard to start a new one.
+            Or open the projects list to start a new one.
           </p>
         </motion.div>
 
         {/* Quick actions */}
         <div className="flex flex-col sm:flex-row gap-2 mb-6">
-          <Link to="/dashboard" className="flex-1">
+          <Link to="/projects" className="flex-1">
             <Button variant="primary" className="w-full h-11">
               <Plus size={15} className="mr-2" />
               New project
             </Button>
           </Link>
-          <Link to="/dashboard" className="flex-1">
+          <Link to="/projects" className="flex-1">
             <Button variant="secondary" className="w-full h-11">
               <ArrowLeft size={15} className="mr-2" />
-              Back to dashboard
+              All projects
             </Button>
           </Link>
         </div>
@@ -111,10 +111,10 @@ export const BuilderProjectPicker = () => {
               </div>
               <h3 className="text-sm font-semibold mb-1">No projects yet</h3>
               <p className="text-[12.5px] text-[hsl(var(--foreground-muted))] mb-4">
-                Create your first one from the dashboard.
+                Create your first one from the projects page.
               </p>
-              <Button size="sm" onClick={() => navigate("/dashboard")}>
-                <Plus size={13} className="mr-1.5" /> Go to dashboard
+              <Button size="sm" onClick={() => navigate("/projects")}>
+                <Plus size={13} className="mr-1.5" /> Go to projects
               </Button>
             </div>
           ) : (
@@ -127,7 +127,7 @@ export const BuilderProjectPicker = () => {
                   transition={{ duration: 0.18, delay: i * 0.025 }}
                 >
                   <button
-                    onClick={() => navigate(`/builder/${p.id}`)}
+                    onClick={() => navigate(`/dashboard/${p.id}`)}
                     className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-[hsl(0_0%_100%/0.04)] active:bg-[hsl(0_0%_100%/0.06)] transition-colors group min-h-[60px]"
                   >
                     <div className="size-9 rounded-lg bg-gradient-primary-soft border border-primary/20 flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-colors">

@@ -51,8 +51,8 @@ const Dashboard = () => {
       setSelectedTemplate(null);
       setName("");
       setDesc("");
-      // If a template was picked, auto-send its starter prompt in the Builder via URL state.
-      navigate(`/builder/${p.id}`, prompt ? { state: { autoPrompt: prompt } } : undefined);
+      // If a template was picked, auto-send its starter prompt in the workspace via URL state.
+      navigate(`/dashboard/${p.id}`, prompt ? { state: { autoPrompt: prompt } } : undefined);
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -90,7 +90,7 @@ const Dashboard = () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 sm:mb-8">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold mb-1">Your projects</h1>
-            <p className="text-sm sm:text-base text-muted-foreground">Build, ship, iterate with AI.</p>
+            <p className="text-sm sm:text-base text-muted-foreground">Open an existing project or start a new one.</p>
           </div>
           <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setSelectedTemplate(null); }}>
             <DialogTrigger asChild>
@@ -175,10 +175,10 @@ const Dashboard = () => {
                 key={p.id}
                 project={p}
                 index={i}
-                onOpen={() => navigate(`/builder/${p.id}`)}
+                onOpen={() => navigate(`/dashboard/${p.id}`)}
                 onDelete={() => handleDelete(p.id)}
                 onCopyLink={() => {
-                  navigator.clipboard.writeText(`${window.location.origin}/builder/${p.id}`);
+                  navigator.clipboard.writeText(`${window.location.origin}/dashboard/${p.id}`);
                   haptic("success");
                   toast.success("Link copied");
                 }}

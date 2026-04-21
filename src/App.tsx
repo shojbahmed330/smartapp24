@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
@@ -13,13 +13,12 @@ import { useViewportHeight } from "./hooks/useViewportHeight";
 import { BuilderSkeleton } from "./components/builder/Skeletons";
 import { MaintenanceGate } from "./components/MaintenanceGate";
 
-// Builder + Dashboard ship Monaco, framer animations, code-block libs etc.
-// Splitting them dramatically shrinks the initial bundle (great for mobile data).
-const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
-const Builder = lazy(() => import("./pages/Builder.tsx"));
+// Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
+const Projects = lazy(() => import("./pages/Dashboard.tsx")); // formerly /dashboard, now /projects
+const Builder = lazy(() => import("./pages/Builder.tsx")); // mounted at /dashboard
 const Profile = lazy(() => import("./pages/Profile.tsx"));
 const Shop = lazy(() => import("./pages/Shop.tsx"));
-const AdminShop = lazy(() => import("./pages/AdminShop.tsx"));
+const Admin = lazy(() => import("./pages/AdminShop.tsx")); // mounted at /admin
 const AdminActivity = lazy(() => import("./pages/AdminActivity.tsx"));
 const Support = lazy(() => import("./pages/Support.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
@@ -37,6 +36,12 @@ const RouteLoading = () => (
   </div>
 );
 
+// Legacy redirect: /builder/:id → /dashboard/:id (and /builder → /dashboard).
+const BuilderRedirect = () => {
+  const { id } = useParams();
+  return <Navigate to={id ? `/dashboard/${id}` : "/dashboard"} replace />;
+};
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -51,15 +56,28 @@ const App = () => (
               <Routes>
                 <Route path="/" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
-                <Route path="/dashboard" element={<Dashboard />} />
+
+                {/* Dashboard = the AI chat workspace (formerly /builder) */}
+                <Route path="/dashboard" element={<Builder />} />
+                <Route path="/dashboard/:id" element={<Builder />} />
+
+                {/* Projects = the project list (formerly /dashboard) */}
+                <Route path="/projects" element={<Projects />} />
+
                 <Route path="/profile" element={<Profile />} />
-                {/* /builder (no id) → project picker; /builder/:id → workspace */}
-                <Route path="/builder" element={<Builder />} />
-                <Route path="/builder/:id" element={<Builder />} />
                 <Route path="/shop" element={<Shop />} />
-                <Route path="/admin/shop" element={<AdminShop />} />
+
+                {/* Admin = main admin control center (formerly /admin/shop) */}
+                <Route path="/admin" element={<Admin />} />
                 <Route path="/admin/activity" element={<AdminActivity />} />
+
                 <Route path="/support" element={<Support />} />
+
+                {/* ── Legacy redirects (keep old links/bookmarks/notifications working) ── */}
+                <Route path="/builder" element={<BuilderRedirect />} />
+                <Route path="/builder/:id" element={<BuilderRedirect />} />
+                <Route path="/admin/shop" element={<Navigate to="/admin" replace />} />
+
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

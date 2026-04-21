@@ -18,10 +18,24 @@ const Auth = () => {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
 
-  // After login, drop the user straight into the Builder. From there they
-  // can pick an existing project or jump back to the dashboard to create one.
+  // After login, spin up a fresh chat (project) and drop the user straight into
+  // the Dashboard workspace. Failsafe: if creation fails we fall back to /dashboard
+  // (which renders the project picker).
   useEffect(() => {
-    if (!loading && user) navigate("/builder", { replace: true });
+    if (loading || !user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { createProject } = await import("@/lib/store");
+        const p = await createProject(`New chat ${new Date().toLocaleString()}`, "");
+        if (!cancelled) navigate(`/dashboard/${p.id}`, { replace: true });
+      } catch {
+        if (!cancelled) navigate("/dashboard", { replace: true });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [user, loading, navigate]);
 
   const logAuth = async (action: string, success: boolean, extra?: Record<string, unknown>) => {
@@ -45,7 +59,7 @@ const Auth = () => {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/builder` },
+          options: { emailRedirectTo: `${window.location.origin}/dashboard` },
         });
         if (error) throw error;
         await logAuth("signup", true);
@@ -68,7 +82,7 @@ const Auth = () => {
     setBusy(true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}/builder` },
+      options: { redirectTo: `${window.location.origin}/dashboard` },
     });
     if (error) {
       toast.error(error.message);
