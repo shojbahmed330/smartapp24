@@ -18,8 +18,10 @@ const Auth = () => {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
 
+  // After login, drop the user straight into the Builder. From there they
+  // can pick an existing project or jump back to the dashboard to create one.
   useEffect(() => {
-    if (!loading && user) navigate("/dashboard", { replace: true });
+    if (!loading && user) navigate("/builder", { replace: true });
   }, [user, loading, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -30,7 +32,7 @@ const Auth = () => {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/dashboard` },
+          options: { emailRedirectTo: `${window.location.origin}/builder` },
         });
         if (error) throw error;
         toast.success("Account created! Check email if confirmation is required.");
@@ -50,7 +52,7 @@ const Auth = () => {
     setBusy(true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}/dashboard` },
+      options: { redirectTo: `${window.location.origin}/builder` },
     });
     if (error) {
       toast.error(error.message);
