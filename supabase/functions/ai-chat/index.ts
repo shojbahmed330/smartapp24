@@ -562,24 +562,38 @@ function toCamelCase(value: string): string {
   return pascal.charAt(0).toLowerCase() + pascal.slice(1);
 }
 
+// (Layer 3) Smart Fallback — when AI fails repeatedly, drop in a richer
+// informative stub so the preview keeps working AND the user can see EXACTLY
+// which screen needs a retry. Uses the planner's "purpose" text to label the
+// missing surface, and renders a friendly "Coming soon" card with retry hint.
 function buildDeterministicFallback(path: string, purpose: string): string | null {
   const normalized = path.toLowerCase();
   const baseName = path.split("/").pop() || "GeneratedFile.tsx";
   const componentName = toPascalCase(baseName);
   const variableName = toCamelCase(baseName);
-  const safePurpose = escapeForDoubleQuotedString(purpose || "Generated placeholder content.");
-  const safeTitle = escapeForDoubleQuotedString(componentName.replace(/([a-z])([A-Z])/g, "$1 $2"));
+  const humanTitle = componentName.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/Screen$|Page$|View$/, "").trim() || componentName;
+  const safePurpose = escapeForDoubleQuotedString(purpose || `${humanTitle} screen — coming soon.`);
+  const safeTitle = escapeForDoubleQuotedString(humanTitle);
+  const safeFile = escapeForDoubleQuotedString(baseName);
 
+  // App.tsx — minimal but functional shell so preview boots.
   if (normalized.endsWith("/src/app.tsx") || normalized.endsWith("/app.tsx")) {
-    return `export default function App() {\n  return (\n    <div className="min-h-screen w-full flex items-center justify-center bg-neutral-100 p-4">\n      <div className="w-full max-w-[420px] rounded-[28px] border border-neutral-200 bg-white p-5 shadow-sm">\n        <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">Project created</p>\n        <h1 className="mt-2 text-2xl font-semibold text-neutral-900">Safe fallback app</h1>\n        <p className="mt-2 text-sm leading-6 text-neutral-600">The generator hit a complex file error, so a working baseline was created. Send \"continue from where you stopped\" to replace placeholders incrementally.</p>\n      </div>\n    </div>\n  );\n}\n`;
+    return `export default function App() {\n  return (\n    <div className="min-h-screen w-full flex items-center justify-center bg-neutral-100 p-4">\n      <div className="w-full max-w-[420px] h-[100dvh] bg-white overflow-hidden flex flex-col rounded-[28px] border border-neutral-200 shadow-sm">\n        <header className="sticky top-0 z-30 bg-white border-b px-4 py-3">\n          <h1 className="text-lg font-semibold text-neutral-900">App ready</h1>\n        </header>\n        <main className="flex-1 overflow-y-auto p-4">\n          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">\n            <p className="text-xs font-medium uppercase tracking-wide text-amber-700">Baseline shell</p>\n            <p className="mt-2 text-sm leading-6 text-amber-900">Generator hit an error on App.tsx. Send "continue from where you stopped" to retry.</p>\n          </div>\n        </main>\n      </div>\n    </div>\n  );\n}\n`;
   }
 
-  if (normalized.includes("/screens/") || normalized.includes("/pages/") || normalized.includes("/components/")) {
-    return `type ${componentName}Props = {\n  title?: string;\n};\n\nexport function ${componentName}({ title }: ${componentName}Props) {\n  return (\n    <div className="min-h-full p-4">\n      <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">\n        <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">Placeholder</p>\n        <h2 className="mt-2 text-xl font-semibold text-neutral-900">{title ?? "${safeTitle}"}</h2>\n        <p className="mt-2 text-sm leading-6 text-neutral-600">${safePurpose}</p>\n      </div>\n    </div>\n  );\n}\n\nexport default ${componentName};\n`;
+  // Screens / Pages — mobile-shaped "Coming soon" card with icon + retry hint.
+  if (normalized.includes("/screens/") || normalized.includes("/pages/")) {
+    return `import { Sparkles, RefreshCw } from "lucide-react";\n\ntype ${componentName}Props = {\n  title?: string;\n};\n\nexport function ${componentName}({ title }: ${componentName}Props) {\n  return (\n    <div className="min-h-full flex flex-col items-center justify-center p-6 text-center">\n      <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-pink-500 flex items-center justify-center shadow-lg mb-4">\n        <Sparkles className="w-8 h-8 text-white" />\n      </div>\n      <h2 className="text-2xl font-bold tracking-tight text-neutral-900">{title ?? "${safeTitle}"}</h2>\n      <p className="mt-2 max-w-xs text-sm leading-6 text-neutral-600">${safePurpose}</p>\n      <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-600">\n        <RefreshCw className="w-3.5 h-3.5" />\n        Ask the AI to "fix ${safeFile}" to retry\n      </div>\n    </div>\n  );\n}\n\nexport default ${componentName};\n`;
   }
 
+  // Components — small, neutral placeholder box that won't break parent layouts.
+  if (normalized.includes("/components/")) {
+    return `type ${componentName}Props = {\n  title?: string;\n};\n\nexport function ${componentName}({ title }: ${componentName}Props) {\n  return (\n    <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-3 text-center">\n      <p className="text-xs font-medium text-neutral-500">{title ?? "${safeTitle}"}</p>\n      <p className="mt-1 text-[10px] text-neutral-400">placeholder · retry to generate</p>\n    </div>\n  );\n}\n\nexport default ${componentName};\n`;
+  }
+
+  // Data / utility .ts — empty array export so consumers don't crash.
   if (normalized.includes("/data/") || normalized.endsWith(".ts")) {
-    return `export const ${variableName} = [];\n\nexport default ${variableName};\n`;
+    return `// Placeholder — generation failed for ${baseName}. Retry to populate.\nexport const ${variableName}: any[] = [];\n\nexport default ${variableName};\n`;
   }
 
   return null;
