@@ -755,6 +755,7 @@ export type Database = {
         Returns: undefined
       }
       auto_reject_stale_orders: { Args: never; Returns: number }
+      auto_reject_stale_orders_cron: { Args: never; Returns: number }
       consume_credits: {
         Args: { _amount: number; _reason?: string }
         Returns: number
