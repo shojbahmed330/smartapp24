@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity, ShieldAlert, MessageSquare } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity, ShieldAlert, MessageSquare, Megaphone } from "lucide-react";
 import { SupportInbox } from "@/components/admin/SupportInbox";
+import { ContentManager } from "@/components/admin/ContentManager";
 import { UserManagement } from "@/components/admin/UserManagement";
 import { CreditTransactionsLog } from "@/components/admin/CreditTransactionsLog";
 import { PromoCodesManager } from "@/components/admin/PromoCodesManager";
@@ -265,6 +266,9 @@ const AdminShop = () => {
               <TabsTrigger value="invoices" className="gap-1.5 whitespace-nowrap">
                 <FileText size={14} /> Invoices
               </TabsTrigger>
+              <TabsTrigger value="content" className="gap-1.5 whitespace-nowrap">
+                <Megaphone size={14} /> Content
+              </TabsTrigger>
               <TabsTrigger value="settings" className="gap-1.5 whitespace-nowrap">
                 <SettingsIcon size={14} /> Settings
               </TabsTrigger>
@@ -334,6 +338,10 @@ const AdminShop = () => {
 
           <TabsContent value="invoices" className="mt-6">
             <InvoicesManager />
+          </TabsContent>
+
+          <TabsContent value="content" className="mt-6">
+            <ContentManager />
           </TabsContent>
 
           <TabsContent value="settings" className="mt-6">

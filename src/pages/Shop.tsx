@@ -22,6 +22,8 @@ import { toast } from "sonner";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
 import { UserInvoices } from "@/components/UserInvoices";
+import { AnnouncementsBar } from "@/components/AnnouncementsBar";
+import { FaqSection } from "@/components/FaqSection";
 
 type Package = {
   id: string;
@@ -285,6 +287,9 @@ const Shop = () => {
           </div>
         </motion.div>
 
+        {/* Announcements (managed by admin) */}
+        <AnnouncementsBar />
+
         {/* Packages */}
         {packages.length === 0 ? (
           <div className="text-center py-16 text-muted-foreground">
@@ -396,6 +401,9 @@ const Shop = () => {
             </div>
           )}
         </section>
+
+        {/* FAQ section (managed by admin) */}
+        <FaqSection />
       </main>
 
       {/* Buy dialog */}
