@@ -53,31 +53,6 @@ type PaymentMethod = {
   is_active: boolean;
 };
 
-type Order = {
-  id: string;
-  user_id: string;
-  package_name: string;
-  amount: number;
-  credits: number;
-  payment_method: string;
-  sender_account: string;
-  transaction_id: string;
-  crypto_currency: string;
-  status: "pending" | "approved" | "rejected";
-  admin_notes: string;
-  created_at: string;
-};
-
-const emptyPackage: Omit<Package, "id"> = {
-  name: "",
-  description: "",
-  price: 0,
-  credits: 0,
-  is_popular: false,
-  is_active: true,
-  sort_order: 0,
-};
-
 const emptyMethod: Omit<PaymentMethod, "id"> = {
   type: "bkash",
   label: "",
