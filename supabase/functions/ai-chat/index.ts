@@ -604,7 +604,7 @@ function isGeneratedFallbackContent(content: string | null | undefined): boolean
   return /Generator hit an error on App\.tsx|placeholder · retry to generate|Placeholder — generation failed|Ask the AI to "fix [^"]+" to retry|baseline shell/i.test(text);
 }
 
-const RESUME_REPAIR_BATCH_SIZE = 5;
+const RESUME_REPAIR_BATCH_SIZE = 4;
 
 function orderResumeRepairPaths(paths: string[]): string[] {
   return [...paths].sort((a, b) => {
