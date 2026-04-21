@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, Check, Sparkles, ShieldCheck, Coins, Clock, History } from "lucide-react";
+import { ArrowLeft, Check, Sparkles, ShieldCheck, Coins, Clock, History, Tag, X as XIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useCredits } from "@/hooks/useCredits";
@@ -80,6 +80,16 @@ const Shop = () => {
   const [cryptoCurrency, setCryptoCurrency] = useState("USDT");
   const [submitting, setSubmitting] = useState(false);
 
+  // Promo state
+  const [promoInput, setPromoInput] = useState("");
+  const [promoApplied, setPromoApplied] = useState<{
+    code: string;
+    discount: number;
+    bonus: number;
+    final: number;
+  } | null>(null);
+  const [promoChecking, setPromoChecking] = useState(false);
+
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
   }, [authLoading, user, navigate]);
@@ -111,7 +121,39 @@ const Shop = () => {
     setSenderAccount("");
     setTransactionId("");
     setCryptoCurrency("USDT");
+    setPromoInput("");
+    setPromoApplied(null);
   };
+
+  const applyPromo = async () => {
+    if (!selected) return;
+    const code = promoInput.trim();
+    if (!code) return;
+    setPromoChecking(true);
+    const { data, error } = await supabase.rpc("validate_promo", {
+      _code: code,
+      _package_id: selected.id,
+      _amount: selected.price,
+    });
+    setPromoChecking(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    const row = (data ?? [])[0] as { promo_id: string | null; discount_amount: number; bonus_credits: number; final_amount: number; message: string } | undefined;
+    if (!row || !row.promo_id) {
+      toast.error(row?.message ?? "Invalid code");
+      return;
+    }
+    setPromoApplied({
+      code: code.toUpperCase(),
+      discount: Number(row.discount_amount),
+      bonus: Number(row.bonus_credits),
+      final: Number(row.final_amount),
+    });
+    toast.success(`Code applied! ৳${row.discount_amount} off`);
+  };
+
 
   const handleSubmitOrder = async () => {
     if (!selected || !selectedMethod || !user) return;

@@ -105,7 +105,7 @@ export const CreditTransactionsLog = () => {
         r.source,
         r.delta,
         r.balance_after,
-        r.reason.replaceAll('"', '""'),
+        r.reason.split('"').join('""'),
         r.reference_id ?? "",
       ]
         .map((v) => `"${String(v ?? "")}"`)
