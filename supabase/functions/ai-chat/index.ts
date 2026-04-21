@@ -12,6 +12,15 @@ import { autoFix } from "./autofix.ts";
 import { localSyntaxFix } from "./localfix.ts";
 import { lightTypeCheck } from "./typecheck.ts";
 import { renderSummaries, buildStateSnapshot, type RecentError } from "./summarize.ts";
+import {
+  CONTRACT_TOOL,
+  type DataContract,
+  renderContractSummary,
+  renderContractForMockFile,
+  renderContractForConsumer,
+  validateMockAgainstContract,
+  findMockFilePath,
+} from "./contract.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -683,6 +692,88 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
                 : `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
         });
 
+        // ═══ DATA CONTRACT — derive once, inject everywhere ═══
+        // For NEW app generation, ask the AI to define the EXACT shape of the
+        // mock data file. We then force the mock file to match this shape and
+        // tell every screen which keys/fields it can rely on. This eliminates
+        // the "_mock.default is undefined" / shape-mismatch class of bugs.
+        // Skip in targeted-fix and resume modes (we keep existing shape there).
+        let dataContract: DataContract | null = null;
+        const mockFileInPlan = mode === "generate" && !targetedFix && !isResume
+          ? findMockFilePath(fileList)
+          : null;
+
+        if (mockFileInPlan) {
+          send({ type: "status", message: "📐 Defining data contract for this app..." });
+          try {
+            const contractSys = `You are a senior mobile-app data architect. Based on the user request and plan, define the EXACT data shape the app's mock file must export.
+
+${planCtx}
+
+Planned files for this app:
+${fileList.map((f) => `  - ${f.path}  — ${f.purpose}`).join("\n")}
+
+The mock data file is: ${mockFileInPlan}
+
+RULES:
+- Add ONLY the keys this specific app actually needs. A portfolio app might need {projects, about, contact}; a food app might need {restaurants, categories, cart, user}; a fitness app might need {workouts, stats, profile, history}. Use what THIS app needs — no more, no less.
+- For each array key, list the fields each item has (id, title, image, etc.) and a realistic minItems count (usually 3-8).
+- For each object key, list the fields it contains.
+- Field types should be simple TypeScript hints: "string", "number", "boolean", "string[]", "object {label, url}".
+- Return via the define_data_contract tool.`;
+
+            const cRes = await callGateway(apiKey, {
+              model: MODEL,
+              messages: [
+                { role: "system", content: contractSys },
+                { role: "user", content: userMessage },
+              ],
+              tools: [CONTRACT_TOOL],
+              tool_choice: { type: "function", function: { name: "define_data_contract" } },
+            });
+            if (cRes.ok) {
+              const cData = await cRes.json();
+              const cCall = cData.choices?.[0]?.message?.tool_calls?.[0];
+              if (cCall?.function?.name === "define_data_contract") {
+                try {
+                  const args = JSON.parse(cCall.function.arguments);
+                  if (args && Array.isArray(args.keys) && args.keys.length > 0) {
+                    dataContract = {
+                      filePath: args.filePath || mockFileInPlan,
+                      exportType: args.exportType === "named" ? "named" : "default",
+                      exportName: args.exportName,
+                      keys: args.keys.map((k: any) => ({
+                        name: String(k.name),
+                        shape: k.shape === "object" || k.shape === "scalar" ? k.shape : "array",
+                        fields: Array.isArray(k.fields)
+                          ? k.fields.map((f: any) => ({ name: String(f.name), type: String(f.type) }))
+                          : [],
+                        minItems: typeof k.minItems === "number" ? k.minItems : undefined,
+                      })),
+                    };
+                    const keyNames = dataContract.keys.map((k) => k.name).join(", ");
+                    send({
+                      type: "status",
+                      message: `📐 Contract: ${dataContract.exportType} export with keys { ${keyNames} } → mock + screens locked to this shape.`,
+                    });
+                  }
+                } catch (e) {
+                  console.error("contract parse error", e);
+                }
+              }
+            }
+          } catch (e) {
+            console.error("contract call error", e);
+          }
+          if (!dataContract) {
+            send({
+              type: "status",
+              message: "⚠️ Could not derive a data contract — proceeding without one (shape mismatches possible).",
+            });
+          }
+        }
+        // ═══ END DATA CONTRACT ═══
+
         // ---- Layer 2.5: Pre-generate STUBS for every planned file ----
         // Save them immediately so the preview ALWAYS has a working baseline.
         // If AI generation later fails for any file, the stub stays — preview never breaks.
@@ -765,11 +856,21 @@ STRICT IMPORT RULES:
           model: string = MODEL,
           stateSnapshot: string = ""
         ): Promise<string> => {
+          // ── Inject the data contract into either the mock file or its consumers ──
+          let contractBlock = "";
+          if (dataContract) {
+            if (f.path === dataContract.filePath) {
+              contractBlock = `\n${renderContractForMockFile(dataContract)}\n`;
+            } else {
+              contractBlock = `\n${renderContractForConsumer(dataContract)}\n`;
+            }
+          }
+
           const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
 ${blueprintCtx}
 
 ${planCtx}
-
+${contractBlock}
 ${stateSnapshot}${buildReferenceBlock(f.path)}Files already written in this session (SUMMARIES — exports + prop signatures only):
 ${renderSummaries(writtenFiles) || "(none yet)"}
 
@@ -1112,6 +1213,49 @@ RULES:
               type: "status",
               message: `🛠️ Local fix ${f.path.split("/").pop()}: ${lfx.fixes.join("; ")}.`,
             });
+          }
+
+          // ── Contract validation for the mock data file ──
+          // If this is the mock file and it doesn't match the agreed shape,
+          // give the AI ONE chance to rewrite it with the contract enforced.
+          if (dataContract && f.path === dataContract.filePath) {
+            const issues = validateMockAgainstContract(content, dataContract);
+            const errors = issues.filter((i) => i.severity === "error");
+            if (errors.length > 0) {
+              send({
+                type: "status",
+                message: `📐 Mock file violates contract: ${errors.map((e) => e.message).join(" | ")} — regenerating...`,
+              });
+              try {
+                const fresh = await writeFullFile(
+                  f,
+                  `\nPREVIOUS ATTEMPT VIOLATED THE DATA CONTRACT:\n${errors.map((e) => `  - ${e.message}`).join("\n")}\n\nFIX: re-read the DATA CONTRACT block above and produce a file that matches it EXACTLY (correct export type, all required keys, all required fields).`,
+                  MODEL,
+                  ""
+                );
+                if (fresh && fresh.trim().length > 0) {
+                  content = fresh;
+                  const issues2 = validateMockAgainstContract(content, dataContract);
+                  const errs2 = issues2.filter((i) => i.severity === "error");
+                  if (errs2.length === 0) {
+                    send({ type: "status", message: `📐 Mock file now matches contract.` });
+                  } else {
+                    send({
+                      type: "status",
+                      message: `⚠️ Mock file still violates contract after retry — accepting anyway (consumers may crash).`,
+                    });
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+              }
+            } else {
+              send({ type: "status", message: `📐 Mock file matches contract ✓` });
+            }
           }
 
           // Simplified validation: only Babel parse. Import/type/smoke errors
