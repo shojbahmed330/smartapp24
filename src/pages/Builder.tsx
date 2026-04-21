@@ -12,6 +12,7 @@ import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
 import { PreviewPanel } from "@/components/builder/PreviewPanel";
+import { UserMenu } from "@/components/UserMenu";
 import {
   ResizablePanelGroup,
   ResizablePanel,
@@ -531,9 +532,7 @@ const Builder = () => {
             <Rocket size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Publish</span>
           </Button>
-          <div className="size-7 rounded-full bg-gradient-primary flex items-center justify-center text-[10px] font-semibold text-background ml-1 ring-1 ring-primary/30">
-            {(user?.email ?? "?")[0].toUpperCase()}
-          </div>
+          <UserMenu variant="compact" />
         </div>
       </header>
 
