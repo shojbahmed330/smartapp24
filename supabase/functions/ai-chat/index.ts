@@ -1415,7 +1415,9 @@ RULES:
           // (m) Multi-model fallback — start with primary, rotate when it keeps failing.
           let currentModel = MODEL;
           const MAX_PATCH = 2;
-          const MAX_REWRITE = 2; // bumped to 2 so we can also retry with a fallback model
+          // (Layer 3) Reduced from 2 → 1. After one failed full rewrite we stop
+          // burning tokens and drop in the smart informative stub instead.
+          const MAX_REWRITE = 1;
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
             // (Layer 1) Before burning AI tokens on a retry, try local repair again.
@@ -1491,17 +1493,6 @@ RULES:
                 if (fresh) {
                   content = fresh;
                   err = runValidation(content);
-                  // (m) After the FIRST failed rewrite, rotate to fallback model for the NEXT rewrite.
-                  if (err) {
-                    const nm = nextModel(currentModel);
-                    if (nm) {
-                      send({
-                        type: "status",
-                        message: `🔁 Rewrite still failing — switching to fallback model ${nm.split("/").pop()}.`,
-                      });
-                      currentModel = nm;
-                    }
-                  }
                   continue;
                 }
               } catch (e: any) {
@@ -1515,6 +1506,10 @@ RULES:
             break;
           }
 
+          // (Layer 3) Smart Fallback — AI exhausted retries. Drop in a rich,
+          // informative stub so the preview keeps working AND the user sees
+          // exactly which surface needs another try. Saves ~1 full rewrite call.
+          let usedFallback = false;
           if (err) {
             const label = err.kind === "import" ? "import error" : "syntax error";
             const deterministic = buildDeterministicFallback(f.path, f.purpose);
@@ -1523,9 +1518,10 @@ RULES:
               if (!fallbackErr) {
                 content = deterministic;
                 err = null;
+                usedFallback = true;
                 send({
                   type: "status",
-                  message: `🛟 ${f.path.split("/").pop()} still had a ${label} — replaced with a validated fallback so generation can continue.`,
+                  message: `🛟 ${f.path.split("/").pop()} couldn't be generated cleanly (${label}) — inserted a working "Coming soon" placeholder. Ask "fix ${f.path.split("/").pop()}" to retry just this file.`,
                 });
               }
             }
@@ -1549,8 +1545,13 @@ RULES:
             continue;
           }
 
-          send({ type: "status", message: `✅ ${f.path.split("/").pop()} validated.` });
-          writtenFiles.push({ path: f.path, content });
+          send({
+            type: "status",
+            message: usedFallback
+              ? `⚠️ ${f.path.split("/").pop()} validated as placeholder (retry to get real code).`
+              : `✅ ${f.path.split("/").pop()} validated.`,
+          });
+          writtenFiles.push({ path: f.path, content, isFallback: usedFallback } as any);
           send({ type: "file", path: f.path, content });
         }
 
