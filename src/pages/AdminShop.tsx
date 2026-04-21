@@ -239,6 +239,14 @@ const AdminShop = () => {
                   </span>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="support" className="gap-1.5 whitespace-nowrap relative">
+                <MessageSquare size={14} /> Support
+                {supportUnread > 0 && (
+                  <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-red-500 text-white animate-pulse">
+                    {supportUnread}
+                  </span>
+                )}
+              </TabsTrigger>
               <TabsTrigger value="users" className="gap-1.5 whitespace-nowrap">
                 <Users size={14} /> Users
               </TabsTrigger>
@@ -285,6 +293,10 @@ const AdminShop = () => {
 
           <TabsContent value="fraud" className="mt-6">
             <FraudReview />
+          </TabsContent>
+
+          <TabsContent value="support" className="mt-6">
+            <SupportInbox />
           </TabsContent>
 
           <TabsContent value="packages" className="mt-6">
