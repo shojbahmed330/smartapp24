@@ -146,15 +146,6 @@ Keep the original app idea and continue from the next unfinished file.`;
       .join("\n");
   };
 
-  // Deterministic safe component used as a last-resort replacement when
-  // the AI cannot fix a file after MAX_HEAL_ATTEMPTS attempts.
-  const buildSafeFallbackForFile = (file: ProjectFile): string => {
-    const baseName = (file.path.split("/").pop() ?? "Component").replace(/\.[^.]+$/, "");
-    const componentName = baseName.replace(/[^a-zA-Z0-9]/g, "") || "SafePlaceholder";
-    return `import React from 'react';\n\nexport default function ${componentName}() {\n  return (\n    <div style={{ padding: 16, borderRadius: 12, background: '#fff7f7', border: '1px solid #ffd1d1', color: '#7a1f1f', fontSize: 13, lineHeight: 1.5 }}>\n      <div style={{ fontWeight: 600, marginBottom: 4 }}>⚠️ ${componentName} placeholder</div>\n      <div>The original file kept crashing — a safe placeholder is shown so the rest of the app can run. Ask the AI to rebuild this screen.</div>\n    </div>\n  );\n}\n`;
-  };
-
-
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
   }, [user, authLoading, navigate]);
@@ -196,35 +187,14 @@ Keep the original app idea and continue from the next unfinished file.`;
       if (!project || loading) return;
       if (detailKey === lastHealedErrorRef.current) return;
 
-      // (3) After MAX attempts, swap the culprit file with a deterministic safe fallback.
+      // After MAX attempts, stop auto-healing. Do not replace user code with placeholders.
       if (healAttemptsRef.current >= MAX_HEAL_ATTEMPTS) {
         const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
-        if (culprit.path) {
-          const file = project.files.find((f) => f.path === culprit.path);
-          if (file) {
-            const safe = buildSafeFallbackForFile(file);
-            try {
-              await updateFileContent(project.id, file.path, safe);
-              setProject((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      files: prev.files.map((f) => (f.path === file.path ? { ...f, content: safe } : f)),
-                    }
-                  : prev,
-              );
-              toast.warning(
-                `Auto-heal exhausted (${MAX_HEAL_ATTEMPTS} attempts) — replaced ${file.path.split("/").pop()} with a safe placeholder.`,
-              );
-            } catch (e) {
-              toast.error(`Auto-heal exhausted and fallback write failed: ${(e as Error).message}`);
-            }
-          } else {
-            toast.error(`Auto-heal exhausted (${MAX_HEAL_ATTEMPTS} attempts). Please fix manually.`);
-          }
-        } else {
-          toast.error(`Auto-heal exhausted (${MAX_HEAL_ATTEMPTS} attempts). Please fix manually.`);
-        }
+        toast.error(
+          culprit.path
+            ? `Auto-heal stopped after ${MAX_HEAL_ATTEMPTS} attempts — kept ${culprit.path.split("/").pop()} unchanged.`
+            : `Auto-heal stopped after ${MAX_HEAL_ATTEMPTS} attempts — kept existing files unchanged.`,
+        );
         // Reset so a NEW (different) error can trigger a fresh round.
         lastHealedErrorRef.current = detailKey;
         return;
