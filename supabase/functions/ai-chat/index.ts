@@ -59,7 +59,31 @@ function nextModel(current: string): string | null {
   return FALLBACK_MODELS[idx + 1] ?? null;
 }
 
-const MOBILE_RULES = `
+// ═══ FREEDOM MODE ═══
+// When true, the AI is given creative freedom: NO data contract, NO interaction
+// validator, NO smoke-test, NO feature-coverage / screen-completeness rules.
+// We only keep what prevents crashes: TSX syntax check, import resolution,
+// auto-fix, and light type check. Flip back to false to re-enable all the
+// guard rails (contract.ts / interactions.ts / flowtrace.ts and the strict
+// MOBILE_RULES below). All the call sites read this single flag, so nothing
+// else needs to be touched to toggle.
+const FREEDOM_MODE = true;
+
+const MOBILE_RULES = FREEDOM_MODE
+  ? `
+Build a complete, native-feeling mobile React app for the user's exact request.
+- The preview already supplies the phone frame and full-height root; do not create another device frame or desktop page.
+- Use the whole available area naturally. Root can use w-full min-h-full or h-full; avoid fixed 280/580 wrappers.
+- Make it FEEL like a real native mobile app: touch-friendly controls, comfortable spacing, mobile-style navigation.
+- Use Tailwind utility classes; CDN Tailwind is preloaded.
+- Allowed imports only: react, react-dom, lucide-react, framer-motion, and relative local imports.
+- Never use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, image URLs, or @/ aliases.
+- Entry is /src/App.tsx with a default export.
+- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
+- Hooks only at component top level. Functional components only.
+- Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined.
+`
+  : `
 Build a complete, native-feeling mobile React app for the user's exact request.
 - The preview already supplies the phone frame and full-height root; do not create another device frame or desktop page.
 - Use the whole available area naturally. Root can use w-full min-h-full or h-full; avoid fixed 280/580 wrappers.
