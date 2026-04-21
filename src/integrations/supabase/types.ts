@@ -88,6 +88,39 @@ export type Database = {
         }
         Relationships: []
       }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          link: string | null
+          read: boolean
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          link?: string | null
+          read?: boolean
+          title: string
+          type?: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          link?: string | null
+          read?: boolean
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       orders: {
         Row: {
           admin_notes: string | null
@@ -103,6 +136,9 @@ export type Database = {
           promo_bonus_credits: number
           promo_code: string | null
           promo_discount: number
+          refund_reason: string | null
+          refunded_at: string | null
+          refunded_credits: number | null
           sender_account: string | null
           status: Database["public"]["Enums"]["order_status"]
           transaction_id: string | null
@@ -123,6 +159,9 @@ export type Database = {
           promo_bonus_credits?: number
           promo_code?: string | null
           promo_discount?: number
+          refund_reason?: string | null
+          refunded_at?: string | null
+          refunded_credits?: number | null
           sender_account?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           transaction_id?: string | null
@@ -143,6 +182,9 @@ export type Database = {
           promo_bonus_credits?: number
           promo_code?: string | null
           promo_discount?: number
+          refund_reason?: string | null
+          refunded_at?: string | null
+          refunded_credits?: number | null
           sender_account?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           transaction_id?: string | null
@@ -541,6 +583,39 @@ export type Database = {
         Args: { _delta: number; _reason?: string; _user_id: string }
         Returns: undefined
       }
+      admin_bulk_adjust_prices: {
+        Args: {
+          _flat_delta?: number
+          _package_ids: string[]
+          _percent?: number
+          _round_to?: number
+        }
+        Returns: number
+      }
+      admin_bulk_approve_orders: {
+        Args: { _order_ids: string[] }
+        Returns: number
+      }
+      admin_bulk_reject_orders: {
+        Args: { _order_ids: string[]; _reason?: string }
+        Returns: number
+      }
+      admin_bulk_set_package_active: {
+        Args: { _active: boolean; _package_ids: string[] }
+        Returns: number
+      }
+      admin_create_manual_order: {
+        Args: {
+          _amount?: number
+          _credits: number
+          _notes?: string
+          _package_id: string
+          _package_name?: string
+          _payment_method?: Database["public"]["Enums"]["payment_method_type"]
+          _user_id: string
+        }
+        Returns: string
+      }
       admin_get_analytics: { Args: never; Returns: Json }
       admin_list_credit_transactions: {
         Args: {
@@ -580,6 +655,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_refund_order: {
+        Args: { _order_id: string; _reason?: string }
+        Returns: undefined
+      }
       admin_set_ban: {
         Args: { _ban: boolean; _reason?: string; _user_id: string }
         Returns: undefined
@@ -610,9 +689,20 @@ export type Database = {
         }
         Returns: undefined
       }
+      mark_all_notifications_read: { Args: never; Returns: number }
       redeem_promo_for_order: {
         Args: { _order_id: string }
         Returns: undefined
+      }
+      send_notification: {
+        Args: {
+          _body?: string
+          _link?: string
+          _title: string
+          _type?: string
+          _user_id: string
+        }
+        Returns: string
       }
       validate_promo: {
         Args: { _amount: number; _code: string; _package_id: string }
@@ -635,7 +725,7 @@ export type Database = {
         | "ai_usage"
         | "promo_bonus"
         | "signup_bonus"
-      order_status: "pending" | "approved" | "rejected"
+      order_status: "pending" | "approved" | "rejected" | "refunded"
       payment_method_type: "bkash" | "nagad" | "rocket" | "crypto"
       promo_discount_type: "percent" | "flat"
     }
@@ -775,7 +865,7 @@ export const Constants = {
         "promo_bonus",
         "signup_bonus",
       ],
-      order_status: ["pending", "approved", "rejected"],
+      order_status: ["pending", "approved", "rejected", "refunded"],
       payment_method_type: ["bkash", "nagad", "rocket", "crypto"],
       promo_discount_type: ["percent", "flat"],
     },
