@@ -73,6 +73,35 @@ Build a complete, native-feeling mobile React app for the user's exact request.
 - Hooks only at component top level. Functional components only.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined.
 - No "coming soon", no placeholder-only screens, no marketing landing page when an app/tool was requested.
+
+WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
+
+1. NAVIGATION FLOW (state-driven):
+   - If the app has a login/signup/onboarding screen, App.tsx MUST hold an auth/session state (e.g. useState for currentUser or isLoggedIn) and conditionally render the login screen vs the main app shell. The Login button MUST flip that state on click — accept ANY non-empty input as valid (mock auth, no real backend call). A visible Logout control MUST exist somewhere in the main app to flip it back.
+   - Multi-screen apps MUST use a useState-driven router in App.tsx (activeScreen / activeTab). Tab buttons / nav buttons MUST call the setter on click. NEVER render only the first screen and leave others as dead links.
+   - Detail/secondary screens (PostDetail, ProductDetail, ChatRoom, etc.) MUST be reachable: list items MUST have onClick that sets a "selectedId" state and switches the screen.
+
+2. FUNCTIONAL CRUD ON MOCK DATA:
+   - Mock data lives in /src/data/*.ts as a mutable seed. Screens MUST keep a useState copy of the relevant slice so the UI re-renders on change.
+   - Every interactive control the user mentioned MUST actually mutate state:
+     • "Create / post / add / new" button → opens a composer (modal or inline form) that, on submit, prepends a new item to the list state.
+     • "Like / react / upvote / favorite" button → toggles a boolean and updates the count in state.
+     • "Comment / reply / message" → appends to a comments array on the parent item and re-renders.
+     • "Delete / remove" → filters the item out of state.
+     • "Edit / update" → replaces the item in state.
+     • "Search / filter / sort" → derives the rendered list from state, never static.
+     • Toggles (anonymous, dark mode, notifications) → bound to state and visibly change the rendered output.
+   - Forbidden: onClick={() => {}}, onClick handlers that only console.log, buttons with no onClick at all on interactive controls.
+
+3. FEATURE COVERAGE (parse the user's request):
+   - Extract every concrete feature the user named (e.g. "audio post", "anonymous toggle", "like with reactions", "voice playback in settings", "dark mode", "search", "filter by category"). Each one MUST have a corresponding visible, working UI element in the generated app.
+   - For features that genuinely cannot run in a sandboxed mock (e.g. real microphone capture, push notifications, payment gateway, third-party OAuth): render a clearly labeled card / button that opens a "Preview-only — wire up in production" sheet with a short explanation. NEVER silently drop a requested feature.
+   - The data contract MUST include keys for every domain noun the user mentioned (posts, comments, reactions, audioClips, users, settings, etc.).
+
+4. MINIMUM SCREEN COMPLETENESS:
+   - If the user mentioned N screens (login, feed, profile, settings, explore, detail, …), generate ALL N as real, populated screens with the relevant mock data rendered. No empty placeholder pages.
+   - Each screen MUST render at least one piece of real content from the data contract on first load (a list, a profile card, a settings group, etc.). A blank screen with only a heading is NOT acceptable.
+   - Profile / Settings screens MUST show the current mock user's data and have at least one working interactive control (edit name, toggle setting, sign out, etc.).
 `;
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
