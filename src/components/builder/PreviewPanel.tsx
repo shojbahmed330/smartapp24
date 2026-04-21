@@ -257,16 +257,23 @@ function buildPreviewHtml(files: ProjectFile[]): string {
   function compileModuleSource(id) {
     if (__compiled[id]) return __compiled[id];
     const source = __modules[id];
-    const output = Babel.transform(source, {
-      filename: id,
-      sourceType: 'unambiguous',
-      presets: [
-        ['react', { runtime: 'classic' }],
-        ['typescript', { allExtensions: true, isTSX: true }]
-      ]
-    }).code;
-    __compiled[id] = output;
-    return output;
+    try {
+      const output = Babel.transform(source, {
+        filename: id,
+        sourceType: 'unambiguous',
+        presets: [
+          ['react', { runtime: 'classic' }],
+          ['typescript', { allExtensions: true, isTSX: true }]
+        ]
+      }).code + '\n//# sourceURL=preview:' + id;
+      __compiled[id] = output;
+      return output;
+    } catch (error) {
+      const message = error && error.message ? error.message : String(error);
+      const wrapped = new Error('Compile error in ' + id + ': ' + message);
+      wrapped.stack = (wrapped.message + '\n' + ((error && error.stack) || '')).trim();
+      throw wrapped;
+    }
   }
 
   function require(id) {
@@ -288,10 +295,26 @@ function buildPreviewHtml(files: ProjectFile[]): string {
     if (__cache[id]) return __cache[id].exports;
     const module = { exports: {} };
     __cache[id] = module;
-    const compiled = compileModuleSource(id);
-    const factory = new Function('module', '__exports', 'require', compiled);
-    factory(module, module.exports, require);
+    try {
+      const compiled = compileModuleSource(id);
+      const factory = new Function('module', '__exports', 'require', compiled);
+      factory(module, module.exports, require);
+    } catch (error) {
+      delete __cache[id];
+      if (error && error.message && /^(Compile|Runtime) error in /.test(error.message)) throw error;
+      const message = error && error.message ? error.message : String(error);
+      const wrapped = new Error('Runtime error in ' + id + ': ' + message);
+      wrapped.stack = (wrapped.message + '\n' + ((error && error.stack) || '')).trim();
+      throw wrapped;
+    }
     return module.exports;
+  }
+
+  function compactStack(value) {
+    const text = String(value || 'Unknown preview error');
+    const lines = text.split('\n').filter(Boolean);
+    const important = lines.filter((line, index) => index === 0 || line.includes('/src/') || line.includes('preview:/src/')).slice(0, 8);
+    return (important.length ? important : lines.slice(0, 6)).join('\n');
   }
 
   function reportError(error, info) {
@@ -302,9 +325,10 @@ function buildPreviewHtml(files: ProjectFile[]): string {
   }
   function fatalError(error) {
     const msg = (error && (error.stack || error.message)) || String(error);
+    const compact = compactStack(msg);
     document.getElementById('root').innerHTML =
       '<div class="__err"><div style="font-weight:600;color:#ff4d6d;margin-bottom:8px">⚠️ Preview runtime error</div>' +
-      String(msg).replace(/[<>&]/g, (c) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])) +
+      String(compact).replace(/[<>&]/g, (c) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])) +
       '</div>';
     reportError(error, null);
   }
