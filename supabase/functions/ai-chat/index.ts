@@ -335,6 +335,7 @@ function isGeneratedFallbackContent(content: string | null | undefined): boolean
 }
 
 const RESUME_REPAIR_BATCH_SIZE = 4;
+const ENABLE_BASELINE_STUBS = false;
 
 function extractMentionedPaths(userMessage: string, existingPaths: string[] = []): string[] {
   const found = new Set<string>();
@@ -345,7 +346,7 @@ function extractMentionedPaths(userMessage: string, existingPaths: string[] = []
   for (const path of existingPaths) {
     const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const withoutSlash = escaped.replace(/^\\\//, "");
-    if (new RegExp(`(^|[^\w/.-])@?(?:${escaped}|${withoutSlash})(?=$|[^\w/.-])`, "i").test(userMessage)) {
+    if (new RegExp(`(^|[^\\w/.-])@?(?:${escaped}|${withoutSlash})(?=$|[^\\w/.-])`, "i").test(userMessage)) {
       found.add(path);
     }
   }
@@ -545,6 +546,12 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
           fileList = [...forcedMentioned, ...plannedExisting]
             .filter((f) => mentionedSet.size === 0 || mentionedSet.has(f.path))
             .slice(0, mentionedSet.size > 0 ? mentionedSet.size : 3);
+          if (fileList.length === 0 && mentionedSet.size === 0) {
+            fileList = existingPathsList
+              .filter((path: string) => /\/src\/App\.tsx$|BottomTab|TabBar|Nav/i.test(path))
+              .slice(0, 3)
+              .map((path: string) => ({ path, purpose: `Surgically fix the user-reported click/navigation issue in ${path}; do not change unrelated logic or styling.` }));
+          }
         }
 
         if (isResume && fallbackPaths.length > 0) {
@@ -627,7 +634,7 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
         // If AI generation later fails for any file, the stub stays — preview never breaks.
         // For EDIT mode the file already exists in `files` (= previous_version), so we skip stubs.
         const stubByPath = new Map<string, string>();
-        if (false && mode === "generate") {
+        if (ENABLE_BASELINE_STUBS && mode === "generate") {
           let stubCount = 0;
           for (const f of fileList) {
             // Don't stub a file the user already has (resume mode)
