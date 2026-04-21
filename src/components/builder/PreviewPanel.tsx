@@ -3,6 +3,7 @@ import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check }
 import { toast } from "sonner";
 import {
   SandpackProvider,
+  SandpackPreview,
   SandpackLayout,
   useSandpack,
 } from "@codesandbox/sandpack-react";
