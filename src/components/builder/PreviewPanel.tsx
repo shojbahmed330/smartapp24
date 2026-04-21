@@ -293,21 +293,66 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     return module.exports;
   }
 
-  function reportError(error) {
+  function reportError(error, info) {
+    const stack = (error && (error.stack || error.message)) || String(error);
+    const componentStack = (info && info.componentStack) || '';
+    const payload = { message: String((error && error.message) || error), stack: String(stack), componentStack: String(componentStack) };
+    try { parent.postMessage({ __preview_error: payload }, '*'); } catch (e) {}
+  }
+  function fatalError(error) {
     const msg = (error && (error.stack || error.message)) || String(error);
     document.getElementById('root').innerHTML =
       '<div class="__err"><div style="font-weight:600;color:#ff4d6d;margin-bottom:8px">⚠️ Preview runtime error</div>' +
       String(msg).replace(/[<>&]/g, (c) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])) +
       '</div>';
-    try { parent.postMessage({ __preview_error: String(msg) }, '*'); } catch (e) {}
+    reportError(error, null);
   }
-  window.addEventListener('error', (e) => reportError(e.error || e.message));
-  window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
+  window.addEventListener('error', (e) => fatalError(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => fatalError(e.reason));
+
+  // ── React ErrorBoundary so a crash in ONE screen doesn't blank the whole preview.
+  class PreviewErrorBoundary extends React.Component {
+    constructor(props) { super(props); this.state = { error: null, info: null }; }
+    static getDerivedStateFromError(error) { return { error: error }; }
+    componentDidCatch(error, info) {
+      this.setState({ error: error, info: info });
+      reportError(error, info);
+    }
+    render() {
+      if (this.state.error) {
+        const err = this.state.error;
+        const stack = (err && (err.stack || err.message)) || String(err);
+        return React.createElement(
+          'div',
+          { style: { padding: 16, height: '100%', overflow: 'auto', background: '#140811', color: '#ff7b9f', font: '12px/1.6 ui-monospace,monospace' } },
+          React.createElement('div', { style: { fontWeight: 600, color: '#ff4d6d', marginBottom: 8, fontSize: 13 } }, '⚠️ A screen crashed — auto-heal triggered'),
+          React.createElement('div', { style: { whiteSpace: 'pre-wrap', opacity: 0.85 } }, String(stack)),
+          React.createElement(
+            'button',
+            {
+              onClick: () => this.setState({ error: null, info: null }),
+              style: { marginTop: 12, padding: '6px 12px', borderRadius: 6, border: '1px solid #ff4d6d', background: 'transparent', color: '#ff4d6d', cursor: 'pointer', font: 'inherit' }
+            },
+            'Try again'
+          )
+        );
+      }
+      return this.props.children;
+    }
+  }
 
   try {
-    require(${JSON.stringify(entryPath)});
+    const entry = require(${JSON.stringify(entryPath)});
+    const App = entry && (entry.default || entry.App);
+    if (App && typeof App === 'function') {
+      const rootEl = document.getElementById('root');
+      const root = ReactDOM.createRoot(rootEl);
+      root.render(React.createElement(PreviewErrorBoundary, null, React.createElement(App)));
+    } else {
+      // Entry already self-mounted (e.g. main.tsx with createRoot) — nothing to do.
+    }
   } catch (error) {
-    reportError(error);
+    fatalError(error);
   }
 </script>
 </body>
