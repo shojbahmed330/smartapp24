@@ -599,6 +599,22 @@ function buildDeterministicFallback(path: string, purpose: string): string | nul
   return null;
 }
 
+function isGeneratedFallbackContent(content: string | null | undefined): boolean {
+  const text = String(content ?? "");
+  return /Generator hit an error on App\.tsx|placeholder · retry to generate|Placeholder — generation failed|Ask the AI to "fix [^"]+" to retry|baseline shell/i.test(text);
+}
+
+const RESUME_REPAIR_BATCH_SIZE = 5;
+
+function orderResumeRepairPaths(paths: string[]): string[] {
+  return [...paths].sort((a, b) => {
+    const appA = /\/src\/app\.tsx$/i.test(a) || /\/app\.tsx$/i.test(a);
+    const appB = /\/src\/app\.tsx$/i.test(b) || /\/app\.tsx$/i.test(b);
+    if (appA !== appB) return appA ? -1 : 1;
+    return a.localeCompare(b);
+  });
+}
+
 // ---------------- PLAN / CHAT (non-streaming) ----------------
 async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string) {
   const sys =
@@ -693,8 +709,14 @@ async function handleGenerateStream(
         // not re-plan the entire app from scratch.
         const isResume = /RESUME REQUEST|\b(resume|continue from where|pick up where)\b/i.test(userMessage);
         const existingPathsList = (files || []).map((ef: any) => ef.path);
+        const fallbackExistingFiles = (files || []).filter((ef: any) => isGeneratedFallbackContent(ef.content));
+        const fallbackPaths = orderResumeRepairPaths(fallbackExistingFiles.map((ef: any) => ef.path));
+        const resumeRepairPaths = fallbackPaths.slice(0, RESUME_REPAIR_BATCH_SIZE);
+        const realExistingPathsList = (files || [])
+          .filter((ef: any) => !isGeneratedFallbackContent(ef.content))
+          .map((ef: any) => ef.path);
         const resumeBlock = isResume && existingPathsList.length > 0
-          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThe previous generation was interrupted. These files ALREADY EXIST and MUST NOT be re-planned or rewritten:\n${existingPathsList.map((p: string) => `  ✅ ${p}`).join("\n")}\n\nReturn ONLY the MISSING files needed to complete the app. Do NOT include any path from the list above. If everything looks complete, return an empty list.\n═══ END RESUME MODE ═══\n`
+          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThe previous generation was interrupted. These REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
           : "";
 
         const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
@@ -749,6 +771,30 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
         } catch (e) {
           console.error("file list parse error", e);
         }
+
+        if (isResume && fallbackPaths.length > 0) {
+          const planned = new Set(fileList.map((f) => f.path));
+          const repairEntries = resumeRepairPaths
+            .filter((path) => !planned.has(path))
+            .map((path) => {
+              const existing = fallbackExistingFiles.find((ef: any) => ef.path === path);
+              const base = path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "file";
+              return {
+                path,
+                purpose: `Replace the current baseline placeholder for ${base} with real production code that matches the existing app structure.`,
+              };
+            });
+          fileList = [...repairEntries, ...fileList];
+        }
+
+        if (isResume && realExistingPathsList.length > 0) {
+          const realSet = new Set(realExistingPathsList);
+          fileList = fileList.filter((f) => !realSet.has(f.path));
+        }
+
+        const deduped = new Map<string, { path: string; purpose: string }>();
+        for (const f of fileList) deduped.set(f.path, f);
+        fileList = Array.from(deduped.values());
 
         if (fileList.length === 0) {
           send({ type: "error", message: "AI did not return any files. Try again." });
@@ -1219,7 +1265,8 @@ RULES:
           }
 
           const existing = existingByPath.get(f.path);
-          const isDiffEligible = mode === "edit" && existing && existing.length > 0;
+          const existingIsFallback = isGeneratedFallbackContent(existing);
+          const isDiffEligible = mode === "edit" && existing && existing.length > 0 && !existingIsFallback;
 
           // (t) Build per-file project state snapshot — file tree, progress, recent errors.
           const stateSnapshot = buildStateSnapshot({

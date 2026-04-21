@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { forwardRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -31,15 +31,11 @@ const markdownComponents = {
 
 type Feedback = "up" | "down" | null;
 
-const MessageActions = ({
-  content,
-  onRegenerate,
-  onEdit,
-}: {
+const MessageActions = forwardRef<HTMLDivElement, {
   content: string;
   onRegenerate?: () => void;
   onEdit?: () => void;
-}) => {
+}>(({ content, onRegenerate, onEdit }, ref) => {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
 
@@ -58,7 +54,7 @@ const MessageActions = ({
     "inline-flex items-center justify-center min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 p-2 md:p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] active:bg-[hsl(0_0%_100%/0.1)] transition-colors duration-150";
 
   return (
-    <div className="mt-2 -ml-1 flex items-center gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-150">
+    <div ref={ref} className="mt-2 -ml-1 flex items-center gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-150">
       <button onClick={handleCopy} className={btn} aria-label="Copy" title="Copy">
         {copied ? <Check size={13} className="text-primary" /> : <Copy size={13} />}
       </button>
@@ -96,7 +92,8 @@ const MessageActions = ({
       </button>
     </div>
   );
-};
+});
+MessageActions.displayName = "MessageActions";
 
 type Props = {
   message: ChatMessageType;
