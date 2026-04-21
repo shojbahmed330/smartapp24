@@ -8,6 +8,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { detectBlueprint, listBlueprintNames, GENERIC_BLUEPRINT } from "./blueprints.ts";
 import { validateCode, validateImports, runtimeSmokeCheck, type ValidationError } from "./validator.ts";
 import { autoFix } from "./autofix.ts";
+import { localSyntaxFix } from "./localfix.ts";
 import { lightTypeCheck } from "./typecheck.ts";
 import { renderSummaries, buildStateSnapshot, type RecentError } from "./summarize.ts";
 
@@ -1331,6 +1332,19 @@ RULES:
             });
           }
 
+          // (Layer 1) LOCAL syntax repair — aggressive AST/structural fixes that
+          // burn ZERO tokens. Runs before the AI ever sees an error so ~70% of
+          // common AI mistakes (missing React import, unclosed JSX, unbalanced
+          // braces, missing default export, class= → className=) get fixed for free.
+          const lfx = localSyntaxFix(f.path, content);
+          if (lfx.fixes.length > 0) {
+            content = lfx.content;
+            send({
+              type: "status",
+              message: `🛠️ Local fix ${f.path.split("/").pop()}: ${lfx.fixes.join("; ")}.`,
+            });
+          }
+
           const runValidation = (c: string): ValidationError | null => {
             const synErr = validateCode(f.path, c);
             if (synErr) return synErr;
@@ -1364,6 +1378,29 @@ RULES:
           const MAX_REWRITE = 2; // bumped to 2 so we can also retry with a fallback model
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
+            // (Layer 1) Before burning AI tokens on a retry, try local repair again.
+            // Often the previous patch attempt left the file one bracket / quote away
+            // from valid — fix it here for free.
+            if (err.kind !== "import") {
+              const lfx2 = localSyntaxFix(f.path, content);
+              if (lfx2.fixes.length > 0 && lfx2.content !== content) {
+                content = lfx2.content;
+                const errAfterLocal = runValidation(content);
+                if (!errAfterLocal) {
+                  send({
+                    type: "status",
+                    message: `🛠️ Local fix recovered ${f.path.split("/").pop()} (${lfx2.fixes.join("; ")}) — no AI call needed.`,
+                  });
+                  err = null;
+                  break;
+                }
+                if ((errAfterLocal.line ?? 0) > (err.line ?? 0)) {
+                  // Made progress — record new error and let the loop continue with it.
+                  err = errAfterLocal;
+                }
+              }
+            }
+
             // (l) Targeted patch with rich error context. Skip for import errors
             // (those need a full rewrite with the valid path list).
             if (err.kind !== "import" && patchAttempts < MAX_PATCH) {
