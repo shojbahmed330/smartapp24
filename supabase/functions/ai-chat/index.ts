@@ -523,7 +523,7 @@ async function handleGenerateStream(
 
         // Detect resume intent — when set, planner must ONLY list MISSING files,
         // not re-plan the entire app from scratch.
-        const isResume = /RESUME REQUEST|\b(resume|continue|keep going|continue from where|pick up where|where you stopped|finish|complete|next theke|start koro|ses korecho|shesh korecho)\b/i.test(userMessage);
+        const isResume = looksLikeResume(userMessage);
         const fallbackExistingFiles = (files || []).filter((ef: any) => isGeneratedFallbackContent(ef.content));
         const fallbackPaths = orderResumeRepairPaths(fallbackExistingFiles.map((ef: any) => ef.path));
         const resumeRepairPaths = fallbackPaths.slice(0, RESUME_REPAIR_BATCH_SIZE);
