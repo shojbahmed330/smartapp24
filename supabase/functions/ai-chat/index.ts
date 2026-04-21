@@ -1018,32 +1018,14 @@ RULES:
                 controller.close();
                 return;
               }
-              const deterministic = buildDeterministicFallback(f.path, f.purpose);
-              if (deterministic) {
-                content = deterministic;
-                send({
-                  type: "status",
-                  message: `🛟 Gateway failed for ${f.path.split("/").pop()} — inserted safe fallback file.`,
-                });
-              } else {
-                send({ type: "status", message: `⚠️ Skipped ${f.path} (gateway error)` });
-                continue;
-              }
+              send({ type: "status", message: `⚠️ Skipped ${f.path.split("/").pop()} (gateway error) — ask me to retry it.` });
+              continue;
             }
           }
         
           if (!content) {
-            const deterministic = buildDeterministicFallback(f.path, f.purpose);
-            if (deterministic) {
-              content = deterministic;
-              send({
-                type: "status",
-                message: `🛟 ${f.path.split("/").pop()} returned empty output — inserted safe fallback file.`,
-              });
-            } else {
-              send({ type: "status", message: `⚠️ Empty content for ${f.path}, skipping` });
-              continue;
-            }
+            send({ type: "status", message: `⚠️ Empty output for ${f.path.split("/").pop()} — skipping. Ask me to retry it.` });
+            continue;
           }
 
           // ---- Pipeline: (k) auto-fix → (validator) syntax → (validator) imports → (j) light type check ----
