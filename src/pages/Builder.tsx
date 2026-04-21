@@ -459,7 +459,29 @@ const Builder = () => {
       {/* Workspace — mobile: full-screen tabs + bottom bar; desktop: resizable */}
       {isMobile ? (
         <div className="flex-1 min-h-0 flex flex-col">
-          <div className="flex-1 min-h-0 relative">
+          <motion.div
+            className="flex-1 min-h-0 relative touch-pan-y"
+            // Swipe left/right to switch between Chat ↔ Code ↔ Preview tabs.
+            // drag is constrained to X axis; small elastic feel for native pull.
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.18}
+            dragMomentum={false}
+            onDragEnd={(_, info) => {
+              const SWIPE_THRESHOLD = 60;
+              const VELOCITY_THRESHOLD = 350;
+              const dx = info.offset.x;
+              const vx = info.velocity.x;
+              const idx = MOBILE_TABS.indexOf(mobileView);
+              if ((dx < -SWIPE_THRESHOLD || vx < -VELOCITY_THRESHOLD) && idx < MOBILE_TABS.length - 1) {
+                haptic("selection");
+                setMobileView(MOBILE_TABS[idx + 1]);
+              } else if ((dx > SWIPE_THRESHOLD || vx > VELOCITY_THRESHOLD) && idx > 0) {
+                haptic("selection");
+                setMobileView(MOBILE_TABS[idx - 1]);
+              }
+            }}
+          >
             <AnimatePresence mode="wait">
               <motion.div
                 key={mobileView}
@@ -519,7 +541,7 @@ const Builder = () => {
                 {mobileView === "preview" && <PreviewPanel files={project.files} />}
               </motion.div>
             </AnimatePresence>
-          </div>
+          </motion.div>
 
           {/* Bottom tab bar — thumb-friendly, large hit areas */}
           <nav
@@ -537,8 +559,11 @@ const Builder = () => {
               return (
                 <button
                   key={key}
-                  onClick={() => setMobileView(key)}
-                  className="relative flex flex-col items-center justify-center gap-0.5 py-2.5 transition-colors active:scale-95"
+                  onClick={() => {
+                    if (mobileView !== key) haptic("light");
+                    setMobileView(key);
+                  }}
+                  className="relative flex flex-col items-center justify-center gap-0.5 py-2.5 min-h-[52px] transition-colors active:scale-95"
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
                 >
@@ -549,10 +574,15 @@ const Builder = () => {
                       transition={{ type: "spring", stiffness: 380, damping: 30 }}
                     />
                   )}
-                  <Icon
-                    size={18}
-                    className={active ? "text-primary" : "text-[hsl(var(--foreground-muted))]"}
-                  />
+                  <motion.span
+                    animate={{ scale: active ? 1.1 : 1 }}
+                    transition={{ type: "spring", stiffness: 400, damping: 22 }}
+                  >
+                    <Icon
+                      size={18}
+                      className={active ? "text-primary" : "text-[hsl(var(--foreground-muted))]"}
+                    />
+                  </motion.span>
                   <span
                     className={`text-[10px] font-medium ${
                       active ? "text-foreground" : "text-[hsl(var(--foreground-muted))]"
