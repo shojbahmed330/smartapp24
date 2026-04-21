@@ -7,7 +7,7 @@
 //   { type: "error", message }  — error
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { detectBlueprint, listBlueprintNames, GENERIC_BLUEPRINT } from "./blueprints.ts";
-import { validateCode, validateImports, runtimeSmokeCheck, type ValidationError } from "./validator.ts";
+import { validateCode, type ValidationError } from "./validator.ts";
 import { autoFix } from "./autofix.ts";
 import { localSyntaxFix } from "./localfix.ts";
 import { lightTypeCheck } from "./typecheck.ts";
@@ -917,116 +917,7 @@ STRICT IMPORT RULES:
 `;
         };
 
-        // Decide whether a file is "complex" enough to deserve two-pass generation.
-        // Complex = entry App.tsx, any screen file, or files with purpose hinting at multiple sub-features.
-        const isComplexFile = (f: { path: string; purpose: string }): boolean => {
-          const p = f.path.toLowerCase();
-          if (p.endsWith("/app.tsx") || p.endsWith("/src/app.tsx")) return true;
-          if (p.includes("/screens/")) return true;
-          // Long purpose descriptions usually mean multi-section components
-          if ((f.purpose || "").length > 140) return true;
-          return false;
-        };
-
-        // Two-pass step 1: ask AI for a SKELETON only (imports, types, function signature,
-        // JSX shell with TODO comments where the real implementation will go).
-        const writeSkeleton = async (
-          f: { path: string; purpose: string },
-          stateSnapshot: string
-        ): Promise<string> => {
-          const sys = `You are a senior mobile-app engineer designing the SKELETON of one file. ${MOBILE_RULES}
-${blueprintCtx}
-
-${planCtx}
-
-${stateSnapshot}${buildReferenceBlock(f.path)}Files already written in this session (SUMMARIES — exports + prop signatures only):
-${renderSummaries(writtenFiles) || "(none yet)"}
-
-You are working on: ${f.path}
-Purpose: ${f.purpose}
-
-This is PASS 1 of 2 (SKELETON pass). Output a COMPILABLE skeleton:
-- All imports the file will need (react hooks, lucide icons, framer-motion, local components).
-- All TypeScript types/interfaces it will use.
-- The default-exported component function with its full prop signature and useState/useMemo/useEffect hook DECLARATIONS (with realistic initial values).
-- The full JSX outer structure (root div, sections, lists wrapper) — but inside list items, sub-sections, or complex children, leave a single-line comment like {/* TODO: render item card with image, title, price, like button */} describing what pass 2 will fill in.
-- The skeleton MUST itself parse cleanly through Babel (balanced JSX, semicolons, closed template literals).
-- Do NOT write the full visual implementation yet. Keep it short and structurally correct.
-
-OUTPUT FORMAT — STRICT:
-Reply with ONLY one fenced code block, no prose:
-
-\`\`\`tsx
-// ...skeleton here...
-\`\`\``;
-
-          const r = await callGateway(apiKey, {
-            model: MODEL,
-            messages: [
-              { role: "system", content: sys },
-              { role: "user", content: `Write the SKELETON for ${f.path} now. Output only the fenced code block.` },
-            ],
-          });
-          if (r.status === 429) throw new Error("RATE_LIMIT");
-          if (r.status === 402) throw new Error("CREDITS");
-          if (!r.ok) throw new Error("GATEWAY");
-          const data = await r.json();
-          const raw = data.choices?.[0]?.message?.content || "";
-          return extractCodeBlock(raw);
-        };
-
-        // Two-pass step 2: take the skeleton and fill in every TODO with real implementation.
-        const fleshOutSkeleton = async (
-          f: { path: string; purpose: string },
-          skeleton: string
-        ): Promise<string> => {
-          const sys = `You are a senior mobile-app engineer completing a file. ${MOBILE_RULES}
-${blueprintCtx}
-
-${planCtx}
-
-Files already written in this session (SUMMARIES — exports + prop signatures):
-${renderSummaries(writtenFiles) || "(none yet)"}
-
-You are completing: ${f.path}
-Purpose: ${f.purpose}
-
-This is PASS 2 of 2 (IMPLEMENTATION pass). Below is the SKELETON from pass 1. Replace every {/* TODO: ... */} comment with the real implementation it describes. Keep all existing imports/types/hooks unless you genuinely need to add more. Keep the structural shape; only fill in the missing parts and any short helper logic needed.
-
-SKELETON:
-\`\`\`tsx
-${skeleton}
-\`\`\`
-
-SYNTAX RULES (strict):
-- Every statement ends with a semicolon
-- Every JSX tag is closed; adjacent elements wrapped in <>...</>
-- Template literals (backticks) are properly closed
-- Default-export the main component
-- Only react / react-dom / lucide-react / framer-motion + relative imports
-- Output the COMPLETE final file (no diffs, no "// rest of code" placeholders)
-
-OUTPUT FORMAT — STRICT:
-Reply with ONLY one fenced code block, no prose:
-
-\`\`\`tsx
-// ...complete file here...
-\`\`\``;
-
-          const r = await callGateway(apiKey, {
-            model: MODEL,
-            messages: [
-              { role: "system", content: sys },
-              { role: "user", content: `Output the completed file ${f.path} now.` },
-            ],
-          });
-          if (r.status === 429) throw new Error("RATE_LIMIT");
-          if (r.status === 402) throw new Error("CREDITS");
-          if (!r.ok) throw new Error("GATEWAY");
-          const data = await r.json();
-          const raw = data.choices?.[0]?.message?.content || "";
-          return extractCodeBlock(raw);
-        };
+        // (Two-pass generation removed — single-pass writeFullFile only.)
 
         // Helper: ask AI to write a fresh full file (RAW text mode — no tool calls).
         // (m) `model` parameter lets the validation loop rotate to fallback models.
@@ -1330,46 +1221,10 @@ RULES:
           }
 
           if (!content) {
-            // (g) Two-pass generation for complex files: skeleton → flesh out.
-            // Simpler files use the original single-pass writeFullFile.
-            const useTwoPass = mode === "generate" && isComplexFile(f);
+            // Single-pass generation only — simpler, fewer AI calls, less confusion.
             try {
-              if (useTwoPass) {
-                send({
-                  type: "status",
-                  message: `🦴 Pass 1/2 — skeleton for ${f.path.split("/").pop()} (${i + 1}/${fileList.length})...`,
-                });
-                let skeleton = "";
-                try {
-                  skeleton = await writeSkeleton(f, stateSnapshot);
-                } catch (e: any) {
-                  if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
-                  skeleton = "";
-                }
-                // Validate skeleton; if it doesn't parse, fall back to single-pass.
-                if (skeleton && !validateCode(f.path, skeleton)) {
-                  send({
-                    type: "status",
-                    message: `🎨 Pass 2/2 — implementation for ${f.path.split("/").pop()}...`,
-                  });
-                  try {
-                    content = await fleshOutSkeleton(f, skeleton);
-                  } catch (e: any) {
-                    if (e.message === "RATE_LIMIT" || e.message === "CREDITS") throw e;
-                    content = "";
-                  }
-                }
-                if (!content) {
-                  send({
-                    type: "status",
-                    message: `⚠️ Two-pass failed for ${f.path.split("/").pop()} — single-pass fallback.`,
-                  });
-                  content = await writeFullFile(f, "", MODEL, stateSnapshot);
-                }
-              } else {
-                send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
-                content = await writeFullFile(f, "", MODEL, stateSnapshot);
-              }
+              send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
+              content = await writeFullFile(f, "", MODEL, stateSnapshot);
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
@@ -1439,27 +1294,10 @@ RULES:
             });
           }
 
-          const runValidation = (c: string): ValidationError | null => {
-            const synErr = validateCode(f.path, c);
-            if (synErr) return synErr;
-            const impErr = validateImports(f.path, c, allPathsArr());
-            if (impErr) return impErr;
-            // (j) Lightweight type check — undefined identifiers, unknown JSX components
-            const typeErr = lightTypeCheck(f.path, c);
-            if (typeErr) return typeErr;
-            // (smoke) Virtual smoke test — catches runtime crash patterns
-            // (unguarded .map, missing default props, etc.) before browser sees it.
-            const smoke = runtimeSmokeCheck(f.path, c);
-            if (smoke) {
-              return {
-                message: `[smoke-test] ${smoke.message}`,
-                line: smoke.line,
-                snippet: smoke.snippet,
-                kind: "syntax", // routed through the same patch/rewrite loop
-              };
-            }
-            return null;
-          };
+          // Simplified validation: only Babel parse. Import/type/smoke errors
+          // surface at runtime (caught by the preview's auto-heal pipeline).
+          const runValidation = (c: string): ValidationError | null =>
+            validateCode(f.path, c);
 
           let err = runValidation(content);
           let patchAttempts = 0;
@@ -1625,23 +1463,8 @@ RULES:
             message: `🔄 Auto-retrying ${fallbackCount} placeholder${fallbackCount === 1 ? "" : "s"} with stronger model (${RETRY_MODEL.split("/").pop()})...`,
           });
 
-          const allPathsArr2 = () => {
-            const set = new Set<string>();
-            for (const w of writtenFiles) set.add(w.path);
-            for (const ef of (files || [])) set.add(ef.path);
-            return Array.from(set);
-          };
-          const runValidation2 = (path: string, c: string): ValidationError | null => {
-            const synErr = validateCode(path, c);
-            if (synErr) return synErr;
-            const impErr = validateImports(path, c, allPathsArr2());
-            if (impErr) return impErr;
-            const typeErr = lightTypeCheck(path, c);
-            if (typeErr) return typeErr;
-            const smoke = runtimeSmokeCheck(path, c);
-            if (smoke) return { message: `[smoke-test] ${smoke.message}`, line: smoke.line, snippet: smoke.snippet, kind: "syntax" };
-            return null;
-          };
+          const runValidation2 = (path: string, c: string): ValidationError | null =>
+            validateCode(path, c);
 
           let retrySucceeded = 0;
           for (const fb of fallbackEntries) {
