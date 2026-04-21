@@ -334,8 +334,8 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
           <div
             className="relative"
             style={{
-              width: 280,
-              height: 580,
+              width: 320,
+              height: 680,
               borderRadius: 40,
               padding: 10,
               background: "linear-gradient(135deg,#1a1a1a,#0a0a0a)",
