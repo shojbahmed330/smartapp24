@@ -24,6 +24,8 @@ export const CodeEditor = ({
   file: ProjectFile | null;
   onChange: (content: string) => void;
 }) => {
+  const loadingNode = useMemo(() => <CodeEditorSkeleton />, []);
+
   if (!file) {
     return (
       <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-2">
@@ -32,8 +34,6 @@ export const CodeEditor = ({
       </div>
     );
   }
-
-  const loadingNode = useMemo(() => <CodeEditorSkeleton />, []);
 
   return (
     <div className="h-full flex flex-col">
