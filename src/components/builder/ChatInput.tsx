@@ -552,17 +552,30 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
               >
                 <AtSign className="size-[18px] md:size-[14px]" />
               </button>
+              {/* Voice input — bigger & more prominent on mobile (voice-first UX). */}
               <button
                 type="button"
                 onClick={toggleVoice}
                 className={cn(
-                  toolBtn,
-                  recording && "text-destructive bg-destructive/10 hover:text-destructive animate-pulse",
+                  // Mobile: gradient pill with text label, ≥48px tap target.
+                  // Desktop: compact icon-only matching the other tools.
+                  "inline-flex items-center justify-center gap-1.5 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed",
+                  // Mobile sizing
+                  "min-h-[44px] px-3 rounded-full",
+                  // Desktop sizing — overrides mobile
+                  "md:min-h-0 md:p-1.5 md:rounded-md md:bg-transparent md:border-0 md:shadow-none",
+                  recording
+                    ? "bg-destructive/15 border border-destructive/40 text-destructive shadow-[0_0_0_4px_hsl(var(--destructive)/0.15)] animate-pulse md:bg-destructive/10 md:border-0 md:shadow-none md:px-1.5"
+                    : "bg-gradient-primary-soft border border-primary/30 text-primary shadow-[0_0_12px_-2px_hsl(var(--primary)/0.4)] md:text-[hsl(var(--foreground-muted))] md:hover:text-foreground md:hover:bg-[hsl(0_0%_100%/0.06)] md:px-1.5",
                 )}
                 aria-label={recording ? "Stop recording" : "Voice input"}
                 title={recording ? "Stop recording" : "Voice input"}
               >
                 <Mic className="size-[18px] md:size-[14px]" />
+                {/* Label — mobile only, hidden on desktop */}
+                <span className="text-[12px] font-medium md:hidden">
+                  {recording ? "Listening…" : "Voice"}
+                </span>
               </button>
             </div>
 

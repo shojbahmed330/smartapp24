@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal } from "lucide-react";
+import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { haptic } from "@/lib/haptics";
 import type { ProjectFile } from "@/lib/store";
 
 const DEFAULT_APP = `export default function App() {
@@ -364,6 +366,8 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
+  const [shared, setShared] = useState(false);
+  const blobUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     const handler = (e: MessageEvent) => {
@@ -396,7 +400,61 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
 
+  // Clean up any blob URL on unmount so we don't leak memory.
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+    };
+  }, []);
+
   const html = useMemo(() => buildPreviewHtml(files), [files, reloadKey, PREVIEW_RUNTIME_VERSION]);
+
+  // Share preview as a temporary blob: URL.
+  // - Mobile: Web Share API → opens native share sheet (WhatsApp, Messages, AirDrop…)
+  // - Desktop / unsupported: copy URL to clipboard.
+  // The blob URL is in-memory and lives until the page is closed; perfect for
+  // a quick "show this to a friend on the same device" flow.
+  const handleShare = async () => {
+    haptic("medium");
+    try {
+      // Revoke previous URL so each share reflects the latest code.
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      blobUrlRef.current = url;
+
+      const shareData = {
+        title: "Preview from Forge AI",
+        text: "Check out this app I built with Forge AI 🚀",
+        url,
+      };
+
+      // Web Share API (mobile-first). canShare() guards against unsupported payloads.
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        (!navigator.canShare || navigator.canShare(shareData))
+      ) {
+        await navigator.share(shareData);
+        setShared(true);
+        setTimeout(() => setShared(false), 2000);
+        return;
+      }
+
+      // Desktop fallback — copy URL + open in new tab so user can grab it.
+      await navigator.clipboard.writeText(url);
+      window.open(url, "_blank", "noopener");
+      toast.success("Preview link copied & opened in new tab", {
+        description: "Link works on this device until you close the tab.",
+      });
+      setShared(true);
+      setTimeout(() => setShared(false), 2000);
+    } catch (err: any) {
+      // User cancelled the share sheet — silent.
+      if (err?.name === "AbortError") return;
+      toast.error("Couldn't share preview", { description: err?.message });
+    }
+  };
 
   return (
     <div className="flex h-full flex-col bg-[hsl(var(--bg-subtle))]">
@@ -461,6 +519,19 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
             className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
           >
             <ExternalLink className="h-3.5 w-3.5" />
+          </button>
+          {/* Share — uses Web Share API on mobile (native sheet), copies link on desktop. */}
+          <button
+            onClick={handleShare}
+            title="Share preview"
+            aria-label="Share preview"
+            className={`p-1.5 rounded transition-colors ${
+              shared
+                ? "bg-success/15 text-success"
+                : "text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
+            }`}
+          >
+            {shared ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
           </button>
           <button
             onClick={() => setShowConsole((v) => !v)}
