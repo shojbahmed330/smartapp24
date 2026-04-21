@@ -27,9 +27,12 @@ import {
 import { streamAI } from "@/lib/ai";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { haptic } from "@/lib/haptics";
 
 type RightView = "preview" | "code";
 type MobileView = "chat" | "code" | "preview";
+
+const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
 
 const Builder = () => {
   const { id } = useParams();
