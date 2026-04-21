@@ -599,6 +599,22 @@ function buildDeterministicFallback(path: string, purpose: string): string | nul
   return null;
 }
 
+function isGeneratedFallbackContent(content: string | null | undefined): boolean {
+  const text = String(content ?? "");
+  return /Generator hit an error on App\.tsx|placeholder · retry to generate|Placeholder — generation failed|Ask the AI to "fix [^"]+" to retry|baseline shell/i.test(text);
+}
+
+const RESUME_REPAIR_BATCH_SIZE = 5;
+
+function orderResumeRepairPaths(paths: string[]): string[] {
+  return [...paths].sort((a, b) => {
+    const appA = /\/src\/app\.tsx$/i.test(a) || /\/app\.tsx$/i.test(a);
+    const appB = /\/src\/app\.tsx$/i.test(b) || /\/app\.tsx$/i.test(b);
+    if (appA !== appB) return appA ? -1 : 1;
+    return a.localeCompare(b);
+  });
+}
+
 // ---------------- PLAN / CHAT (non-streaming) ----------------
 async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string) {
   const sys =
