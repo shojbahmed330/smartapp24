@@ -287,6 +287,9 @@ const Shop = () => {
           </div>
         </motion.div>
 
+        {/* Announcements (managed by admin) */}
+        <AnnouncementsBar />
+
         {/* Packages */}
         {packages.length === 0 ? (
           <div className="text-center py-16 text-muted-foreground">
