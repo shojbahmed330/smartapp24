@@ -76,11 +76,16 @@ const Builder = () => {
 
   const normalizeResumePrompt = (text: string): string => {
     if (!project?.files.length) return text;
-    const isResume = /\b(resume|continue|keep going|pick up where|where you stopped|finish|complete|next theke|start koro|ses korecho|shesh korecho)\b/i.test(text);
+    const isResume = /\b(resume|continue|keep going|pick up where|where you stopped|finish|complete)\b|continue from where|next theke|start koro|suru koro|shuru koro|theke\s+(?:suru|shuru)\s+koro|(?:jei|je|jey|jekhane|jeikhane).*?(?:ses|shesh).*?(?:korcho|korecho|hoise|hoyeche)/i.test(text);
     if (!isResume) return text;
 
     const realFiles = project.files.filter((file) => !isGeneratedFallbackContent(file.content)).map((file) => file.path);
     const placeholders = project.files.filter((file) => isGeneratedFallbackContent(file.content)).map((file) => file.path);
+    const recentGenerationLog = [...project.messages]
+      .reverse()
+      .find((message) => message.role === "assistant" && /(Will create|Will patch|Writing|Patching|Chunk|Syntax error|Skipped|Generated)/i.test(message.content))
+      ?.content
+      .slice(-3500);
 
     return `${text}
 
@@ -91,6 +96,7 @@ ${realFiles.length ? realFiles.map((path) => `- ${path}`).join("\n") : "- (none 
 
 Regenerate placeholder/broken files first, then add only truly missing files:
 ${placeholders.length ? placeholders.map((path) => `- ${path}`).join("\n") : "- (none detected)"}
+${recentGenerationLog ? `\nRecent generation log — use this to continue from the exact last unfinished file, not to re-plan:\n\`\`\`\n${recentGenerationLog}\n\`\`\`` : ""}
 
 Keep the original app idea and continue from the next unfinished file.`;
   };
