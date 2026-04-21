@@ -11,6 +11,8 @@ import { createProject, deleteProject, listProjects, type Project } from "@/lib/
 import { TEMPLATES, type Template } from "@/lib/templates";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { ProjectCard } from "@/components/ProjectCard";
+import { haptic } from "@/lib/haptics";
 
 const Dashboard = () => {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -174,30 +176,18 @@ const Dashboard = () => {
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {projects.map((p, i) => (
-              <motion.div
+              <ProjectCard
                 key={p.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.05 }}
-                className="glass rounded-2xl p-5 hover:border-primary/50 border border-transparent transition cursor-pointer group"
-                onClick={() => navigate(`/builder/${p.id}`)}
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <h3 className="font-semibold text-lg">{p.name}</h3>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}
-                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-                <p className="text-sm text-muted-foreground line-clamp-2 mb-4 min-h-[2.5rem]">
-                  {p.description || "No description"}
-                </p>
-                <div className="text-xs text-muted-foreground">
-                  Updated {new Date(p.updatedAt).toLocaleDateString()}
-                </div>
-              </motion.div>
+                project={p}
+                index={i}
+                onOpen={() => navigate(`/builder/${p.id}`)}
+                onDelete={() => handleDelete(p.id)}
+                onCopyLink={() => {
+                  navigator.clipboard.writeText(`${window.location.origin}/builder/${p.id}`);
+                  haptic("success");
+                  toast.success("Link copied");
+                }}
+              />
             ))}
           </div>
         )}
