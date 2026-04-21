@@ -74,10 +74,10 @@ const Dashboard = () => {
     navigate("/");
   };
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading...</div>;
+  if (loading) return <div className="min-h-[100dvh] flex items-center justify-center text-muted-foreground">Loading...</div>;
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <header className="sticky top-0 z-10 glass-strong border-b border-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
           <Logo size="sm" />

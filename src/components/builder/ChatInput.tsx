@@ -495,11 +495,22 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
             value={value}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
-            onFocus={() => setFocused(true)}
+            onFocus={(e) => {
+              setFocused(true);
+              // On mobile, when keyboard opens, scroll the input into view above the keyboard.
+              // We delay so visualViewport has time to report the new size.
+              if (window.matchMedia("(max-width: 767px)").matches) {
+                setTimeout(() => {
+                  e.target.scrollIntoView({ block: "center", behavior: "smooth" });
+                }, 250);
+              }
+            }}
             onBlur={() => setFocused(false)}
             placeholder={isFirst ? "Describe the app you want to build…" : "Ask for changes, type / for commands or @ to mention…"}
             disabled={loading}
-            className="bg-transparent border-0 resize-none min-h-[84px] max-h-[240px] px-4 pt-3 pb-1 text-[14.5px] leading-[1.6] focus-visible:ring-0 focus-visible:border-0 placeholder:text-[hsl(var(--foreground-subtle))]"
+            // text-base (16px) on mobile prevents iOS Safari from auto-zooming the page on focus.
+            // We bump down to 14.5px on md+ where zoom-on-focus is not a concern.
+            className="bg-transparent border-0 resize-none min-h-[84px] max-h-[240px] px-4 pt-3 pb-1 text-base md:text-[14.5px] leading-[1.6] focus-visible:ring-0 focus-visible:border-0 placeholder:text-[hsl(var(--foreground-subtle))]"
           />
 
           {/* Toolbar */}
