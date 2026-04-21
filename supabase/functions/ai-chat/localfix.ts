@@ -28,8 +28,8 @@ export type LocalFixResult = {
   parsed: boolean; // does the FINAL content parse cleanly?
 };
 
-// Try to parse; return { ok, errLine } so we can compare progress between attempts.
-function tryParse(content: string): { ok: boolean; errLine: number } {
+// Try to parse; return location + message so we can compare progress between attempts.
+function tryParse(content: string): { ok: boolean; errLine: number; errMessage?: string } {
   try {
     parser.parse(content, {
       sourceType: "module",
@@ -40,7 +40,7 @@ function tryParse(content: string): { ok: boolean; errLine: number } {
     });
     return { ok: true, errLine: Infinity };
   } catch (e: any) {
-    return { ok: false, errLine: e?.loc?.line ?? 0 };
+    return { ok: false, errLine: e?.loc?.line ?? 0, errMessage: e?.message ?? "" };
   }
 }
 
