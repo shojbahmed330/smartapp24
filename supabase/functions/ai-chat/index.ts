@@ -1646,7 +1646,8 @@ RULES:
         // conditional screen rendering → mock data consumption. If the chain is
         // broken, ask the AI to fix the SINGLE most-responsible file (usually
         // App.tsx) — one targeted rewrite, capped at 1 attempt.
-        if (mode === "generate" && writtenFiles.length >= 2) {
+        // FREEDOM_MODE: skip the post-generation smoke trace entirely.
+        if (!FREEDOM_MODE && mode === "generate" && writtenFiles.length >= 2) {
           const filesForTrace = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
           const contractKeys = dataContract ? dataContract.keys.map((k) => k.name) : [];
           let flowIssues = smokeTraceFlow(filesForTrace, contractKeys);
