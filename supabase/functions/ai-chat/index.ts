@@ -6,7 +6,7 @@
 //   { type: "error", message }  — error
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { detectBlueprint, listBlueprintNames, GENERIC_BLUEPRINT } from "./blueprints.ts";
-import { validateCode, validateImports, type ValidationError } from "./validator.ts";
+import { validateCode, validateImports, runtimeSmokeCheck, type ValidationError } from "./validator.ts";
 import { autoFix } from "./autofix.ts";
 import { lightTypeCheck } from "./typecheck.ts";
 import { renderSummaries, buildStateSnapshot, type RecentError } from "./summarize.ts";
