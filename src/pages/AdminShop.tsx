@@ -62,6 +62,7 @@ const AdminShop = () => {
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   const [fraudCount, setFraudCount] = useState(0);
+  const [supportUnread, setSupportUnread] = useState(0);
   const [editingMethod, setEditingMethod] = useState<PaymentMethod | (Omit<PaymentMethod, "id"> & { id?: string }) | null>(null);
 
   useEffect(() => {
@@ -96,11 +97,25 @@ const AdminShop = () => {
     setFraudCount(count ?? 0);
   };
 
+  const refreshSupportUnread = async () => {
+    const { data } = await supabase.rpc("admin_support_stats");
+    const stats = (data ?? {}) as { unread_admin?: number };
+    setSupportUnread(Number(stats.unread_admin ?? 0));
+  };
+
   useEffect(() => {
     if (isAdmin) {
       refreshMethods();
       refreshPendingCount();
       refreshFraudCount();
+      refreshSupportUnread();
+      const ch = supabase
+        .channel("admin-support-badge")
+        .on("postgres_changes", { event: "*", schema: "public", table: "support_tickets" }, () => refreshSupportUnread())
+        .subscribe();
+      return () => {
+        supabase.removeChannel(ch);
+      };
     }
   }, [isAdmin]);
 
