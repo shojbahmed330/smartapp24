@@ -69,6 +69,32 @@ const Builder = () => {
     toast.info("Generation stopped. Type 'continue' to resume from where it left off.");
   };
 
+  const isGeneratedFallbackContent = (content: string | null | undefined): boolean => {
+    const text = String(content ?? "");
+    return /Generator hit an error on App\.tsx|placeholder · retry to generate|Placeholder — generation failed|Ask the AI to "fix [^"]+" to retry|baseline shell|App ready/i.test(text);
+  };
+
+  const normalizeResumePrompt = (text: string): string => {
+    if (!project?.files.length) return text;
+    const isResume = /\b(resume|continue|keep going|pick up where|where you stopped|finish|complete|next theke|start koro|ses korecho|shesh korecho)\b/i.test(text);
+    if (!isResume) return text;
+
+    const realFiles = project.files.filter((file) => !isGeneratedFallbackContent(file.content)).map((file) => file.path);
+    const placeholders = project.files.filter((file) => isGeneratedFallbackContent(file.content)).map((file) => file.path);
+
+    return `${text}
+
+---
+**RESUME REQUEST**
+Continue the SAME existing app. Do NOT create a new plan. Do NOT rewrite these completed files:
+${realFiles.length ? realFiles.map((path) => `- ${path}`).join("\n") : "- (none yet)"}
+
+Regenerate placeholder/broken files first, then add only truly missing files:
+${placeholders.length ? placeholders.map((path) => `- ${path}`).join("\n") : "- (none detected)"}
+
+Keep the original app idea and continue from the next unfinished file.`;
+  };
+
   // Extract a probable culprit file path + line number from an error stack.
   // We scan the stack for any path that matches one of the project's files.
   const extractCulprit = (
@@ -288,14 +314,10 @@ const Builder = () => {
     const hasFiles = project.files.length > 0;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
 
-    // Detect "resume / continue" intent so we can hint the AI to ONLY produce
-    // the missing files instead of re-planning the whole project from scratch.
-    const isResume = /\b(resume|continue|keep going|pick up where|finish (the|it)|complete (the|it))\b/i.test(text);
-    const resumeHint =
-      isResume && hasFiles
-        ? `\n\n---\n**RESUME REQUEST**\nThe previous generation was interrupted. ${project.files.length} files already exist (listed above as "Existing files").\nDO NOT re-plan or rewrite existing files. ONLY plan the MISSING files needed to complete the app, and continue from where the previous run stopped.`
-        : "";
-    const finalText = text + resumeHint;
+    // Detect "resume / continue" intent so the AI only repairs placeholders
+    // and creates missing files, instead of starting a fresh plan.
+    const finalText = normalizeResumePrompt(text);
+    const isResume = finalText !== text;
 
     setLoading(true);
     const controller = new AbortController();
