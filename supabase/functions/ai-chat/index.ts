@@ -1559,14 +1559,23 @@ RULES:
           type: "done",
           summary: (() => {
             const total = fileList.length;
-            const ok = writtenFiles.length;
+            const realFiles = writtenFiles.filter((w: any) => !w.isFallback);
+            const fallbackFiles = writtenFiles.filter((w: any) => w.isFallback);
+            const ok = realFiles.length;
+            const fallbacks = fallbackFiles.length;
             const stubsKept = mode === "generate"
               ? fileList.filter((f) => stubByPath.has(f.path) && !writtenFiles.some((w) => w.path === f.path)).length
               : 0;
-            const header = stubsKept > 0
-              ? `✅ Generated **${ok}/${total} files** (real code) + **${stubsKept} placeholder${stubsKept === 1 ? "" : "s"}** kept as baseline.\n\nThe preview is fully working. Ask me to "fix [filename]" to retry any placeholder.`
-              : `✅ Generated **${ok} files**`;
-            return `${header}\n\n${writtenFiles.map((w) => `- \`${w.path}\``).join("\n")}\n\nCheck the live preview to see your app running.`;
+            const parts: string[] = [];
+            parts.push(`✅ Generated **${ok}/${total} files** with real code.`);
+            if (fallbacks > 0) parts.push(`🛟 **${fallbacks} placeholder${fallbacks === 1 ? "" : "s"}** inserted (AI couldn't compile cleanly).`);
+            if (stubsKept > 0) parts.push(`📦 **${stubsKept} baseline stub${stubsKept === 1 ? "" : "s"}** kept (skipped due to errors).`);
+            const header = parts.join("\n");
+            const tip = (fallbacks + stubsKept) > 0
+              ? `\n\n💡 Preview is fully working. Ask me to "fix [filename]" to retry any placeholder.`
+              : ``;
+            const fileList2 = writtenFiles.map((w: any) => `- \`${w.path}\`${w.isFallback ? " _(placeholder)_" : ""}`).join("\n");
+            return `${header}${tip}\n\n${fileList2}\n\nCheck the live preview to see your app running.`;
           })(),
         });
         controller.close();
