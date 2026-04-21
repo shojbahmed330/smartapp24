@@ -261,6 +261,7 @@ const Builder = () => {
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
 
       setRightView("code");
+      if (isMobile) setMobileView("code");
       const statusMsgId = `status-${Date.now()}`;
       const statusMsg: ChatMessage = {
         id: statusMsgId,
@@ -323,7 +324,10 @@ const Builder = () => {
                 : prev
             );
           });
-          if (newFiles.length > 0) setRightView("preview");
+          if (newFiles.length > 0) {
+            setRightView("preview");
+            if (isMobile) setMobileView("preview");
+          }
         } else if (event.type === "error") {
           updateStatus(`❌ ${event.message}`);
           toast.error(event.message);
