@@ -20,6 +20,7 @@ const Builder = lazy(() => import("./pages/Builder.tsx"));
 const Profile = lazy(() => import("./pages/Profile.tsx"));
 const Shop = lazy(() => import("./pages/Shop.tsx"));
 const AdminShop = lazy(() => import("./pages/AdminShop.tsx"));
+const AdminActivity = lazy(() => import("./pages/AdminActivity.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
 const queryClient = new QueryClient();
@@ -56,6 +57,7 @@ const App = () => (
                 <Route path="/builder/:id" element={<Builder />} />
                 <Route path="/shop" element={<Shop />} />
                 <Route path="/admin/shop" element={<AdminShop />} />
+                <Route path="/admin/activity" element={<AdminActivity />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

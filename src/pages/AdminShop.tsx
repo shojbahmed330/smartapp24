@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity } from "lucide-react";
 import { UserManagement } from "@/components/admin/UserManagement";
 import { CreditTransactionsLog } from "@/components/admin/CreditTransactionsLog";
 import { PromoCodesManager } from "@/components/admin/PromoCodesManager";
@@ -166,6 +166,24 @@ const AdminShop = () => {
                 {pendingCount} pending
               </Badge>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("/admin/activity")}
+              leftIcon={<Activity size={14} />}
+              className="hidden sm:inline-flex"
+            >
+              Activity
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => navigate("/admin/activity")}
+              aria-label="Activity log"
+              className="sm:hidden"
+            >
+              <Activity size={16} />
+            </Button>
             <NotificationBell />
           </div>
         </div>

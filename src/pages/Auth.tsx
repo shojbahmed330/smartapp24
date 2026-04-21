@@ -24,6 +24,19 @@ const Auth = () => {
     if (!loading && user) navigate("/builder", { replace: true });
   }, [user, loading, navigate]);
 
+  const logAuth = async (action: string, success: boolean, extra?: Record<string, unknown>) => {
+    try {
+      await supabase.rpc("log_auth_event", {
+        _action: action,
+        _email: email,
+        _success: success,
+        _metadata: extra ? (extra as any) : null,
+      });
+    } catch {
+      /* ignore audit errors */
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -35,13 +48,16 @@ const Auth = () => {
           options: { emailRedirectTo: `${window.location.origin}/builder` },
         });
         if (error) throw error;
+        await logAuth("signup", true);
         toast.success("Account created! Check email if confirmation is required.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        await logAuth("login", true);
         toast.success("Welcome back!");
       }
     } catch (err: any) {
+      await logAuth(mode === "signup" ? "signup_failed" : "login_failed", false, { error: err?.message });
       toast.error(err.message || "Authentication failed");
     } finally {
       setBusy(false);
