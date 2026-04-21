@@ -443,23 +443,30 @@ async function handleGenerateStream(
           : "No existing files.";
 
       try {
+        const existingPathsList = (files || []).map((ef: any) => ef.path);
+        const mentionedPaths = extractMentionedPaths(userMessage, existingPathsList);
+        const targetedFix = mode === "edit" && existingPathsList.length > 0 && looksLikeTargetedFix(userMessage);
+
         // Detect domain blueprint (e-commerce, chat, social, etc.)
         const blueprint = detectBlueprint(userMessage, plan);
         const blueprintCtx = blueprint
-          ? `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
+          ? targetedFix
+            ? `\n\n═══ DOMAIN HINT: ${blueprint.name} ═══\nUse this only to understand the existing app domain. Do NOT expand scope, rebuild all screens, or create a fresh architecture.`
+            : `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
           : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`;
         const minFiles = blueprint?.minFiles ?? 5;
 
         // ---- Step 1: ask AI for the file list ----
         send({
           type: "status",
-          message: blueprint ? `🧠 Detected: ${blueprint.name}. Planning files...` : "🧠 Planning files to create...",
+          message: targetedFix
+            ? "🎯 Targeted fix mode — finding only the files that need a patch..."
+            : blueprint ? `🧠 Detected: ${blueprint.name}. Planning files...` : "🧠 Planning files to create...",
         });
 
         // Detect resume intent — when set, planner must ONLY list MISSING files,
         // not re-plan the entire app from scratch.
         const isResume = /RESUME REQUEST|\b(resume|continue|keep going|continue from where|pick up where|where you stopped|finish|complete|next theke|start koro|ses korecho|shesh korecho)\b/i.test(userMessage);
-        const existingPathsList = (files || []).map((ef: any) => ef.path);
         const fallbackExistingFiles = (files || []).filter((ef: any) => isGeneratedFallbackContent(ef.content));
         const fallbackPaths = orderResumeRepairPaths(fallbackExistingFiles.map((ef: any) => ef.path));
         const resumeRepairPaths = fallbackPaths.slice(0, RESUME_REPAIR_BATCH_SIZE);
@@ -469,15 +476,18 @@ async function handleGenerateStream(
         const resumeBlock = isResume && existingPathsList.length > 0
           ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThis is NOT a new app request. Continue the SAME existing app. Do NOT create a fresh architecture.\n\nThese REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the current app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
           : "";
+        const targetedBlock = targetedFix
+          ? `\n\n═══ TARGETED FIX MODE — CRITICAL ═══\nThis is NOT a new app request. Do NOT create a new plan. Do NOT regenerate the whole app.\nExisting files:\n${existingPathsList.map((p: string) => `  - ${p}`).join("\n")}\n${mentionedPaths.length > 0 ? `\nUser explicitly mentioned these file(s); update ONLY these unless impossible:\n${mentionedPaths.map((p) => `  🎯 ${p}`).join("\n")}` : "\nChoose the smallest set of existing files needed to fix the described bug (max 3). For bottom tab/nav clicks, usually update /src/App.tsx and the BottomTabBar/nav component only."}\nReturn ONLY existing file paths that need surgical patches. Never add screens/data/components in targeted fix mode.\n═══ END TARGETED FIX MODE ═══\n`
+          : "";
 
         const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
-${blueprintCtx}${resumeBlock}
+${blueprintCtx}${resumeBlock}${targetedBlock}
 
 The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.
 ${planCtx}
 ${filesCtx}
 
-Return via the plan_files tool the FULL list of files to ${mode === "edit" ? (isResume ? "create (ONLY missing files — see RESUME MODE above)" : "update") : "create"}.
+Return via the plan_files tool the FULL list of files to ${mode === "edit" ? (targetedFix ? "patch surgically (TARGETED FIX MODE)" : isResume ? "create (ONLY missing files — see RESUME MODE above)" : "update") : "create"}.
 ${isResume ? "" : `For a NEW app generate AT LEAST ${minFiles} files. Required structure:
 - /src/App.tsx (entry, holds global state like cart/currentTab, switches screens)
 - /src/components/BottomTabBar.tsx
