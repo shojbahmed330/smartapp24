@@ -176,15 +176,11 @@ function compileModule(source: string, filePath: string, fileMap: Record<string,
 
 function buildPreviewHtml(files: ProjectFile[]): string {
   const fileMap = buildFileMap(files);
-  let entryPath = ["/src/main.tsx", "/src/main.jsx", "/src/index.tsx", "/src/index.jsx"].find((path) => fileMap[path]);
-
-  if (!entryPath) {
-    fileMap["/src/__preview-entry.tsx"] = `import React from "react";
-import { createRoot } from "react-dom/client";
-import App from "./App";
-createRoot(document.getElementById("root")!).render(<App />);`;
-    entryPath = "/src/__preview-entry.tsx";
-  }
+  // (boundary) Always mount through our synthetic entry so the ErrorBoundary
+  // wraps the user's <App /> — even if they wrote their own main.tsx.
+  // We pick the App module path: explicit /src/App.tsx, else first /src/App.* found.
+  const appPath = ["/src/App.tsx", "/src/App.jsx", "/src/App.ts", "/src/App.js"].find((p) => fileMap[p])
+    ?? "/src/App.tsx";
 
   const styles = Object.entries(fileMap)
     .filter(([path]) => path.endsWith(".css"))
@@ -196,6 +192,8 @@ createRoot(document.getElementById("root")!).render(<App />);`;
     .filter(([path]) => /\.(tsx|ts|jsx|js)$/.test(path))
     .map(([path, content]) => `${JSON.stringify(path)}: ${JSON.stringify(compileModule(content, path, fileMap))}`)
     .join(",\n");
+
+  const entryPath = appPath;
 
   return `<!DOCTYPE html>
 <html>
