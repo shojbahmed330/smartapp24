@@ -59,18 +59,18 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6 relative overflow-hidden">
+    <div className="min-h-screen flex items-center justify-center px-4 sm:px-6 py-16 sm:py-8 relative overflow-hidden">
       <div className="absolute inset-0 grid-bg opacity-20" />
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/20 rounded-full blur-3xl" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-accent/20 rounded-full blur-3xl" />
+      <div className="absolute top-1/4 left-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-primary/20 rounded-full blur-3xl" />
+      <div className="absolute bottom-1/4 right-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-accent/20 rounded-full blur-3xl" />
 
-      <Link to="/" className="absolute top-6 left-6 text-muted-foreground hover:text-foreground flex items-center gap-2 text-sm">
+      <Link to="/" className="absolute top-4 sm:top-6 left-4 sm:left-6 text-muted-foreground hover:text-foreground flex items-center gap-2 text-sm z-10">
         <ArrowLeft size={16} /> Back
       </Link>
 
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="relative w-full max-w-md">
-        <div className="glass-strong rounded-3xl p-8 shadow-elegant">
-          <div className="flex justify-center mb-6">
+        <div className="glass-strong rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-elegant">
+          <div className="flex justify-center mb-5 sm:mb-6">
             <Logo size="lg" />
           </div>
           <h1 className="text-2xl font-bold text-center mb-2">

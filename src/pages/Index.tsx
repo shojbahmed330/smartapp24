@@ -24,16 +24,16 @@ const Index = () => {
       <Navbar />
 
       {/* Hero */}
-      <section className="relative pt-32 pb-24 px-6">
+      <section className="relative pt-24 sm:pt-32 pb-16 sm:pb-24 px-4 sm:px-6">
         <div className="absolute inset-0 grid-bg opacity-20 pointer-events-none" />
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/20 rounded-full blur-3xl animate-pulse-glow" />
-        <div className="absolute top-1/3 right-1/4 w-96 h-96 bg-accent/20 rounded-full blur-3xl" />
+        <div className="absolute top-1/4 left-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-primary/20 rounded-full blur-3xl animate-pulse-glow" />
+        <div className="absolute top-1/3 right-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-accent/20 rounded-full blur-3xl" />
 
         <div className="relative max-w-5xl mx-auto text-center">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass border-primary/30 text-sm mb-8"
+            className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full glass border-primary/30 text-xs sm:text-sm mb-6 sm:mb-8"
           >
             <Zap size={14} className="text-primary" />
             <span className="text-muted-foreground">AI-powered app engineering</span>
@@ -43,10 +43,10 @@ const Index = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="text-5xl md:text-7xl font-bold tracking-tight mb-6 leading-[1.05]"
+            className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight mb-5 sm:mb-6 leading-[1.1] sm:leading-[1.05]"
           >
             Build apps with an
-            <br />
+            <br className="hidden sm:block" />{" "}
             <span className="text-gradient">AI software engineer</span>
           </motion.h1>
 
@@ -54,7 +54,7 @@ const Index = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-10"
+            className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-8 sm:mb-10 px-2"
           >
             Plan, generate and edit production-grade applications through conversation.
             Visual editing, live preview, and surgical AI-powered diffs.
@@ -64,27 +64,27 @@ const Index = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
-            className="flex flex-col sm:flex-row gap-4 justify-center"
+            className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center px-4 sm:px-0"
           >
-            <Link to="/dashboard">
-              <Button size="lg" className="bg-gradient-primary hover:opacity-90 text-primary-foreground font-semibold shadow-glow group">
+            <Link to="/dashboard" className="w-full sm:w-auto">
+              <Button size="lg" className="w-full sm:w-auto h-12 bg-gradient-primary hover:opacity-90 text-primary-foreground font-semibold shadow-glow group">
                 Start building free
                 <ArrowRight className="ml-2 group-hover:translate-x-1 transition-transform" size={18} />
               </Button>
             </Link>
-            <Link to="/auth">
-              <Button size="lg" variant="outline" className="border-border bg-card/50 backdrop-blur">
+            <Link to="/auth" className="w-full sm:w-auto">
+              <Button size="lg" variant="outline" className="w-full sm:w-auto h-12 border-border bg-card/50 backdrop-blur">
                 Sign in
               </Button>
             </Link>
           </motion.div>
 
-          {/* Mock preview */}
+          {/* Mock preview — hidden on small mobile to keep hero clean */}
           <motion.div
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5, duration: 0.8 }}
-            className="mt-20 relative"
+            className="hidden sm:block mt-16 sm:mt-20 relative"
           >
             <div className="absolute inset-x-0 -top-10 h-40 bg-gradient-hero opacity-20 blur-3xl" />
             <div className="relative glass-strong rounded-2xl p-2 shadow-elegant border border-primary/20">
@@ -131,13 +131,13 @@ const Index = () => {
       </section>
 
       {/* Features */}
-      <section id="features" className="py-24 px-6 relative">
+      <section id="features" className="py-16 sm:py-24 px-4 sm:px-6 relative">
         <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold mb-4">Four modes. <span className="text-gradient">One engineer.</span></h2>
-            <p className="text-muted-foreground text-lg max-w-2xl mx-auto">Not a chatbot. A complete AI workflow that thinks, plans, builds and refines.</p>
+          <div className="text-center mb-10 sm:mb-16">
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-3 sm:mb-4">Four modes. <span className="text-gradient">One engineer.</span></h2>
+            <p className="text-muted-foreground text-base sm:text-lg max-w-2xl mx-auto">Not a chatbot. A complete AI workflow that thinks, plans, builds and refines.</p>
           </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {features.map((f, i) => (
               <motion.div
                 key={f.title}
@@ -145,12 +145,12 @@ const Index = () => {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.1 }}
-                className="glass rounded-2xl p-6 hover:border-primary/40 transition-all hover:-translate-y-1 group"
+                className="glass rounded-2xl p-5 sm:p-6 hover:border-primary/40 transition-all hover:-translate-y-1 group"
               >
-                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${f.color} p-2.5 mb-4 group-hover:scale-110 transition-transform`}>
+                <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br ${f.color} p-2.5 mb-3 sm:mb-4 group-hover:scale-110 transition-transform`}>
                   <f.icon className="w-full h-full text-background" />
                 </div>
-                <h3 className="font-semibold text-lg mb-2">{f.title}</h3>
+                <h3 className="font-semibold text-base sm:text-lg mb-1.5 sm:mb-2">{f.title}</h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">{f.desc}</p>
               </motion.div>
             ))}
@@ -159,13 +159,13 @@ const Index = () => {
       </section>
 
       {/* How it works */}
-      <section id="how" className="py-24 px-6 relative">
+      <section id="how" className="py-16 sm:py-24 px-4 sm:px-6 relative">
         <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold mb-4">From idea to <span className="text-gradient">shipped app</span></h2>
-            <p className="text-muted-foreground text-lg">Four steps. Minutes, not months.</p>
+          <div className="text-center mb-10 sm:mb-16">
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-3 sm:mb-4">From idea to <span className="text-gradient">shipped app</span></h2>
+            <p className="text-muted-foreground text-base sm:text-lg">Four steps. Minutes, not months.</p>
           </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {steps.map((s, i) => (
               <motion.div
                 key={s.n}
@@ -175,8 +175,8 @@ const Index = () => {
                 transition={{ delay: i * 0.1 }}
                 className="relative"
               >
-                <div className="glass rounded-2xl p-6 h-full">
-                  <div className="text-5xl font-bold text-gradient opacity-50 mb-3">{s.n}</div>
+                <div className="glass rounded-2xl p-5 sm:p-6 h-full">
+                  <div className="text-4xl sm:text-5xl font-bold text-gradient opacity-50 mb-2 sm:mb-3">{s.n}</div>
                   <s.icon size={22} className="text-primary mb-3" />
                   <h3 className="font-semibold mb-2">{s.title}</h3>
                   <p className="text-sm text-muted-foreground">{s.desc}</p>
@@ -188,19 +188,19 @@ const Index = () => {
       </section>
 
       {/* CTA */}
-      <section id="pricing" className="py-24 px-6">
+      <section id="pricing" className="py-16 sm:py-24 px-4 sm:px-6">
         <div className="max-w-4xl mx-auto">
-          <div className="relative glass-strong rounded-3xl p-12 text-center overflow-hidden">
+          <div className="relative glass-strong rounded-2xl sm:rounded-3xl p-6 sm:p-12 text-center overflow-hidden">
             <div className="absolute inset-0 bg-gradient-hero opacity-10" />
             <div className="absolute -top-20 -right-20 w-60 h-60 bg-primary/30 rounded-full blur-3xl" />
             <div className="absolute -bottom-20 -left-20 w-60 h-60 bg-accent/30 rounded-full blur-3xl" />
             <div className="relative">
-              <h2 className="text-4xl md:text-5xl font-bold mb-4">Ready to ship faster?</h2>
-              <p className="text-muted-foreground text-lg mb-8 max-w-xl mx-auto">
+              <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-3 sm:mb-4">Ready to ship faster?</h2>
+              <p className="text-muted-foreground text-base sm:text-lg mb-6 sm:mb-8 max-w-xl mx-auto">
                 Stop wiring boilerplate. Start solving real problems with an AI engineer at your side.
               </p>
               <Link to="/dashboard">
-                <Button size="lg" className="bg-gradient-primary hover:opacity-90 text-primary-foreground font-semibold shadow-glow">
+                <Button size="lg" className="w-full sm:w-auto h-12 bg-gradient-primary hover:opacity-90 text-primary-foreground font-semibold shadow-glow">
                   Open dashboard
                   <ArrowRight className="ml-2" size={18} />
                 </Button>
@@ -210,7 +210,7 @@ const Index = () => {
         </div>
       </section>
 
-      <footer className="border-t border-border/50 py-8 px-6 text-center text-sm text-muted-foreground">
+      <footer className="border-t border-border/50 py-6 sm:py-8 px-4 sm:px-6 text-center text-xs sm:text-sm text-muted-foreground">
         Built with <Eye size={14} className="inline mx-1" /> by ForgeAI · An AI app builder MVP
       </footer>
     </div>

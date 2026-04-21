@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save } from "lucide-react";
+import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/builder/ChatPanel";
@@ -28,16 +29,19 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 
 type RightView = "preview" | "code";
+type MobileView = "chat" | "code" | "preview";
 
 const Builder = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
+  const isMobile = useIsMobile();
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(false);
   const [activePath, setActivePath] = useState<string>("");
   const [rightView, setRightView] = useState<RightView>("preview");
+  const [mobileView, setMobileView] = useState<MobileView>("chat");
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
   const healHistoryRef = useRef<string[]>([]);
@@ -257,6 +261,7 @@ const Builder = () => {
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
 
       setRightView("code");
+      if (isMobile) setMobileView("code");
       const statusMsgId = `status-${Date.now()}`;
       const statusMsg: ChatMessage = {
         id: statusMsgId,
@@ -319,7 +324,10 @@ const Builder = () => {
                 : prev
             );
           });
-          if (newFiles.length > 0) setRightView("preview");
+          if (newFiles.length > 0) {
+            setRightView("preview");
+            if (isMobile) setMobileView("preview");
+          }
         } else if (event.type === "error") {
           updateStatus(`❌ ${event.message}`);
           toast.error(event.message);
@@ -380,26 +388,30 @@ const Builder = () => {
 
   return (
     <div className="h-screen flex flex-col bg-background overflow-hidden">
-      {/* Top bar — minimal: logo, project, actions, avatar */}
-      <header className="glass-nav h-12 flex items-center justify-between px-3 shrink-0 z-20">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Top bar — responsive: compact on mobile, full on desktop */}
+      <header className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2">
+        <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
           <Link
             to="/dashboard"
-            className="text-[hsl(var(--foreground-muted))] hover:text-foreground p-1.5 rounded-md hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
+            className="text-[hsl(var(--foreground-muted))] hover:text-foreground p-1.5 rounded-md hover:bg-[hsl(0_0%_100%/0.06)] transition-colors shrink-0"
             aria-label="Back to dashboard"
           >
-            <ArrowLeft size={15} />
+            <ArrowLeft size={16} />
           </Link>
-          <Logo size="sm" />
-          <div className="h-4 w-px bg-[hsl(0_0%_100%/0.08)] mx-1" />
-          <div className="text-sm font-medium truncate max-w-[200px] text-foreground">{project.name}</div>
+          <div className="hidden md:flex items-center gap-2 min-w-0">
+            <Logo size="sm" />
+            <div className="h-4 w-px bg-[hsl(0_0%_100%/0.08)] mx-1" />
+          </div>
+          <div className="text-[13px] md:text-sm font-medium truncate flex-1 md:max-w-[200px] md:flex-initial text-foreground">
+            {project.name}
+          </div>
           <span className="text-[10px] font-mono text-[hsl(var(--foreground-subtle))] hidden md:inline ml-2">
             {project.files.length} files
           </span>
         </div>
 
-        {/* Center: view toggle */}
-        <div className="flex items-center gap-0.5 p-0.5 bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] rounded-md">
+        {/* Center: view toggle — desktop only (mobile uses bottom bar) */}
+        <div className="hidden md:flex items-center gap-0.5 p-0.5 bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] rounded-md">
           <button
             onClick={() => setRightView("code")}
             className={`px-2.5 py-1 text-xs font-medium rounded flex items-center gap-1.5 transition-colors duration-150 ${
@@ -422,78 +434,73 @@ const Builder = () => {
           </button>
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center gap-1">
-          <Button size="sm" variant="ghost" leftIcon={<Save size={13} />} className="hidden md:inline-flex h-8">
+        {/* Actions — compact on mobile */}
+        <div className="flex items-center gap-1 shrink-0">
+          <Button size="sm" variant="ghost" leftIcon={<Save size={13} />} className="hidden lg:inline-flex h-8">
             <span className="text-xs">Saved</span>
           </Button>
-          <Button size="sm" variant="secondary" leftIcon={<Share2 size={13} />} className="h-8">
-            <span className="hidden md:inline text-xs">Share</span>
+          <Button size="sm" variant="secondary" className="h-8 px-2 md:px-3">
+            <Share2 size={13} />
+            <span className="hidden md:inline text-xs ml-1.5">Share</span>
           </Button>
-          <Button size="sm" variant="primary" leftIcon={<Rocket size={13} />} className="h-8">
-            <span className="hidden md:inline text-xs">Publish</span>
+          <Button size="sm" variant="primary" className="h-8 px-2 md:px-3">
+            <Rocket size={13} />
+            <span className="hidden md:inline text-xs ml-1.5">Publish</span>
           </Button>
-          <div className="size-7 rounded-full bg-gradient-primary flex items-center justify-center text-[10px] font-semibold text-background ml-1.5 ring-1 ring-primary/30">
+          <div className="size-7 rounded-full bg-gradient-primary flex items-center justify-center text-[10px] font-semibold text-background ml-1 ring-1 ring-primary/30">
             {(user?.email ?? "?")[0].toUpperCase()}
           </div>
         </div>
       </header>
 
-      {/* 3-panel resizable workspace */}
-      <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
-        {/* Chat — left, narrow */}
-        <ResizablePanel defaultSize={38} minSize={28} maxSize={55}>
-          <ChatPanel
-            messages={project.messages}
-            onSend={({ text, mode: chatMode, attachments }) => {
-              // Compose attachments into the prompt so the AI receives them as context.
-              const attachBlock =
-                attachments.length === 0
-                  ? ""
-                  : "\n\n---\n**Attachments:**\n" +
-                    attachments
-                      .map((a) =>
-                        a.kind === "image"
-                          ? `- 🖼 \`${a.name}\` (${a.mime || "image"})`
-                          : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
-                      )
-                      .join("\n");
-              // Chat mode hint — instruct the AI not to modify files.
-              const modeHint =
-                chatMode === "chat"
-                  ? "\n\n_(Chat mode — please discuss without modifying any files.)_"
-                  : "";
-              handleSend((text || "(see attachments)") + attachBlock + modeHint);
-            }}
-            loading={loading}
-            onStop={handleStop}
-            existingPaths={new Set(project.files.map((f) => f.path))}
-            activePath={activePath}
-            onOpenFile={(path) => {
-              setActivePath(path);
-              setRightView("code");
-            }}
-            projectFiles={project.files}
-          />
-        </ResizablePanel>
-
-        <ResizableHandle withHandle />
-
-        {/* Right side: code (file tree + editor) OR preview */}
-        <ResizablePanel defaultSize={62} minSize={40}>
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={rightView}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="h-full"
-            >
-              {rightView === "code" ? (
-                <ResizablePanelGroup direction="horizontal">
-                  <ResizablePanel defaultSize={22} minSize={12} maxSize={40} collapsible>
-                    <div className="h-full bg-[hsl(var(--bg-subtle))] border-r border-[hsl(0_0%_100%/0.06)]">
+      {/* Workspace — mobile: full-screen tabs + bottom bar; desktop: resizable */}
+      {isMobile ? (
+        <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 relative">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={mobileView}
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.18 }}
+                className="absolute inset-0 h-full"
+              >
+                {mobileView === "chat" && (
+                  <ChatPanel
+                    messages={project.messages}
+                    onSend={({ text, mode: chatMode, attachments }) => {
+                      const attachBlock =
+                        attachments.length === 0
+                          ? ""
+                          : "\n\n---\n**Attachments:**\n" +
+                            attachments
+                              .map((a) =>
+                                a.kind === "image"
+                                  ? `- 🖼 \`${a.name}\` (${a.mime || "image"})`
+                                  : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
+                              )
+                              .join("\n");
+                      const modeHint =
+                        chatMode === "chat"
+                          ? "\n\n_(Chat mode — please discuss without modifying any files.)_"
+                          : "";
+                      handleSend((text || "(see attachments)") + attachBlock + modeHint);
+                    }}
+                    loading={loading}
+                    onStop={handleStop}
+                    existingPaths={new Set(project.files.map((f) => f.path))}
+                    activePath={activePath}
+                    onOpenFile={(path) => {
+                      setActivePath(path);
+                      setMobileView("code");
+                    }}
+                    projectFiles={project.files}
+                  />
+                )}
+                {mobileView === "code" && (
+                  <div className="h-full flex flex-col bg-[hsl(var(--bg-subtle))]">
+                    <div className="h-32 shrink-0 border-b border-[hsl(0_0%_100%/0.06)]">
                       <FileTree
                         files={project.files}
                         activePath={activePath}
@@ -501,19 +508,134 @@ const Builder = () => {
                         onAction={handleFileAction}
                       />
                     </div>
-                  </ResizablePanel>
-                  <ResizableHandle />
-                  <ResizablePanel defaultSize={78}>
-                    <CodeEditor file={activeFile} onChange={handleFileChange} />
-                  </ResizablePanel>
-                </ResizablePanelGroup>
-              ) : (
-                <PreviewPanel files={project.files} />
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+                    <div className="flex-1 min-h-0">
+                      <CodeEditor file={activeFile} onChange={handleFileChange} />
+                    </div>
+                  </div>
+                )}
+                {mobileView === "preview" && <PreviewPanel files={project.files} />}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {/* Bottom tab bar — thumb-friendly, large hit areas */}
+          <nav
+            className="shrink-0 grid grid-cols-3 bg-[hsl(var(--bg-elevated))] border-t border-[hsl(0_0%_100%/0.08)] backdrop-blur-xl"
+            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+          >
+            {(
+              [
+                { key: "chat", icon: MessageSquare, label: "Chat" },
+                { key: "code", icon: FileCode, label: "Code" },
+                { key: "preview", icon: Eye, label: "Preview" },
+              ] as const
+            ).map(({ key, icon: Icon, label }) => {
+              const active = mobileView === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => setMobileView(key)}
+                  className="relative flex flex-col items-center justify-center gap-0.5 py-2.5 transition-colors active:scale-95"
+                  aria-label={label}
+                  aria-current={active ? "page" : undefined}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="mobile-tab-indicator"
+                      className="absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-10 rounded-full bg-gradient-primary"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    />
+                  )}
+                  <Icon
+                    size={18}
+                    className={active ? "text-primary" : "text-[hsl(var(--foreground-muted))]"}
+                  />
+                  <span
+                    className={`text-[10px] font-medium ${
+                      active ? "text-foreground" : "text-[hsl(var(--foreground-muted))]"
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      ) : (
+        <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
+          {/* Chat — left, narrow */}
+          <ResizablePanel defaultSize={38} minSize={28} maxSize={55}>
+            <ChatPanel
+              messages={project.messages}
+              onSend={({ text, mode: chatMode, attachments }) => {
+                const attachBlock =
+                  attachments.length === 0
+                    ? ""
+                    : "\n\n---\n**Attachments:**\n" +
+                      attachments
+                        .map((a) =>
+                          a.kind === "image"
+                            ? `- 🖼 \`${a.name}\` (${a.mime || "image"})`
+                            : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
+                        )
+                        .join("\n");
+                const modeHint =
+                  chatMode === "chat"
+                    ? "\n\n_(Chat mode — please discuss without modifying any files.)_"
+                    : "";
+                handleSend((text || "(see attachments)") + attachBlock + modeHint);
+              }}
+              loading={loading}
+              onStop={handleStop}
+              existingPaths={new Set(project.files.map((f) => f.path))}
+              activePath={activePath}
+              onOpenFile={(path) => {
+                setActivePath(path);
+                setRightView("code");
+              }}
+              projectFiles={project.files}
+            />
+          </ResizablePanel>
+
+          <ResizableHandle withHandle />
+
+          {/* Right side: code (file tree + editor) OR preview */}
+          <ResizablePanel defaultSize={62} minSize={40}>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={rightView}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="h-full"
+              >
+                {rightView === "code" ? (
+                  <ResizablePanelGroup direction="horizontal">
+                    <ResizablePanel defaultSize={22} minSize={12} maxSize={40} collapsible>
+                      <div className="h-full bg-[hsl(var(--bg-subtle))] border-r border-[hsl(0_0%_100%/0.06)]">
+                        <FileTree
+                          files={project.files}
+                          activePath={activePath}
+                          onSelect={setActivePath}
+                          onAction={handleFileAction}
+                        />
+                      </div>
+                    </ResizablePanel>
+                    <ResizableHandle />
+                    <ResizablePanel defaultSize={78}>
+                      <CodeEditor file={activeFile} onChange={handleFileChange} />
+                    </ResizablePanel>
+                  </ResizablePanelGroup>
+                ) : (
+                  <PreviewPanel files={project.files} />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      )}
     </div>
   );
 };
