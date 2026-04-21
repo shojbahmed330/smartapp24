@@ -1,6 +1,7 @@
 // Lovable AI edge function — STREAMING file-by-file mobile app generation.
 // PLAN/CHAT modes return JSON. GENERATE/EDIT modes stream SSE events:
 //   { type: "status", message }  — progress updates
+//   { type: "stub", path, content }  — pre-generated baseline (Layer 2.5)
 //   { type: "file", path, content }  — a finished file
 //   { type: "done", summary }  — final summary
 //   { type: "error", message }  — error
@@ -777,6 +778,31 @@ Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`
           message: `📋 Will create ${fileList.length} files (dependency-ordered): ${fileList.map((f) => f.path.split("/").pop()).join(" → ")}`,
         });
 
+        // ---- Layer 2.5: Pre-generate STUBS for every planned file ----
+        // Save them immediately so the preview ALWAYS has a working baseline.
+        // If AI generation later fails for any file, the stub stays — preview never breaks.
+        // For EDIT mode the file already exists in `files` (= previous_version), so we skip stubs.
+        const stubByPath = new Map<string, string>();
+        if (mode === "generate") {
+          let stubCount = 0;
+          for (const f of fileList) {
+            // Don't stub a file the user already has (resume mode)
+            if ((files || []).some((ef: any) => ef.path === f.path)) continue;
+            const stub = buildDeterministicFallback(f.path, f.purpose);
+            if (stub) {
+              stubByPath.set(f.path, stub);
+              send({ type: "stub", path: f.path, content: stub });
+              stubCount++;
+            }
+          }
+          if (stubCount > 0) {
+            send({
+              type: "status",
+              message: `🦴 Saved ${stubCount} stub file${stubCount === 1 ? "" : "s"} as baseline — preview is live now. Filling in real code next…`,
+            });
+          }
+        }
+
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
 
@@ -1494,9 +1520,17 @@ RULES:
           if (err) {
             const label = err.kind === "import" ? "import error" : "syntax error";
             recentErrors.push({ path: f.path, message: err.message, line: err.line });
+            // Layer 2: Last-Known-Good cache. We never emit a `file` event for a broken file,
+            // so the client keeps the previous valid version (edit mode) or the stub (generate mode).
+            const fileName = f.path.split("/").pop();
+            const keptMsg = mode === "edit" && existingByPath.has(f.path)
+              ? `❌ ${fileName} still has a ${label} (${err.message}). Kept the previous working version — preview is intact.`
+              : stubByPath.has(f.path)
+                ? `❌ ${fileName} still has a ${label} (${err.message}). Kept the baseline stub — preview is intact.`
+                : `❌ ${fileName} still has a ${label} (${err.message}). Skipping to next file.`;
             send({
               type: "status",
-              message: `❌ ${f.path.split("/").pop()} still has a ${label} (${err.message}). Skipping to next file.`,
+              message: keptMsg,
             });
             continue;
           }
@@ -1508,7 +1542,17 @@ RULES:
 
         send({
           type: "done",
-          summary: `✅ Generated **${writtenFiles.length} files**:\n\n${writtenFiles.map((w) => `- \`${w.path}\``).join("\n")}\n\nCheck the live preview to see your app running.`,
+          summary: (() => {
+            const total = fileList.length;
+            const ok = writtenFiles.length;
+            const stubsKept = mode === "generate"
+              ? fileList.filter((f) => stubByPath.has(f.path) && !writtenFiles.some((w) => w.path === f.path)).length
+              : 0;
+            const header = stubsKept > 0
+              ? `✅ Generated **${ok}/${total} files** (real code) + **${stubsKept} placeholder${stubsKept === 1 ? "" : "s"}** kept as baseline.\n\nThe preview is fully working. Ask me to "fix [filename]" to retry any placeholder.`
+              : `✅ Generated **${ok} files**`;
+            return `${header}\n\n${writtenFiles.map((w) => `- \`${w.path}\``).join("\n")}\n\nCheck the live preview to see your app running.`;
+          })(),
         });
         controller.close();
       } catch (e) {

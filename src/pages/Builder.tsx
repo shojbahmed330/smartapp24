@@ -335,6 +335,17 @@ const Builder = () => {
       await streamAI(mode, finalText, { plan: project.plan, files: project.files }, (event) => {
         if (event.type === "status") {
           updateStatus(event.message);
+        } else if (event.type === "stub") {
+          // Layer 2.5: pre-generated stub. Save immediately so the preview
+          // has a valid baseline even if AI generation later fails for this file.
+          const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
+          setProject((prev) => {
+            if (!prev) return prev;
+            // Don't overwrite an existing real file with a stub
+            if (prev.files.some((f) => f.path === file.path)) return prev;
+            return { ...prev, files: [...prev.files, file] };
+          });
+          upsertFiles(project.id, [file]).catch((e) => console.error("save stub", e));
         } else if (event.type === "file") {
           const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
           newFiles.push(file);
