@@ -288,6 +288,13 @@ export function localSyntaxFix(path: string, content: string): LocalFixResult {
   for (let pass = 0; pass < 4 && !res.ok; pass++) {
     let changedThisPass = false;
 
+    // Wrap adjacent JSX siblings in a fragment when Babel reports that exact issue.
+    const a1 = wrapAdjacentJsxReturn(working, res.errLine, res.errMessage);
+    if (a1.changed) {
+      const att = applyIfImproves(working, a1.content, res);
+      if (att.improved) { working = att.content; res = att.res; fixes.push("wrapped adjacent JSX roots in a fragment"); changedThisPass = true; continue; }
+    }
+
     // Close unterminated string on the failing line
     const s1 = closeUnterminatedString(working, res.errLine);
     if (s1.changed) {
