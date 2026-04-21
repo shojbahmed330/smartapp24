@@ -19,6 +19,7 @@ import {
   renderContractForMockFile,
   renderContractForConsumer,
   validateMockAgainstContract,
+  validateConsumerAgainstContract,
   findMockFilePath,
 } from "./contract.ts";
 import {
@@ -1265,6 +1266,53 @@ RULES:
               }
             } else {
               send({ type: "status", message: `📐 Mock file matches contract ✓` });
+            }
+          }
+
+          // ── Contract validation for CONSUMER files (screens/components) ──
+          // If a screen accesses keys that aren't in the contract, give the AI
+          // ONE chance to rewrite it using only the valid keys/fields.
+          if (dataContract && f.path !== dataContract.filePath) {
+            const cIssues = validateConsumerAgainstContract(f.path, content, dataContract);
+            const cErrors = cIssues.filter((i) => i.severity === "error");
+            const cWarns = cIssues.filter((i) => i.severity === "warn");
+            if (cErrors.length > 0) {
+              send({
+                type: "status",
+                message: `📐 ${f.path.split("/").pop()} accesses unknown contract keys — regenerating...`,
+              });
+              try {
+                const fresh = await writeFullFile(
+                  f,
+                  `\nPREVIOUS ATTEMPT VIOLATED THE DATA CONTRACT (consumer side):\n${cErrors.map((e) => `  - ${e.message}`).join("\n")}\n\nFIX: re-read the DATA CONTRACT block above. Use ONLY the keys + fields listed there. Do NOT invent new keys. Guard arrays with Array.isArray() and use optional chaining for objects.`,
+                  MODEL,
+                  ""
+                );
+                if (fresh && fresh.trim().length > 0) {
+                  content = fresh;
+                  const cIssues2 = validateConsumerAgainstContract(f.path, content, dataContract);
+                  const cErrs2 = cIssues2.filter((i) => i.severity === "error");
+                  if (cErrs2.length === 0) {
+                    send({ type: "status", message: `📐 ${f.path.split("/").pop()} now matches contract ✓` });
+                  } else {
+                    send({
+                      type: "status",
+                      message: `⚠️ ${f.path.split("/").pop()} still accesses unknown keys after retry — accepting (may crash at runtime).`,
+                    });
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+              }
+            } else if (cWarns.length > 0) {
+              send({
+                type: "status",
+                message: `📐 ${f.path.split("/").pop()}: ${cWarns[0].message.split(" — ")[1] ?? "missing array guard"} (non-blocking)`,
+              });
             }
           }
 
