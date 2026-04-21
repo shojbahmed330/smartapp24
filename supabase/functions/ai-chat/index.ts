@@ -336,6 +336,27 @@ function isGeneratedFallbackContent(content: string | null | undefined): boolean
 
 const RESUME_REPAIR_BATCH_SIZE = 4;
 
+function extractMentionedPaths(userMessage: string, existingPaths: string[] = []): string[] {
+  const found = new Set<string>();
+  const exact = /@?(\/src\/[\w./-]+\.(?:tsx?|jsx?|css|html))/gi;
+  let match: RegExpExecArray | null;
+  while ((match = exact.exec(userMessage))) found.add(match[1]);
+
+  for (const path of existingPaths) {
+    const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const withoutSlash = escaped.replace(/^\\\//, "");
+    if (new RegExp(`(^|[^\w/.-])@?(?:${escaped}|${withoutSlash})(?=$|[^\w/.-])`, "i").test(userMessage)) {
+      found.add(path);
+    }
+  }
+
+  return Array.from(found);
+}
+
+function looksLikeTargetedFix(userMessage: string): boolean {
+  return /live preview crashed|runtime crash|runtime error|\bbug\b|\bfix\b|not working|doesn'?t work|click\w*\s*(?:e\s*)?(?:hoi|hoy|kaj)|click.*(?:na|not)|button|nav|tab|somossa|problem|issue|crash|optional chaining|default values/i.test(userMessage);
+}
+
 function orderResumeRepairPaths(paths: string[]): string[] {
   return [...paths].sort((a, b) => {
     const appA = /\/src\/app\.tsx$/i.test(a) || /\/app\.tsx$/i.test(a);
