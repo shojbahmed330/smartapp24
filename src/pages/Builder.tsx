@@ -41,6 +41,14 @@ const Builder = () => {
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
   const autoPromptFiredRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    toast.info("Generation stopped. Type 'continue' to resume from where it left off.");
+  };
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
