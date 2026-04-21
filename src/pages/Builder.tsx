@@ -252,6 +252,36 @@ const Builder = () => {
     if (!project) return;
     if (!text.startsWith("The live preview crashed")) resetHeal();
 
+    // ─── Offline queue ───
+    // If the browser is offline, push the prompt onto a queue + show a friendly
+    // assistant note. The queue is auto-flushed by the reconnect effect below.
+    if (!network.online) {
+      setQueue((q) => [...q, text]);
+      const note: ChatMessage = {
+        id: `queued-${Date.now()}`,
+        role: "assistant",
+        content: `📥 Queued — you're offline. I'll send "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}" as soon as you're back online.`,
+        mode: "chat",
+        createdAt: Date.now(),
+      };
+      setProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              messages: [
+                ...prev.messages,
+                { id: `user-${Date.now()}`, role: "user", content: text, mode: "chat", createdAt: Date.now() },
+                note,
+              ],
+            }
+          : prev,
+      );
+      toast.warning("Offline — message queued", {
+        description: "It'll send automatically when your connection returns.",
+      });
+      return;
+    }
+
     const hasFiles = project.files.length > 0;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
 
