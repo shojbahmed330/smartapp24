@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal } from "lucide-react";
+import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { haptic } from "@/lib/haptics";
 import type { ProjectFile } from "@/lib/store";
 
 const DEFAULT_APP = `export default function App() {
@@ -364,6 +366,8 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
+  const [shared, setShared] = useState(false);
+  const blobUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     const handler = (e: MessageEvent) => {
