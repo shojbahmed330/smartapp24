@@ -709,8 +709,14 @@ async function handleGenerateStream(
         // not re-plan the entire app from scratch.
         const isResume = /RESUME REQUEST|\b(resume|continue from where|pick up where)\b/i.test(userMessage);
         const existingPathsList = (files || []).map((ef: any) => ef.path);
+        const fallbackExistingFiles = (files || []).filter((ef: any) => isGeneratedFallbackContent(ef.content));
+        const fallbackPaths = orderResumeRepairPaths(fallbackExistingFiles.map((ef: any) => ef.path));
+        const resumeRepairPaths = fallbackPaths.slice(0, RESUME_REPAIR_BATCH_SIZE);
+        const realExistingPathsList = (files || [])
+          .filter((ef: any) => !isGeneratedFallbackContent(ef.content))
+          .map((ef: any) => ef.path);
         const resumeBlock = isResume && existingPathsList.length > 0
-          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThe previous generation was interrupted. These files ALREADY EXIST and MUST NOT be re-planned or rewritten:\n${existingPathsList.map((p: string) => `  ✅ ${p}`).join("\n")}\n\nReturn ONLY the MISSING files needed to complete the app. Do NOT include any path from the list above. If everything looks complete, return an empty list.\n═══ END RESUME MODE ═══\n`
+          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThe previous generation was interrupted. These REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
           : "";
 
         const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
