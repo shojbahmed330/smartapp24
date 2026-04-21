@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Check, X, Package as PkgIcon, CreditCard, ListChecks } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Check, X, Package as PkgIcon, CreditCard, ListChecks, Users } from "lucide-react";
+import { UserManagement } from "@/components/admin/UserManagement";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -246,6 +247,9 @@ const AdminShop = () => {
             <TabsTrigger value="orders" className="gap-1.5">
               <ListChecks size={14} /> Orders
             </TabsTrigger>
+            <TabsTrigger value="users" className="gap-1.5">
+              <Users size={14} /> Users
+            </TabsTrigger>
             <TabsTrigger value="packages" className="gap-1.5">
               <PkgIcon size={14} /> Packages
             </TabsTrigger>
@@ -253,6 +257,10 @@ const AdminShop = () => {
               <CreditCard size={14} /> Payment Methods
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="users" className="mt-6">
+            <UserManagement />
+          </TabsContent>
 
           {/* Orders */}
           <TabsContent value="orders" className="mt-6">
