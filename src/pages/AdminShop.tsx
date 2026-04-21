@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Check, X, Package as PkgIcon, CreditCard, ListChecks, Users } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Check, X, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag } from "lucide-react";
 import { UserManagement } from "@/components/admin/UserManagement";
+import { CreditTransactionsLog } from "@/components/admin/CreditTransactionsLog";
+import { PromoCodesManager } from "@/components/admin/PromoCodesManager";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -243,23 +245,37 @@ const AdminShop = () => {
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <Tabs defaultValue="orders">
-          <TabsList>
+          <TabsList className="flex-wrap h-auto">
             <TabsTrigger value="orders" className="gap-1.5">
               <ListChecks size={14} /> Orders
             </TabsTrigger>
             <TabsTrigger value="users" className="gap-1.5">
               <Users size={14} /> Users
             </TabsTrigger>
+            <TabsTrigger value="transactions" className="gap-1.5">
+              <Receipt size={14} /> Credits Log
+            </TabsTrigger>
+            <TabsTrigger value="promos" className="gap-1.5">
+              <Tag size={14} /> Promos
+            </TabsTrigger>
             <TabsTrigger value="packages" className="gap-1.5">
               <PkgIcon size={14} /> Packages
             </TabsTrigger>
             <TabsTrigger value="methods" className="gap-1.5">
-              <CreditCard size={14} /> Payment Methods
+              <CreditCard size={14} /> Methods
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="users" className="mt-6">
             <UserManagement />
+          </TabsContent>
+
+          <TabsContent value="transactions" className="mt-6">
+            <CreditTransactionsLog />
+          </TabsContent>
+
+          <TabsContent value="promos" className="mt-6">
+            <PromoCodesManager />
           </TabsContent>
 
           {/* Orders */}
