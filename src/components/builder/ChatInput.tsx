@@ -311,7 +311,13 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
     "p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed";
 
   return (
-    <div className="px-3 pt-2 pb-3 bg-[hsl(var(--bg-subtle))] relative">
+    <div
+      className="px-3 pt-2 pb-3 bg-[hsl(var(--bg-subtle))] relative"
+      // On mobile when keyboard is open, --keyboard-inset > 0 — but since we already
+      // shrink the whole app via --app-height, the bar naturally sits above the keyboard.
+      // We just add safe-area padding for notched devices in landscape.
+      style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+    >
       {/* Hidden file inputs */}
       <input
         ref={fileRef}
