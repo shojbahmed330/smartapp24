@@ -1,11 +1,16 @@
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { Button } from "@/components/ui/button";
 
 export const Navbar = () => {
   const location = useLocation();
   const onLanding = location.pathname === "/";
+  const [open, setOpen] = useState(false);
+
+  const close = () => setOpen(false);
 
   return (
     <motion.header
@@ -13,16 +18,20 @@ export const Navbar = () => {
       animate={{ y: 0, opacity: 1 }}
       className="fixed top-0 inset-x-0 z-50 glass-strong border-b border-border/50"
     >
-      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-        <Link to="/">
-          <Logo />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between">
+        <Link to="/" onClick={close} className="shrink-0">
+          <Logo size="sm" />
         </Link>
+
+        {/* Desktop nav */}
         <nav className="hidden md:flex items-center gap-8 text-sm text-muted-foreground">
           <a href="#features" className="hover:text-foreground transition-colors">Features</a>
           <a href="#how" className="hover:text-foreground transition-colors">How it works</a>
           <a href="#pricing" className="hover:text-foreground transition-colors">Pricing</a>
         </nav>
-        <div className="flex items-center gap-3">
+
+        {/* Desktop actions */}
+        <div className="hidden md:flex items-center gap-3">
           {onLanding ? (
             <>
               <Link to="/auth">
@@ -40,7 +49,73 @@ export const Navbar = () => {
             </Link>
           )}
         </div>
+
+        {/* Mobile: primary CTA + hamburger */}
+        <div className="flex md:hidden items-center gap-1.5">
+          {onLanding && (
+            <Link to="/dashboard" onClick={close}>
+              <Button size="sm" className="h-8 px-3 text-xs bg-gradient-primary text-primary-foreground font-semibold shadow-glow">
+                Start
+              </Button>
+            </Link>
+          )}
+          <button
+            onClick={() => setOpen((v) => !v)}
+            aria-label={open ? "Close menu" : "Open menu"}
+            aria-expanded={open}
+            className="p-2 rounded-md text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors active:scale-95"
+          >
+            {open ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
       </div>
+
+      {/* Mobile dropdown panel */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2 }}
+            className="md:hidden overflow-hidden border-t border-border/50 bg-background/95 backdrop-blur-xl"
+          >
+            <div className="px-4 py-3 flex flex-col gap-1">
+              <a
+                href="#features"
+                onClick={close}
+                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
+              >
+                Features
+              </a>
+              <a
+                href="#how"
+                onClick={close}
+                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
+              >
+                How it works
+              </a>
+              <a
+                href="#pricing"
+                onClick={close}
+                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
+              >
+                Pricing
+              </a>
+              <div className="h-px bg-border/50 my-2" />
+              {onLanding ? (
+                <Link to="/auth" onClick={close}>
+                  <Button variant="outline" size="default" className="w-full h-11">Sign in</Button>
+                </Link>
+              ) : (
+                <Link to="/dashboard" onClick={close}>
+                  <Button variant="outline" size="default" className="w-full h-11">Dashboard</Button>
+                </Link>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.header>
   );
 };
