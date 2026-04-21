@@ -575,16 +575,21 @@ async function handleGenerateStream(
         const mentionedPaths = extractMentionedPaths(userMessage, existingPathsList);
         const targetedFix = mode === "edit" && existingPathsList.length > 0 && looksLikeTargetedFix(userMessage);
 
-        // Detect domain blueprint (e-commerce, chat, social, etc.)
-        const blueprint = detectBlueprint(userMessage, plan);
-        const blueprintCtx = blueprint
-          ? targetedFix
-            ? `\n\n═══ DOMAIN HINT: ${blueprint.name} ═══\nUse this only to understand the existing app domain. Do NOT expand scope, rebuild all screens, or create a fresh architecture.`
-            : `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
-          : targetedFix
-            ? "\n\n═══ TARGETED FIX DOMAIN HINT ═══\nNo new blueprint is needed. Infer the existing app from the current file summaries and patch only the bug."
-            : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`;
-        const minFiles = blueprint?.minFiles ?? 5;
+        // FREEDOM_MODE: skip blueprint detection + generic skeleton + minFiles enforcement.
+        // Re-enable by flipping FREEDOM_MODE to false at top of this file.
+        const blueprint = FREEDOM_MODE ? null : detectBlueprint(userMessage, plan);
+        const blueprintCtx = FREEDOM_MODE
+          ? (targetedFix
+              ? "\n\n═══ TARGETED FIX HINT ═══\nInfer the existing app from the current file summaries and patch only the bug. Do NOT expand scope."
+              : "")
+          : (blueprint
+              ? targetedFix
+                ? `\n\n═══ DOMAIN HINT: ${blueprint.name} ═══\nUse this only to understand the existing app domain. Do NOT expand scope, rebuild all screens, or create a fresh architecture.`
+                : `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
+              : targetedFix
+                ? "\n\n═══ TARGETED FIX DOMAIN HINT ═══\nNo new blueprint is needed. Infer the existing app from the current file summaries and patch only the bug."
+                : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`);
+        const minFiles = FREEDOM_MODE ? 0 : (blueprint?.minFiles ?? 5);
 
         // ---- Step 1: ask AI for the file list ----
         send({
@@ -618,7 +623,11 @@ ${planCtx}
 ${filesCtx}
 
 Return via the plan_files tool the FULL list of files to ${mode === "edit" ? (targetedFix ? "patch surgically (TARGETED FIX MODE)" : isResume ? "create (ONLY missing files — see RESUME MODE above)" : "update") : "create"}.
-${isResume || targetedFix ? "" : `For a NEW app generate AT LEAST ${minFiles} files. Required structure:
+${isResume || targetedFix
+  ? ""
+  : (FREEDOM_MODE
+      ? `For a NEW app, decide the file structure yourself based on what fits the user's request best. Always include /src/App.tsx as the entry. Use mobile-friendly layouts. Paths must start with / and be valid.`
+      : `For a NEW app generate AT LEAST ${minFiles} files. Required structure:
 - /src/App.tsx (entry, holds global state like cart/currentTab, switches screens)
 - /src/components/BottomTabBar.tsx
 - /src/components/TopBar.tsx
@@ -626,7 +635,7 @@ ${isResume || targetedFix ? "" : `For a NEW app generate AT LEAST ${minFiles} fi
 - /src/components/*.tsx (each reusable component listed in the blueprint)
 - /src/data/*.ts (mock data — products/posts/messages/etc., RICH realistic dataset)
 For EDIT: only files that need to change.
-Always include /src/App.tsx if missing.`} Paths must start with / and be valid.`;
+Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.`;
 
         const listRes = await callGateway(apiKey, {
           model: MODEL,
