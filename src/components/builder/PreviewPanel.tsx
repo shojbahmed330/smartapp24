@@ -3,7 +3,6 @@ import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check }
 import { toast } from "sonner";
 import {
   SandpackProvider,
-  SandpackPreview,
   SandpackLayout,
   useSandpack,
 } from "@codesandbox/sandpack-react";
@@ -74,6 +73,25 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Ro
 #preview-viewport .w-screen{width:100% !important}
 button,input,textarea,select{font:inherit}
 `;
+
+const BROWSER_PREVIEW_HTML = `<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>${PREVIEW_RESET_CSS}</style>
+  </head>
+  <body>
+    <div id="preview-viewport">
+      <iframe
+        title="Live app preview"
+        src="about:blank"
+        style="width:100%;height:100%;border:0;background:#000;display:block;"
+      ></iframe>
+    </div>
+  </body>
+</html>`;
 
 const ENTRY_INDEX = `import React from "react";
 import { createRoot } from "react-dom/client";
