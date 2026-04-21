@@ -16,6 +16,7 @@ import { BuilderSkeleton } from "./components/builder/Skeletons";
 // Splitting them dramatically shrinks the initial bundle (great for mobile data).
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const Builder = lazy(() => import("./pages/Builder.tsx"));
+const Profile = lazy(() => import("./pages/Profile.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
 const queryClient = new QueryClient();
