@@ -1572,12 +1572,6 @@ RULES:
             message: `🔄 Auto-retrying ${fallbackCount} placeholder${fallbackCount === 1 ? "" : "s"} with stronger model (${RETRY_MODEL.split("/").pop()})...`,
           });
 
-          const allPathsArr2 = () => {
-            const set = new Set<string>();
-            for (const w of writtenFiles) set.add(w.path);
-            for (const ef of (files || [])) set.add(ef.path);
-            return Array.from(set);
-          };
           const runValidation2 = (path: string, c: string): ValidationError | null =>
             validateCode(path, c);
 
