@@ -1265,7 +1265,8 @@ RULES:
           }
 
           const existing = existingByPath.get(f.path);
-          const isDiffEligible = mode === "edit" && existing && existing.length > 0;
+          const existingIsFallback = isGeneratedFallbackContent(existing);
+          const isDiffEligible = mode === "edit" && existing && existing.length > 0 && !existingIsFallback;
 
           // (t) Build per-file project state snapshot — file tree, progress, recent errors.
           const stateSnapshot = buildStateSnapshot({
