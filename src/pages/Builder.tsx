@@ -48,6 +48,11 @@ const Builder = () => {
   const [activePath, setActivePath] = useState<string>("");
   const [rightView, setRightView] = useState<RightView>("preview");
   const [mobileView, setMobileView] = useState<MobileView>("chat");
+  // Last failed prompt — Retry button in ChatInput re-fires it.
+  const [lastFailed, setLastFailed] = useState<string | null>(null);
+  // Offline send queue — flushed FIFO when the browser comes back online.
+  const [queue, setQueue] = useState<string[]>([]);
+  const network = useNetworkStatus();
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
   const healHistoryRef = useRef<string[]>([]);
