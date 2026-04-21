@@ -166,17 +166,21 @@ const Shop = () => {
       return;
     }
     setSubmitting(true);
+    const finalAmount = promoApplied ? promoApplied.final : selected.price;
     const { error } = await supabase.from("orders").insert({
       user_id: user.id,
       package_id: selected.id,
       package_name: selected.name,
-      amount: selected.price,
+      amount: finalAmount,
       credits: selected.credits,
       payment_method: selectedMethod.type,
       sender_account: senderAccount.trim(),
       transaction_id: transactionId.trim(),
       crypto_currency: selectedMethod.type === "crypto" ? cryptoCurrency : "",
       status: "pending",
+      promo_code: promoApplied?.code ?? null,
+      promo_discount: promoApplied?.discount ?? 0,
+      promo_bonus_credits: promoApplied?.bonus ?? 0,
     });
     setSubmitting(false);
     if (error) {
