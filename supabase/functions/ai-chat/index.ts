@@ -20,10 +20,14 @@ const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 // (m) Multi-model fallback chain. Different models make different mistakes —
 // when the primary keeps producing broken output, the next model in the chain takes over.
 // Order: cheap+fast strong coder → cheap diverse fallback → mid-tier safety net.
-const MODEL = "anthropic/claude-haiku-4.5";
+// (cost) Default model temporarily switched to GPT-4o-mini for cheaper testing.
+// To switch back to Claude Haiku later, restore the commented MODEL line below
+// and move "openai/gpt-4o-mini" back into FALLBACK_MODELS.
+// const MODEL = "anthropic/claude-haiku-4.5";
+const MODEL = "openai/gpt-4o-mini";
 const FALLBACK_MODELS = [
   "deepseek/deepseek-chat-v3.1",
-  "openai/gpt-4o-mini",
+  // "anthropic/claude-haiku-4.5",
 ];
 // Pick the next model in the chain; returns null when exhausted.
 function nextModel(current: string): string | null {
