@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { FileCode } from "lucide-react";
 import type { ProjectFile } from "@/lib/store";
 import { CodeEditorSkeleton } from "./Skeletons";
@@ -33,6 +33,8 @@ export const CodeEditor = ({
     );
   }
 
+  const loadingNode = useMemo(() => <CodeEditorSkeleton />, []);
+
   return (
     <div className="h-full flex flex-col">
       <div className="px-4 py-2 border-b border-border/50 text-xs font-mono text-muted-foreground flex items-center gap-2">
@@ -48,7 +50,7 @@ export const CodeEditor = ({
             value={file.content}
             onChange={(v) => onChange(v ?? "")}
             theme="vs-dark"
-            loading={<CodeEditorSkeleton />}
+            loading={loadingNode}
             options={{
               fontSize: 13,
               minimap: { enabled: false },
