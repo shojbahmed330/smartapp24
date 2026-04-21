@@ -575,16 +575,21 @@ async function handleGenerateStream(
         const mentionedPaths = extractMentionedPaths(userMessage, existingPathsList);
         const targetedFix = mode === "edit" && existingPathsList.length > 0 && looksLikeTargetedFix(userMessage);
 
-        // Detect domain blueprint (e-commerce, chat, social, etc.)
-        const blueprint = detectBlueprint(userMessage, plan);
-        const blueprintCtx = blueprint
-          ? targetedFix
-            ? `\n\n═══ DOMAIN HINT: ${blueprint.name} ═══\nUse this only to understand the existing app domain. Do NOT expand scope, rebuild all screens, or create a fresh architecture.`
-            : `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
-          : targetedFix
-            ? "\n\n═══ TARGETED FIX DOMAIN HINT ═══\nNo new blueprint is needed. Infer the existing app from the current file summaries and patch only the bug."
-            : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`;
-        const minFiles = blueprint?.minFiles ?? 5;
+        // FREEDOM_MODE: skip blueprint detection + generic skeleton + minFiles enforcement.
+        // Re-enable by flipping FREEDOM_MODE to false at top of this file.
+        const blueprint = FREEDOM_MODE ? null : detectBlueprint(userMessage, plan);
+        const blueprintCtx = FREEDOM_MODE
+          ? (targetedFix
+              ? "\n\n═══ TARGETED FIX HINT ═══\nInfer the existing app from the current file summaries and patch only the bug. Do NOT expand scope."
+              : "")
+          : (blueprint
+              ? targetedFix
+                ? `\n\n═══ DOMAIN HINT: ${blueprint.name} ═══\nUse this only to understand the existing app domain. Do NOT expand scope, rebuild all screens, or create a fresh architecture.`
+                : `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
+              : targetedFix
+                ? "\n\n═══ TARGETED FIX DOMAIN HINT ═══\nNo new blueprint is needed. Infer the existing app from the current file summaries and patch only the bug."
+                : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`);
+        const minFiles = FREEDOM_MODE ? 0 : (blueprint?.minFiles ?? 5);
 
         // ---- Step 1: ask AI for the file list ----
         send({
