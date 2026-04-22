@@ -34,6 +34,11 @@ import {
 } from "./flowtrace.ts";
 import { claudeReviewFix } from "./claudeReview.ts";
 import {
+  validateApiContracts as validateApiContracts_real,
+  renderApiContractIssuesForPrompt,
+  pickApiFixTarget,
+} from "./apiContract.ts";
+import {
   analyzeSemanticRisks,
   semanticAutoFix,
   renderSemanticIssuesForPrompt,
@@ -81,6 +86,8 @@ const validateInteractions = (...args: Parameters<typeof validateInteractions_re
   RAW_MODE ? [] : validateInteractions_real(...args);
 const smokeTraceFlow = (...args: Parameters<typeof smokeTraceFlow_real>) =>
   RAW_MODE ? [] : smokeTraceFlow_real(...args);
+const validateApiContracts = (...args: Parameters<typeof validateApiContracts_real>) =>
+  RAW_MODE ? [] : validateApiContracts_real(...args);
 
 
 
