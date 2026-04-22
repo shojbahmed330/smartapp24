@@ -18,24 +18,12 @@ const Auth = () => {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
 
-  // After login, spin up a fresh chat (project) and drop the user straight into
-  // the Dashboard workspace. Failsafe: if creation fails we fall back to /dashboard
-  // (which renders the project picker).
+  // After login, send user to the dashboard workspace. A project is only
+  // created when they actually start coding (first prompt sent), not on every
+  // login or dashboard visit.
   useEffect(() => {
     if (loading || !user) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const { createProject } = await import("@/lib/store");
-        const p = await createProject(`New chat ${new Date().toLocaleString()}`, "");
-        if (!cancelled) navigate(`/dashboard/${p.id}`, { replace: true });
-      } catch {
-        if (!cancelled) navigate("/dashboard", { replace: true });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    navigate("/dashboard", { replace: true });
   }, [user, loading, navigate]);
 
   const logAuth = async (action: string, success: boolean, extra?: Record<string, unknown>) => {
