@@ -95,6 +95,11 @@ const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 // Order: cheap+fast strong coder → cheap diverse fallback → mid-tier safety net.
 // Primary: Grok 4 Fast (fast + cheap). Fallback/retry: Claude Sonnet 4.6 (high quality).
 const MODEL = "x-ai/grok-4-fast";
+// (m) REPAIR_MODEL — used for ALL patches, rewrites, and Layer 2 reviews.
+// Grok is fast for initial drafts but inconsistent with strict patch formats and
+// cascade errors. Claude Sonnet 4.6 is far more reliable for surgical fixes and
+// understanding "why" code is broken (unclosed brackets, missing JSX tags, etc.).
+const REPAIR_MODEL = "anthropic/claude-sonnet-4.6";
 const FALLBACK_MODELS = [
   "anthropic/claude-sonnet-4.6",
   "anthropic/claude-sonnet-4.6",
@@ -105,6 +110,24 @@ function nextModel(current: string): string | null {
   const idx = FALLBACK_MODELS.indexOf(current);
   if (idx === -1) return null;
   return FALLBACK_MODELS[idx + 1] ?? null;
+}
+
+// (cascade) Detect errors that almost never recover via a small targeted patch.
+// Examples: unclosed JSX tags, unbalanced braces, "Unexpected end of file".
+// For these, jumping STRAIGHT to a full rewrite (with REPAIR_MODEL) saves
+// 2+ wasted patch attempts and gets cleaner code faster.
+function isCascadeError(err: { message: string; line?: number } | null, content: string): boolean {
+  if (!err) return false;
+  const m = err.message.toLowerCase();
+  if (/unexpected end|unterminated|expected corresponding jsx|unclosed|missing closing|expected `<\/`/i.test(m)) return true;
+  // Imbalanced brackets/braces beyond a small delta → cascade.
+  const opens = (content.match(/[{(\[]/g) || []).length;
+  const closes = (content.match(/[})\]]/g) || []).length;
+  if (Math.abs(opens - closes) >= 3) return true;
+  // Error line is in the last 10% of the file → likely a cascade from earlier.
+  const totalLines = content.split("\n").length;
+  if (err.line && totalLines > 30 && err.line >= totalLines - Math.max(5, totalLines * 0.1)) return true;
+  return false;
 }
 
 // ═══ FREEDOM MODE ═══
