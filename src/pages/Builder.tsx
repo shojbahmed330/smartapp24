@@ -381,7 +381,7 @@ Keep the original app idea and continue from the next unfinished file.`;
             if (prev.files.some((f) => f.path === file.path)) return prev;
             return { ...prev, files: [...prev.files, file] };
           });
-          upsertFiles(project.id, [file]).catch((e) => console.error("save stub", e));
+          upsertFiles(workingProject.id, [file]).catch((e) => console.error("save stub", e));
         } else if (event.type === "file") {
           const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
           newFiles.push(file);
