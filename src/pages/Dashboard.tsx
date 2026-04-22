@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Plus, Sparkles, ArrowLeft } from "lucide-react";
@@ -29,6 +29,12 @@ const Dashboard = () => {
   const [editBusy, setEditBusy] = useState(false);
   const navigate = useNavigate();
   const { user, loading, signOut } = useAuth();
+
+  // Show a fresh, randomized subset of templates every page load.
+  const featuredTemplates = useMemo(() => {
+    const shuffled = [...TEMPLATES].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, 4);
+  }, []);
 
   useEffect(() => {
     if (!loading && !user) navigate("/auth", { replace: true });
@@ -184,7 +190,7 @@ const Dashboard = () => {
             <span className="text-xs text-muted-foreground">Click to auto-build</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {TEMPLATES.map((tpl, i) => (
+            {featuredTemplates.map((tpl, i) => (
               <motion.button
                 key={tpl.id}
                 initial={{ opacity: 0, y: 8 }}
