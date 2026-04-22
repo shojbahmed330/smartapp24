@@ -135,23 +135,6 @@ export const ChatEmpty = ({ onSelect }: Props) => {
         </div>
       </div>
 
-      {/* Keyboard shortcuts — desktop only */}
-      <div className="mt-8 hidden md:flex items-center gap-3 text-[10px] font-mono text-[hsl(var(--foreground-subtle))]">
-        <ShortcutKey>⏎</ShortcutKey>
-        <span>send</span>
-        <span className="opacity-30">·</span>
-        <ShortcutKey>⇧⏎</ShortcutKey>
-        <span>newline</span>
-        <span className="opacity-30">·</span>
-        <ShortcutKey>/</ShortcutKey>
-        <span>commands</span>
-      </div>
     </motion.div>
   );
 };
-
-const ShortcutKey = ({ children }: { children: React.ReactNode }) => (
-  <kbd className="px-1.5 py-0.5 rounded border border-[hsl(0_0%_100%/0.1)] bg-[hsl(var(--bg-muted))] text-[hsl(var(--foreground-muted))] min-w-[18px] inline-flex items-center justify-center">
-    {children}
-  </kbd>
-);
