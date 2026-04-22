@@ -88,9 +88,11 @@ const Builder = () => {
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const projectRef = useRef<Project | null>(null);
+  const lastBuildIntentRef = useRef("");
   const MAX_HEAL_ATTEMPTS = 3;
 
   const handleStop = () => {
+    (window as any).__manualStop = true;
     abortRef.current?.abort();
     abortRef.current = null;
     setLoading(false);
@@ -142,6 +144,9 @@ Keep the original app idea and continue from the next unfinished file.`;
   const buildAutoResumePrompt = (originalText: string, statusLog: string, newFiles: ProjectFile[] = []) => {
     const latestProject = projectRef.current;
     if (!latestProject) return originalText;
+    const baseIntent = /^(continue|resume|keep going|finish|complete)$/i.test(originalText.trim())
+      ? lastBuildIntentRef.current || originalText
+      : originalText;
 
     const mergedFiles = new Map<string, ProjectFile>();
     for (const file of latestProject.files) mergedFiles.set(file.path, file);
@@ -153,7 +158,7 @@ Keep the original app idea and continue from the next unfinished file.`;
     };
 
     return normalizeResumePrompt(
-      `${originalText}\n\nContinue from where you stopped. Do NOT start over, switch app domain, or create a different file plan.`,
+      `${baseIntent}\n\nContinue from where you stopped. Do NOT start over, switch app domain, or create a different file plan.`,
       snapshot,
       statusLog,
     );
@@ -359,6 +364,9 @@ Keep the original app idea and continue from the next unfinished file.`;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
     const finalText = normalizeResumePrompt(text);
     const isResume = finalText !== text;
+    if (!isResume && !text.startsWith("The live preview crashed")) {
+      lastBuildIntentRef.current = text;
+    }
 
     setLoading(true);
     const controller = new AbortController();
@@ -460,7 +468,7 @@ Keep the original app idea and continue from the next unfinished file.`;
             const autoContinueCount = (window as any).__autoContinueCount ?? 0;
             if (isResumable && autoContinueCount < 5) {
               (window as any).__autoContinueCount = autoContinueCount + 1;
-              const resumeMsg = hasProgress ? "continue" : text;
+              const resumeMsg = hasProgress ? buildAutoResumePrompt(text, statusLog, newFiles) : text;
               updateStatus(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
               setTimeout(() => handleSend(resumeMsg), 1500);
             } else {
@@ -514,7 +522,7 @@ Keep the original app idea and continue from the next unfinished file.`;
         if (autoContinueCount < 5 && navigator.onLine) {
           (window as any).__autoContinueCount = autoContinueCount + 1;
           toast.info(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
-          setTimeout(() => handleSend(hasProgress ? "continue" : text), 1500);
+          setTimeout(() => handleSend(hasProgress ? buildAutoResumePrompt(text, statusLog, newFiles) : text), 1500);
         } else {
           (window as any).__autoContinueCount = 0;
           toast.error(e.message || "AI request failed", {
