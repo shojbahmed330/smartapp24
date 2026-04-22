@@ -61,7 +61,13 @@ const FileRow = ({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <button
-          onClick={() => onSelect(node.path)}
+          type="button"
+          onPointerDown={(e) => {
+            // Only react to primary (left) button so right-click still opens
+            // the context menu via Radix without firing a select.
+            if (e.button !== 0) return;
+            onSelect(node.path);
+          }}
           className={`w-full flex items-center gap-2 px-2 py-1 rounded text-xs font-mono text-left transition-colors duration-150
             ${isActive
               ? "bg-primary/12 text-foreground border border-primary/25"
