@@ -405,7 +405,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                 }
               : prev
           );
-          addMessage(project.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
+          addMessage(workingProject.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
             setProject((prev) =>
               prev
                 ? {
