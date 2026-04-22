@@ -32,6 +32,7 @@ import {
   pickPrimaryFixTarget,
   renderFlowIssuesForPrompt,
 } from "./flowtrace.ts";
+import { claudeReviewFix } from "./claudeReview.ts";
 
 // ═══ RAW MODE (NUCLEAR) ═══
 // When true, EVERYTHING extra is bypassed: blueprints, validators
@@ -40,7 +41,14 @@ import {
 // straight to the preview as-is. Only thing kept: extracting the code block
 // from the AI response (so we don't write markdown fences to disk).
 // Flip back to false to re-enable all guard rails.
-const RAW_MODE = true;
+// ═══ TWO-LAYER MODE ═══
+// Layer 1 = validator + autofix + localfix + lightTypeCheck (fast, free).
+// Layer 2 = Claude (via OpenRouter) deep semantic review — only invoked
+// when Layer 1 + retries fail. Toggled below in the patch/rewrite loop.
+const RAW_MODE = false;
+// FREEDOM_MODE keeps strict contract/interaction/smoke checks OFF so the AI
+// has creative freedom, but syntax + import + autofix still run.
+const ENABLE_CLAUDE_LAYER_2 = true;
 
 // ═══ RAW_MODE wrappers ═══
 // When RAW_MODE is true, every guard-rail helper becomes a no-op so whatever
@@ -1585,6 +1593,46 @@ RULES:
               }
             }
             break;
+          }
+
+          // ═══ LAYER 2: Claude (via OpenRouter) deep review fallback ═══
+          // Layer 1 (validator + autofix + localfix + patch + rewrite) couldn't fix it.
+          // Last resort: send broken file + error to Claude 3.5 Sonnet for a semantic rewrite.
+          if (err && ENABLE_CLAUDE_LAYER_2) {
+            send({
+              type: "status",
+              message: `🧠 Layer 2: Claude reviewing ${f.path.split("/").pop()} (${err.message.slice(0, 60)}...)`,
+            });
+            try {
+              const claudeFixed = await claudeReviewFix(
+                {
+                  path: f.path,
+                  brokenContent: content,
+                  errorMessage: err.message,
+                  errorLine: err.line,
+                  errorColumn: err.column,
+                },
+                apiKey,
+              );
+              if (claudeFixed) {
+                const claudeErr = runValidation(claudeFixed);
+                if (!claudeErr) {
+                  content = claudeFixed;
+                  err = null;
+                  send({
+                    type: "status",
+                    message: `✅ Claude Layer 2 fixed ${f.path.split("/").pop()}.`,
+                  });
+                } else {
+                  send({
+                    type: "status",
+                    message: `⚠️ Claude Layer 2 returned still-broken code for ${f.path.split("/").pop()}.`,
+                  });
+                }
+              }
+            } catch (e) {
+              console.error("[Layer 2] Claude review failed:", e);
+            }
           }
 
           // Smart Fallback disabled — user prefers the AI to write real code.
