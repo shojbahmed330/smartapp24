@@ -684,7 +684,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                       onAction={handleFileAction}
                     />
                     <div className="flex-1 min-h-0">
-                      <CodeEditor file={activeFile} onChange={handleFileChange} />
+                      <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
                     </div>
                   </div>
                 )}
@@ -839,7 +839,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                     </ResizablePanel>
                     <ResizableHandle />
                     <ResizablePanel defaultSize={78}>
-                      <CodeEditor file={activeFile} onChange={handleFileChange} />
+                      <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
                     </ResizablePanel>
                   </ResizablePanelGroup>
                 ) : (
