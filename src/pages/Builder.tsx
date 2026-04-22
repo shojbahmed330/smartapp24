@@ -420,8 +420,19 @@ Keep the original app idea and continue from the next unfinished file.`;
             }
           } else if (event.type === "error") {
             updateStatus(`❌ ${event.message}`);
-            toast.error(event.message);
-            setLastFailed(text);
+            // Auto-continue on mid-stream disconnects (up to 3 times) so the user
+            // doesn't have to type "continue" every time the edge function closes early.
+            const isResumable = /closed the connection|Connection dropped|Connection failed/i.test(event.message);
+            const autoContinueCount = (window as any).__autoContinueCount ?? 0;
+            if (isResumable && workingProject.files.length > 0 && autoContinueCount < 3) {
+              (window as any).__autoContinueCount = autoContinueCount + 1;
+              updateStatus(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/3)…`);
+              setTimeout(() => handleSend("continue"), 1200);
+            } else {
+              (window as any).__autoContinueCount = 0;
+              toast.error(event.message);
+              setLastFailed(text);
+            }
           }
         },
         controller.signal,
