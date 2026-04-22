@@ -368,7 +368,7 @@ Keep the original app idea and continue from the next unfinished file.`;
         );
       };
 
-      await streamAI(mode, finalText, { plan: project.plan, files: project.files }, (event) => {
+      await streamAI(mode, finalText, { plan: workingProject.plan, files: workingProject.files }, (event) => {
         if (event.type === "status") {
           updateStatus(event.message);
         } else if (event.type === "stub") {
