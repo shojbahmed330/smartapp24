@@ -160,11 +160,36 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   return map;
 }
 
-// Bridge component — listens to Sandpack errors and forwards them to
-// the Builder's auto-heal pipeline via the same `preview-error` window event.
-const SandpackErrorBridge = forwardRef<HTMLDivElement, { onError: (msg: string) => void }>(({ onError }, _ref) => {
+// Bridge component — listens to Sandpack errors + startup status and forwards
+// them to the Builder's auto-heal pipeline via `preview-error` window events.
+const SandpackErrorBridge = forwardRef<
+  HTMLDivElement,
+  {
+    onError: (msg: string) => void;
+    onReady: () => void;
+    onStartupTimeout: () => void;
+    startupTimeoutMs?: number;
+  }
+>(({ onError, onReady, onStartupTimeout, startupTimeoutMs = 20000 }, _ref) => {
   const { sandpack } = useSandpack();
   const lastSentRef = useRef<string>("");
+  const readyFiredRef = useRef(false);
+  const status = (sandpack as any).status;
+
+  useEffect(() => {
+    if (!readyFiredRef.current && (status === "running" || status === "idle")) {
+      readyFiredRef.current = true;
+      onReady();
+    }
+  }, [status, onReady]);
+
+  useEffect(() => {
+    readyFiredRef.current = false;
+    const t = window.setTimeout(() => {
+      if (!readyFiredRef.current) onStartupTimeout();
+    }, startupTimeoutMs);
+    return () => window.clearTimeout(t);
+  }, [onStartupTimeout, startupTimeoutMs]);
 
   useEffect(() => {
     const error = sandpack.error;
@@ -185,15 +210,10 @@ const SandpackErrorBridge = forwardRef<HTMLDivElement, { onError: (msg: string) 
     );
   }, [sandpack.error, onError]);
 
-  // Also catch runtime/compile errors that come from the sandpack iframe
-  // via postMessage but never surface on `sandpack.error` (e.g. red error
-  // overlays like "message is read-only", invalid identifier crashes, etc.).
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const data: any = e?.data;
       if (!data || typeof data !== "object") return;
-      // Sandpack relays errors with type "action" + action "show-error",
-      // or as "test-error" / "compile-error" depending on version.
       const isErr =
         data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
       const payload = data.payload || data;
