@@ -95,6 +95,11 @@ const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 // Order: cheap+fast strong coder → cheap diverse fallback → mid-tier safety net.
 // Primary: Grok 4 Fast (fast + cheap). Fallback/retry: Claude Sonnet 4.6 (high quality).
 const MODEL = "x-ai/grok-4-fast";
+// (m) REPAIR_MODEL — used for ALL patches, rewrites, and Layer 2 reviews.
+// Grok is fast for initial drafts but inconsistent with strict patch formats and
+// cascade errors. Claude Sonnet 4.6 is far more reliable for surgical fixes and
+// understanding "why" code is broken (unclosed brackets, missing JSX tags, etc.).
+const REPAIR_MODEL = "anthropic/claude-sonnet-4.6";
 const FALLBACK_MODELS = [
   "anthropic/claude-sonnet-4.6",
   "anthropic/claude-sonnet-4.6",
@@ -105,6 +110,24 @@ function nextModel(current: string): string | null {
   const idx = FALLBACK_MODELS.indexOf(current);
   if (idx === -1) return null;
   return FALLBACK_MODELS[idx + 1] ?? null;
+}
+
+// (cascade) Detect errors that almost never recover via a small targeted patch.
+// Examples: unclosed JSX tags, unbalanced braces, "Unexpected end of file".
+// For these, jumping STRAIGHT to a full rewrite (with REPAIR_MODEL) saves
+// 2+ wasted patch attempts and gets cleaner code faster.
+function isCascadeError(err: { message: string; line?: number } | null, content: string): boolean {
+  if (!err) return false;
+  const m = err.message.toLowerCase();
+  if (/unexpected end|unterminated|expected corresponding jsx|unclosed|missing closing|expected `<\/`/i.test(m)) return true;
+  // Imbalanced brackets/braces beyond a small delta → cascade.
+  const opens = (content.match(/[{(\[]/g) || []).length;
+  const closes = (content.match(/[})\]]/g) || []).length;
+  if (Math.abs(opens - closes) >= 3) return true;
+  // Error line is in the last 10% of the file → likely a cascade from earlier.
+  const totalLines = content.split("\n").length;
+  if (err.line && totalLines > 30 && err.line >= totalLines - Math.max(5, totalLines * 0.1)) return true;
+  return false;
 }
 
 // ═══ FREEDOM MODE ═══
@@ -724,8 +747,22 @@ async function handleGenerateStream(
         const realExistingPathsList = (files || [])
           .filter((ef: any) => !isGeneratedFallbackContent(ef.content))
           .map((ef: any) => ef.path);
+
+        // (resume-hardening) When the user pastes the prior generation log, extract
+        // the planned file list from it and compute "planned − already-written" =
+        // pending files that the previous run never finished. This prevents the
+        // false "Nothing unfinished found" message when WebSocket dropped mid-run.
+        const writtenPathSet = new Set((files || []).map((ef: any) => ef.path));
+        const realPathSet = new Set(realExistingPathsList);
+        const plannedFromUserMsg = isResume
+          ? extractResumePlannedPaths(userMessage, existingPathsList)
+          : [];
+        const pendingFromLog = plannedFromUserMsg.filter(
+          (p) => !realPathSet.has(p) || fallbackPaths.includes(p),
+        );
+
         const resumeBlock = isResume && existingPathsList.length > 0
-          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThis is NOT a new app request. Continue the SAME existing app. Do NOT create a fresh architecture.\n\nThese REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the current app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
+          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThis is NOT a new app request. Continue the SAME existing app. Do NOT create a fresh architecture.\n\nThese REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n${pendingFromLog.length > 0 ? `\nThe previous run was interrupted before finishing these planned files — finish them now (in this exact order):\n${pendingFromLog.map((p) => `  ⏭️ ${p}`).join("\n")}\n` : ""}\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the current app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
           : "";
         const targetedBlock = targetedFix
           ? `\n\n═══ TARGETED FIX MODE — CRITICAL ═══\nThis is NOT a new app request. Do NOT create a new plan. Do NOT regenerate the whole app.\nExisting files:\n${existingPathsList.map((p: string) => `  - ${p}`).join("\n")}\n${mentionedPaths.length > 0 ? `\nUser explicitly mentioned these file(s); update ONLY these unless impossible:\n${mentionedPaths.map((p) => `  🎯 ${p}`).join("\n")}` : "\nChoose the smallest set of existing files needed to fix the described bug (max 3). For bottom tab/nav clicks, usually update /src/App.tsx and the BottomTabBar/nav component only."}\nReturn ONLY existing file paths that need surgical patches. Never add screens/data/components in targeted fix mode.\n═══ END TARGETED FIX MODE ═══\n`
@@ -811,7 +848,6 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
           const repairEntries = resumeRepairPaths
             .filter((path) => !planned.has(path))
             .map((path) => {
-              const existing = fallbackExistingFiles.find((ef: any) => ef.path === path);
               const base = path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "file";
               return {
                 path,
@@ -821,8 +857,26 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
           fileList = [...repairEntries, ...fileList];
         }
 
+        // (resume-hardening) Force-merge any pending files extracted from the user's
+        // pasted log so the AI can't shrug and return an empty list when its
+        // freshly-generated plan happens to skip them.
+        if (isResume && pendingFromLog.length > 0) {
+          const planned = new Set(fileList.map((f) => f.path));
+          const pendingEntries = pendingFromLog
+            .filter((path) => !planned.has(path) && !realPathSet.has(path))
+            .map((path) => {
+              const base = path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "file";
+              return {
+                path,
+                purpose: `Continue the previous interrupted run: write the complete production-ready ${base} file consistent with the existing app structure.`,
+              };
+            });
+          fileList = [...pendingEntries, ...fileList];
+        }
+
         if (isResume && realExistingPathsList.length > 0) {
-          const realSet = new Set(realExistingPathsList);
+          // Only filter out REAL files — keep placeholder/stub files so they get rewritten.
+          const realSet = new Set(realExistingPathsList.filter((p) => !fallbackPaths.includes(p)));
           fileList = fileList.filter((f) => !realSet.has(f.path));
         }
 
@@ -1115,7 +1169,7 @@ Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path insi
           brokenContent: string,
           err: ValidationError,
           previousAttempts: string[] = [],
-          model: string = MODEL
+          model: string = REPAIR_MODEL,
         ): Promise<string | null> => {
           const lines = brokenContent.split("\n");
           const errLine = err.line ?? 1;
@@ -1244,7 +1298,7 @@ RULES:
 - Output ONLY patches. No prose before or after.`;
 
           const r = await callGateway(apiKey, {
-            model: MODEL,
+            model: REPAIR_MODEL,
             messages: [
               { role: "system", content: sys },
               { role: "user", content: `Produce the patch(es) for ${path} now.` },
@@ -1570,8 +1624,9 @@ RULES:
           let rewriteAttempts = 0;
           // (l) Track every failed patch replacement so the AI doesn't propose the same fix twice.
           const previousPatchAttempts: string[] = [];
-          // (m) Multi-model fallback — start with primary, rotate when it keeps failing.
-          let currentModel = MODEL;
+          // (m) Repair model — Claude Sonnet 4.6 is far better at surgical patches
+          // and understanding cascade errors than Grok. Grok only writes the first draft.
+          let currentModel = REPAIR_MODEL;
           const MAX_PATCH = 2;
           // (Layer 3) Reduced from 2 → 1. After one failed full rewrite we stop
           // burning tokens and drop in the smart informative stub instead.
@@ -1579,8 +1634,6 @@ RULES:
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
             // (Layer 1) Before burning AI tokens on a retry, try local repair again.
-            // Often the previous patch attempt left the file one bracket / quote away
-            // from valid — fix it here for free.
             if (err.kind !== "import") {
               const lfx2 = localSyntaxFix(f.path, content);
               if (lfx2.fixes.length > 0 && lfx2.content !== content) {
@@ -1595,10 +1648,21 @@ RULES:
                   break;
                 }
                 if ((errAfterLocal.line ?? 0) > (err.line ?? 0)) {
-                  // Made progress — record new error and let the loop continue with it.
                   err = errAfterLocal;
                 }
               }
+            }
+
+            // (cascade) Skip targeted patches when the error looks like a cascade
+            // (unclosed JSX, unbalanced braces, error near EOF). Patching a
+            // symptom won't fix the root cause — go straight to full rewrite.
+            const cascade = isCascadeError(err, content);
+            if (cascade && patchAttempts === 0) {
+              send({
+                type: "status",
+                message: `⚡ Cascade error detected in ${f.path.split("/").pop()} — skipping patch, full rewrite (model: ${currentModel.split("/").pop()}).`,
+              });
+              patchAttempts = MAX_PATCH; // force-skip patch path
             }
 
             // (l) Targeted patch with rich error context. Skip for import errors
@@ -1612,7 +1676,6 @@ RULES:
               const beforePatch = content;
               const patched = await fixWithPatch(f.path, content, err, previousPatchAttempts, currentModel);
               if (patched && patched !== beforePatch) {
-                // Remember the patched window so the next attempt sees what didn't work
                 previousPatchAttempts.push(
                   patched.split("\n").slice(
                     Math.max(0, (err.line ?? 1) - 7),
@@ -1623,9 +1686,8 @@ RULES:
                 err = runValidation(content);
                 continue;
               }
-              // Patch failed — escalate to next model on the next loop iteration if possible.
               const nm = nextModel(currentModel);
-              if (nm) {
+              if (nm && nm !== currentModel) {
                 send({
                   type: "status",
                   message: `🔁 Patch produced no change — switching to fallback model ${nm.split("/").pop()}.`,
