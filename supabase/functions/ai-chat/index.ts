@@ -32,6 +32,7 @@ import {
   pickPrimaryFixTarget,
   renderFlowIssuesForPrompt,
 } from "./flowtrace.ts";
+import { claudeReviewFix } from "./claudeReview.ts";
 
 // ═══ RAW MODE (NUCLEAR) ═══
 // When true, EVERYTHING extra is bypassed: blueprints, validators
@@ -40,7 +41,14 @@ import {
 // straight to the preview as-is. Only thing kept: extracting the code block
 // from the AI response (so we don't write markdown fences to disk).
 // Flip back to false to re-enable all guard rails.
-const RAW_MODE = true;
+// ═══ TWO-LAYER MODE ═══
+// Layer 1 = validator + autofix + localfix + lightTypeCheck (fast, free).
+// Layer 2 = Claude (via OpenRouter) deep semantic review — only invoked
+// when Layer 1 + retries fail. Toggled below in the patch/rewrite loop.
+const RAW_MODE = false;
+// FREEDOM_MODE keeps strict contract/interaction/smoke checks OFF so the AI
+// has creative freedom, but syntax + import + autofix still run.
+const ENABLE_CLAUDE_LAYER_2 = true;
 
 // ═══ RAW_MODE wrappers ═══
 // When RAW_MODE is true, every guard-rail helper becomes a no-op so whatever
