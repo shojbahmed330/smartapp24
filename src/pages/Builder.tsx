@@ -307,7 +307,25 @@ Keep the original app idea and continue from the next unfinished file.`;
       return;
     }
 
-    const hasFiles = project.files.length > 0;
+    // ─── Lazy-create the project on the very first prompt ───
+    // The dashboard route shows a draft (id === "") until the user actually
+    // starts coding. This way we don't litter the database with empty projects.
+    let workingProject = project;
+    if (!workingProject.id) {
+      try {
+        const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
+        const created = await createProject(derivedName, "");
+        workingProject = { ...created, messages: [], files: [], plan: null };
+        setProject(workingProject);
+        // Update the URL so refresh / share works, but don't unmount this view.
+        navigate(`/dashboard/${created.id}`, { replace: true });
+      } catch (err: any) {
+        toast.error(err?.message ?? "Could not create project");
+        return;
+      }
+    }
+
+    const hasFiles = workingProject.files.length > 0;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
 
     // Detect "resume / continue" intent so the AI only repairs placeholders
@@ -319,7 +337,7 @@ Keep the original app idea and continue from the next unfinished file.`;
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const userMsg = await addMessage(project.id, { role: "user", content: text, mode });
+      const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode });
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
 
       setRightView("code");
