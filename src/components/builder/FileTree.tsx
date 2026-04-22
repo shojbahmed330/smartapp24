@@ -62,9 +62,14 @@ const FileRow = ({
       <ContextMenuTrigger asChild>
         <button
           type="button"
-          onPointerDown={(e) => {
-            // Only react to primary (left) button so right-click still opens
-            // the context menu via Radix without firing a select.
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onSelect(node.path);
+          }}
+          onPointerUp={(e) => {
+            // Fallback for environments where Radix ContextMenuTrigger swallows
+            // the synthetic click (left button only — right-click still opens menu).
             if (e.button !== 0) return;
             onSelect(node.path);
           }}
