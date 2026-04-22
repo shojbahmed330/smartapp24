@@ -1,5 +1,10 @@
 // Project templates — clicking one in Dashboard pre-fills the project + auto-sends a starter prompt in Builder.
-// The blueprint detection on the edge function will pick up keywords from the prompt automatically.
+// Each starterPrompt is structured so the AI builds a COMPLETE working app:
+//   • Routes / bottom-nav structure
+//   • Every screen explicitly listed with its key components
+//   • Realistic seed data counts
+//   • Design system (colors, typography, spacing) hint
+//   • Working interactions (state + navigation between screens)
 
 export type Template = {
   id: string;
@@ -12,6 +17,16 @@ export type Template = {
   starterPrompt: string;
 };
 
+const baseRules = (appName: string) =>
+  `Build a COMPLETE, fully working mobile-first ${appName}. Requirements:
+- Use react-router-dom with proper routes for every screen and a fixed bottom navigation bar (icons + labels) that highlights the active tab.
+- Every button, link, tab, filter chip, and card MUST be wired up — no dead UI. State is shared via React context or zustand so navigation between screens preserves data.
+- Use a custom design system in index.css and tailwind.config.ts (HSL semantic tokens, gradient brand color, rounded-2xl cards, soft shadows, smooth framer-motion page transitions).
+- Seed all screens with rich, realistic mock data (names, images via picsum / unsplash style placeholders, prices, dates).
+- Use lucide-react icons, shadcn/ui components, and tailwind only — no extra UI libs.
+- Include empty states, loading skeletons, and toast feedback for actions.
+Now build the following structure:`;
+
 export const TEMPLATES: Template[] = [
   {
     id: "ecommerce",
@@ -21,8 +36,16 @@ export const TEMPLATES: Template[] = [
     gradient: "from-pink-500 to-rose-500",
     defaultName: "My Shop",
     defaultDescription: "Mobile e-commerce app with product catalog, cart and checkout.",
-    starterPrompt:
-      "Build me a complete mobile e-commerce shopping app with home (categories + featured products), product listing, product details (variants + add to cart), cart with quantity controls, checkout (address + payment), orders history, and profile. Use a vibrant gradient brand color and 18+ realistic products.",
+    starterPrompt: `${baseRules("e-commerce shopping app")}
+Screens & routes:
+1. /home — search bar, category chips (6+), "Featured" carousel, trending products grid.
+2. /category/:id — products grid with sort & filter sheet (price, rating).
+3. /product/:id — image gallery, variant selector (size/color), quantity, "Add to cart" + "Buy now".
+4. /cart — line items with qty controls, swipe-to-delete, subtotal, promo code input, checkout button.
+5. /checkout — address form, payment method radio, order summary, "Place order" → success screen with order id.
+6. /orders — list of past orders with status badges, tap → order details.
+7. /profile — avatar, stats (orders, wishlist, addresses), settings list, logout.
+Seed: 6 categories, 24+ products with images/price/rating, 3 sample past orders.`,
   },
   {
     id: "chat",
@@ -32,8 +55,14 @@ export const TEMPLATES: Template[] = [
     gradient: "from-emerald-500 to-teal-500",
     defaultName: "My Chat",
     defaultDescription: "Mobile chat / messaging app with conversations and message bubbles.",
-    starterPrompt:
-      "Build me a complete WhatsApp-style mobile chat / messaging app with chats list, full conversation screen with sent/received bubbles and typing indicator, calls history, contacts, and profile. Include 8+ conversations each with 15+ realistic messages.",
+    starterPrompt: `${baseRules("WhatsApp-style messaging app")}
+Screens & routes:
+1. /chats — search, list of conversations (avatar, name, last message preview, time, unread badge), pull-to-refresh.
+2. /chat/:id — header with avatar + online status, message bubbles (sent right / received left, timestamps, read ticks), typing indicator, input with emoji/attach buttons, working send (appends to state).
+3. /calls — recent calls list with incoming/outgoing/missed icons, video & voice call buttons.
+4. /contacts — searchable contact list, tap → start chat.
+5. /profile — avatar, name, status, settings (theme, notifications), logout.
+Seed: 10 conversations each with 15+ realistic alternating messages, 8 call entries, 20 contacts.`,
   },
   {
     id: "social",
@@ -43,8 +72,15 @@ export const TEMPLATES: Template[] = [
     gradient: "from-fuchsia-500 to-purple-600",
     defaultName: "My Social",
     defaultDescription: "Instagram-like social feed mobile app with posts, likes and comments.",
-    starterPrompt:
-      "Build me a complete Instagram-style mobile social feed app with feed (stories row + posts), explore grid, create post, notifications, profile with stats, and post details with comments. Use 12+ users and 20+ realistic posts.",
+    starterPrompt: `${baseRules("Instagram-style social feed app")}
+Screens & routes:
+1. /feed — stories rail at top (12+ users), scrollable posts (image, like/comment/share/save buttons that toggle, caption, comments preview).
+2. /explore — masonry grid of 24+ posts with search.
+3. /create — image picker placeholder, caption input, "Post" button (adds to feed state).
+4. /notifications — likes/follows/comments list grouped by Today / This week.
+5. /profile/:id — avatar, bio, stats (posts/followers/following), 3-tab grid (posts, reels, tagged), follow button.
+6. /post/:id — full post + comments thread with reply.
+Seed: 12 users, 24+ posts with images and 5+ comments each.`,
   },
   {
     id: "todo",
@@ -54,8 +90,15 @@ export const TEMPLATES: Template[] = [
     gradient: "from-indigo-500 to-blue-500",
     defaultName: "My Tasks",
     defaultDescription: "Mobile todo / notes / productivity app with categories.",
-    starterPrompt:
-      "Build me a complete mobile todo / notes productivity app with today screen, all tasks (filter chips), add task screen, categories with colors, and profile with stats. Include 6 categories and 20+ tasks.",
+    starterPrompt: `${baseRules("todo / productivity app")}
+Screens & routes:
+1. /today — greeting, progress ring (% done), today's tasks grouped by time of day, swipe to complete.
+2. /tasks — all tasks with filter chips (All, Today, Upcoming, Done), search, sort.
+3. /add — task form (title, notes, category, due date picker, priority, reminder), save → returns to list.
+4. /categories — colored category cards with count, tap → filtered list, add new category.
+5. /profile — streak counter, weekly chart of completed tasks, settings.
+Seed: 6 categories with distinct HSL colors, 24+ tasks across categories with mixed due dates and priorities.
+Tasks must persist in localStorage so reload keeps state.`,
   },
   {
     id: "fitness",
@@ -65,8 +108,14 @@ export const TEMPLATES: Template[] = [
     gradient: "from-orange-500 to-red-500",
     defaultName: "My Fitness",
     defaultDescription: "Mobile fitness / workout tracker app with exercises and history.",
-    starterPrompt:
-      "Build me a complete mobile fitness / workout tracker app with home (today's plan + streak), workouts list by muscle group, workout details with exercises and timer, history with calendar heatmap, and profile. Include 8+ workouts.",
+    starterPrompt: `${baseRules("fitness / workout tracker app")}
+Screens & routes:
+1. /home — today's workout card, weekly streak, quick stats (calories, minutes, workouts), upcoming sessions.
+2. /workouts — list grouped by muscle group (Chest, Back, Legs, etc.) with difficulty badges.
+3. /workout/:id — header image, exercises list with sets×reps, "Start" → /workout/:id/run with rest timer (working countdown), set completion checkboxes, finish summary.
+4. /history — calendar heatmap (intensity by day), list of past workouts.
+5. /profile — body stats, goals progress bars, settings.
+Seed: 5 muscle groups, 12 workouts each with 5–8 exercises and realistic sets/reps.`,
   },
   {
     id: "food",
@@ -76,8 +125,16 @@ export const TEMPLATES: Template[] = [
     gradient: "from-amber-500 to-orange-600",
     defaultName: "My Food App",
     defaultDescription: "Foodpanda-style mobile food delivery app with restaurants and menus.",
-    starterPrompt:
-      "Build me a complete Foodpanda-style mobile food delivery app with home (cuisines + restaurants), restaurant menu, cart with delivery fee, checkout, animated order tracking, orders history, and profile. Include 12+ restaurants each with 8+ menu items.",
+    starterPrompt: `${baseRules("Foodpanda-style food delivery app")}
+Screens & routes:
+1. /home — location bar, search, cuisine chips (8+), "Top rated" carousel, restaurants list with rating/eta/delivery fee.
+2. /restaurant/:id — banner, info, menu grouped by section (Starters, Mains, Drinks, Desserts), each item has add-to-cart with qty.
+3. /cart — items grouped by restaurant, quantity controls, delivery fee, subtotal, "Checkout".
+4. /checkout — address selector, payment method, delivery instructions, place order.
+5. /track/:orderId — animated stepper (Confirmed → Preparing → Out for delivery → Delivered), live ETA, courier card.
+6. /orders — past orders list, reorder button.
+7. /profile — addresses, payment methods, favorites, settings.
+Seed: 12 restaurants each with 10+ menu items across 3 sections.`,
   },
   {
     id: "blog",
@@ -87,8 +144,15 @@ export const TEMPLATES: Template[] = [
     gradient: "from-cyan-500 to-blue-600",
     defaultName: "My Blog",
     defaultDescription: "Medium-style mobile blog / news reader app with articles and categories.",
-    starterPrompt:
-      "Build me a complete Medium-style mobile blog / news reader app with home (featured + categories + article list), category screen, full article reader with author and reading time, bookmarks, search, and profile. Include 6 categories and 15+ articles with realistic body text.",
+    starterPrompt: `${baseRules("Medium-style blog / news reader app")}
+Screens & routes:
+1. /home — featured hero article, category chips (6+), "For you" article list (cover, title, author, read time, claps).
+2. /category/:id — articles list filtered by category.
+3. /article/:id — hero image, title, author row (avatar + follow), reading-time, beautifully typeset body (h2, p, blockquote, code), clap button (animates count), bookmark, share.
+4. /bookmarks — saved articles list, swipe to remove.
+5. /search — search input, recent searches, results list.
+6. /profile — avatar, bio, stats (articles read, bookmarks), reading history, settings.
+Seed: 6 categories, 18+ articles each with 4–6 paragraphs of realistic body text.`,
   },
   {
     id: "booking",
@@ -98,7 +162,14 @@ export const TEMPLATES: Template[] = [
     gradient: "from-violet-500 to-indigo-600",
     defaultName: "My Booking App",
     defaultDescription: "Mobile booking / appointment app with providers and date/time selection.",
-    starterPrompt:
-      "Build me a complete mobile booking / appointment app with home (services + top rated providers), providers list with filters, provider details with services, booking screen with date strip and time slots, my bookings (upcoming/past), and profile. Include 12+ providers.",
+    starterPrompt: `${baseRules("booking / appointment app")}
+Screens & routes:
+1. /home — search, service categories (6+), "Top rated providers" carousel, nearby providers list.
+2. /providers — filter sheet (rating, distance, price), sortable list with rating + price + distance.
+3. /provider/:id — header (cover + avatar), about, services list (name + duration + price), reviews, "Book" CTA.
+4. /book/:providerId — service selector, horizontal date strip (next 14 days), time slots grid (booked slots disabled), notes input, confirm → success screen.
+5. /bookings — tabs (Upcoming / Past), cards with cancel/reschedule actions.
+6. /profile — saved providers, payment methods, notification settings.
+Seed: 6 categories, 12+ providers each with 4 services and 5+ reviews.`,
   },
 ];
