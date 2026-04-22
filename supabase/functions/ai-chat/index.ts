@@ -235,12 +235,12 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
    - Before writing any hook/util file (usePlayer, useAuth, useCart, etc.), DECIDE the EXACT signature of every function it returns and use that signature CONSISTENTLY in EVERY consumer file. Mismatches don't show TypeScript errors but cause clicks/buttons to silently do nothing.
    - WRONG (this is the #1 bug to avoid):
        // usePlayer.ts:  const playSong = (index: number) => { if (index >= 0 && index < songs.length) ... }
-       // HomeScreen.tsx:  onPress={() => playSong(song, index)}   ← passes object as `index`, guard fails, nothing happens
+        // HomeScreen.tsx:  onPress={() => playSong(song, index)}   ← passes object as \`index\`, guard fails, nothing happens
    - RIGHT — pick ONE shape and stick with it across all files:
        // usePlayer.ts:  const playSong = (song: Song, index: number) => { setCurrentIndex(index); setIsPlaying(true); }
        // HomeScreen.tsx:  onPress={() => playSong(song, index)}   ✓ args match
    - For every callback returned from a hook (playSong, addToCart, toggleLike, openChat, selectItem, deleteTask…): the param list in the hook MUST equal the arg list at every call site. No extra args, no missing args.
-   - When a consumer destructures a hook return like `const { play, pause, currentSong } = usePlayer()`, every key destructured MUST be a key the hook actually returns. Don't pull `currentSong` if the hook only returns `current`.
+   - When a consumer destructures a hook return like \`const { play, pause, currentSong } = usePlayer()\`, every key destructured MUST be a key the hook actually returns. Don't pull \`currentSong\` if the hook only returns \`current\`.
    - When in doubt, prefer the WIDER signature (object + index) so call sites have what they need. Inside the hook, ignore unused params instead of forcing every caller to remove them.
 
 3. FUNCTIONAL CRUD ON MOCK DATA:
