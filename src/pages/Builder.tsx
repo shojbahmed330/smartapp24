@@ -87,6 +87,7 @@ const Builder = () => {
   const healHistoryRef = useRef<string[]>([]);
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const projectRef = useRef<Project | null>(null);
   const MAX_HEAL_ATTEMPTS = 3;
 
   const handleStop = () => {
@@ -101,18 +102,28 @@ const Builder = () => {
     return /Generator hit an error on App\.tsx|placeholder · retry to generate|Placeholder — generation failed|Ask the AI to "fix [^"]+" to retry|baseline shell|App ready/i.test(text);
   };
 
-  const normalizeResumePrompt = (text: string): string => {
-    if (!project?.files.length) return text;
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
+
+  const normalizeResumePrompt = (
+    text: string,
+    snapshot: Project | null = project,
+    recentGenerationLogOverride?: string,
+  ): string => {
+    if (!snapshot?.files.length) return text;
     const isResume = /\b(resume|continue|keep going|pick up where|where you stopped|finish|complete)\b|continue from where|next theke|start koro|suru koro|shuru koro|theke\s+(?:suru|shuru)\s+koro|(?:jei|je|jey|jekhane|jeikhane).*?(?:ses|shesh).*?(?:korcho|korecho|hoise|hoyeche)/i.test(text);
     if (!isResume) return text;
 
-    const realFiles = project.files.filter((file) => !isGeneratedFallbackContent(file.content)).map((file) => file.path);
-    const placeholders = project.files.filter((file) => isGeneratedFallbackContent(file.content)).map((file) => file.path);
-    const recentGenerationLog = [...project.messages]
-      .reverse()
-      .find((message) => message.role === "assistant" && /(Will create|Will patch|Writing|Patching|Chunk|Syntax error|Skipped|Generated)/i.test(message.content))
-      ?.content
-      .slice(-3500);
+    const realFiles = snapshot.files.filter((file) => !isGeneratedFallbackContent(file.content)).map((file) => file.path);
+    const placeholders = snapshot.files.filter((file) => isGeneratedFallbackContent(file.content)).map((file) => file.path);
+    const recentGenerationLog =
+      recentGenerationLogOverride?.slice(-3500) ||
+      [...snapshot.messages]
+        .reverse()
+        .find((message) => message.role === "assistant" && /(Will create|Will patch|Writing|Patching|Chunk|Syntax error|Skipped|Generated)/i.test(message.content))
+        ?.content
+        .slice(-3500);
 
     return `${text}
 
@@ -126,6 +137,26 @@ ${placeholders.length ? placeholders.map((path) => `- ${path}`).join("\n") : "- 
 ${recentGenerationLog ? `\nRecent generation log — use this to continue from the exact last unfinished file, not to re-plan:\n\`\`\`\n${recentGenerationLog}\n\`\`\`` : ""}
 
 Keep the original app idea and continue from the next unfinished file.`;
+  };
+
+  const buildAutoResumePrompt = (originalText: string, statusLog: string, newFiles: ProjectFile[] = []) => {
+    const latestProject = projectRef.current;
+    if (!latestProject) return originalText;
+
+    const mergedFiles = new Map<string, ProjectFile>();
+    for (const file of latestProject.files) mergedFiles.set(file.path, file);
+    for (const file of newFiles) mergedFiles.set(file.path, file);
+
+    const snapshot: Project = {
+      ...latestProject,
+      files: Array.from(mergedFiles.values()),
+    };
+
+    return normalizeResumePrompt(
+      `${originalText}\n\nContinue from where you stopped. Do NOT start over, switch app domain, or create a different file plan.`,
+      snapshot,
+      statusLog,
+    );
   };
 
   const extractCulprit = (
