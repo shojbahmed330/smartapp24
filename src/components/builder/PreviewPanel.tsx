@@ -240,22 +240,52 @@ const SandpackErrorBridge = forwardRef<
 });
 SandpackErrorBridge.displayName = "SandpackErrorBridge";
 
+const MAX_AUTO_RETRIES = 2;
+
 export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [view, setView] = useState<View>("phone");
   const [reloadKey, setReloadKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showConsole, setShowConsole] = useState(false);
   const [shared, setShared] = useState(false);
+  const [isReady, setIsReady] = useState(false);
+  const [startupFailed, setStartupFailed] = useState(false);
+  const [autoRetries, setAutoRetries] = useState(0);
 
   const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
 
+  // Reset transient state when files change or user manually reloads.
   useEffect(() => {
     setErrorMsg(null);
+    setIsReady(false);
+    setStartupFailed(false);
   }, [files, reloadKey]);
 
   useEffect(() => {
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
+
+  const handleReady = useCallback(() => {
+    setIsReady(true);
+    setStartupFailed(false);
+    setAutoRetries(0);
+  }, []);
+
+  const handleStartupTimeout = useCallback(() => {
+    if (autoRetries < MAX_AUTO_RETRIES) {
+      setAutoRetries((n) => n + 1);
+      setReloadKey((v) => v + 1); // silent retry
+    } else {
+      setStartupFailed(true);
+    }
+  }, [autoRetries]);
+
+  const handleManualReload = useCallback(() => {
+    haptic("light");
+    setAutoRetries(0);
+    setStartupFailed(false);
+    setReloadKey((v) => v + 1);
+  }, []);
 
   // Share — copy a snapshot of /src/App.tsx since Sandpack runs in its own iframe.
   const handleShare = async () => {
@@ -302,7 +332,11 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
         },
       }}
     >
-      <SandpackErrorBridge onError={setErrorMsg} />
+      <SandpackErrorBridge
+        onError={setErrorMsg}
+        onReady={handleReady}
+        onStartupTimeout={handleStartupTimeout}
+      />
       <SandpackLayout style={{ height: "100%", minHeight: "100%", width: "100%", border: 0, borderRadius: 0 }}>
         <SandpackPreview
           showOpenInCodeSandbox={false}
@@ -313,6 +347,51 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
           style={{ height: "100%", minHeight: "100%", width: "100%", border: 0, display: "flex" }}
         />
       </SandpackLayout>
+
+      {/* Loading overlay — shown until Sandpack reports ready */}
+      {!isReady && !startupFailed && (
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm pointer-events-none">
+          <Loader2 className="h-6 w-6 animate-spin text-primary mb-3" />
+          <div className="text-xs font-mono text-[hsl(var(--foreground-muted))]">
+            Starting live preview…
+          </div>
+          {autoRetries > 0 && (
+            <div className="text-[10px] font-mono text-[hsl(var(--foreground-subtle))] mt-1">
+              Retry {autoRetries}/{MAX_AUTO_RETRIES}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Startup failure overlay — replaces "Sorry, we ran into an issue" */}
+      {startupFailed && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/90 backdrop-blur-sm p-6 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15">
+            <AlertTriangle className="h-6 w-6 text-destructive" />
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-foreground">Preview couldn't start</div>
+            <div className="text-xs text-[hsl(var(--foreground-muted))] mt-1 max-w-xs">
+              The sandbox bundler timed out. This usually clears after a reload — slow network, blocked CDN, or low memory can cause it.
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={handleManualReload}
+              className="px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 transition-colors flex items-center gap-1.5"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Reload preview
+            </button>
+            <button
+              onClick={() => setStartupFailed(false)}
+              className="px-3 py-1.5 rounded-md border border-[hsl(0_0%_100%/0.1)] text-xs font-medium text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.04)] transition-colors"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
     </SandpackProvider>
   );
 
