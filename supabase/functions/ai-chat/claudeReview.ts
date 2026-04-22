@@ -23,6 +23,18 @@ Rules for the fix:
 - Default-export the main component when the file is /src/App.tsx or /src/screens/* or /src/components/*.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects.
 
+RUNTIME SAFETY (beyond syntax — apply these even if not explicitly asked):
+- Hook destructuring MUST have defaults:
+    const { balance = 0, transactions = [], user = null } = useXxx()
+- Array methods on hook values MUST be guarded:
+    BAD: transactions.map(...)     GOOD: (transactions ?? []).map(...)
+- Number methods on hook values MUST be guarded:
+    BAD: balance.toFixed(2)        GOOD: (balance ?? 0).toFixed(2)
+- .length on hook values MUST use optional chaining:
+    BAD: transactions.length       GOOD: transactions?.length ?? 0
+- Component props receiving hook data must default in the signature:
+    BAD: function List({ items })  GOOD: function List({ items = [] })
+
 Return the corrected file content as raw text. NOTHING ELSE.`;
 
 export type ClaudeReviewInput = {

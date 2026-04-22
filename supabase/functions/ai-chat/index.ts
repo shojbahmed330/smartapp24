@@ -33,6 +33,11 @@ import {
   renderFlowIssuesForPrompt,
 } from "./flowtrace.ts";
 import { claudeReviewFix } from "./claudeReview.ts";
+import {
+  analyzeSemanticRisks,
+  semanticAutoFix,
+  renderSemanticIssuesForPrompt,
+} from "./semanticGuard.ts";
 
 // ═══ RAW MODE (NUCLEAR) ═══
 // When true, EVERYTHING extra is bypassed: blueprints, validators
@@ -1400,6 +1405,71 @@ RULES:
               message: `🛠️ Local fix ${f.path.split("/").pop()}: ${lfx.fixes.join("; ")}.`,
             });
           }
+
+          // ── Layer 1.5: Semantic Runtime Guard ──────────────────────────
+          // Zero tokens. Catches hook-returned vars used without null guards
+          // (e.g. `balance.toFixed()` when balance can be undefined on mount).
+          // Auto-fixes the obvious cases; escalates the rest to Claude.
+          const semFix = semanticAutoFix(f.path, content);
+          if (semFix.fixes.length > 0) {
+            content = semFix.content;
+            send({
+              type: "status",
+              message: `🛡️ Semantic fix ${f.path.split("/").pop()}: ${semFix.fixes.slice(0, 3).join("; ")}${semFix.fixes.length > 3 ? ` (+${semFix.fixes.length - 3} more)` : ""}.`,
+            });
+          }
+
+          const semIssues = analyzeSemanticRisks(f.path, content);
+          const semErrors = semIssues.filter((i) => i.severity === "error");
+
+          if (semErrors.length > 0) {
+            send({
+              type: "status",
+              message: `🧠 ${semErrors.length} semantic runtime risk${semErrors.length === 1 ? "" : "s"} in ${f.path.split("/").pop()} — asking Claude to fix...`,
+            });
+            try {
+              const claudeFixed = await claudeReviewFix(
+                {
+                  path: f.path,
+                  brokenContent: content,
+                  errorMessage: renderSemanticIssuesForPrompt(semIssues),
+                  errorLine: semErrors[0].line,
+                  errorColumn: semErrors[0].column,
+                },
+                apiKey,
+              );
+              if (claudeFixed) {
+                const syntaxErr = validateCode(f.path, claudeFixed);
+                if (!syntaxErr) {
+                  const semAfter = analyzeSemanticRisks(f.path, claudeFixed);
+                  const semErrorsAfter = semAfter.filter((i) => i.severity === "error");
+                  if (semErrorsAfter.length < semErrors.length) {
+                    content = claudeFixed;
+                    send({
+                      type: "status",
+                      message: semErrorsAfter.length === 0
+                        ? `✅ Semantic fix applied to ${f.path.split("/").pop()} — no more runtime crash risks.`
+                        : `🔶 Semantic errors reduced in ${f.path.split("/").pop()}: ${semErrors.length} → ${semErrorsAfter.length}.`,
+                    });
+                  } else {
+                    send({
+                      type: "status",
+                      message: `⚠️ Claude semantic fix did not reduce errors in ${f.path.split("/").pop()} — keeping previous version.`,
+                    });
+                  }
+                } else {
+                  send({
+                    type: "status",
+                    message: `⚠️ Claude semantic fix introduced a syntax error in ${f.path.split("/").pop()} — keeping previous version.`,
+                  });
+                }
+              }
+            } catch (e: any) {
+              console.error("[Semantic Guard] claudeReviewFix failed:", e);
+              // Non-fatal — continue with whatever auto-fix gave us
+            }
+          }
+          // ── End Layer 1.5 ───────────────────────────────────────────────
 
           // ── Contract validation for the mock data file ──
           // If this is the mock file and it doesn't match the agreed shape,
