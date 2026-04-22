@@ -85,7 +85,9 @@ export const updateProject = async (
   id: string,
   patch: { name?: string; description?: string }
 ): Promise<void> => {
-  const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  const update: { name?: string; description?: string; updated_at: string } = {
+    updated_at: new Date().toISOString(),
+  };
   if (patch.name !== undefined) update.name = patch.name;
   if (patch.description !== undefined) update.description = patch.description;
   const { error } = await supabase.from("projects").update(update).eq("id", id);
