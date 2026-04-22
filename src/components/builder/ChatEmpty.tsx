@@ -1,16 +1,26 @@
+import { useMemo } from "react";
 import { motion } from "framer-motion";
 import {
   Sparkles,
-  Globe,
-  LayoutDashboard,
-  User,
-  Twitter,
   CheckSquare,
-  Bug,
-  Palette,
-  ShoppingCart,
   MessageCircle,
-  Zap,
+  ShoppingCart,
+  Music,
+  Camera,
+  BookOpen,
+  Calendar,
+  Dumbbell,
+  Wallet,
+  Utensils,
+  Map,
+  Cloud,
+  Gamepad2,
+  Heart,
+  Plane,
+  Newspaper,
+  Briefcase,
+  Film,
+  Mic,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
