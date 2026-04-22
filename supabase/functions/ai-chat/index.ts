@@ -918,23 +918,25 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
         // here (the files don't exist yet), but we KNOW from the blueprint structure
         // which kinds of files depend on which. Sort by tier so leaves are written
         // first and consumers can reference them:
-        //   1. config (package.json, tsconfig.json, index.html)
+        //   1. config + App.tsx (entry MUST be early so even partial generations boot)
         //   2. data    (mock JSON arrays — no imports of project code)
         //   3. types & utils (pure TS, imported by everything)
         //   4. components (reusable, imported by screens & App)
         //   5. screens   (import components + types + data)
-        //   6. App.tsx   (entry — imports everything)
-        //   7. anything else
+        //   6. anything else
+        // NOTE: App.tsx promoted to tier 1 (was tier 6). If generation gets
+        // interrupted halfway, the project still has a working entry point —
+        // screens may show "coming soon" stubs but the app boots and routes.
         const fileTier = (path: string): number => {
           const p = path.toLowerCase();
           if (p.endsWith("package.json") || p.endsWith("tsconfig.json") || p.endsWith("index.html")) return 1;
+          if (p.endsWith("/app.tsx") || p.endsWith("/src/app.tsx")) return 1;
           if (p.includes("/data/") || p.endsWith("/mock.ts") || p.endsWith("/mockdata.ts")) return 2;
           if (p.endsWith("/types.ts") || p.endsWith("/utils.ts") || p.endsWith("/helpers.ts") ||
               p.endsWith("/constants.ts") || p.includes("/lib/") || p.includes("/utils/") ||
               p.includes("/types/")) return 3;
           if (p.includes("/components/")) return 4;
           if (p.includes("/screens/") || p.includes("/pages/")) return 5;
-          if (p.endsWith("/app.tsx") || p.endsWith("/src/app.tsx")) return 6;
           return 5; // default with screens
         };
         fileList.sort((a, b) => {
