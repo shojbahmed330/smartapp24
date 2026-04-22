@@ -848,7 +848,6 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
           const repairEntries = resumeRepairPaths
             .filter((path) => !planned.has(path))
             .map((path) => {
-              const existing = fallbackExistingFiles.find((ef: any) => ef.path === path);
               const base = path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "file";
               return {
                 path,
@@ -858,8 +857,26 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
           fileList = [...repairEntries, ...fileList];
         }
 
+        // (resume-hardening) Force-merge any pending files extracted from the user's
+        // pasted log so the AI can't shrug and return an empty list when its
+        // freshly-generated plan happens to skip them.
+        if (isResume && pendingFromLog.length > 0) {
+          const planned = new Set(fileList.map((f) => f.path));
+          const pendingEntries = pendingFromLog
+            .filter((path) => !planned.has(path) && !realPathSet.has(path))
+            .map((path) => {
+              const base = path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "file";
+              return {
+                path,
+                purpose: `Continue the previous interrupted run: write the complete production-ready ${base} file consistent with the existing app structure.`,
+              };
+            });
+          fileList = [...pendingEntries, ...fileList];
+        }
+
         if (isResume && realExistingPathsList.length > 0) {
-          const realSet = new Set(realExistingPathsList);
+          // Only filter out REAL files — keep placeholder/stub files so they get rewritten.
+          const realSet = new Set(realExistingPathsList.filter((p) => !fallbackPaths.includes(p)));
           fileList = fileList.filter((f) => !realSet.has(f.path));
         }
 
