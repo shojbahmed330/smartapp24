@@ -158,20 +158,23 @@ Keep the original app idea and continue from the next unfinished file.`;
     if (!authLoading && !user) navigate("/auth", { replace: true });
   }, [user, authLoading, navigate]);
 
-  // Auto-create a fresh blank project when landing on /dashboard with no id,
-  // so the user immediately sees the "What should we build?" workspace
-  // instead of a project picker.
-  const autoCreateRef = useRef(false);
+  // No auto-create on dashboard visit. Instead, when there's no `id` we set up
+  // an in-memory "draft" project so the user immediately sees the
+  // "What should we build?" workspace. The draft is persisted to the database
+  // only when the user actually sends their first prompt (handleSend below).
   useEffect(() => {
-    if (id || !user || autoCreateRef.current) return;
-    autoCreateRef.current = true;
-    createProject("New", "")
-      .then((p) => navigate(`/dashboard/${p.id}`, { replace: true }))
-      .catch((e) => {
-        autoCreateRef.current = false;
-        toast.error(e.message ?? "Could not create project");
-      });
-  }, [id, user, navigate]);
+    if (id || !user) return;
+    setProject({
+      id: "",
+      name: "New chat",
+      description: "",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+      files: [],
+      plan: null,
+    });
+  }, [id, user]);
 
   useEffect(() => {
     if (!id || !user) return;
