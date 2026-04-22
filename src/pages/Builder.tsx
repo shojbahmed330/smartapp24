@@ -371,6 +371,8 @@ Keep the original app idea and continue from the next unfinished file.`;
     setLoading(true);
     const controller = new AbortController();
     abortRef.current = controller;
+    const newFiles: ProjectFile[] = [];
+    let statusLog = "";
 
     try {
       const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode });
@@ -389,8 +391,7 @@ Keep the original app idea and continue from the next unfinished file.`;
       };
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, statusMsg] } : prev));
 
-      const newFiles: ProjectFile[] = [];
-      let statusLog = statusMsg.content + "\n\n";
+      statusLog = statusMsg.content + "\n\n";
       const updateStatus = (line: string) => {
         statusLog += line + "\n";
         setProject((prev) =>
