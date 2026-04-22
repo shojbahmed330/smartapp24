@@ -77,28 +77,55 @@ export async function streamAI(
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let sawDone = false;
+  let sawAnyEvent = false;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
 
-    let idx: number;
-    while ((idx = buffer.indexOf("\n")) !== -1) {
-      let line = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 1);
-      if (line.endsWith("\r")) line = line.slice(0, -1);
-      if (!line.startsWith("data: ")) continue;
-      const json = line.slice(6).trim();
-      if (!json) continue;
-      try {
-        const event = JSON.parse(json) as StreamEvent;
-        onEvent(event);
-      } catch {
-        // partial JSON — put back
-        buffer = line + "\n" + buffer;
-        break;
+      let idx: number;
+      while ((idx = buffer.indexOf("\n")) !== -1) {
+        let line = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 1);
+        if (line.endsWith("\r")) line = line.slice(0, -1);
+        if (!line.startsWith("data: ")) continue;
+        const json = line.slice(6).trim();
+        if (!json) continue;
+        try {
+          const event = JSON.parse(json) as StreamEvent;
+          sawAnyEvent = true;
+          if (event.type === "done" || event.type === "error") sawDone = true;
+          onEvent(event);
+        } catch {
+          // partial JSON — put back
+          buffer = line + "\n" + buffer;
+          break;
+        }
       }
     }
+  } catch (err: any) {
+    // Network drop mid-stream. If we already received "done"/"error" this is
+    // benign; otherwise surface it so the UI can offer a clean retry.
+    if (!sawDone) {
+      onEvent({
+        type: "error",
+        message: sawAnyEvent
+          ? "Connection dropped mid-generation. Type 'continue' to resume from where it stopped."
+          : `Connection failed: ${err?.message || "network error"}. Try again.`,
+      });
+    }
+    return;
+  }
+
+  // Stream ended cleanly but server never sent a terminal event — likely a
+  // premature WebSocket close on the edge function side.
+  if (!sawDone && sawAnyEvent) {
+    onEvent({
+      type: "error",
+      message: "Server closed the connection before finishing. Type 'continue' to resume from where it stopped.",
+    });
   }
 }
