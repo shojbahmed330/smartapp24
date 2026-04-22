@@ -185,6 +185,37 @@ const SandpackErrorBridge = ({ onError }: { onError: (msg: string) => void }) =>
     );
   }, [sandpack.error, onError]);
 
+  // Also catch runtime/compile errors that come from the sandpack iframe
+  // via postMessage but never surface on `sandpack.error` (e.g. red error
+  // overlays like "message is read-only", invalid identifier crashes, etc.).
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const data: any = e?.data;
+      if (!data || typeof data !== "object") return;
+      // Sandpack relays errors with type "action" + action "show-error",
+      // or as "test-error" / "compile-error" depending on version.
+      const isErr =
+        data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
+      const payload = data.payload || data;
+      const message: string = payload?.message || payload?.title || data?.message || "";
+      if (!isErr && !(message && /error|read-only|is not defined|unexpected token|cannot find/i.test(message))) return;
+      const path: string = payload?.path || "";
+      const line = payload?.line ?? "";
+      const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}`;
+      const key = `${message}|${path}|${line}`;
+      if (!message || key === lastSentRef.current) return;
+      lastSentRef.current = key;
+      onError(stack);
+      window.dispatchEvent(
+        new CustomEvent("preview-error", {
+          detail: { message, stack, componentStack: "" },
+        }),
+      );
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [onError]);
+
   return null;
 };
 
