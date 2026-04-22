@@ -142,6 +142,12 @@ TECHNICAL CONSTRAINTS (preview compatibility — do not violate)
 - Tailwind utility classes are available (CDN Tailwind is preloaded). Use them for ALL styling — no inline style objects unless dynamic.
 - Allowed imports ONLY: react, react-dom, lucide-react, framer-motion, and relative local imports (./, ../).
 - Do NOT use: next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, external image URLs, or @/ aliases.
+- IMPORT SYNTAX RULES (strict — invalid imports crash the preview):
+  • Named imports MUST be valid JS identifiers (letters, digits, _, $). NEVER write \`import { framer-motion } from 'framer-motion'\` — correct form is \`import { motion } from 'framer-motion'\`.
+  • framer-motion: \`import { motion, AnimatePresence } from 'framer-motion';\`
+  • lucide-react: \`import { Home, ChevronLeft, User } from 'lucide-react';\` (PascalCase named icons only).
+  • react: \`import React, { useState, useEffect } from 'react';\` — never \`import { react } from 'react'\`.
+  • A package name with a hyphen is ONLY valid inside the quoted string after \`from\`, never inside \`{ }\`.
 - Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
 - Hooks only at component top level. Functional components only.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined ("" not undefined).
