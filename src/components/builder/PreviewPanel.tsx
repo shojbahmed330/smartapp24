@@ -507,7 +507,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
             </div>
           </div>
         ) : (
-          <div className="h-full w-full max-w-5xl overflow-hidden rounded-lg border border-[hsl(0_0%_100%/0.08)] shadow-2xl">
+          <div className="relative h-full w-full max-w-5xl overflow-hidden rounded-lg border border-[hsl(0_0%_100%/0.08)] shadow-2xl">
             {previewArea}
           </div>
         )}
