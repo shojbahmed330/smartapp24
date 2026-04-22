@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare, FolderOpen } from "lucide-react";
@@ -11,9 +11,6 @@ import { ChatPanel } from "@/components/builder/ChatPanel";
 import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
-import { PreviewPanel } from "@/components/builder/PreviewPanel";
-// BuilderProjectPicker no longer used at /dashboard — we auto-create a fresh
-// blank project instead so users land directly on the "What should we build?" screen.
 import { UserMenu } from "@/components/UserMenu";
 import {
   ResizablePanelGroup,
@@ -40,6 +37,36 @@ type RightView = "preview" | "code";
 type MobileView = "chat" | "code" | "preview";
 
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
+const LazyPreviewPanel = lazy(() =>
+  import("@/components/builder/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
+);
+
+const WorkspaceLoader = ({ label }: { label: string }) => (
+  <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
+    <div className="size-2 rounded-full bg-primary animate-pulse" />
+    {label}
+  </div>
+);
+
+const PreviewFallback = ({ filesReady = false }: { filesReady?: boolean }) => (
+  <div className="h-full flex items-center justify-center bg-[hsl(var(--bg-subtle))] px-6">
+    <div className="max-w-sm text-center space-y-3">
+      <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.06)]">
+        <Eye size={20} className="text-primary" />
+      </div>
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">
+          {filesReady ? "Loading preview…" : "Preview will appear after files are generated"}
+        </h3>
+        <p className="mt-1 text-xs text-[hsl(var(--foreground-muted))]">
+          {filesReady
+            ? "Starting the live sandbox only when needed, so the workspace opens faster."
+            : "Open chat and start building — the heavy live preview stays unloaded until your app has code to run."}
+        </p>
+      </div>
+    </div>
+  </div>
+);
 
 const Builder = () => {
   const { id } = useParams();
@@ -52,9 +79,7 @@ const Builder = () => {
   const [activePath, setActivePath] = useState<string>("");
   const [rightView, setRightView] = useState<RightView>("preview");
   const [mobileView, setMobileView] = useState<MobileView>("chat");
-  // Last failed prompt — Retry button in ChatInput re-fires it.
   const [lastFailed, setLastFailed] = useState<string | null>(null);
-  // Offline send queue — flushed FIFO when the browser comes back online.
   const [queue, setQueue] = useState<string[]>([]);
   const network = useNetworkStatus();
   const healAttemptsRef = useRef(0);
@@ -103,29 +128,23 @@ ${recentGenerationLog ? `\nRecent generation log — use this to continue from t
 Keep the original app idea and continue from the next unfinished file.`;
   };
 
-  // Extract a probable culprit file path + line number from an error stack.
-  // We scan the stack for any path that matches one of the project's files.
   const extractCulprit = (
     text: string,
-    files: ProjectFile[]
+    files: ProjectFile[],
   ): { path: string | null; line: number | null; column: number | null } => {
     if (!text) return { path: null, line: null, column: null };
     const paths = files.map((f) => f.path);
-    // Normalize: remove leading slash for matching against bundler-style paths.
     let bestMatch: { path: string; line: number | null; column: number | null } | null = null;
     for (const p of paths) {
       const needle = p.replace(/^\//, "");
       const idx = text.indexOf(needle);
       if (idx === -1) continue;
-      // Look for ":<line>:<col>" right after the path.
       const tail = text.slice(idx + needle.length, idx + needle.length + 32);
       const m = tail.match(/^:(\d+)(?::(\d+))?/);
       const line = m ? parseInt(m[1], 10) : null;
       const column = m && m[2] ? parseInt(m[2], 10) : null;
       bestMatch = { path: p, line, column };
-      // Prefer the LAST mention (deepest stack frame is usually the culprit).
     }
-    // Also scan the React componentStack for "in ComponentName (at File.tsx:12)".
     const compStackRe = /\(at\s+([^\s:)]+):(\d+)(?::(\d+))?\)/g;
     let m: RegExpExecArray | null;
     while ((m = compStackRe.exec(text))) {
@@ -138,7 +157,6 @@ Keep the original app idea and continue from the next unfinished file.`;
     return bestMatch ?? { path: null, line: null, column: null };
   };
 
-  // Build a small numbered code window around the suspected culprit line.
   const buildCodeWindow = (file: ProjectFile, line: number | null): string => {
     if (!line) return "";
     const lines = file.content.split("\n");
@@ -158,22 +176,20 @@ Keep the original app idea and continue from the next unfinished file.`;
     if (!authLoading && !user) navigate("/auth", { replace: true });
   }, [user, authLoading, navigate]);
 
-  // No auto-create on dashboard visit. Instead, when there's no `id` we set up
-  // an in-memory "draft" project so the user immediately sees the
-  // "What should we build?" workspace. The draft is persisted to the database
-  // only when the user actually sends their first prompt (handleSend below).
   useEffect(() => {
     if (id || !user) return;
-    setProject({
-      id: "",
-      name: "New chat",
-      description: "",
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      messages: [],
-      files: [],
-      plan: null,
-    });
+    setProject((prev) =>
+      prev ?? {
+        id: "",
+        name: "New chat",
+        description: "",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        messages: [],
+        files: [],
+        plan: null,
+      },
+    );
   }, [id, user]);
 
   useEffect(() => {
@@ -181,7 +197,6 @@ Keep the original app idea and continue from the next unfinished file.`;
     loadProject(id).then((p) => {
       if (!p) {
         toast.error("Project not found");
-        // Send them to the projects list so they can pick another.
         navigate("/projects", { replace: true });
         return;
       }
@@ -198,13 +213,11 @@ Keep the original app idea and continue from the next unfinished file.`;
     setTimeout(() => {
       handleSend(state.autoPrompt!);
     }, 50);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project]);
+  }, [location.pathname, location.state, navigate, project]);
 
   useEffect(() => {
     const handler = async (event: Event) => {
       const raw = (event as CustomEvent<any>).detail;
-      // Accept both string (legacy) and { message, stack, componentStack } (new boundary payload).
       const message = typeof raw === "string" ? raw : String(raw?.message ?? "");
       const stack = typeof raw === "string" ? raw : String(raw?.stack ?? "");
       const componentStack = typeof raw === "string" ? "" : String(raw?.componentStack ?? "");
@@ -213,7 +226,6 @@ Keep the original app idea and continue from the next unfinished file.`;
       if (!project || loading) return;
       if (detailKey === lastHealedErrorRef.current) return;
 
-      // After MAX attempts, stop auto-healing. Do not replace user code with placeholders.
       if (healAttemptsRef.current >= MAX_HEAL_ATTEMPTS) {
         const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
         toast.error(
@@ -221,7 +233,6 @@ Keep the original app idea and continue from the next unfinished file.`;
             ? `Auto-heal stopped after ${MAX_HEAL_ATTEMPTS} attempts — kept ${culprit.path.split("/").pop()} unchanged.`
             : `Auto-heal stopped after ${MAX_HEAL_ATTEMPTS} attempts — kept existing files unchanged.`,
         );
-        // Reset so a NEW (different) error can trigger a fresh round.
         lastHealedErrorRef.current = detailKey;
         return;
       }
@@ -230,7 +241,6 @@ Keep the original app idea and continue from the next unfinished file.`;
       healAttemptsRef.current += 1;
       healHistoryRef.current.push(message);
 
-      // (1) Find the culprit file + line so the AI patches one specific file.
       const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
       const culpritFile = culprit.path ? project.files.find((f) => f.path === culprit.path) : null;
       const codeWindow = culpritFile ? buildCodeWindow(culpritFile, culprit.line) : "";
@@ -238,15 +248,12 @@ Keep the original app idea and continue from the next unfinished file.`;
         healHistoryRef.current.length > 1
           ? `\n\n═══ PREVIOUS HEAL ATTEMPTS (do NOT repeat the same fix) ═══\n${healHistoryRef.current
               .slice(0, -1)
-              .map((m, i) => `Attempt ${i + 1}: ${m}`)
+              .map((msg, i) => `Attempt ${i + 1}: ${msg}`)
               .join("\n")}`
           : "";
 
       const trimmedStack = stack.length > 1500 ? stack.slice(0, 1500) + "…" : stack;
-      const trimmedCompStack =
-        componentStack.length > 800 ? componentStack.slice(0, 800) + "…" : componentStack;
-
-      // (2) Targeted fix prompt — tells the AI EXACTLY which file & line to patch.
+      const trimmedCompStack = componentStack.length > 800 ? componentStack.slice(0, 800) + "…" : componentStack;
       const targetBlock = culprit.path
         ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file. Do NOT touch any other file. Do NOT re-plan the project.`
         : `\n\n(Could not pinpoint the culprit file from the stack — fix the most likely file based on the error message.)`;
@@ -261,10 +268,10 @@ Keep the original app idea and continue from the next unfinished file.`;
 
       await handleSend(prompt);
     };
+
     window.addEventListener("preview-error", handler as EventListener);
     return () => window.removeEventListener("preview-error", handler as EventListener);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, loading]);
+  }, [loading, project]);
 
   const resetHeal = () => {
     healAttemptsRef.current = 0;
@@ -272,14 +279,10 @@ Keep the original app idea and continue from the next unfinished file.`;
     healHistoryRef.current = [];
   };
 
-
   const handleSend = async (text: string) => {
     if (!project) return;
     if (!text.startsWith("The live preview crashed")) resetHeal();
 
-    // ─── Offline queue ───
-    // If the browser is offline, push the prompt onto a queue + show a friendly
-    // assistant note. The queue is auto-flushed by the reconnect effect below.
     if (!network.online) {
       setQueue((q) => [...q, text]);
       const note: ChatMessage = {
@@ -307,9 +310,6 @@ Keep the original app idea and continue from the next unfinished file.`;
       return;
     }
 
-    // ─── Lazy-create the project on the very first prompt ───
-    // The dashboard route shows a draft (id === "") until the user actually
-    // starts coding. This way we don't litter the database with empty projects.
     let workingProject = project;
     if (!workingProject.id) {
       try {
@@ -317,7 +317,6 @@ Keep the original app idea and continue from the next unfinished file.`;
         const created = await createProject(derivedName, "");
         workingProject = { ...created, messages: [], files: [], plan: null };
         setProject(workingProject);
-        // Update the URL so refresh / share works, but don't unmount this view.
         navigate(`/dashboard/${created.id}`, { replace: true });
       } catch (err: any) {
         toast.error(err?.message ?? "Could not create project");
@@ -327,21 +326,20 @@ Keep the original app idea and continue from the next unfinished file.`;
 
     const hasFiles = workingProject.files.length > 0;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
-
-    // Detect "resume / continue" intent so the AI only repairs placeholders
-    // and creates missing files, instead of starting a fresh plan.
     const finalText = normalizeResumePrompt(text);
     const isResume = finalText !== text;
 
     setLoading(true);
     const controller = new AbortController();
     abortRef.current = controller;
+
     try {
       const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode });
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
 
       setRightView("code");
       if (isMobile) setMobileView("code");
+
       const statusMsgId = `status-${Date.now()}`;
       const statusMsg: ChatMessage = {
         id: statusMsgId,
@@ -360,97 +358,108 @@ Keep the original app idea and continue from the next unfinished file.`;
           prev
             ? {
                 ...prev,
-                messages: prev.messages.map((m) =>
-                  m.id === statusMsgId ? { ...m, content: statusLog } : m
+                messages: prev.messages.map((msg) =>
+                  msg.id === statusMsgId ? { ...msg, content: statusLog } : msg,
                 ),
               }
-            : prev
+            : prev,
         );
       };
 
-      await streamAI(mode, finalText, { plan: workingProject.plan, files: workingProject.files }, (event) => {
-        if (event.type === "status") {
-          updateStatus(event.message);
-        } else if (event.type === "stub") {
-          // Layer 2.5: pre-generated stub. Save immediately so the preview
-          // has a valid baseline even if AI generation later fails for this file.
-          const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
-          setProject((prev) => {
-            if (!prev) return prev;
-            // Don't overwrite an existing real file with a stub
-            if (prev.files.some((f) => f.path === file.path)) return prev;
-            return { ...prev, files: [...prev.files, file] };
-          });
-          upsertFiles(workingProject.id, [file]).catch((e) => console.error("save stub", e));
-        } else if (event.type === "file") {
-          const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
-          newFiles.push(file);
-          updateStatus(`✅ \`${event.path}\``);
-          setProject((prev) => {
-            if (!prev) return prev;
-            const others = prev.files.filter((f) => f.path !== file.path);
-            return { ...prev, files: [...others, file] };
-          });
-          setActivePath(event.path);
-          upsertFiles(workingProject.id, [file]).catch((e) => console.error("save file", e));
-        } else if (event.type === "done") {
-          statusLog = event.summary;
-          setProject((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  messages: prev.messages.map((m) =>
-                    m.id === statusMsgId ? { ...m, content: event.summary } : m
-                  ),
-                }
-              : prev
-          );
-          addMessage(workingProject.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
+      await streamAI(
+        mode,
+        finalText,
+        { plan: workingProject.plan, files: workingProject.files },
+        (event) => {
+          if (event.type === "status") {
+            updateStatus(event.message);
+          } else if (event.type === "stub") {
+            const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
+            setProject((prev) => {
+              if (!prev) return prev;
+              if (prev.files.some((f) => f.path === file.path)) return prev;
+              return { ...prev, files: [...prev.files, file] };
+            });
+            upsertFiles(workingProject.id, [file]).catch((e) => console.error("save stub", e));
+          } else if (event.type === "file") {
+            const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
+            newFiles.push(file);
+            updateStatus(`✅ \`${event.path}\``);
+            setProject((prev) => {
+              if (!prev) return prev;
+              const others = prev.files.filter((f) => f.path !== file.path);
+              return { ...prev, files: [...others, file] };
+            });
+            setActivePath(event.path);
+            upsertFiles(workingProject.id, [file]).catch((e) => console.error("save file", e));
+          } else if (event.type === "done") {
+            statusLog = event.summary;
             setProject((prev) =>
               prev
                 ? {
                     ...prev,
-                    messages: prev.messages.map((m) => (m.id === statusMsgId ? saved : m)),
+                    messages: prev.messages.map((msg) =>
+                      msg.id === statusMsgId ? { ...msg, content: event.summary } : msg,
+                    ),
                   }
-                : prev
+                : prev,
             );
-          });
-          if (newFiles.length > 0) {
-            setRightView("preview");
-            if (isMobile) setMobileView("preview");
+            addMessage(workingProject.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
+              setProject((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      messages: prev.messages.map((msg) => (msg.id === statusMsgId ? saved : msg)),
+                    }
+                  : prev,
+              );
+            });
+            if (newFiles.length > 0) {
+              setRightView("preview");
+              if (isMobile) setMobileView("preview");
+            }
+          } else if (event.type === "error") {
+            updateStatus(`❌ ${event.message}`);
+            toast.error(event.message);
+            setLastFailed(text);
           }
-        } else if (event.type === "error") {
-          updateStatus(`❌ ${event.message}`);
-          toast.error(event.message);
-          setLastFailed(text);
-        }
-      }, controller.signal);
-      // Stream completed cleanly — clear any prior failure.
+        },
+        controller.signal,
+      );
       setLastFailed(null);
     } catch (e: any) {
       if (e?.name === "AbortError" || /aborted/i.test(e?.message ?? "")) {
-        // User stopped — leave whatever files were saved as-is.
-        const partialNote = `⏸️ Stopped by user. ${workingProject.files.length > 0 ? "Type \"continue\" to resume from here." : ""}`;
+        const partialNote = `⏸️ Stopped by user. ${workingProject.files.length > 0 ? 'Type "continue" to resume from here.' : ""}`;
         try {
           await addMessage(workingProject.id, { role: "assistant", content: partialNote, mode });
           setProject((prev) =>
             prev
-              ? { ...prev, messages: [...prev.messages, { id: `stopped-${Date.now()}`, role: "assistant", content: partialNote, mode, createdAt: Date.now() }] }
+              ? {
+                  ...prev,
+                  messages: [
+                    ...prev.messages,
+                    {
+                      id: `stopped-${Date.now()}`,
+                      role: "assistant",
+                      content: partialNote,
+                      mode,
+                      createdAt: Date.now(),
+                    },
+                  ],
+                }
               : prev,
           );
-        } catch {}
-      } else {
-        // Network / fetch failure — likely lost connection mid-stream. Queue if we
-        // went offline during the call, otherwise expose a Retry button.
-        if (!navigator.onLine) {
-          setQueue((q) => [...q, text]);
-          toast.warning("Connection lost — message re-queued for when you're back online.");
-        } else {
-          toast.error(e.message || "AI request failed", {
-            action: { label: "Retry", onClick: () => handleSend(text) },
-          });
-          setLastFailed(text);
+        } catch {
+          // no-op
         }
+      } else if (!navigator.onLine) {
+        setQueue((q) => [...q, text]);
+        toast.warning("Connection lost — message re-queued for when you're back online.");
+      } else {
+        toast.error(e.message || "AI request failed", {
+          action: { label: "Retry", onClick: () => handleSend(text) },
+        });
+        setLastFailed(text);
       }
     } finally {
       abortRef.current = null;
@@ -458,27 +467,20 @@ Keep the original app idea and continue from the next unfinished file.`;
     }
   };
 
-  // ─── Reconnect: flush queued prompts FIFO ───
-  // When the browser reports it's back online and we have queued prompts and
-  // we're not mid-generation, send them one at a time.
   useEffect(() => {
     if (!network.online || queue.length === 0 || loading || !project) return;
     const [next, ...rest] = queue;
     setQueue(rest);
     toast.success(`Back online — sending ${rest.length + 1} queued message${rest.length ? "s" : ""}…`);
     handleSend(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [network.online, queue, loading, project]);
+  }, [loading, network.online, project, queue]);
 
   const handleRetry = useCallback(() => {
-    if (lastFailed) {
-      const text = lastFailed;
-      setLastFailed(null);
-      handleSend(text);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!lastFailed) return;
+    const text = lastFailed;
+    setLastFailed(null);
+    handleSend(text);
   }, [lastFailed]);
-
 
   const handleFileChange = async (content: string) => {
     if (!project || !activePath) return;
@@ -501,43 +503,30 @@ Keep the original app idea and continue from the next unfinished file.`;
     }
   };
 
-  // No project id in the URL → auto-create effect (above) is creating one;
-  // show a brief loader until the redirect lands us on /dashboard/:newId.
-  if (!id) {
-    return (
-      <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
-        <div className="size-2 rounded-full bg-primary animate-pulse" />
-        Preparing workspace…
-      </div>
-    );
-  }
-
   if (!project) {
-    return (
-      <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
-        <div className="size-2 rounded-full bg-primary animate-pulse" />
-        Loading workspace…
-      </div>
-    );
+    return <WorkspaceLoader label={authLoading ? "Checking access…" : "Loading workspace…"} />;
   }
 
-  // Normalize paths so a leading "/" or "./" mismatch between the tree node
-  // and the stored file doesn't break selection.
   const normalizePath = (p: string) => p.replace(/^\.?\//, "");
-  const activeFile =
-    project.files.find((f) => normalizePath(f.path) === normalizePath(activePath)) ?? null;
+  const activeFile = project.files.find((f) => normalizePath(f.path) === normalizePath(activePath)) ?? null;
+  const hasProjectFiles = project.files.length > 0;
+  const previewNode = hasProjectFiles ? (
+    <Suspense fallback={<PreviewFallback filesReady />}>
+      <LazyPreviewPanel files={project.files} />
+    </Suspense>
+  ) : (
+    <PreviewFallback />
+  );
 
   return (
-    <div
-      className="flex flex-col bg-background overflow-hidden"
-      style={{ height: "var(--app-height, 100dvh)" }}
-    >
-      {/* Network resilience banner — surfaces offline / slow-link state. */}
+    <div className="flex flex-col bg-background overflow-hidden" style={{ height: "var(--app-height, 100dvh)" }}>
       <NetworkStatusBanner queuedCount={queue.length} />
-      {/* Top bar — responsive: compact on mobile, full on desktop */}
       <header
         className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2 pt-safe"
-        style={{ paddingLeft: "max(0.5rem, env(safe-area-inset-left))", paddingRight: "max(0.5rem, env(safe-area-inset-right))" }}
+        style={{
+          paddingLeft: "max(0.5rem, env(safe-area-inset-left))",
+          paddingRight: "max(0.5rem, env(safe-area-inset-right))",
+        }}
       >
         <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
           <Link
@@ -569,7 +558,6 @@ Keep the original app idea and continue from the next unfinished file.`;
           </span>
         </div>
 
-        {/* Center: view toggle — desktop only (mobile uses bottom bar) */}
         <div className="hidden md:flex items-center gap-0.5 p-0.5 bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] rounded-md">
           <button
             onClick={() => setRightView("code")}
@@ -593,7 +581,6 @@ Keep the original app idea and continue from the next unfinished file.`;
           </button>
         </div>
 
-        {/* Actions — compact on mobile */}
         <div className="flex items-center gap-1 shrink-0">
           <Button size="sm" variant="ghost" leftIcon={<Save size={13} />} className="hidden lg:inline-flex h-8">
             <span className="text-xs">Saved</span>
@@ -610,13 +597,10 @@ Keep the original app idea and continue from the next unfinished file.`;
         </div>
       </header>
 
-      {/* Workspace — mobile: full-screen tabs + bottom bar; desktop: resizable */}
       {isMobile ? (
         <div className="flex-1 min-h-0 flex flex-col">
           <motion.div
             className="flex-1 min-h-0 relative touch-pan-y"
-            // Swipe left/right to switch between Chat ↔ Code ↔ Preview tabs.
-            // drag is constrained to X axis; small elastic feel for native pull.
             drag="x"
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.18}
@@ -694,8 +678,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                 )}
                 {mobileView === "preview" && (
                   <div className="h-full relative">
-                    <PreviewPanel files={project.files} />
-                    {/* Floating "Chat with AI" FAB — quick jump back to chat without losing preview position */}
+                    {previewNode}
                     <motion.button
                       initial={{ opacity: 0, scale: 0.6, y: 20 }}
                       animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -718,7 +701,6 @@ Keep the original app idea and continue from the next unfinished file.`;
             </AnimatePresence>
           </motion.div>
 
-          {/* Bottom tab bar — thumb-friendly, large hit areas */}
           <nav
             className="shrink-0 grid grid-cols-3 bg-[hsl(var(--bg-elevated))] border-t border-[hsl(0_0%_100%/0.08)] backdrop-blur-xl"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
@@ -749,24 +731,19 @@ Keep the original app idea and continue from the next unfinished file.`;
                       transition={{ type: "spring", stiffness: 380, damping: 30 }}
                     />
                   )}
-                  {/* Active glow halo — subtle, GPU-cheap (radial gradient, not blur) */}
                   {active && (
                     <motion.span
                       layoutId="mobile-tab-glow"
                       className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[60%] size-12 rounded-full pointer-events-none"
                       style={{
-                        background:
-                          "radial-gradient(circle, hsl(var(--primary) / 0.22) 0%, transparent 70%)",
+                        background: "radial-gradient(circle, hsl(var(--primary) / 0.22) 0%, transparent 70%)",
                       }}
                       transition={{ type: "spring", stiffness: 380, damping: 30 }}
                       aria-hidden
                     />
                   )}
                   <motion.span
-                    animate={{
-                      scale: active ? 1.22 : 1,
-                      y: active ? -1 : 0,
-                    }}
+                    animate={{ scale: active ? 1.22 : 1, y: active ? -1 : 0 }}
                     transition={{ type: "spring", stiffness: 420, damping: 18 }}
                     className="relative"
                   >
@@ -778,9 +755,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                   <motion.span
                     animate={{ opacity: active ? 1 : 0.7, scale: active ? 1 : 0.96 }}
                     transition={{ duration: 0.15 }}
-                    className={`text-[10px] font-medium ${
-                      active ? "text-foreground" : "text-[hsl(var(--foreground-muted))]"
-                    }`}
+                    className={`text-[10px] font-medium ${active ? "text-foreground" : "text-[hsl(var(--foreground-muted))]"}`}
                   >
                     {label}
                   </motion.span>
@@ -791,7 +766,6 @@ Keep the original app idea and continue from the next unfinished file.`;
         </div>
       ) : (
         <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
-          {/* Chat — left, narrow */}
           <ResizablePanel defaultSize={38} minSize={28} maxSize={55}>
             <ChatPanel
               messages={project.messages}
@@ -807,10 +781,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                             : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
                         )
                         .join("\n");
-                const modeHint =
-                  chatMode === "chat"
-                    ? "\n\n_(Chat mode — please discuss without modifying any files.)_"
-                    : "";
+                const modeHint = chatMode === "chat" ? "\n\n_(Chat mode — please discuss without modifying any files.)_" : "";
                 handleSend((text || "(see attachments)") + attachBlock + modeHint);
               }}
               loading={loading}
@@ -829,7 +800,6 @@ Keep the original app idea and continue from the next unfinished file.`;
 
           <ResizableHandle withHandle />
 
-          {/* Right side: code (file tree + editor) OR preview */}
           <ResizablePanel defaultSize={62} minSize={40}>
             <AnimatePresence mode="wait">
               <motion.div
@@ -847,8 +817,8 @@ Keep the original app idea and continue from the next unfinished file.`;
                         <FileTree
                           files={project.files}
                           activePath={activePath}
-                          onSelect={(p) => {
-                            setActivePath(p);
+                          onSelect={(path) => {
+                            setActivePath(path);
                             setRightView("code");
                           }}
                           onAction={handleFileAction}
@@ -861,7 +831,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                     </ResizablePanel>
                   </ResizablePanelGroup>
                 ) : (
-                  <PreviewPanel files={project.files} />
+                  previewNode
                 )}
               </motion.div>
             </AnimatePresence>
