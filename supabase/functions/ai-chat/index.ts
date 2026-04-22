@@ -248,12 +248,12 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
      • Toggles (anonymous, dark mode, notifications) → bound to state and visibly change the rendered output.
    - Forbidden: onClick={() => {}}, onClick handlers that only console.log, buttons with no onClick at all on interactive controls.
 
-3. FEATURE COVERAGE (parse the user's request):
+4. FEATURE COVERAGE (parse the user's request):
    - Extract every concrete feature the user named (e.g. "audio post", "anonymous toggle", "like with reactions", "voice playback in settings", "dark mode", "search", "filter by category"). Each one MUST have a corresponding visible, working UI element in the generated app.
    - For features that genuinely cannot run in a sandboxed mock (e.g. real microphone capture, push notifications, payment gateway, third-party OAuth): render a clearly labeled card / button that opens a "Preview-only — wire up in production" sheet with a short explanation. NEVER silently drop a requested feature.
    - The data contract MUST include keys for every domain noun the user mentioned (posts, comments, reactions, audioClips, users, settings, etc.).
 
-4. MINIMUM SCREEN COMPLETENESS:
+5. MINIMUM SCREEN COMPLETENESS:
    - If the user mentioned N screens (login, feed, profile, settings, explore, detail, …), generate ALL N as real, populated screens with the relevant mock data rendered. No empty placeholder pages.
    - Each screen MUST render at least one piece of real content from the data contract on first load (a list, a profile card, a settings group, etc.). A blank screen with only a heading is NOT acceptable.
    - Profile / Settings screens MUST show the current mock user's data and have at least one working interactive control (edit name, toggle setting, sign out, etc.).
