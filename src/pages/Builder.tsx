@@ -393,6 +393,7 @@ Keep the original app idea and continue from the next unfinished file.`;
             setActivePath(event.path);
             upsertFiles(workingProject.id, [file]).catch((e) => console.error("save file", e));
           } else if (event.type === "done") {
+            (window as any).__autoContinueCount = 0;
             statusLog = event.summary;
             setProject((prev) =>
               prev
@@ -420,8 +421,19 @@ Keep the original app idea and continue from the next unfinished file.`;
             }
           } else if (event.type === "error") {
             updateStatus(`❌ ${event.message}`);
-            toast.error(event.message);
-            setLastFailed(text);
+            // Auto-continue on mid-stream disconnects (up to 3 times) so the user
+            // doesn't have to type "continue" every time the edge function closes early.
+            const isResumable = /closed the connection|Connection dropped|Connection failed/i.test(event.message);
+            const autoContinueCount = (window as any).__autoContinueCount ?? 0;
+            if (isResumable && workingProject.files.length > 0 && autoContinueCount < 3) {
+              (window as any).__autoContinueCount = autoContinueCount + 1;
+              updateStatus(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/3)…`);
+              setTimeout(() => handleSend("continue"), 1200);
+            } else {
+              (window as any).__autoContinueCount = 0;
+              toast.error(event.message);
+              setLastFailed(text);
+            }
           }
         },
         controller.signal,
@@ -672,7 +684,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                       onAction={handleFileAction}
                     />
                     <div className="flex-1 min-h-0">
-                      <CodeEditor file={activeFile} onChange={handleFileChange} />
+                      <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
                     </div>
                   </div>
                 )}
@@ -827,7 +839,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                     </ResizablePanel>
                     <ResizableHandle />
                     <ResizablePanel defaultSize={78}>
-                      <CodeEditor file={activeFile} onChange={handleFileChange} />
+                      <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
                     </ResizablePanel>
                   </ResizablePanelGroup>
                 ) : (
