@@ -500,7 +500,11 @@ Keep the original app idea and continue from the next unfinished file.`;
     );
   }
 
-  const activeFile = project.files.find((f) => f.path === activePath) ?? null;
+  // Normalize paths so a leading "/" or "./" mismatch between the tree node
+  // and the stored file doesn't break selection.
+  const normalizePath = (p: string) => p.replace(/^\.?\//, "");
+  const activeFile =
+    project.files.find((f) => normalizePath(f.path) === normalizePath(activePath)) ?? null;
 
   return (
     <div
