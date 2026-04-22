@@ -747,8 +747,22 @@ async function handleGenerateStream(
         const realExistingPathsList = (files || [])
           .filter((ef: any) => !isGeneratedFallbackContent(ef.content))
           .map((ef: any) => ef.path);
+
+        // (resume-hardening) When the user pastes the prior generation log, extract
+        // the planned file list from it and compute "planned − already-written" =
+        // pending files that the previous run never finished. This prevents the
+        // false "Nothing unfinished found" message when WebSocket dropped mid-run.
+        const writtenPathSet = new Set((files || []).map((ef: any) => ef.path));
+        const realPathSet = new Set(realExistingPathsList);
+        const plannedFromUserMsg = isResume
+          ? extractResumePlannedPaths(userMessage, existingPathsList)
+          : [];
+        const pendingFromLog = plannedFromUserMsg.filter(
+          (p) => !realPathSet.has(p) || fallbackPaths.includes(p),
+        );
+
         const resumeBlock = isResume && existingPathsList.length > 0
-          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThis is NOT a new app request. Continue the SAME existing app. Do NOT create a fresh architecture.\n\nThese REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the current app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
+          ? `\n\n═══ RESUME MODE — CRITICAL ═══\nThis is NOT a new app request. Continue the SAME existing app. Do NOT create a fresh architecture.\n\nThese REAL files already exist and MUST NOT be re-planned or rewritten:\n${realExistingPathsList.length > 0 ? realExistingPathsList.map((p: string) => `  ✅ ${p}`).join("\n") : "  (none yet)"}\n\nThese files are only baseline placeholders/stubs and MUST be regenerated with real code first:\n${resumeRepairPaths.length > 0 ? resumeRepairPaths.map((p: string) => `  🛟 ${p}`).join("\n") : "  (none)"}\n${pendingFromLog.length > 0 ? `\nThe previous run was interrupted before finishing these planned files — finish them now (in this exact order):\n${pendingFromLog.map((p) => `  ⏭️ ${p}`).join("\n")}\n` : ""}\nReturn ONLY placeholder/stub files listed above (max ${RESUME_REPAIR_BATCH_SIZE}) plus truly missing files needed to complete the current app. Do NOT include real existing files. If everything looks complete and no placeholders remain, return an empty list.\n═══ END RESUME MODE ═══\n`
           : "";
         const targetedBlock = targetedFix
           ? `\n\n═══ TARGETED FIX MODE — CRITICAL ═══\nThis is NOT a new app request. Do NOT create a new plan. Do NOT regenerate the whole app.\nExisting files:\n${existingPathsList.map((p: string) => `  - ${p}`).join("\n")}\n${mentionedPaths.length > 0 ? `\nUser explicitly mentioned these file(s); update ONLY these unless impossible:\n${mentionedPaths.map((p) => `  🎯 ${p}`).join("\n")}` : "\nChoose the smallest set of existing files needed to fix the described bug (max 3). For bottom tab/nav clicks, usually update /src/App.tsx and the BottomTabBar/nav component only."}\nReturn ONLY existing file paths that need surgical patches. Never add screens/data/components in targeted fix mode.\n═══ END TARGETED FIX MODE ═══\n`
