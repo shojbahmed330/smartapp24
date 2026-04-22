@@ -34,6 +34,11 @@ import {
 } from "./flowtrace.ts";
 import { claudeReviewFix } from "./claudeReview.ts";
 import {
+  validateApiContracts as validateApiContracts_real,
+  renderApiContractIssuesForPrompt,
+  pickApiFixTarget,
+} from "./apiContract.ts";
+import {
   analyzeSemanticRisks,
   semanticAutoFix,
   renderSemanticIssuesForPrompt,
@@ -81,6 +86,8 @@ const validateInteractions = (...args: Parameters<typeof validateInteractions_re
   RAW_MODE ? [] : validateInteractions_real(...args);
 const smokeTraceFlow = (...args: Parameters<typeof smokeTraceFlow_real>) =>
   RAW_MODE ? [] : smokeTraceFlow_real(...args);
+const validateApiContracts = (...args: Parameters<typeof validateApiContracts_real>) =>
+  RAW_MODE ? [] : validateApiContracts_real(...args);
 
 
 
@@ -224,7 +231,19 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
    - Multi-screen apps MUST use a useState-driven router in App.tsx (activeScreen / activeTab). Tab buttons / nav buttons MUST call the setter on click. NEVER render only the first screen and leave others as dead links.
    - Detail/secondary screens (PostDetail, ProductDetail, ChatRoom, etc.) MUST be reachable: list items MUST have onClick that sets a "selectedId" state and switches the screen.
 
-2. FUNCTIONAL CRUD ON MOCK DATA:
+2. API CONTRACT CONSISTENCY (cross-file signatures must match — silent UI failures otherwise):
+   - Before writing any hook/util file (usePlayer, useAuth, useCart, etc.), DECIDE the EXACT signature of every function it returns and use that signature CONSISTENTLY in EVERY consumer file. Mismatches don't show TypeScript errors but cause clicks/buttons to silently do nothing.
+   - WRONG (this is the #1 bug to avoid):
+       // usePlayer.ts:  const playSong = (index: number) => { if (index >= 0 && index < songs.length) ... }
+       // HomeScreen.tsx:  onPress={() => playSong(song, index)}   ← passes object as `index`, guard fails, nothing happens
+   - RIGHT — pick ONE shape and stick with it across all files:
+       // usePlayer.ts:  const playSong = (song: Song, index: number) => { setCurrentIndex(index); setIsPlaying(true); }
+       // HomeScreen.tsx:  onPress={() => playSong(song, index)}   ✓ args match
+   - For every callback returned from a hook (playSong, addToCart, toggleLike, openChat, selectItem, deleteTask…): the param list in the hook MUST equal the arg list at every call site. No extra args, no missing args.
+   - When a consumer destructures a hook return like `const { play, pause, currentSong } = usePlayer()`, every key destructured MUST be a key the hook actually returns. Don't pull `currentSong` if the hook only returns `current`.
+   - When in doubt, prefer the WIDER signature (object + index) so call sites have what they need. Inside the hook, ignore unused params instead of forcing every caller to remove them.
+
+3. FUNCTIONAL CRUD ON MOCK DATA:
    - Mock data lives in /src/data/*.ts as a mutable seed. Screens MUST keep a useState copy of the relevant slice so the UI re-renders on change.
    - Every interactive control the user mentioned MUST actually mutate state:
      • "Create / post / add / new" button → opens a composer (modal or inline form) that, on submit, prepends a new item to the list state.
@@ -236,12 +255,12 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
      • Toggles (anonymous, dark mode, notifications) → bound to state and visibly change the rendered output.
    - Forbidden: onClick={() => {}}, onClick handlers that only console.log, buttons with no onClick at all on interactive controls.
 
-3. FEATURE COVERAGE (parse the user's request):
+4. FEATURE COVERAGE (parse the user's request):
    - Extract every concrete feature the user named (e.g. "audio post", "anonymous toggle", "like with reactions", "voice playback in settings", "dark mode", "search", "filter by category"). Each one MUST have a corresponding visible, working UI element in the generated app.
    - For features that genuinely cannot run in a sandboxed mock (e.g. real microphone capture, push notifications, payment gateway, third-party OAuth): render a clearly labeled card / button that opens a "Preview-only — wire up in production" sheet with a short explanation. NEVER silently drop a requested feature.
    - The data contract MUST include keys for every domain noun the user mentioned (posts, comments, reactions, audioClips, users, settings, etc.).
 
-4. MINIMUM SCREEN COMPLETENESS:
+5. MINIMUM SCREEN COMPLETENESS:
    - If the user mentioned N screens (login, feed, profile, settings, explore, detail, …), generate ALL N as real, populated screens with the relevant mock data rendered. No empty placeholder pages.
    - Each screen MUST render at least one piece of real content from the data contract on first load (a list, a profile card, a settings group, etc.). A blank screen with only a heading is NOT acceptable.
    - Profile / Settings screens MUST show the current mock user's data and have at least one working interactive control (edit name, toggle setting, sign out, etc.).
@@ -2006,6 +2025,75 @@ RULES:
           }
         }
         // ═══ END SMOKE TEST ═══
+
+        // ═══ API CONTRACT VALIDATOR ═══
+        // Catches the silent-fail bug where a hook exports `playSong(index)`
+        // but a screen calls `playSong(song, index)` — extra args ignored, UI
+        // appears dead. Runs once across all written files; if mismatches found,
+        // ONE targeted rewrite of the consumer file with explicit signature
+        // guidance. Capped at 1 retry per file to bound cost.
+        if (!FREEDOM_MODE && mode === "generate" && writtenFiles.length >= 2) {
+          const filesForApi = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
+          let apiIssues = validateApiContracts(filesForApi);
+          let apiErrs = apiIssues.filter((i) => i.severity === "error");
+
+          if (apiErrs.length === 0) {
+            send({ type: "status", message: `🔗 API contract check passed — all hook/util signatures match their call sites.` });
+          } else {
+            const target = pickApiFixTarget(apiIssues);
+            send({
+              type: "status",
+              message: `🔗 API contract MISMATCH (${apiErrs.length} error${apiErrs.length === 1 ? "" : "s"}) — buttons may appear dead. Auto-fixing ${target?.split("/").pop() ?? "consumer file"}...`,
+            });
+
+            if (target) {
+              const targetIdx = writtenFiles.findIndex((w) => w.path === target);
+              const purposeFromPlan = (fileList as any[]).find((x) => x.path === target)?.purpose ?? "Consumer of hooks/utils";
+              const targetIssues = apiIssues.filter((i) => i.file === target);
+
+              try {
+                const guidance = `\nAPI CONTRACT MISMATCH DETECTED — your previous version passes wrong arguments to imported functions / destructures keys that don't exist. This is a SILENT bug: no error shows but clicks do nothing because extra args are ignored.\n\n${renderApiContractIssuesForPrompt(targetIssues)}\n\nFIX RULES:\n- For every flagged call, OPEN the imported hook/util file in your mind and check its EXACT param list. Match arg count and order.\n- For every flagged destructure, only pull keys the hook actually returns. Remove or rename the rest.\n- Do NOT change the hook signature — fix the CALLER to match.\n- Return the COMPLETE fixed file. Keep all UI/styling intact.`;
+                const fresh = await writeFullFile(
+                  { path: target, purpose: purposeFromPlan },
+                  guidance,
+                  REPAIR_MODEL,
+                  "",
+                );
+                if (fresh && fresh.trim().length > 20) {
+                  const ferr = validateCode(target, fresh);
+                  if (!ferr) {
+                    if (targetIdx >= 0) (writtenFiles[targetIdx] as any) = { path: target, content: fresh, isFallback: false };
+                    send({ type: "file", path: target, content: fresh });
+                    const filesForApi2 = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
+                    apiIssues = validateApiContracts(filesForApi2);
+                    apiErrs = apiIssues.filter((i) => i.severity === "error");
+                    if (apiErrs.length === 0) {
+                      send({ type: "status", message: `🔗 API contract now matches ✓` });
+                    } else {
+                      send({
+                        type: "status",
+                        message: `🔗 API contract still has ${apiErrs.length} mismatch${apiErrs.length === 1 ? "" : "es"} — first: ${apiErrs[0].message}`,
+                      });
+                    }
+                  } else {
+                    send({
+                      type: "status",
+                      message: `🔗 API contract auto-fix produced syntax error — keeping previous version.`,
+                    });
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+                send({ type: "status", message: `🔗 API contract auto-fix failed (${e.message ?? "unknown"}) — proceeding.` });
+              }
+            }
+          }
+        }
+        // ═══ END API CONTRACT VALIDATOR ═══
 
         send({
           type: "done",
