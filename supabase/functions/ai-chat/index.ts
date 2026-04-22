@@ -701,9 +701,6 @@ async function handleGenerateStream(
           ? (targetedFix
               ? "\n\n═══ TARGETED FIX HINT ═══\nInfer the existing app from the current file summaries and patch only the bug. Do NOT expand scope."
               : designCtx)
-          : (targetedFix
-              ? "\n\n═══ TARGETED FIX HINT ═══\nInfer the existing app from the current file summaries and patch only the bug. Do NOT expand scope."
-              : "")
           : (blueprint
               ? targetedFix
                 ? `\n\n═══ DOMAIN HINT: ${blueprint.name} ═══\nUse this only to understand the existing app domain. Do NOT expand scope, rebuild all screens, or create a fresh architecture.`
