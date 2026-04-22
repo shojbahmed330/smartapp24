@@ -67,35 +67,33 @@ const App = () => (
           <ViewportSetup>
           <PageTransition>
             <MaintenanceGate>
-            <Suspense fallback={<RouteLoading />}>
               <Routes>
                 <Route path="/" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
 
-                {/* Dashboard = the AI chat workspace (formerly /builder) */}
-                <Route path="/dashboard" element={<Builder />} />
-                <Route path="/dashboard/:id" element={<Builder />} />
+                {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
+                <Route path="/dashboard" element={<Lazy heavy><Builder /></Lazy>} />
+                <Route path="/dashboard/:id" element={<Lazy heavy><Builder /></Lazy>} />
 
                 {/* Projects = the project list (formerly /dashboard) */}
-                <Route path="/projects" element={<Projects />} />
+                <Route path="/projects" element={<Lazy><Projects /></Lazy>} />
 
-                <Route path="/profile" element={<Profile />} />
-                <Route path="/shop" element={<Shop />} />
+                <Route path="/profile" element={<Lazy><Profile /></Lazy>} />
+                <Route path="/shop" element={<Lazy><Shop /></Lazy>} />
 
                 {/* Admin = main admin control center (formerly /admin/shop) */}
-                <Route path="/admin" element={<Admin />} />
-                <Route path="/admin/activity" element={<AdminActivity />} />
+                <Route path="/admin" element={<Lazy><Admin /></Lazy>} />
+                <Route path="/admin/activity" element={<Lazy><AdminActivity /></Lazy>} />
 
-                <Route path="/support" element={<Support />} />
+                <Route path="/support" element={<Lazy><Support /></Lazy>} />
 
                 {/* ── Legacy redirects (keep old links/bookmarks/notifications working) ── */}
                 <Route path="/builder" element={<BuilderRedirect />} />
                 <Route path="/builder/:id" element={<BuilderRedirect />} />
                 <Route path="/admin/shop" element={<Navigate to="/admin" replace />} />
 
-                <Route path="*" element={<NotFound />} />
+                <Route path="*" element={<Lazy><NotFound /></Lazy>} />
               </Routes>
-            </Suspense>
             </MaintenanceGate>
           </PageTransition>
           </ViewportSetup>
