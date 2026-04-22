@@ -180,6 +180,7 @@ INTERACTION & STATE
 
 TECHNICAL CONSTRAINTS (preview compatibility — do not violate)
 - Entry is /src/App.tsx with a default export.
+- index.html: the <title> tag MUST describe THIS user's app (derived from their request). NEVER use generic placeholders like "App", "My App", "React App", or — worst of all — leave behind a title from a previous unrelated app (e.g. "Crypto Wallet App" when the user asked for a shopping site). Pick a concise, on-topic title in the user's domain.
 - Tailwind utility classes are available (CDN Tailwind is preloaded). Use them for ALL styling — no inline style objects unless dynamic.
 - Allowed imports ONLY: react, react-dom, lucide-react, framer-motion, and relative local imports (./, ../).
 - Do NOT use: next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, external image URLs, or @/ aliases.
@@ -204,7 +205,7 @@ Build a complete, native-feeling mobile React app for the user's exact request.
 - Use Tailwind utility classes; CDN Tailwind is preloaded.
 - Allowed imports only: react, react-dom, lucide-react, framer-motion, and relative local imports.
 - Never use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, image URLs, or @/ aliases.
-- Entry is /src/App.tsx with a default export.
+- Entry is /src/App.tsx with a default export. If writing /index.html, the <title> MUST match THIS app's domain (never reuse a previous app's title).
 - Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
 - Hooks only at component top level. Functional components only.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined.
@@ -218,7 +219,7 @@ Build a complete, native-feeling mobile React app for the user's exact request.
 - Use Tailwind utility classes; CDN Tailwind is preloaded. Keep controls touch-friendly.
 - Allowed imports only: react, react-dom, lucide-react, framer-motion, and relative local imports.
 - Never use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, image URLs, or @/ aliases.
-- Entry is /src/App.tsx with a default export.
+- Entry is /src/App.tsx with a default export. If writing /index.html, the <title> MUST match THIS app's domain (never reuse a previous app's title).
 - Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
 - Hooks only at component top level. Functional components only.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined.
@@ -918,23 +919,25 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
         // here (the files don't exist yet), but we KNOW from the blueprint structure
         // which kinds of files depend on which. Sort by tier so leaves are written
         // first and consumers can reference them:
-        //   1. config (package.json, tsconfig.json, index.html)
+        //   1. config + App.tsx (entry MUST be early so even partial generations boot)
         //   2. data    (mock JSON arrays — no imports of project code)
         //   3. types & utils (pure TS, imported by everything)
         //   4. components (reusable, imported by screens & App)
         //   5. screens   (import components + types + data)
-        //   6. App.tsx   (entry — imports everything)
-        //   7. anything else
+        //   6. anything else
+        // NOTE: App.tsx promoted to tier 1 (was tier 6). If generation gets
+        // interrupted halfway, the project still has a working entry point —
+        // screens may show "coming soon" stubs but the app boots and routes.
         const fileTier = (path: string): number => {
           const p = path.toLowerCase();
           if (p.endsWith("package.json") || p.endsWith("tsconfig.json") || p.endsWith("index.html")) return 1;
+          if (p.endsWith("/app.tsx") || p.endsWith("/src/app.tsx")) return 1;
           if (p.includes("/data/") || p.endsWith("/mock.ts") || p.endsWith("/mockdata.ts")) return 2;
           if (p.endsWith("/types.ts") || p.endsWith("/utils.ts") || p.endsWith("/helpers.ts") ||
               p.endsWith("/constants.ts") || p.includes("/lib/") || p.includes("/utils/") ||
               p.includes("/types/")) return 3;
           if (p.includes("/components/")) return 4;
           if (p.includes("/screens/") || p.includes("/pages/")) return 5;
-          if (p.endsWith("/app.tsx") || p.endsWith("/src/app.tsx")) return 6;
           return 5; // default with screens
         };
         fileList.sort((a, b) => {

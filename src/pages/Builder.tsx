@@ -444,7 +444,12 @@ Keep the original app idea and continue from the next unfinished file.`;
       setLastFailed(null);
     } catch (e: any) {
       if (e?.name === "AbortError" || /aborted/i.test(e?.message ?? "")) {
-        const partialNote = `⏸️ Stopped by user. ${workingProject.files.length > 0 ? 'Type "continue" to resume from here.' : ""}`;
+        // User-initiated stop — DON'T auto-continue here. User explicitly stopped.
+        // (Auto-continue only kicks in for *server-side* drops, handled in the
+        // "error" event branch above.)
+        const wasManualStop = (window as any).__manualStop === true;
+        (window as any).__manualStop = false;
+        const partialNote = `⏸️ Stopped${wasManualStop ? " by user" : ""}. ${workingProject.files.length > 0 ? 'Type "continue" to resume from here.' : ""}`;
         try {
           await addMessage(workingProject.id, { role: "assistant", content: partialNote, mode });
           setProject((prev) =>
@@ -471,10 +476,21 @@ Keep the original app idea and continue from the next unfinished file.`;
         setQueue((q) => [...q, text]);
         toast.warning("Connection lost — message re-queued for when you're back online.");
       } else {
-        toast.error(e.message || "AI request failed", {
-          action: { label: "Retry", onClick: () => handleSend(text) },
-        });
-        setLastFailed(text);
+        // Network/edge function error caught at fetch level (not via SSE event).
+        // Try auto-continue if we have any progress + haven't exceeded the limit.
+        const autoContinueCount = (window as any).__autoContinueCount ?? 0;
+        const hasProgress = workingProject.files.length > 0;
+        if (autoContinueCount < 5 && navigator.onLine) {
+          (window as any).__autoContinueCount = autoContinueCount + 1;
+          toast.info(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
+          setTimeout(() => handleSend(hasProgress ? "continue" : text), 1500);
+        } else {
+          (window as any).__autoContinueCount = 0;
+          toast.error(e.message || "AI request failed", {
+            action: { label: "Retry", onClick: () => handleSend(text) },
+          });
+          setLastFailed(text);
+        }
       }
     } finally {
       abortRef.current = null;
