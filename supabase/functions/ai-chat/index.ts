@@ -1138,7 +1138,7 @@ Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path insi
           brokenContent: string,
           err: ValidationError,
           previousAttempts: string[] = [],
-          model: string = MODEL
+          model: string = REPAIR_MODEL,
         ): Promise<string | null> => {
           const lines = brokenContent.split("\n");
           const errLine = err.line ?? 1;
@@ -1267,7 +1267,7 @@ RULES:
 - Output ONLY patches. No prose before or after.`;
 
           const r = await callGateway(apiKey, {
-            model: MODEL,
+            model: REPAIR_MODEL,
             messages: [
               { role: "system", content: sys },
               { role: "user", content: `Produce the patch(es) for ${path} now.` },
