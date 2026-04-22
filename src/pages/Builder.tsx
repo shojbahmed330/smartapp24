@@ -791,7 +791,10 @@ Keep the original app idea and continue from the next unfinished file.`;
                         <FileTree
                           files={project.files}
                           activePath={activePath}
-                          onSelect={setActivePath}
+                          onSelect={(p) => {
+                            setActivePath(p);
+                            setRightView("code");
+                          }}
                           onAction={handleFileAction}
                         />
                       </div>
