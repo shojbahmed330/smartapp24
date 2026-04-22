@@ -61,7 +61,7 @@ export function detectDomain(msg: string): Domain {
   // Food cluster
   if (/food.?delivery|restaurant|order.?food|pathao.?food|meal.?deliver|খাবার.?ডেলিভারি/.test(m)) return "food_delivery";
   if (/recipe|cook|ingredient|dish|cuisine|chef|রান্না|রেসিপি/.test(m)) return "recipe";
-  if >/grocery|supermarket|kirana|daily.?need|vegetable.?shop|বাজার/.test(m)) return "grocery";
+  if (/grocery|supermarket|kirana|daily.?need|vegetable.?shop|বাজার/.test(m)) return "grocery";
   if (/diet|nutrition|calorie|macro|meal.?plan|healthy.?eat/.test(m)) return "diet_nutrition";
 
   // Shopping cluster
