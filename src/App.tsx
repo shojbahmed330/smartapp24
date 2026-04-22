@@ -12,6 +12,7 @@ import { PageTransition } from "./components/motion/PageTransition";
 import { useViewportHeight } from "./hooks/useViewportHeight";
 import { BuilderSkeleton } from "./components/builder/Skeletons";
 import { MaintenanceGate } from "./components/MaintenanceGate";
+import { Logo } from "./components/Logo";
 
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 const Projects = lazy(() => import("./pages/Dashboard.tsx")); // formerly /dashboard, now /projects
