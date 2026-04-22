@@ -158,20 +158,23 @@ Keep the original app idea and continue from the next unfinished file.`;
     if (!authLoading && !user) navigate("/auth", { replace: true });
   }, [user, authLoading, navigate]);
 
-  // Auto-create a fresh blank project when landing on /dashboard with no id,
-  // so the user immediately sees the "What should we build?" workspace
-  // instead of a project picker.
-  const autoCreateRef = useRef(false);
+  // No auto-create on dashboard visit. Instead, when there's no `id` we set up
+  // an in-memory "draft" project so the user immediately sees the
+  // "What should we build?" workspace. The draft is persisted to the database
+  // only when the user actually sends their first prompt (handleSend below).
   useEffect(() => {
-    if (id || !user || autoCreateRef.current) return;
-    autoCreateRef.current = true;
-    createProject("New", "")
-      .then((p) => navigate(`/dashboard/${p.id}`, { replace: true }))
-      .catch((e) => {
-        autoCreateRef.current = false;
-        toast.error(e.message ?? "Could not create project");
-      });
-  }, [id, user, navigate]);
+    if (id || !user) return;
+    setProject({
+      id: "",
+      name: "New chat",
+      description: "",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+      files: [],
+      plan: null,
+    });
+  }, [id, user]);
 
   useEffect(() => {
     if (!id || !user) return;
@@ -304,7 +307,25 @@ Keep the original app idea and continue from the next unfinished file.`;
       return;
     }
 
-    const hasFiles = project.files.length > 0;
+    // ─── Lazy-create the project on the very first prompt ───
+    // The dashboard route shows a draft (id === "") until the user actually
+    // starts coding. This way we don't litter the database with empty projects.
+    let workingProject = project;
+    if (!workingProject.id) {
+      try {
+        const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
+        const created = await createProject(derivedName, "");
+        workingProject = { ...created, messages: [], files: [], plan: null };
+        setProject(workingProject);
+        // Update the URL so refresh / share works, but don't unmount this view.
+        navigate(`/dashboard/${created.id}`, { replace: true });
+      } catch (err: any) {
+        toast.error(err?.message ?? "Could not create project");
+        return;
+      }
+    }
+
+    const hasFiles = workingProject.files.length > 0;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
 
     // Detect "resume / continue" intent so the AI only repairs placeholders
@@ -316,7 +337,7 @@ Keep the original app idea and continue from the next unfinished file.`;
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const userMsg = await addMessage(project.id, { role: "user", content: text, mode });
+      const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode });
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
 
       setRightView("code");
@@ -347,7 +368,7 @@ Keep the original app idea and continue from the next unfinished file.`;
         );
       };
 
-      await streamAI(mode, finalText, { plan: project.plan, files: project.files }, (event) => {
+      await streamAI(mode, finalText, { plan: workingProject.plan, files: workingProject.files }, (event) => {
         if (event.type === "status") {
           updateStatus(event.message);
         } else if (event.type === "stub") {
@@ -360,7 +381,7 @@ Keep the original app idea and continue from the next unfinished file.`;
             if (prev.files.some((f) => f.path === file.path)) return prev;
             return { ...prev, files: [...prev.files, file] };
           });
-          upsertFiles(project.id, [file]).catch((e) => console.error("save stub", e));
+          upsertFiles(workingProject.id, [file]).catch((e) => console.error("save stub", e));
         } else if (event.type === "file") {
           const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
           newFiles.push(file);
@@ -371,7 +392,7 @@ Keep the original app idea and continue from the next unfinished file.`;
             return { ...prev, files: [...others, file] };
           });
           setActivePath(event.path);
-          upsertFiles(project.id, [file]).catch((e) => console.error("save file", e));
+          upsertFiles(workingProject.id, [file]).catch((e) => console.error("save file", e));
         } else if (event.type === "done") {
           statusLog = event.summary;
           setProject((prev) =>
@@ -384,7 +405,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                 }
               : prev
           );
-          addMessage(project.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
+          addMessage(workingProject.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
             setProject((prev) =>
               prev
                 ? {
@@ -409,9 +430,9 @@ Keep the original app idea and continue from the next unfinished file.`;
     } catch (e: any) {
       if (e?.name === "AbortError" || /aborted/i.test(e?.message ?? "")) {
         // User stopped — leave whatever files were saved as-is.
-        const partialNote = `⏸️ Stopped by user. ${project.files.length > 0 ? "Type \"continue\" to resume from here." : ""}`;
+        const partialNote = `⏸️ Stopped by user. ${workingProject.files.length > 0 ? "Type \"continue\" to resume from here." : ""}`;
         try {
-          await addMessage(project.id, { role: "assistant", content: partialNote, mode });
+          await addMessage(workingProject.id, { role: "assistant", content: partialNote, mode });
           setProject((prev) =>
             prev
               ? { ...prev, messages: [...prev.messages, { id: `stopped-${Date.now()}`, role: "assistant", content: partialNote, mode, createdAt: Date.now() }] }
