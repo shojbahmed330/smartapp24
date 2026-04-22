@@ -12,7 +12,8 @@ import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
 import { PreviewPanel } from "@/components/builder/PreviewPanel";
-import { BuilderProjectPicker } from "@/components/builder/BuilderProjectPicker";
+// BuilderProjectPicker no longer used at /dashboard — we auto-create a fresh
+// blank project instead so users land directly on the "What should we build?" screen.
 import { UserMenu } from "@/components/UserMenu";
 import {
   ResizablePanelGroup,
@@ -24,6 +25,7 @@ import {
   addMessage,
   upsertFiles,
   updateFileContent,
+  createProject,
   type ChatMode,
   type Project,
   type ChatMessage,
@@ -156,13 +158,28 @@ Keep the original app idea and continue from the next unfinished file.`;
     if (!authLoading && !user) navigate("/auth", { replace: true });
   }, [user, authLoading, navigate]);
 
+  // Auto-create a fresh blank project when landing on /dashboard with no id,
+  // so the user immediately sees the "What should we build?" workspace
+  // instead of a project picker.
+  const autoCreateRef = useRef(false);
+  useEffect(() => {
+    if (id || !user || autoCreateRef.current) return;
+    autoCreateRef.current = true;
+    createProject("New", "")
+      .then((p) => navigate(`/dashboard/${p.id}`, { replace: true }))
+      .catch((e) => {
+        autoCreateRef.current = false;
+        toast.error(e.message ?? "Could not create project");
+      });
+  }, [id, user, navigate]);
+
   useEffect(() => {
     if (!id || !user) return;
     loadProject(id).then((p) => {
       if (!p) {
         toast.error("Project not found");
-        // Send them back to the picker (not projects list) so they can choose another.
-        navigate("/dashboard", { replace: true });
+        // Send them to the projects list so they can pick another.
+        navigate("/projects", { replace: true });
         return;
       }
       setProject(p);
@@ -463,10 +480,15 @@ Keep the original app idea and continue from the next unfinished file.`;
     }
   };
 
-  // No project id in the URL → show the picker so the user can choose one
-  // (or back out to the dashboard). This is the landing screen after login.
+  // No project id in the URL → auto-create effect (above) is creating one;
+  // show a brief loader until the redirect lands us on /dashboard/:newId.
   if (!id) {
-    return <BuilderProjectPicker />;
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
+        <div className="size-2 rounded-full bg-primary animate-pulse" />
+        Preparing workspace…
+      </div>
+    );
   }
 
   if (!project) {
