@@ -430,9 +430,9 @@ Keep the original app idea and continue from the next unfinished file.`;
     } catch (e: any) {
       if (e?.name === "AbortError" || /aborted/i.test(e?.message ?? "")) {
         // User stopped — leave whatever files were saved as-is.
-        const partialNote = `⏸️ Stopped by user. ${project.files.length > 0 ? "Type \"continue\" to resume from here." : ""}`;
+        const partialNote = `⏸️ Stopped by user. ${workingProject.files.length > 0 ? "Type \"continue\" to resume from here." : ""}`;
         try {
-          await addMessage(project.id, { role: "assistant", content: partialNote, mode });
+          await addMessage(workingProject.id, { role: "assistant", content: partialNote, mode });
           setProject((prev) =>
             prev
               ? { ...prev, messages: [...prev.messages, { id: `stopped-${Date.now()}`, role: "assistant", content: partialNote, mode, createdAt: Date.now() }] }
