@@ -1595,6 +1595,46 @@ RULES:
             break;
           }
 
+          // ═══ LAYER 2: Claude (via OpenRouter) deep review fallback ═══
+          // Layer 1 (validator + autofix + localfix + patch + rewrite) couldn't fix it.
+          // Last resort: send broken file + error to Claude 3.5 Sonnet for a semantic rewrite.
+          if (err && ENABLE_CLAUDE_LAYER_2) {
+            send({
+              type: "status",
+              message: `🧠 Layer 2: Claude reviewing ${f.path.split("/").pop()} (${err.message.slice(0, 60)}...)`,
+            });
+            try {
+              const claudeFixed = await claudeReviewFix(
+                {
+                  path: f.path,
+                  brokenContent: content,
+                  errorMessage: err.message,
+                  errorLine: err.line,
+                  errorColumn: err.column,
+                },
+                apiKey,
+              );
+              if (claudeFixed) {
+                const claudeErr = runValidation(claudeFixed);
+                if (!claudeErr) {
+                  content = claudeFixed;
+                  err = null;
+                  send({
+                    type: "status",
+                    message: `✅ Claude Layer 2 fixed ${f.path.split("/").pop()}.`,
+                  });
+                } else {
+                  send({
+                    type: "status",
+                    message: `⚠️ Claude Layer 2 returned still-broken code for ${f.path.split("/").pop()}.`,
+                  });
+                }
+              }
+            } catch (e) {
+              console.error("[Layer 2] Claude review failed:", e);
+            }
+          }
+
           // Smart Fallback disabled — user prefers the AI to write real code.
           // If generation fails, we skip the file (preserving last-known-good or nothing)
           // so the user can ask the AI to retry it without placeholders polluting the project.
