@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -162,7 +162,7 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
 
 // Bridge component — listens to Sandpack errors and forwards them to
 // the Builder's auto-heal pipeline via the same `preview-error` window event.
-const SandpackErrorBridge = ({ onError }: { onError: (msg: string) => void }) => {
+const SandpackErrorBridge = forwardRef<HTMLDivElement, { onError: (msg: string) => void }>(({ onError }, _ref) => {
   const { sandpack } = useSandpack();
   const lastSentRef = useRef<string>("");
 
@@ -217,7 +217,8 @@ const SandpackErrorBridge = ({ onError }: { onError: (msg: string) => void }) =>
   }, [onError]);
 
   return null;
-};
+});
+SandpackErrorBridge.displayName = "SandpackErrorBridge";
 
 export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [view, setView] = useState<View>("phone");
