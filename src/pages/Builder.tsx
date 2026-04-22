@@ -392,7 +392,7 @@ Keep the original app idea and continue from the next unfinished file.`;
             return { ...prev, files: [...others, file] };
           });
           setActivePath(event.path);
-          upsertFiles(project.id, [file]).catch((e) => console.error("save file", e));
+          upsertFiles(workingProject.id, [file]).catch((e) => console.error("save file", e));
         } else if (event.type === "done") {
           statusLog = event.summary;
           setProject((prev) =>
