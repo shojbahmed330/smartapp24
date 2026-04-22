@@ -38,6 +38,7 @@ import {
   semanticAutoFix,
   renderSemanticIssuesForPrompt,
 } from "./semanticGuard.ts";
+import { buildDesignContext } from "./designContext.ts";
 
 // ═══ RAW MODE (NUCLEAR) ═══
 // When true, EVERYTHING extra is bypassed: blueprints, validators
@@ -678,6 +679,7 @@ async function handleGenerateStream(
       const enc = new TextEncoder();
       const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
       const planCtx = plan ? `Approved plan:\n${JSON.stringify(plan, null, 2)}` : "";
+      const designCtx = buildDesignContext(userMessage);
       // (r) File summaries instead of full content. Dumping every file's full source
       // into context blew the window and confused the model. Summaries (exports,
       // prop signatures, mock-data shape) keep cross-file API knowledge while
@@ -698,7 +700,7 @@ async function handleGenerateStream(
         const blueprintCtx = FREEDOM_MODE
           ? (targetedFix
               ? "\n\n═══ TARGETED FIX HINT ═══\nInfer the existing app from the current file summaries and patch only the bug. Do NOT expand scope."
-              : "")
+              : designCtx)
           : (blueprint
               ? targetedFix
                 ? `\n\n═══ DOMAIN HINT: ${blueprint.name} ═══\nUse this only to understand the existing app domain. Do NOT expand scope, rebuild all screens, or create a fresh architecture.`
