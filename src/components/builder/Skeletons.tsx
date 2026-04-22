@@ -26,17 +26,17 @@ export const ChatMessageSkeleton = forwardRef<
 });
 ChatMessageSkeleton.displayName = "ChatMessageSkeleton";
 
-/** Full-screen Builder skeleton shown while route lazy-chunk + project load. */
+/** Full-screen Builder skeleton — works on both mobile (single column) and desktop (split panes). */
 export const BuilderSkeleton = () => (
-  <div className="relative h-[var(--app-height,100dvh)] flex flex-col bg-background overflow-hidden">
+  <div className="relative h-[var(--app-height,100dvh)] w-full flex flex-col bg-background overflow-hidden">
     {/* Ambient glow background */}
     <div className="pointer-events-none absolute inset-0 -z-0">
-      <div className="absolute -top-32 -left-32 size-[480px] rounded-full bg-primary/20 blur-3xl animate-pulse" />
+      <div className="absolute -top-40 -left-40 size-[520px] rounded-full bg-primary/15 blur-3xl animate-pulse" />
       <div
-        className="absolute -bottom-40 -right-32 size-[520px] rounded-full bg-accent/20 blur-3xl animate-pulse"
+        className="absolute -bottom-40 -right-40 size-[560px] rounded-full bg-accent/15 blur-3xl animate-pulse"
         style={{ animationDelay: "1.2s" }}
       />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,hsl(var(--primary)/0.08),transparent_60%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,hsl(var(--primary)/0.06),transparent_60%)]" />
     </div>
 
     {/* Top bar */}
@@ -51,23 +51,36 @@ export const BuilderSkeleton = () => (
       </div>
     </div>
 
-    {/* Centered branded loader */}
-    <div className="relative flex-1 flex items-center justify-center px-6">
-      <div className="flex flex-col items-center text-center">
-        <div className="relative mb-6">
-          <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary to-accent blur-2xl opacity-60 animate-pulse" />
-          <div className="relative size-16 rounded-2xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-2xl">
-            <svg viewBox="0 0 24 24" fill="none" className="size-8 text-primary-foreground animate-spin" style={{ animationDuration: "2.4s" }}>
-              <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-            </svg>
-          </div>
+    {/* Body — desktop: split panes (chat skeleton + branded loader). Mobile: single centered loader. */}
+    <div className="relative flex-1 grid grid-cols-1 md:grid-cols-[38%_1fr] min-h-0">
+      {/* Desktop-only: chat-side skeleton */}
+      <div className="hidden md:flex flex-col gap-3 p-4 border-r border-[hsl(0_0%_100%/0.06)] overflow-hidden">
+        <ChatMessageSkeleton />
+        <ChatMessageSkeleton side="user" />
+        <ChatMessageSkeleton />
+        <div className="mt-auto">
+          <Skeleton className="h-20 w-full rounded-xl" />
         </div>
-        <h2 className="text-lg font-semibold mb-1 bg-gradient-to-r from-foreground to-muted-foreground bg-clip-text text-transparent">
-          Preparing your workspace
-        </h2>
-        <p className="text-sm text-muted-foreground mb-6">Loading your AI builder…</p>
-        <div className="relative h-1.5 w-56 rounded-full bg-muted/40 overflow-hidden">
-          <div className="absolute inset-y-0 -left-1/3 w-1/3 rounded-full bg-gradient-to-r from-transparent via-primary to-transparent animate-[shimmer_1.6s_linear_infinite]" />
+      </div>
+
+      {/* Centered branded loader — full width on mobile, right pane on desktop */}
+      <div className="flex items-center justify-center px-6">
+        <div className="flex flex-col items-center text-center max-w-sm">
+          <div className="relative mb-6">
+            <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary to-accent blur-2xl opacity-60 animate-pulse" />
+            <div className="relative size-16 rounded-2xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-2xl">
+              <svg viewBox="0 0 24 24" fill="none" className="size-8 text-primary-foreground animate-spin" style={{ animationDuration: "2.4s" }}>
+                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+              </svg>
+            </div>
+          </div>
+          <h2 className="text-lg font-semibold mb-1 bg-gradient-to-r from-foreground to-muted-foreground bg-clip-text text-transparent">
+            Preparing your workspace
+          </h2>
+          <p className="text-sm text-muted-foreground mb-6">Loading your AI builder…</p>
+          <div className="relative h-1.5 w-56 rounded-full bg-muted/40 overflow-hidden">
+            <div className="absolute inset-y-0 -left-1/3 w-1/3 rounded-full bg-gradient-to-r from-transparent via-primary to-transparent animate-[shimmer_1.6s_linear_infinite]" />
+          </div>
         </div>
       </div>
     </div>
