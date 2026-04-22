@@ -35,7 +35,7 @@ const ViewportSetup = ({ children }: { children: React.ReactNode }) => {
 const RouteLoading = () => (
   <div className="min-h-[100dvh] grid place-items-center bg-background">
     <div className="flex flex-col items-center gap-3 opacity-80">
-      <Logo className="size-8 animate-pulse" />
+      <Logo size="sm" />
       <div className="h-1 w-24 rounded-full bg-muted overflow-hidden">
         <div className="h-full w-1/2 bg-primary animate-[shimmer_1.2s_linear_infinite]" />
       </div>
