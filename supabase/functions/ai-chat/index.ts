@@ -1593,8 +1593,9 @@ RULES:
           let rewriteAttempts = 0;
           // (l) Track every failed patch replacement so the AI doesn't propose the same fix twice.
           const previousPatchAttempts: string[] = [];
-          // (m) Multi-model fallback — start with primary, rotate when it keeps failing.
-          let currentModel = MODEL;
+          // (m) Repair model — Claude Sonnet 4.6 is far better at surgical patches
+          // and understanding cascade errors than Grok. Grok only writes the first draft.
+          let currentModel = REPAIR_MODEL;
           const MAX_PATCH = 2;
           // (Layer 3) Reduced from 2 → 1. After one failed full rewrite we stop
           // burning tokens and drop in the smart informative stub instead.
@@ -1602,8 +1603,6 @@ RULES:
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
             // (Layer 1) Before burning AI tokens on a retry, try local repair again.
-            // Often the previous patch attempt left the file one bracket / quote away
-            // from valid — fix it here for free.
             if (err.kind !== "import") {
               const lfx2 = localSyntaxFix(f.path, content);
               if (lfx2.fixes.length > 0 && lfx2.content !== content) {
@@ -1618,10 +1617,21 @@ RULES:
                   break;
                 }
                 if ((errAfterLocal.line ?? 0) > (err.line ?? 0)) {
-                  // Made progress — record new error and let the loop continue with it.
                   err = errAfterLocal;
                 }
               }
+            }
+
+            // (cascade) Skip targeted patches when the error looks like a cascade
+            // (unclosed JSX, unbalanced braces, error near EOF). Patching a
+            // symptom won't fix the root cause — go straight to full rewrite.
+            const cascade = isCascadeError(err, content);
+            if (cascade && patchAttempts === 0) {
+              send({
+                type: "status",
+                message: `⚡ Cascade error detected in ${f.path.split("/").pop()} — skipping patch, full rewrite (model: ${currentModel.split("/").pop()}).`,
+              });
+              patchAttempts = MAX_PATCH; // force-skip patch path
             }
 
             // (l) Targeted patch with rich error context. Skip for import errors
@@ -1635,7 +1645,6 @@ RULES:
               const beforePatch = content;
               const patched = await fixWithPatch(f.path, content, err, previousPatchAttempts, currentModel);
               if (patched && patched !== beforePatch) {
-                // Remember the patched window so the next attempt sees what didn't work
                 previousPatchAttempts.push(
                   patched.split("\n").slice(
                     Math.max(0, (err.line ?? 1) - 7),
@@ -1646,9 +1655,8 @@ RULES:
                 err = runValidation(content);
                 continue;
               }
-              // Patch failed — escalate to next model on the next loop iteration if possible.
               const nm = nextModel(currentModel);
-              if (nm) {
+              if (nm && nm !== currentModel) {
                 send({
                   type: "status",
                   message: `🔁 Patch produced no change — switching to fallback model ${nm.split("/").pop()}.`,
