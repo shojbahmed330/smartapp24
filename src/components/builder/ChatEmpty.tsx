@@ -30,69 +30,46 @@ type Suggestion = {
   icon: typeof Sparkles;
 };
 
-// Full starter cards — shown on desktop and as secondary row on mobile.
-const SUGGESTIONS: Suggestion[] = [
-  {
-    label: "SaaS landing page",
-    prompt: "Build a modern SaaS landing page with hero, features, pricing, and testimonials.",
-    icon: Globe,
-  },
-  {
-    label: "Analytics dashboard",
-    prompt: "Create an analytics dashboard with charts, KPIs, and a sidebar navigation.",
-    icon: LayoutDashboard,
-  },
-  {
-    label: "Personal portfolio",
-    prompt: "Make a minimal personal portfolio with projects, about, and contact sections.",
-    icon: User,
-  },
-  {
-    label: "Clone Twitter UI",
-    prompt: "Clone the Twitter (X) home feed UI with timeline, sidebar, and compose box.",
-    icon: Twitter,
-  },
+// Pool of "build a new app" style quick-start ideas. We pick 3 randomly per mount.
+const QUICK_POOL: Suggestion[] = [
+  { label: "Todo app", prompt: "Build a beautiful todo app with categories, due dates, and dark mode.", icon: CheckSquare },
+  { label: "Chat app", prompt: "Build a real-time chat app UI with conversations list, message thread, and input.", icon: MessageCircle },
+  { label: "E-commerce", prompt: "Build an e-commerce product page with image gallery, variants, reviews, and add-to-cart.", icon: ShoppingCart },
+  { label: "Music player", prompt: "Build a music player app with library, playlists, now-playing screen, and controls.", icon: Music },
+  { label: "Photo gallery", prompt: "Build a photo gallery app with albums, grid view, and a fullscreen lightbox.", icon: Camera },
+  { label: "Recipe app", prompt: "Build a recipe app with categories, recipe details, ingredients, and steps.", icon: Utensils },
+  { label: "Notes app", prompt: "Build a notes app with folders, search, and a clean writing experience.", icon: BookOpen },
+  { label: "Calendar app", prompt: "Build a calendar app with month view, event creation, and reminders.", icon: Calendar },
+  { label: "Fitness tracker", prompt: "Build a fitness tracker with workouts, progress charts, and a streak system.", icon: Dumbbell },
+  { label: "Expense tracker", prompt: "Build an expense tracker with categories, monthly summary, and a balance card.", icon: Wallet },
+  { label: "Travel planner", prompt: "Build a travel planner with destinations, itineraries, and a packing checklist.", icon: Plane },
+  { label: "Weather app", prompt: "Build a weather app with current conditions, hourly forecast, and a 7-day outlook.", icon: Cloud },
+  { label: "News reader", prompt: "Build a news reader app with categories, article view, and bookmarks.", icon: Newspaper },
+  { label: "Dating app", prompt: "Build a dating app with swipe cards, matches list, and chat.", icon: Heart },
+  { label: "Game hub", prompt: "Build a casual game hub with multiple mini-games and a leaderboard.", icon: Gamepad2 },
+  { label: "Maps explorer", prompt: "Build a map-based explorer app with categories, place details, and saved spots.", icon: Map },
+  { label: "Job board", prompt: "Build a job board app with listings, filters, and saved jobs.", icon: Briefcase },
+  { label: "Movie tracker", prompt: "Build a movie tracker app with watchlist, ratings, and recommendations.", icon: Film },
+  { label: "Podcast app", prompt: "Build a podcast app with shows, episodes, and a mini-player.", icon: Mic },
 ];
 
-// One-tap quick actions — show prominently on mobile so thumbs can fire fast.
-const QUICK_ACTIONS: Suggestion[] = [
-  {
-    label: "Todo app",
-    prompt: "Build a beautiful todo app with categories, due dates, and dark mode.",
-    icon: CheckSquare,
-  },
-  {
-    label: "Chat app",
-    prompt: "Build a real-time chat app UI with conversations list, message thread, and input.",
-    icon: MessageCircle,
-  },
-  {
-    label: "E-commerce",
-    prompt: "Build an e-commerce product page with image gallery, variants, reviews, and add-to-cart.",
-    icon: ShoppingCart,
-  },
-  {
-    label: "Improve design",
-    prompt: "Improve the visual design — better typography, spacing, colors, and overall polish.",
-    icon: Palette,
-  },
-  {
-    label: "Fix bugs",
-    prompt: "Scan the project for bugs and fix any issues you find.",
-    icon: Bug,
-  },
-  {
-    label: "Add animations",
-    prompt: "Add tasteful framer-motion animations and micro-interactions throughout the app.",
-    icon: Zap,
-  },
-];
+function pickRandom<T>(arr: T[], n: number): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, n);
+}
 
 type Props = {
   onSelect: (prompt: string) => void;
 };
 
 export const ChatEmpty = ({ onSelect }: Props) => {
+  // Pick 3 fresh quick-start ideas each time the empty state mounts (i.e. project reload / new chat).
+  const quickActions = useMemo(() => pickRandom(QUICK_POOL, 3), []);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -117,13 +94,13 @@ export const ChatEmpty = ({ onSelect }: Props) => {
         <span className="text-primary font-medium">🎤 voice input</span>.
       </p>
 
-      {/* ─── Quick actions (one-tap) — prominent grid on mobile ─── */}
+      {/* ─── Quick start: 3 randomized "build a new app" ideas ─── */}
       <div className="mt-7 w-full max-w-[460px]">
         <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[hsl(var(--foreground-subtle))] mb-2.5 text-left">
           ⚡ Quick start
         </div>
-        <div className="grid grid-cols-3 md:grid-cols-3 gap-2">
-          {QUICK_ACTIONS.map((s, i) => {
+        <div className="grid grid-cols-3 gap-2">
+          {quickActions.map((s, i) => {
             const Icon = s.icon;
             return (
               <motion.button
@@ -152,42 +129,6 @@ export const ChatEmpty = ({ onSelect }: Props) => {
                   <Icon size={15} className="text-primary" />
                 </div>
                 <span className="leading-tight">{s.label}</span>
-              </motion.button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ─── Full starter prompts ─── */}
-      <div className="mt-6 w-full max-w-[460px]">
-        <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[hsl(var(--foreground-subtle))] mb-2.5 text-left">
-          ✨ Or start with a template
-        </div>
-        <div className="flex flex-wrap gap-2 justify-start">
-          {SUGGESTIONS.map((s, i) => {
-            const Icon = s.icon;
-            return (
-              <motion.button
-                key={s.label}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: 0.3 + i * 0.05 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={() => onSelect(s.prompt)}
-                className={cn(
-                  "group flex items-center gap-2 px-3 py-2 min-h-[40px] rounded-full",
-                  "bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.08)]",
-                  "text-[12.5px] font-medium text-[hsl(var(--foreground-muted))]",
-                  "transition-all duration-200",
-                  "hover:bg-primary/10 hover:border-primary/40 hover:text-foreground",
-                  "active:bg-primary/15",
-                )}
-              >
-                <Icon
-                  size={13}
-                  className="text-[hsl(var(--foreground-subtle))] group-hover:text-primary transition-colors"
-                />
-                {s.label}
               </motion.button>
             );
           })}
