@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, Sparkles } from "lucide-react";
+import { Plus, Sparkles, ArrowLeft } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
 import { Button } from "@/components/ui/button";
@@ -116,7 +117,18 @@ const Dashboard = () => {
     <div className="min-h-[100dvh]">
       <header className="sticky top-0 z-10 glass-strong border-b border-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
-          <Logo size="sm" />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              to="/dashboard"
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground px-2 py-1.5 -ml-2 rounded-md hover:bg-muted transition"
+              aria-label="Back to dashboard"
+            >
+              <ArrowLeft size={16} />
+              <span className="hidden sm:inline">Dashboard</span>
+            </Link>
+            <div className="h-5 w-px bg-border hidden sm:block" />
+            <Logo size="sm" />
+          </div>
           <UserMenu />
         </div>
       </header>
