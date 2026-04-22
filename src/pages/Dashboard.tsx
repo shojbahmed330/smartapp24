@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { createProject, deleteProject, listProjects, type Project } from "@/lib/store";
+import { createProject, deleteProject, listProjects, updateProject, type Project } from "@/lib/store";
 import { TEMPLATES, type Template } from "@/lib/templates";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -22,6 +22,10 @@ const Dashboard = () => {
   const [desc, setDesc] = useState("");
   const [busy, setBusy] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
+  const [editing, setEditing] = useState<Project | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
   const navigate = useNavigate();
   const { user, loading, signOut } = useAuth();
 
@@ -67,6 +71,37 @@ const Dashboard = () => {
       toast.success("Project deleted");
     } catch (err: any) {
       toast.error(err.message);
+    }
+  };
+
+  const openEdit = (p: Project) => {
+    setEditing(p);
+    setEditName(p.name);
+    setEditDesc(p.description ?? "");
+  };
+
+  const handleEditSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || !editName.trim()) return;
+    setEditBusy(true);
+    try {
+      await updateProject(editing.id, {
+        name: editName.trim(),
+        description: editDesc.trim(),
+      });
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === editing.id
+            ? { ...p, name: editName.trim(), description: editDesc.trim() }
+            : p
+        )
+      );
+      toast.success("Project updated");
+      setEditing(null);
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setEditBusy(false);
     }
   };
 
