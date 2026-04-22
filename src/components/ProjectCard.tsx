@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MoreVertical, Trash2, Copy, ExternalLink, X } from "lucide-react";
+import { MoreVertical, Trash2, Copy, ExternalLink, X, Pencil } from "lucide-react";
 import { useLongPress } from "@/hooks/useLongPress";
 import { haptic } from "@/lib/haptics";
 import type { Project } from "@/lib/store";
@@ -10,6 +10,7 @@ type Props = {
   index: number;
   onOpen: () => void;
   onDelete: () => void;
+  onEdit?: () => void;
   onCopyLink?: () => void;
 };
 
@@ -19,7 +20,7 @@ type Props = {
  * - Long-press (500ms) → bottom-sheet action menu (mobile-friendly, no hover required)
  * - Desktop hover still shows quick-delete button + a kebab menu
  */
-export const ProjectCard = ({ project, index, onOpen, onDelete, onCopyLink }: Props) => {
+export const ProjectCard = ({ project, index, onOpen, onDelete, onEdit, onCopyLink }: Props) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const longPress = useLongPress(() => setMenuOpen(true), { delay: 450 });
@@ -123,6 +124,17 @@ export const ProjectCard = ({ project, index, onOpen, onDelete, onCopyLink }: Pr
                       onOpen();
                     }}
                   />
+                  {onEdit && (
+                    <ActionRow
+                      icon={<Pencil size={18} />}
+                      label="Rename / Edit"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        haptic("light");
+                        onEdit();
+                      }}
+                    />
+                  )}
                   {onCopyLink && (
                     <ActionRow
                       icon={<Copy size={18} />}

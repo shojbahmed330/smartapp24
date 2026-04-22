@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { createProject, deleteProject, listProjects, type Project } from "@/lib/store";
+import { createProject, deleteProject, listProjects, updateProject, type Project } from "@/lib/store";
 import { TEMPLATES, type Template } from "@/lib/templates";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -22,6 +22,10 @@ const Dashboard = () => {
   const [desc, setDesc] = useState("");
   const [busy, setBusy] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
+  const [editing, setEditing] = useState<Project | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
   const navigate = useNavigate();
   const { user, loading, signOut } = useAuth();
 
@@ -67,6 +71,37 @@ const Dashboard = () => {
       toast.success("Project deleted");
     } catch (err: any) {
       toast.error(err.message);
+    }
+  };
+
+  const openEdit = (p: Project) => {
+    setEditing(p);
+    setEditName(p.name);
+    setEditDesc(p.description ?? "");
+  };
+
+  const handleEditSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || !editName.trim()) return;
+    setEditBusy(true);
+    try {
+      await updateProject(editing.id, {
+        name: editName.trim(),
+        description: editDesc.trim(),
+      });
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === editing.id
+            ? { ...p, name: editName.trim(), description: editDesc.trim() }
+            : p
+        )
+      );
+      toast.success("Project updated");
+      setEditing(null);
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setEditBusy(false);
     }
   };
 
@@ -177,6 +212,7 @@ const Dashboard = () => {
                 index={i}
                 onOpen={() => navigate(`/dashboard/${p.id}`)}
                 onDelete={() => handleDelete(p.id)}
+                onEdit={() => openEdit(p)}
                 onCopyLink={() => {
                   navigator.clipboard.writeText(`${window.location.origin}/dashboard/${p.id}`);
                   haptic("success");
@@ -187,6 +223,47 @@ const Dashboard = () => {
           </div>
         )}
       </main>
+
+      {/* Edit project dialog — rename + update description */}
+      <Dialog open={!!editing} onOpenChange={(v) => { if (!v) setEditing(null); }}>
+        <DialogContent className="glass-strong w-[calc(100vw-2rem)] sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit project</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleEditSave} className="space-y-4 mt-2">
+            <Input
+              placeholder="Project name"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              required
+              className="h-11"
+            />
+            <Textarea
+              placeholder="Description (optional)"
+              value={editDesc}
+              onChange={(e) => setEditDesc(e.target.value)}
+              rows={3}
+            />
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setEditing(null)}
+                className="flex-1 h-11"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={editBusy}
+                className="flex-1 h-11 bg-gradient-primary text-primary-foreground"
+              >
+                {editBusy ? "Saving..." : "Save changes"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
