@@ -617,9 +617,8 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
         </div>
       </div>
 
-      {/* Footer hint + token counter */}
-      <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono text-[hsl(var(--foreground-subtle))] px-1">
-        <span>⏎ send · ⇧⏎ newline · / commands · @ mention</span>
+      {/* Token counter only — keep it minimal */}
+      <div className="mt-1.5 flex items-center justify-end text-[10px] font-mono text-[hsl(var(--foreground-subtle))] px-1">
         <span className={cn("tabular-nums transition-colors", tokenColor)}>
           {tokenEstimate.toLocaleString()} / {TOKEN_LIMIT.toLocaleString()}
         </span>
