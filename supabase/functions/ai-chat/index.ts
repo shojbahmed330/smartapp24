@@ -2026,6 +2026,75 @@ RULES:
         }
         // ═══ END SMOKE TEST ═══
 
+        // ═══ API CONTRACT VALIDATOR ═══
+        // Catches the silent-fail bug where a hook exports `playSong(index)`
+        // but a screen calls `playSong(song, index)` — extra args ignored, UI
+        // appears dead. Runs once across all written files; if mismatches found,
+        // ONE targeted rewrite of the consumer file with explicit signature
+        // guidance. Capped at 1 retry per file to bound cost.
+        if (!FREEDOM_MODE && mode === "generate" && writtenFiles.length >= 2) {
+          const filesForApi = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
+          let apiIssues = validateApiContracts(filesForApi);
+          let apiErrs = apiIssues.filter((i) => i.severity === "error");
+
+          if (apiErrs.length === 0) {
+            send({ type: "status", message: `🔗 API contract check passed — all hook/util signatures match their call sites.` });
+          } else {
+            const target = pickApiFixTarget(apiIssues);
+            send({
+              type: "status",
+              message: `🔗 API contract MISMATCH (${apiErrs.length} error${apiErrs.length === 1 ? "" : "s"}) — buttons may appear dead. Auto-fixing ${target?.split("/").pop() ?? "consumer file"}...`,
+            });
+
+            if (target) {
+              const targetIdx = writtenFiles.findIndex((w) => w.path === target);
+              const purposeFromPlan = (fileList as any[]).find((x) => x.path === target)?.purpose ?? "Consumer of hooks/utils";
+              const targetIssues = apiIssues.filter((i) => i.file === target);
+
+              try {
+                const guidance = `\nAPI CONTRACT MISMATCH DETECTED — your previous version passes wrong arguments to imported functions / destructures keys that don't exist. This is a SILENT bug: no error shows but clicks do nothing because extra args are ignored.\n\n${renderApiContractIssuesForPrompt(targetIssues)}\n\nFIX RULES:\n- For every flagged call, OPEN the imported hook/util file in your mind and check its EXACT param list. Match arg count and order.\n- For every flagged destructure, only pull keys the hook actually returns. Remove or rename the rest.\n- Do NOT change the hook signature — fix the CALLER to match.\n- Return the COMPLETE fixed file. Keep all UI/styling intact.`;
+                const fresh = await writeFullFile(
+                  { path: target, purpose: purposeFromPlan },
+                  guidance,
+                  REPAIR_MODEL,
+                  "",
+                );
+                if (fresh && fresh.trim().length > 20) {
+                  const ferr = validateCode(target, fresh);
+                  if (!ferr) {
+                    if (targetIdx >= 0) (writtenFiles[targetIdx] as any) = { path: target, content: fresh, isFallback: false };
+                    send({ type: "file", path: target, content: fresh });
+                    const filesForApi2 = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
+                    apiIssues = validateApiContracts(filesForApi2);
+                    apiErrs = apiIssues.filter((i) => i.severity === "error");
+                    if (apiErrs.length === 0) {
+                      send({ type: "status", message: `🔗 API contract now matches ✓` });
+                    } else {
+                      send({
+                        type: "status",
+                        message: `🔗 API contract still has ${apiErrs.length} mismatch${apiErrs.length === 1 ? "" : "es"} — first: ${apiErrs[0].message}`,
+                      });
+                    }
+                  } else {
+                    send({
+                      type: "status",
+                      message: `🔗 API contract auto-fix produced syntax error — keeping previous version.`,
+                    });
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+                send({ type: "status", message: `🔗 API contract auto-fix failed (${e.message ?? "unknown"}) — proceeding.` });
+              }
+            }
+          }
+        }
+        // ═══ END API CONTRACT VALIDATOR ═══
+
         send({
           type: "done",
           summary: (() => {
