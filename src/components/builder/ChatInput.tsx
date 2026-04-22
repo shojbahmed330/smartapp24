@@ -454,7 +454,6 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
 
       {/* Premium input container with gradient border */}
       <div
-        key={focused ? "focused" : "idle"}
         className={cn(
           "relative rounded-2xl p-[1px] transition-all duration-200",
           focused
