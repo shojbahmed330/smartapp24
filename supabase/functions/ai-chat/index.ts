@@ -180,6 +180,7 @@ INTERACTION & STATE
 
 TECHNICAL CONSTRAINTS (preview compatibility — do not violate)
 - Entry is /src/App.tsx with a default export.
+- index.html: the <title> tag MUST describe THIS user's app (derived from their request). NEVER use generic placeholders like "App", "My App", "React App", or — worst of all — leave behind a title from a previous unrelated app (e.g. "Crypto Wallet App" when the user asked for a shopping site). Pick a concise, on-topic title in the user's domain.
 - Tailwind utility classes are available (CDN Tailwind is preloaded). Use them for ALL styling — no inline style objects unless dynamic.
 - Allowed imports ONLY: react, react-dom, lucide-react, framer-motion, and relative local imports (./, ../).
 - Do NOT use: next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, external image URLs, or @/ aliases.
