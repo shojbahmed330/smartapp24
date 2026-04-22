@@ -212,6 +212,7 @@ const Dashboard = () => {
                 index={i}
                 onOpen={() => navigate(`/dashboard/${p.id}`)}
                 onDelete={() => handleDelete(p.id)}
+                onEdit={() => openEdit(p)}
                 onCopyLink={() => {
                   navigator.clipboard.writeText(`${window.location.origin}/dashboard/${p.id}`);
                   haptic("success");
@@ -222,6 +223,47 @@ const Dashboard = () => {
           </div>
         )}
       </main>
+
+      {/* Edit project dialog — rename + update description */}
+      <Dialog open={!!editing} onOpenChange={(v) => { if (!v) setEditing(null); }}>
+        <DialogContent className="glass-strong w-[calc(100vw-2rem)] sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit project</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleEditSave} className="space-y-4 mt-2">
+            <Input
+              placeholder="Project name"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              required
+              className="h-11"
+            />
+            <Textarea
+              placeholder="Description (optional)"
+              value={editDesc}
+              onChange={(e) => setEditDesc(e.target.value)}
+              rows={3}
+            />
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setEditing(null)}
+                className="flex-1 h-11"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={editBusy}
+                className="flex-1 h-11 bg-gradient-primary text-primary-foreground"
+              >
+                {editBusy ? "Saving..." : "Save changes"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
