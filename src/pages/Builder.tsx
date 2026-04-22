@@ -87,9 +87,12 @@ const Builder = () => {
   const healHistoryRef = useRef<string[]>([]);
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const projectRef = useRef<Project | null>(null);
+  const lastBuildIntentRef = useRef("");
   const MAX_HEAL_ATTEMPTS = 3;
 
   const handleStop = () => {
+    (window as any).__manualStop = true;
     abortRef.current?.abort();
     abortRef.current = null;
     setLoading(false);
@@ -101,18 +104,28 @@ const Builder = () => {
     return /Generator hit an error on App\.tsx|placeholder · retry to generate|Placeholder — generation failed|Ask the AI to "fix [^"]+" to retry|baseline shell|App ready/i.test(text);
   };
 
-  const normalizeResumePrompt = (text: string): string => {
-    if (!project?.files.length) return text;
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
+
+  const normalizeResumePrompt = (
+    text: string,
+    snapshot: Project | null = project,
+    recentGenerationLogOverride?: string,
+  ): string => {
+    if (!snapshot?.files.length) return text;
     const isResume = /\b(resume|continue|keep going|pick up where|where you stopped|finish|complete)\b|continue from where|next theke|start koro|suru koro|shuru koro|theke\s+(?:suru|shuru)\s+koro|(?:jei|je|jey|jekhane|jeikhane).*?(?:ses|shesh).*?(?:korcho|korecho|hoise|hoyeche)/i.test(text);
     if (!isResume) return text;
 
-    const realFiles = project.files.filter((file) => !isGeneratedFallbackContent(file.content)).map((file) => file.path);
-    const placeholders = project.files.filter((file) => isGeneratedFallbackContent(file.content)).map((file) => file.path);
-    const recentGenerationLog = [...project.messages]
-      .reverse()
-      .find((message) => message.role === "assistant" && /(Will create|Will patch|Writing|Patching|Chunk|Syntax error|Skipped|Generated)/i.test(message.content))
-      ?.content
-      .slice(-3500);
+    const realFiles = snapshot.files.filter((file) => !isGeneratedFallbackContent(file.content)).map((file) => file.path);
+    const placeholders = snapshot.files.filter((file) => isGeneratedFallbackContent(file.content)).map((file) => file.path);
+    const recentGenerationLog =
+      recentGenerationLogOverride?.slice(-3500) ||
+      [...snapshot.messages]
+        .reverse()
+        .find((message) => message.role === "assistant" && /(Will create|Will patch|Writing|Patching|Chunk|Syntax error|Skipped|Generated)/i.test(message.content))
+        ?.content
+        .slice(-3500);
 
     return `${text}
 
@@ -126,6 +139,29 @@ ${placeholders.length ? placeholders.map((path) => `- ${path}`).join("\n") : "- 
 ${recentGenerationLog ? `\nRecent generation log — use this to continue from the exact last unfinished file, not to re-plan:\n\`\`\`\n${recentGenerationLog}\n\`\`\`` : ""}
 
 Keep the original app idea and continue from the next unfinished file.`;
+  };
+
+  const buildAutoResumePrompt = (originalText: string, statusLog: string, newFiles: ProjectFile[] = []) => {
+    const latestProject = projectRef.current;
+    if (!latestProject) return originalText;
+    const baseIntent = /^(continue|resume|keep going|finish|complete)$/i.test(originalText.trim())
+      ? lastBuildIntentRef.current || originalText
+      : originalText;
+
+    const mergedFiles = new Map<string, ProjectFile>();
+    for (const file of latestProject.files) mergedFiles.set(file.path, file);
+    for (const file of newFiles) mergedFiles.set(file.path, file);
+
+    const snapshot: Project = {
+      ...latestProject,
+      files: Array.from(mergedFiles.values()),
+    };
+
+    return normalizeResumePrompt(
+      `${baseIntent}\n\nContinue from where you stopped. Do NOT start over, switch app domain, or create a different file plan.`,
+      snapshot,
+      statusLog,
+    );
   };
 
   const extractCulprit = (
@@ -328,10 +364,15 @@ Keep the original app idea and continue from the next unfinished file.`;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
     const finalText = normalizeResumePrompt(text);
     const isResume = finalText !== text;
+    if (!isResume && !text.startsWith("The live preview crashed")) {
+      lastBuildIntentRef.current = text;
+    }
 
     setLoading(true);
     const controller = new AbortController();
     abortRef.current = controller;
+    const newFiles: ProjectFile[] = [];
+    let statusLog = "";
 
     try {
       const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode });
@@ -350,8 +391,7 @@ Keep the original app idea and continue from the next unfinished file.`;
       };
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, statusMsg] } : prev));
 
-      const newFiles: ProjectFile[] = [];
-      let statusLog = statusMsg.content + "\n\n";
+      statusLog = statusMsg.content + "\n\n";
       const updateStatus = (line: string) => {
         statusLog += line + "\n";
         setProject((prev) =>
@@ -429,7 +469,7 @@ Keep the original app idea and continue from the next unfinished file.`;
             const autoContinueCount = (window as any).__autoContinueCount ?? 0;
             if (isResumable && autoContinueCount < 5) {
               (window as any).__autoContinueCount = autoContinueCount + 1;
-              const resumeMsg = hasProgress ? "continue" : text;
+              const resumeMsg = hasProgress ? buildAutoResumePrompt(text, statusLog, newFiles) : text;
               updateStatus(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
               setTimeout(() => handleSend(resumeMsg), 1500);
             } else {
@@ -483,7 +523,7 @@ Keep the original app idea and continue from the next unfinished file.`;
         if (autoContinueCount < 5 && navigator.onLine) {
           (window as any).__autoContinueCount = autoContinueCount + 1;
           toast.info(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
-          setTimeout(() => handleSend(hasProgress ? "continue" : text), 1500);
+          setTimeout(() => handleSend(hasProgress ? buildAutoResumePrompt(text, statusLog, newFiles) : text), 1500);
         } else {
           (window as any).__autoContinueCount = 0;
           toast.error(e.message || "AI request failed", {
