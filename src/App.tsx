@@ -12,6 +12,7 @@ import { PageTransition } from "./components/motion/PageTransition";
 import { useViewportHeight } from "./hooks/useViewportHeight";
 import { BuilderSkeleton } from "./components/builder/Skeletons";
 import { MaintenanceGate } from "./components/MaintenanceGate";
+import { Logo } from "./components/Logo";
 
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 const Projects = lazy(() => import("./pages/Dashboard.tsx")); // formerly /dashboard, now /projects
@@ -30,17 +31,31 @@ const ViewportSetup = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+// Lightweight fallback for most routes — instant, no heavy gradients/animations.
 const RouteLoading = () => (
   <div className="min-h-[100dvh] grid place-items-center bg-background">
-    <BuilderSkeleton />
+    <div className="flex flex-col items-center gap-3 opacity-80">
+      <Logo size="sm" />
+      <div className="h-1 w-24 rounded-full bg-muted overflow-hidden">
+        <div className="h-full w-1/2 bg-primary animate-[shimmer_1.2s_linear_infinite]" />
+      </div>
+    </div>
   </div>
 );
+
+// Heavy branded fallback — only for the Builder route (Monaco etc.)
+const BuilderLoading = () => <BuilderSkeleton />;
 
 // Legacy redirect: /builder/:id → /dashboard/:id (and /builder → /dashboard).
 const BuilderRedirect = () => {
   const { id } = useParams();
   return <Navigate to={id ? `/dashboard/${id}` : "/dashboard"} replace />;
 };
+
+// Wraps a lazy element in its own Suspense boundary so siblings don't share a heavy fallback.
+const Lazy = ({ children, heavy = false }: { children: React.ReactNode; heavy?: boolean }) => (
+  <Suspense fallback={heavy ? <BuilderLoading /> : <RouteLoading />}>{children}</Suspense>
+);
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -52,35 +67,33 @@ const App = () => (
           <ViewportSetup>
           <PageTransition>
             <MaintenanceGate>
-            <Suspense fallback={<RouteLoading />}>
               <Routes>
                 <Route path="/" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
 
-                {/* Dashboard = the AI chat workspace (formerly /builder) */}
-                <Route path="/dashboard" element={<Builder />} />
-                <Route path="/dashboard/:id" element={<Builder />} />
+                {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
+                <Route path="/dashboard" element={<Lazy heavy><Builder /></Lazy>} />
+                <Route path="/dashboard/:id" element={<Lazy heavy><Builder /></Lazy>} />
 
                 {/* Projects = the project list (formerly /dashboard) */}
-                <Route path="/projects" element={<Projects />} />
+                <Route path="/projects" element={<Lazy><Projects /></Lazy>} />
 
-                <Route path="/profile" element={<Profile />} />
-                <Route path="/shop" element={<Shop />} />
+                <Route path="/profile" element={<Lazy><Profile /></Lazy>} />
+                <Route path="/shop" element={<Lazy><Shop /></Lazy>} />
 
                 {/* Admin = main admin control center (formerly /admin/shop) */}
-                <Route path="/admin" element={<Admin />} />
-                <Route path="/admin/activity" element={<AdminActivity />} />
+                <Route path="/admin" element={<Lazy><Admin /></Lazy>} />
+                <Route path="/admin/activity" element={<Lazy><AdminActivity /></Lazy>} />
 
-                <Route path="/support" element={<Support />} />
+                <Route path="/support" element={<Lazy><Support /></Lazy>} />
 
                 {/* ── Legacy redirects (keep old links/bookmarks/notifications working) ── */}
                 <Route path="/builder" element={<BuilderRedirect />} />
                 <Route path="/builder/:id" element={<BuilderRedirect />} />
                 <Route path="/admin/shop" element={<Navigate to="/admin" replace />} />
 
-                <Route path="*" element={<NotFound />} />
+                <Route path="*" element={<Lazy><NotFound /></Lazy>} />
               </Routes>
-            </Suspense>
             </MaintenanceGate>
           </PageTransition>
           </ViewportSetup>
