@@ -31,17 +31,31 @@ const ViewportSetup = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+// Lightweight fallback for most routes — instant, no heavy gradients/animations.
 const RouteLoading = () => (
   <div className="min-h-[100dvh] grid place-items-center bg-background">
-    <BuilderSkeleton />
+    <div className="flex flex-col items-center gap-3 opacity-80">
+      <Logo className="size-8 animate-pulse" />
+      <div className="h-1 w-24 rounded-full bg-muted overflow-hidden">
+        <div className="h-full w-1/2 bg-primary animate-[shimmer_1.2s_linear_infinite]" />
+      </div>
+    </div>
   </div>
 );
+
+// Heavy branded fallback — only for the Builder route (Monaco etc.)
+const BuilderLoading = () => <BuilderSkeleton />;
 
 // Legacy redirect: /builder/:id → /dashboard/:id (and /builder → /dashboard).
 const BuilderRedirect = () => {
   const { id } = useParams();
   return <Navigate to={id ? `/dashboard/${id}` : "/dashboard"} replace />;
 };
+
+// Wraps a lazy element in its own Suspense boundary so siblings don't share a heavy fallback.
+const Lazy = ({ children, heavy = false }: { children: React.ReactNode; heavy?: boolean }) => (
+  <Suspense fallback={heavy ? <BuilderLoading /> : <RouteLoading />}>{children}</Suspense>
+);
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
