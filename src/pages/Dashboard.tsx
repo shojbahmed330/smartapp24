@@ -30,6 +30,12 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const { user, loading, signOut } = useAuth();
 
+  // Show a fresh, randomized subset of templates every page load.
+  const featuredTemplates = useMemo(() => {
+    const shuffled = [...TEMPLATES].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, 4);
+  }, []);
+
   useEffect(() => {
     if (!loading && !user) navigate("/auth", { replace: true });
   }, [user, loading, navigate]);
