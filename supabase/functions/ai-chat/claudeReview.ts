@@ -5,7 +5,7 @@
 // caller can fall back to its existing retry logic.
 
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
-const REVIEW_MODEL = "anthropic/claude-3.5-sonnet";
+const REVIEW_MODEL = "anthropic/claude-sonnet-4.6";
 
 const SYSTEM_PROMPT = `You are an expert React + TypeScript + Vite mobile app code reviewer.
 You receive a single TSX/TS file that FAILED automated validation, plus the validator's error.
