@@ -480,10 +480,15 @@ Keep the original app idea and continue from the next unfinished file.`;
     }
   };
 
-  // No project id in the URL → show the picker so the user can choose one
-  // (or back out to the dashboard). This is the landing screen after login.
+  // No project id in the URL → auto-create effect (above) is creating one;
+  // show a brief loader until the redirect lands us on /dashboard/:newId.
   if (!id) {
-    return <BuilderProjectPicker />;
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
+        <div className="size-2 rounded-full bg-primary animate-pulse" />
+        Preparing workspace…
+      </div>
+    );
   }
 
   if (!project) {
