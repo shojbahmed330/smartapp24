@@ -81,6 +81,17 @@ export const deleteProject = async (id: string): Promise<void> => {
   if (error) throw error;
 };
 
+export const updateProject = async (
+  id: string,
+  patch: { name?: string; description?: string }
+): Promise<void> => {
+  const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.name !== undefined) update.name = patch.name;
+  if (patch.description !== undefined) update.description = patch.description;
+  const { error } = await supabase.from("projects").update(update).eq("id", id);
+  if (error) throw error;
+};
+
 export const loadProject = async (id: string): Promise<Project | null> => {
   const [{ data: p }, { data: msgs }, { data: files }, { data: plan }] = await Promise.all([
     supabase.from("projects").select("*").eq("id", id).maybeSingle(),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare } from "lucide-react";
+import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare, FolderOpen } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
@@ -516,10 +516,10 @@ Keep the original app idea and continue from the next unfinished file.`;
       >
         <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
           <Link
-            to="/dashboard"
+            to="/projects"
             className="text-[hsl(var(--foreground-muted))] hover:text-foreground p-1.5 rounded-md hover:bg-[hsl(0_0%_100%/0.06)] transition-colors shrink-0"
             aria-label="Back to projects"
-            title="Switch project"
+            title="Back to all projects"
           >
             <ArrowLeft size={16} />
           </Link>
@@ -527,6 +527,15 @@ Keep the original app idea and continue from the next unfinished file.`;
             <Logo size="sm" />
             <div className="h-4 w-px bg-[hsl(0_0%_100%/0.08)] mx-1" />
           </div>
+          <Link
+            to="/projects"
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors shrink-0 text-[12px] font-medium"
+            aria-label="All projects"
+            title="All projects"
+          >
+            <FolderOpen size={14} />
+            <span className="hidden sm:inline">Projects</span>
+          </Link>
           <div className="text-[13px] md:text-sm font-medium truncate flex-1 md:max-w-[200px] md:flex-initial text-foreground">
             {project.name}
           </div>
