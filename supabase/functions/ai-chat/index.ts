@@ -1646,10 +1646,12 @@ RULES:
           // (m) Repair model — Claude Sonnet 4.6 is far better at surgical patches
           // and understanding cascade errors than Grok. Grok only writes the first draft.
           let currentModel = REPAIR_MODEL;
-          const MAX_PATCH = 2;
-          // (Layer 3) Reduced from 2 → 1. After one failed full rewrite we stop
-          // burning tokens and drop in the smart informative stub instead.
-          const MAX_REWRITE = 1;
+          // Increased per user request: more chances to fix all errors in a file.
+          // Each attempt the AI sees the FULL list of remaining errors, so it tries
+          // to fix all of them at once — but new errors introduced by a fix get
+          // re-reported in the next round.
+          const MAX_PATCH = 4;
+          const MAX_REWRITE = 3;
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
             // (Layer 1) Before burning AI tokens on a retry, try local repair again.

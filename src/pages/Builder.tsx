@@ -421,14 +421,17 @@ Keep the original app idea and continue from the next unfinished file.`;
             }
           } else if (event.type === "error") {
             updateStatus(`❌ ${event.message}`);
-            // Auto-continue on mid-stream disconnects (up to 3 times) so the user
+            // Auto-continue on mid-stream disconnects (up to 5 times) so the user
             // doesn't have to type "continue" every time the edge function closes early.
-            const isResumable = /closed the connection|Connection dropped|Connection failed/i.test(event.message);
+            // Broadened pattern: also catches rate-limit, 5xx, timeouts, network errors.
+            const isResumable = /closed the connection|Connection dropped|Connection failed|network|timeout|fetch failed|AI request failed|rate limit|502|503|504|ECONN/i.test(event.message);
+            const hasProgress = workingProject.files.length > 0 || newFiles.length > 0;
             const autoContinueCount = (window as any).__autoContinueCount ?? 0;
-            if (isResumable && workingProject.files.length > 0 && autoContinueCount < 3) {
+            if (isResumable && autoContinueCount < 5) {
               (window as any).__autoContinueCount = autoContinueCount + 1;
-              updateStatus(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/3)…`);
-              setTimeout(() => handleSend("continue"), 1200);
+              const resumeMsg = hasProgress ? "continue" : text;
+              updateStatus(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
+              setTimeout(() => handleSend(resumeMsg), 1500);
             } else {
               (window as any).__autoContinueCount = 0;
               toast.error(event.message);
