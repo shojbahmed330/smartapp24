@@ -786,6 +786,65 @@ export type Database = {
           },
         ]
       }
+      project_supabase_links: {
+        Row: {
+          anon_key_encrypted: string | null
+          api_url: string | null
+          created_at: string
+          id: string
+          project_id: string
+          schema_cache: Json
+          schema_cached_at: string | null
+          service_role_key_encrypted: string | null
+          supabase_org_id: string | null
+          supabase_project_name: string
+          supabase_project_ref: string
+          supabase_region: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          anon_key_encrypted?: string | null
+          api_url?: string | null
+          created_at?: string
+          id?: string
+          project_id: string
+          schema_cache?: Json
+          schema_cached_at?: string | null
+          service_role_key_encrypted?: string | null
+          supabase_org_id?: string | null
+          supabase_project_name?: string
+          supabase_project_ref: string
+          supabase_region?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          anon_key_encrypted?: string | null
+          api_url?: string | null
+          created_at?: string
+          id?: string
+          project_id?: string
+          schema_cache?: Json
+          schema_cached_at?: string | null
+          service_role_key_encrypted?: string | null
+          supabase_org_id?: string | null
+          supabase_project_name?: string
+          supabase_project_ref?: string
+          supabase_region?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_supabase_links_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           created_at: string
@@ -910,6 +969,53 @@ export type Database = {
             columns: ["promo_id"]
             isOneToOne: false
             referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      supabase_operation_logs: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          id: string
+          metadata: Json | null
+          operation: string
+          project_id: string | null
+          request_summary: string
+          status: string
+          supabase_project_ref: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          metadata?: Json | null
+          operation: string
+          project_id?: string | null
+          request_summary?: string
+          status?: string
+          supabase_project_ref?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          metadata?: Json | null
+          operation?: string
+          project_id?: string | null
+          request_summary?: string
+          status?: string
+          supabase_project_ref?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supabase_operation_logs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
             referencedColumns: ["id"]
           },
         ]
@@ -1065,6 +1171,54 @@ export type Database = {
           created_at?: string
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_supabase_connections: {
+        Row: {
+          access_token_encrypted: string
+          connected_at: string
+          created_at: string
+          id: string
+          last_refreshed_at: string
+          refresh_token_encrypted: string
+          revoked: boolean
+          scopes: string[]
+          supabase_email: string | null
+          supabase_user_id: string | null
+          token_expires_at: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token_encrypted: string
+          connected_at?: string
+          created_at?: string
+          id?: string
+          last_refreshed_at?: string
+          refresh_token_encrypted: string
+          revoked?: boolean
+          scopes?: string[]
+          supabase_email?: string | null
+          supabase_user_id?: string | null
+          token_expires_at: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token_encrypted?: string
+          connected_at?: string
+          created_at?: string
+          id?: string
+          last_refreshed_at?: string
+          refresh_token_encrypted?: string
+          revoked?: boolean
+          scopes?: string[]
+          supabase_email?: string | null
+          supabase_user_id?: string | null
+          token_expires_at?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
