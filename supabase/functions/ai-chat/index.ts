@@ -911,6 +911,7 @@ async function handleGenerateStream(
     async start(controller) {
       const enc = new TextEncoder();
       const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
+      let supabaseCtx = supabaseCtxIn;
 
       // ═══ PRE-FLIGHT: auto-create missing tables on user's Supabase ═══
       // If Supabase is connected, ask a small LLM step whether new tables/policies
