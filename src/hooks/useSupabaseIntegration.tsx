@@ -70,8 +70,12 @@ export const useSupabaseIntegration = (projectId?: string) => {
   }, [refresh]);
 
   const startConnect = async (returnTo: string) => {
+    const normalizedReturnTo = /^https?:\/\//i.test(returnTo)
+      ? returnTo
+      : `${window.location.origin}${returnTo.startsWith("/") ? returnTo : `/${returnTo}`}`;
+
     const { data, error } = await supabase.functions.invoke("supabase-oauth-start", {
-      body: { return_to: returnTo },
+      body: { return_to: normalizedReturnTo },
     });
     if (error) throw error;
     if (!data?.url) throw new Error("Failed to start OAuth");
