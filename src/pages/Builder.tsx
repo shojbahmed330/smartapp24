@@ -114,6 +114,9 @@ const Builder = () => {
   // The pending question text — we wrap the user's answer with it so the
   // LLM clearly sees which question is being answered.
   const agentPendingQuestionRef = useRef<string>("");
+  // Tracks which chat mode the pending question came from ("agent" | "build")
+  // so submitAgentAnswer knows whether to call handleAgent or handleSend.
+  const pendingQuestionModeRef = useRef<"agent" | "build">("agent");
   const agentRunningRef = useRef(false);
   const network = useNetworkStatus();
   const healAttemptsRef = useRef(0);
