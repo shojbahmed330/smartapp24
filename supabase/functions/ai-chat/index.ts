@@ -350,7 +350,7 @@ The user runs this app inside a platform that can connect their own Supabase pro
 // (todo, chat, calculator, etc.) while making dashboard requests dramatically
 // better when they DO appear.
 const DASHBOARD_TRIGGER_RE =
-  /\b(dashboard|admin\s*panel|admin\s*page|analytics|kpi|stat\s*cards?|metrics?\s*page|reports?\s*page|charts?\s*page|data\s*table|users?\s*management|orders?\s*management|sales\s*page|revenue|leaderboard|cms|control\s*panel|backoffice|back-office|monitoring|insights?\s*page)\b|ড্যাশবোর্ড|এডমিন|অ্যাডমিন|এনালিটিক্স|চার্ট|রিপোর্ট/i;
+  /\b(dashboard|admin\s*panel|admin\s*page|admin\s*route|admin\s*area|analytics|kpi|stat\s*cards?|metrics?\s*page|reports?\s*page|charts?\s*page|data\s*table|users?\s*management|orders?\s*management|sales\s*page|revenue|leaderboard|cms|control\s*panel|backoffice|back-office|monitoring|insights?\s*page|moderator|role[-\s]*based|protected\s*route)\b|\/admin(?:\b|\/)|\/dashboard(?:\b|\/)|ড্যাশবোর্ড|এডমিন|অ্যাডমিন|এনালিটিক্স|চার্ট|রিপোর্ট/i;
 
 function needsDashboardRules(userMessage: string): boolean {
   if (!userMessage) return false;
