@@ -520,19 +520,48 @@ async function buildSupabaseContext(projectId: string | null, authHeader: string
       return `\nSUPABASE CONTEXT: not connected.\nThe user has NOT linked a Supabase project to this app. Follow rule 2 of the DATABASE RULES (mock + connect-banner).\n`;
     }
     const tables = link?.schema_cache?.tables ?? [];
+
+    // ---- Identify "large" tables from schema cache (rows >= 1000) so the AI
+    //      can apply pagination + indexing rules automatically.
+    const LARGE_THRESHOLD = 1000;
+    const HUGE_THRESHOLD = 10_000;
+    const largeTables: Array<{ name: string; rows: number; tier: "large" | "huge" }> = [];
+    for (const t of tables) {
+      const rows = Number(t?.rows ?? t?.row_count ?? t?.estimated_row_count ?? 0) || 0;
+      if (rows >= HUGE_THRESHOLD) largeTables.push({ name: `${t.schema}.${t.name}`, rows, tier: "huge" });
+      else if (rows >= LARGE_THRESHOLD) largeTables.push({ name: `${t.schema}.${t.name}`, rows, tier: "large" });
+    }
+
     const tableSummary = tables.length === 0
       ? "(no tables yet — empty database)"
       : tables.slice(0, 25).map((t: any) => {
           const cols = (t.columns ?? []).slice(0, 12).map((c: any) => `${c.name}:${c.type}${c.nullable ? "?" : ""}`).join(", ");
-          return `  • ${t.schema}.${t.name}(${cols})`;
+          const rows = Number(t?.rows ?? t?.row_count ?? t?.estimated_row_count ?? 0) || 0;
+          const sizeTag = rows >= HUGE_THRESHOLD ? `  [⚠️ HUGE ~${rows.toLocaleString()} rows]`
+                       : rows >= LARGE_THRESHOLD ? `  [⚠️ LARGE ~${rows.toLocaleString()} rows]`
+                       : rows > 0 ? `  [~${rows} rows]` : "";
+          return `  • ${t.schema}.${t.name}(${cols})${sizeTag}`;
         }).join("\n");
+
+    const largeTableBlock = largeTables.length === 0 ? "" : `
+
+⚠️ LARGE TABLES DETECTED — apply QUERY OPTIMIZATION RULES strictly:
+${largeTables.map(t => `  • ${t.name} (~${t.rows.toLocaleString()} rows, ${t.tier})`).join("\n")}
+For these tables you MUST:
+  1. Use \`.range(from, to)\` pagination (default page size 25, never fetch >100 rows in one call).
+  2. Always pair list queries with \`.order(...)\` on an indexed column (id / created_at / primary key).
+  3. If filtering or sorting by a column that has no index yet, emit a \`\`\`sql\`\`\` block to add one:
+     \`CREATE INDEX IF NOT EXISTS idx_<table>_<col> ON public.<table>(<col>);\`
+  4. NEVER do \`select('*')\` for aggregates — emit a \`SECURITY DEFINER\` SQL function that returns the totals/counts and call it via \`supabase.rpc('fn_name')\`.
+`;
+
     return `\nSUPABASE CONTEXT: CONNECTED ✅
 Project: ${link.supabase_project_name || link.supabase_project_ref}
 SUPABASE_URL = "${link.api_url || ""}"
 SUPABASE_ANON_KEY: ask the user to copy from their Supabase dashboard → Settings → API (publishable anon key). For the generated code, use the literal placeholder string \`__SUPABASE_ANON_KEY__\` in /src/lib/supabase.ts and tell the user in chat to replace it once.
 Existing tables (use these — do NOT invent names):
 ${tableSummary}
-
+${largeTableBlock}
 Follow rule 3 of the DATABASE RULES. Use the tables above; for anything missing, emit a \`\`\`sql block at the top of your reply and the platform will auto-run it (subject to safety guards).
 `;
   } catch (_e) {
