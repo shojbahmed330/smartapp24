@@ -1630,6 +1630,7 @@ Do NOT add any explanation before or after.`;
 
 ${MOBILE_RULES}
 ${DATABASE_RULES}
+${needsDashboardRules(userMessage) ? DASHBOARD_RULES : ""}
 ${supabaseCtx}
 
 User request: ${userMessage}
