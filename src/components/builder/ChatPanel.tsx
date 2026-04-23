@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { RotateCcw, AlertCircle, Sparkles } from "lucide-react";
+import { RotateCcw, AlertCircle, Sparkles, Clock } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
@@ -11,6 +11,7 @@ import { type FileChange } from "./FileDiffCard";
 import { AgentTimeline, type TimelineStep } from "./AgentTimeline";
 import { QuestionCard } from "./QuestionCard";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
 export type SendPayload = { text: string; mode: ChatMode; attachments: Attachment[] };
 
@@ -37,6 +38,9 @@ type Props = {
     allowOther?: boolean;
   } | null;
   onAgentAnswer?: (answer: string) => void;
+  // Pre-filled retry state when an answer submission failed.
+  agentAnswerError?: { answer: string; message: string } | null;
+  onRetryAgentAnswer?: () => void;
 };
 
 // Extract file paths mentioned in an assistant message.
@@ -74,9 +78,13 @@ export const ChatPanel = ({
   agentSteps = [],
   agentQuestion = null,
   onAgentAnswer,
+  agentAnswerError,
+  onRetryAgentAnswer,
 }: Props) => {
   const [input, setInput] = useState("");
+  const [idleTooLong, setIdleTooLong] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const questionAnchorRef = useRef<HTMLDivElement>(null);
 
   const isFirst = useMemo(
     () => messages.filter((m) => m.role === "user").length === 0,
@@ -93,6 +101,28 @@ export const ChatPanel = ({
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, loading]);
+
+  // Idle/timeout detection: if a question stays unanswered for 5 minutes,
+  // surface a "Still there?" banner so the user knows the agent is paused
+  // and can resume by jumping to the question.
+  useEffect(() => {
+    setIdleTooLong(false);
+    if (!agentQuestion) return;
+    const t = setTimeout(() => setIdleTooLong(true), 5 * 60 * 1000);
+    return () => clearTimeout(t);
+  }, [agentQuestion?.id]);
+
+  const focusPendingQuestion = () => {
+    setIdleTooLong(false);
+    questionAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // Move keyboard focus into the question's first option for instant a11y nav.
+    setTimeout(() => {
+      const radio = questionAnchorRef.current?.querySelector<HTMLElement>(
+        '[role="radio"]',
+      );
+      radio?.focus();
+    }, 250);
+  };
 
   const handleSubmit = (payload: SendPayload) => {
     if ((!payload.text && payload.attachments.length === 0) || loading) return;
@@ -148,6 +178,7 @@ export const ChatPanel = ({
             injected inline at the end so the conversation flows naturally. */}
         {(agentSteps.length > 0 || (agentQuestion && onAgentAnswer)) && (
           <motion.div
+            ref={questionAnchorRef}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18 }}
@@ -166,6 +197,8 @@ export const ChatPanel = ({
                     options={agentQuestion.options}
                     allowOther={agentQuestion.allowOther}
                     onAnswer={onAgentAnswer}
+                    lastError={agentAnswerError}
+                    onRetry={onRetryAgentAnswer}
                   />
                 ) : undefined
               }
@@ -188,6 +221,39 @@ export const ChatPanel = ({
           </motion.div>
         )}
       </div>
+
+      {/* Idle banner — surfaces after the agent has been waiting on a question
+          for 5+ minutes so the user can quickly jump back to it. */}
+      <AnimatePresence>
+        {idleTooLong && agentQuestion && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18 }}
+            className={cn(
+              "mx-3 mb-2 flex items-center gap-2 rounded-lg border border-primary/40",
+              "bg-primary/10 px-3 py-2 text-[12.5px] text-foreground",
+            )}
+            role="status"
+          >
+            <Clock className="size-4 shrink-0 text-primary" aria-hidden />
+            <span className="flex-1 truncate">
+              Agent is waiting on your answer.
+            </span>
+            <button
+              onClick={focusPendingQuestion}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md bg-primary/20 hover:bg-primary/30",
+                "px-2.5 py-1 font-medium min-h-[32px] transition-colors text-primary",
+              )}
+            >
+              <RotateCcw className="size-3.5" aria-hidden />
+              Resume
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Retry banner — appears when the last AI request failed (network or server). */}
       <AnimatePresence>
