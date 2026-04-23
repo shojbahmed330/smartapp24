@@ -285,8 +285,95 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
      • /capacitor.config.ts
    - The build pipeline ships with a fixed Vite + React + Tailwind + Capacitor scaffold. main.tsx already imports App from './App' and mounts it. index.html already loads /src/main.tsx. DO NOT recreate them.
    - Tailwind utility classes work normally (already configured via tailwind.config.js). Use them freely. Do NOT add <script src="https://cdn.tailwindcss.com"> — that breaks production builds.
-   - If you previously wrote any of the forbidden files into the project, OMIT them from your file list this time. The scaffold version will be used instead.
+    - If you previously wrote any of the forbidden files into the project, OMIT them from your file list this time. The scaffold version will be used instead.
 `;
+
+// ═══ DATABASE / SUPABASE RULES ═══
+// Appended after MOBILE_RULES on every system prompt. Tells the model when it
+// may use @supabase/supabase-js and how to handle missing connections.
+const DATABASE_RULES = `
+═══ DATABASE & PERSISTENCE RULES (read carefully) ═══
+
+The user runs this app inside a platform that can connect their own Supabase project. Whether Supabase is connected RIGHT NOW is provided in the SUPABASE CONTEXT block below. Follow these rules exactly:
+
+1. NEEDS-DATABASE DETECTION — first decide whether the requested feature genuinely needs a real database (data must persist across reloads / be shared between users / be queryable). Examples that NEED a database: user accounts with login that survives reload, social feed with posts from other users, multi-device sync, admin dashboards, persistent orders/bookings/messages. Examples that DO NOT need one: calculator, timer, single-user notes app, offline tools, demos, prototypes — for these always use useState / localStorage and never mention Supabase.
+
+2. WHEN A DATABASE IS NEEDED **AND SUPABASE IS NOT CONNECTED**:
+   - Build the feature with localStorage + useState as a working mock so the preview is fully usable.
+   - In the UI, render a small, friendly banner / card on the relevant screen telling the user (in their language when possible) something like: "এই feature এ data save রাখতে হলে আপনার Supabase connect করতে হবে। উপরের 'Cloud' tab এ গিয়ে 'Connect Supabase' button এ click করুন।" / "To persist data for this feature, connect your Supabase project from the Cloud tab in the top-right of the builder."
+   - Do NOT import @supabase/supabase-js. Do NOT write any SQL. The mock must keep working on its own.
+
+3. WHEN A DATABASE IS NEEDED **AND SUPABASE IS CONNECTED** (SUPABASE CONTEXT shows api_url + anon key + schema):
+   - You MAY import \`createClient\` from \`@supabase/supabase-js\` and use it in a small helper file like \`/src/lib/supabase.ts\`:
+     \`\`\`ts
+     import { createClient } from '@supabase/supabase-js';
+     export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+     \`\`\`
+     Hard-code SUPABASE_URL and SUPABASE_ANON_KEY from the SUPABASE CONTEXT block (the anon key is safe to ship in client code — it is gated by RLS).
+   - Use ONLY tables that already exist in the schema cache. Match column names exactly. Respect nullable / default values when inserting.
+   - For auth-bound tables, ALWAYS pass the current user id (\`(await supabase.auth.getUser()).data.user?.id\`) on insert when there is a \`user_id\` column, otherwise RLS will reject the insert.
+   - Wrap every query in try/catch and show a friendly error in the UI on failure. Never let a Supabase error crash a screen.
+   - If the requested feature needs tables / columns / RLS policies that DO NOT exist in the schema cache, do NOT silently skip them. Instead, in the chat reply (and as a comment at the top of the relevant file) provide a SQL snippet the user can paste into the Supabase SQL Editor, like:
+     \`\`\`sql
+     -- Run this in your Supabase SQL Editor to enable the "posts" feature:
+     CREATE TABLE public.posts (
+       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+       user_id uuid NOT NULL,
+       title text NOT NULL,
+       created_at timestamptz NOT NULL DEFAULT now()
+     );
+     ALTER TABLE public.posts ENABLE ROW LEVEL SECURITY;
+     CREATE POLICY "Users manage own posts" ON public.posts
+       FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+     \`\`\`
+     Until the user runs that SQL, fall back to a localStorage mock for that specific feature so the preview never breaks.
+   - You DO NOT have permission to run SQL or migrations directly on the user's Supabase project. Always hand the SQL to the user and ask them to run it.
+
+4. NEVER hard-code a service_role key or any other secret. Anon key only.
+5. NEVER invent table names. If the schema cache is empty, treat the project as "no useful tables yet" and follow rule 3's SQL-snippet path.
+═══ END DATABASE & PERSISTENCE RULES ═══
+`;
+
+// Build a per-request SUPABASE CONTEXT block describing the user's linked project (if any).
+async function buildSupabaseContext(projectId: string | null, authHeader: string | null): Promise<string> {
+  if (!projectId || !authHeader) {
+    return `\nSUPABASE CONTEXT: not connected.\nThe user has NOT linked a Supabase project to this app. Follow rule 2 of the DATABASE RULES (mock + connect-banner).\n`;
+  }
+  try {
+    const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+    const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return `\nSUPABASE CONTEXT: unavailable.\n`;
+    const r = await fetch(
+      `${SUPABASE_URL}/rest/v1/project_supabase_links?project_id=eq.${projectId}&select=supabase_project_ref,supabase_project_name,api_url,schema_cache`,
+      { headers: { apikey: SUPABASE_ANON_KEY, Authorization: authHeader } },
+    );
+    if (!r.ok) return `\nSUPABASE CONTEXT: not connected (lookup failed).\n`;
+    const rows = await r.json();
+    const link = Array.isArray(rows) ? rows[0] : null;
+    if (!link) {
+      return `\nSUPABASE CONTEXT: not connected.\nThe user has NOT linked a Supabase project to this app. Follow rule 2 of the DATABASE RULES (mock + connect-banner).\n`;
+    }
+    const tables = link?.schema_cache?.tables ?? [];
+    const tableSummary = tables.length === 0
+      ? "(no tables yet — empty database)"
+      : tables.slice(0, 25).map((t: any) => {
+          const cols = (t.columns ?? []).slice(0, 12).map((c: any) => `${c.name}:${c.type}${c.nullable ? "?" : ""}`).join(", ");
+          return `  • ${t.schema}.${t.name}(${cols})`;
+        }).join("\n");
+    return `\nSUPABASE CONTEXT: CONNECTED ✅
+Project: ${link.supabase_project_name || link.supabase_project_ref}
+SUPABASE_URL = "${link.api_url || ""}"
+SUPABASE_ANON_KEY: ask the user to copy from their Supabase dashboard → Settings → API (publishable anon key). For the generated code, use the literal placeholder string \`__SUPABASE_ANON_KEY__\` in /src/lib/supabase.ts and tell the user in chat to replace it once.
+Existing tables (use these — do NOT invent names):
+${tableSummary}
+
+Follow rule 3 of the DATABASE RULES. Use only tables listed above; for anything missing, hand the user a SQL snippet.
+`;
+  } catch (_e) {
+    return `\nSUPABASE CONTEXT: unavailable (lookup error).\n`;
+  }
+}
+
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
 const FILE_LIST_TOOL = {
