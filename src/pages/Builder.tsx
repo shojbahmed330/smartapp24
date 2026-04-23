@@ -94,6 +94,15 @@ const Builder = () => {
     allowOther?: boolean;
   } | null>(null);
   const agentHistoryRef = useRef<AgentMessage[]>([]);
+  // Full OpenAI-format conversation echoed by the backend on `paused`.
+  // Round-tripped verbatim on resume so tool_call_ids stay intact.
+  const agentResumedHistoryRef = useRef<any[]>([]);
+  // The original user message that started the current agent run — needed
+  // so multi-question chains keep the same logical "task" thread.
+  const agentOriginalMessageRef = useRef<string>("");
+  // The pending question text — we wrap the user's answer with it so the
+  // LLM clearly sees which question is being answered.
+  const agentPendingQuestionRef = useRef<string>("");
   const agentRunningRef = useRef(false);
   const network = useNetworkStatus();
   const healAttemptsRef = useRef(0);
@@ -424,19 +433,50 @@ Keep the original app idea and continue from the next unfinished file.`;
       }
     }
 
+    // ─── Build the message we send to the agent ───
+    // FRESH turn: send the user's text as-is, reset all resume state.
+    // RESUME after ask_user: wrap the answer so the LLM unambiguously sees
+    // which question it's answering, and replay the prior conversation
+    // (with all tool_call_ids intact) via resumedHistory.
+    let agentMessage = text;
+    let resumedHistory: any[] = [];
+
     if (!isResumeAnswer) {
+      console.log("[agent] FRESH start —", text.slice(0, 80));
+      agentOriginalMessageRef.current = text;
+      agentPendingQuestionRef.current = "";
+      agentResumedHistoryRef.current = [];
+      agentHistoryRef.current = [];
+      setAgentSteps([]);
       try {
-        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
-        setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+        const userMsg = await addMessage(workingProject.id, {
+          role: "user",
+          content: text,
+          mode: "chat",
+        });
+        setProject((prev) =>
+          prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev,
+        );
       } catch {
         /* persistence failure shouldn't block the agent */
       }
-      setAgentSteps([]);
-      agentHistoryRef.current = [];
     } else {
+      const q = agentPendingQuestionRef.current || "previous question";
+      agentMessage = `[Answer to "${q}"]: ${text}`;
+      resumedHistory = agentResumedHistoryRef.current;
+      console.log(
+        `[agent] RESUME with answer="${text}" (replaying ${resumedHistory.length} msgs)`,
+      );
+      // Persist a friendly version of the user's answer in chat history.
       try {
-        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
-        setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+        const userMsg = await addMessage(workingProject.id, {
+          role: "user",
+          content: text,
+          mode: "chat",
+        });
+        setProject((prev) =>
+          prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev,
+        );
       } catch {
         /* ignore */
       }
@@ -456,16 +496,19 @@ Keep the original app idea and continue from the next unfinished file.`;
       await runAgent(
         {
           projectId: workingProject.id,
-          message: text,
+          message: agentMessage,
           history: agentHistoryRef.current,
+          resumedHistory,
         },
         (event) => {
           if (event.type === "thinking" && event.text) {
+            console.log("[agent] thinking:", event.text.slice(0, 120));
             setAgentSteps((prev) => [
               ...prev,
               { kind: "thinking", id: `t-${prev.length}`, text: event.text },
             ]);
           } else if (event.type === "tool_call") {
+            console.log("[agent] tool_call:", event.name, event.args);
             setAgentSteps((prev) => {
               toolIndex.set(event.id, prev.length);
               return [
@@ -477,6 +520,7 @@ Keep the original app idea and continue from the next unfinished file.`;
             const idx = toolIndex.get(event.id);
             if (idx === undefined) return;
             const ok = !(event.result && event.result.error);
+            console.log("[agent] tool_result:", event.name, ok ? "ok" : "ERROR", event.result);
             setAgentSteps((prev) => {
               const next = [...prev];
               const step = next[idx];
@@ -486,6 +530,7 @@ Keep the original app idea and continue from the next unfinished file.`;
               return next;
             });
           } else if (event.type === "file_changed") {
+            console.log("[agent] file_changed:", event.action, event.path);
             filesTouched.add(event.path);
             loadProject(workingProject.id).then((p) => {
               if (!p) return;
@@ -495,18 +540,24 @@ Keep the original app idea and continue from the next unfinished file.`;
               if (isMobile) setMobileView("code");
             });
           } else if (event.type === "ask_user") {
+            console.log("[agent] ask_user:", event.question, event.options);
+            agentPendingQuestionRef.current = event.question;
             setAgentQuestion({
               id: event.id,
               question: event.question,
               options: event.options,
               allowOther: event.allow_other,
             });
-            // Save history for resume.
-            agentHistoryRef.current = [
-              ...agentHistoryRef.current,
-              { role: "user", content: text },
-            ];
+          } else if (event.type === "paused") {
+            // Capture the full history echo so the next resume call can
+            // round-trip it verbatim. Without this the LLM loses memory of
+            // its own tool_calls and starts over.
+            console.log(
+              `[agent] paused — captured ${event.history?.length ?? 0} msgs for resume`,
+            );
+            agentResumedHistoryRef.current = event.history ?? [];
           } else if (event.type === "done") {
+            console.log("[agent] done. files:", Array.from(filesTouched));
             const summary = event.summary || "Done.";
             addMessage(workingProject.id, { role: "assistant", content: summary, mode: "chat" })
               .then((saved) => {
@@ -522,9 +573,14 @@ Keep the original app idea and continue from the next unfinished file.`;
               setRightView("preview");
               if (isMobile) setMobileView("preview");
             }
+            // Clear all agent run state — next message starts fresh.
             setAgentSteps([]);
             agentHistoryRef.current = [];
+            agentResumedHistoryRef.current = [];
+            agentPendingQuestionRef.current = "";
+            agentOriginalMessageRef.current = "";
           } else if (event.type === "error") {
+            console.error("[agent] error:", event.message);
             toast.error(event.message);
             setAgentSteps((prev) => [
               ...prev,
