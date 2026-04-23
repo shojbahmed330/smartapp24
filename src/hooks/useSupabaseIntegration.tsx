@@ -86,36 +86,78 @@ export const useSupabaseIntegration = (projectId?: string) => {
 
     return new Promise<void>((resolve, reject) => {
       let settled = false;
+      let checking = false;
+      let popupClosedAt: number | null = null;
+
+      const resolveConnected = async () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        await refresh();
+        window.focus();
+        resolve();
+      };
+
+      const rejectWith = (message: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(message));
+      };
+
+      const checkConnection = async () => {
+        const { data: conn, error: connError } = await supabase
+          .from("user_supabase_connections")
+          .select("id, revoked")
+          .maybeSingle();
+
+        if (connError) return;
+        if (conn && !conn.revoked) {
+          await resolveConnected();
+          return;
+        }
+
+        if (popup.closed) {
+          popupClosedAt ??= Date.now();
+          if (Date.now() - popupClosedAt > 6000) {
+            rejectWith("Connection window closed before the app could confirm success");
+          }
+        }
+      };
+
       const cleanup = () => {
         window.removeEventListener("message", handler);
         window.clearTimeout(timeoutId);
+        window.clearInterval(pollId);
         if (!popup.closed) popup.close();
       };
 
       const handler = (ev: MessageEvent) => {
         if (settled) return;
         if (ev.data?.type === "sboauth_success") {
-          settled = true;
-          cleanup();
-          refresh()
-            .then(() => {
-              window.focus();
-              resolve();
-            })
-            .catch(reject);
+          void resolveConnected().catch((err) => {
+            rejectWith(err instanceof Error ? err.message : "OAuth refresh failed");
+          });
         } else if (ev.data?.type === "sboauth_error") {
-          settled = true;
-          cleanup();
-          reject(new Error(ev.data.message || "OAuth failed"));
+          rejectWith(ev.data.message || "OAuth failed");
         }
       };
       window.addEventListener("message", handler);
+
+      const pollId = window.setInterval(() => {
+        if (settled || checking) return;
+        checking = true;
+        void checkConnection().finally(() => {
+          checking = false;
+        });
+      }, 1200);
+
+      void checkConnection();
+
       // Timeout after 5 min
       const timeoutId = window.setTimeout(() => {
         if (settled) return;
-        settled = true;
-        cleanup();
-        reject(new Error("Connection timed out"));
+        rejectWith("Connection timed out");
       }, 5 * 60 * 1000);
     });
   };
