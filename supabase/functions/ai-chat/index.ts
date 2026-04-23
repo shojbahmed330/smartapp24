@@ -303,19 +303,22 @@ The user runs this app inside a platform that can connect their own Supabase pro
    - In the UI, render a small, friendly banner / card on the relevant screen telling the user (in their language when possible) something like: "এই feature এ data save রাখতে হলে আপনার Supabase connect করতে হবে। উপরের 'Cloud' tab এ গিয়ে 'Connect Supabase' button এ click করুন।" / "To persist data for this feature, connect your Supabase project from the Cloud tab in the top-right of the builder."
    - Do NOT import @supabase/supabase-js. Do NOT write any SQL. The mock must keep working on its own.
 
-3. WHEN A DATABASE IS NEEDED **AND SUPABASE IS CONNECTED** (SUPABASE CONTEXT shows api_url + anon key + schema):
+3. WHEN A DATABASE IS NEEDED **AND SUPABASE IS CONNECTED** (SUPABASE CONTEXT shows api_url + schema):
    - You MAY import \`createClient\` from \`@supabase/supabase-js\` and use it in a small helper file like \`/src/lib/supabase.ts\`:
      \`\`\`ts
      import { createClient } from '@supabase/supabase-js';
      export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
      \`\`\`
-     Hard-code SUPABASE_URL and SUPABASE_ANON_KEY from the SUPABASE CONTEXT block (the anon key is safe to ship in client code — it is gated by RLS).
-   - Use ONLY tables that already exist in the schema cache. Match column names exactly. Respect nullable / default values when inserting.
+     Hard-code SUPABASE_URL from the SUPABASE CONTEXT block. For SUPABASE_ANON_KEY, use the literal placeholder string \`__SUPABASE_ANON_KEY__\` and tell the user once in chat to paste their anon key from Supabase dashboard → Settings → API. The anon key is safe in client code — it is gated by RLS.
+   - Use the tables listed in the schema cache. Match column names exactly. Respect nullable / default values when inserting.
    - For auth-bound tables, ALWAYS pass the current user id (\`(await supabase.auth.getUser()).data.user?.id\`) on insert when there is a \`user_id\` column, otherwise RLS will reject the insert.
    - Wrap every query in try/catch and show a friendly error in the UI on failure. Never let a Supabase error crash a screen.
-   - If the requested feature needs tables / columns / RLS policies that DO NOT exist in the schema cache, do NOT silently skip them. Instead, in the chat reply (and as a comment at the top of the relevant file) provide a SQL snippet the user can paste into the Supabase SQL Editor, like:
+
+   ═══ AUTO-RUN SQL (NEW — you have this power) ═══
+   - If the requested feature needs tables / columns / RLS policies that do NOT exist in the schema cache, you can have the platform run SQL on the user's Supabase project AUTOMATICALLY. Just emit a fenced \`\`\`sql ... \`\`\` block at the very top of your chat reply. The platform will execute it, refresh the schema cache, and report the result back to the user. You do NOT need to ask the user to copy-paste anything.
+   - Format strictly:
      \`\`\`sql
-     -- Run this in your Supabase SQL Editor to enable the "posts" feature:
+     -- (purpose comment)
      CREATE TABLE public.posts (
        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
        user_id uuid NOT NULL,
@@ -326,11 +329,18 @@ The user runs this app inside a platform that can connect their own Supabase pro
      CREATE POLICY "Users manage own posts" ON public.posts
        FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
      \`\`\`
-     Until the user runs that SQL, fall back to a localStorage mock for that specific feature so the preview never breaks.
-   - You DO NOT have permission to run SQL or migrations directly on the user's Supabase project. Always hand the SQL to the user and ask them to run it.
+   - SAFETY GUARDS the platform enforces (you cannot bypass — write code accordingly):
+     • DROP / TRUNCATE / DELETE-without-WHERE / UPDATE-without-WHERE → blocked
+     • CREATE/ALTER USER, ROLE, EXTENSION, DATABASE → blocked
+     • Any reference to schemas \`auth\`, \`storage\`, \`realtime\`, \`vault\`, \`supabase_functions\`, \`extensions\` → blocked
+     • SECURITY DEFINER functions MUST include \`SET search_path = public\`
+   - ALWAYS for new public tables: \`ALTER TABLE … ENABLE ROW LEVEL SECURITY;\` + at least one \`CREATE POLICY\`. Otherwise users won't be able to read/write.
+   - NEVER reference \`auth.users\` as a foreign key. Use a plain \`user_id uuid NOT NULL\` column and rely on \`auth.uid()\` in policies.
+   - If the SQL is blocked by guards or fails, the platform will tell the user — they may then run it manually. Do not retry the same SQL.
+   - Generate code that ASSUMES the SQL will succeed (real Supabase calls). Do NOT mix in a localStorage fallback for the same feature when connected.
 
-4. NEVER hard-code a service_role key or any other secret. Anon key only.
-5. NEVER invent table names. If the schema cache is empty, treat the project as "no useful tables yet" and follow rule 3's SQL-snippet path.
+4. NEVER hard-code a service_role key or any other secret. Anon key placeholder only.
+5. NEVER invent table names. If the schema cache is empty, freely emit a SQL block to create the tables you need (see rule 3 auto-run).
 ═══ END DATABASE & PERSISTENCE RULES ═══
 `;
 
@@ -367,12 +377,70 @@ SUPABASE_ANON_KEY: ask the user to copy from their Supabase dashboard → Settin
 Existing tables (use these — do NOT invent names):
 ${tableSummary}
 
-Follow rule 3 of the DATABASE RULES. Use only tables listed above; for anything missing, hand the user a SQL snippet.
+Follow rule 3 of the DATABASE RULES. Use the tables above; for anything missing, emit a \`\`\`sql block at the top of your reply and the platform will auto-run it (subject to safety guards).
 `;
   } catch (_e) {
     return `\nSUPABASE CONTEXT: unavailable (lookup error).\n`;
   }
 }
+
+// Extract fenced ```sql ... ``` blocks from an AI reply.
+function extractSqlBlocks(text: string): string[] {
+  const blocks: string[] = [];
+  const re = /```sql\s*\n([\s\S]*?)```/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const sql = m[1].trim();
+    if (sql) blocks.push(sql);
+  }
+  return blocks;
+}
+
+// Auto-run SQL blocks against the user's linked Supabase project.
+// Returns a markdown report to append to the AI's chat reply.
+async function autoRunSqlBlocks(
+  blocks: string[],
+  projectId: string | null,
+  authHeader: string | null,
+): Promise<{ report: string; ranAny: boolean }> {
+  if (blocks.length === 0 || !projectId || !authHeader) {
+    return { report: "", ranAny: false };
+  }
+  const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+  if (!SUPABASE_URL) return { report: "", ranAny: false };
+
+  const lines: string[] = ["", "---", "**🛠️ Auto-running SQL on your linked Supabase project…**", ""];
+  let ranAny = false;
+  for (let i = 0; i < blocks.length; i++) {
+    const sql = blocks[i];
+    try {
+      const r = await fetch(`${SUPABASE_URL}/functions/v1/supabase-run-sql`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: authHeader,
+          apikey: Deno.env.get("SUPABASE_ANON_KEY") || "",
+        },
+        body: JSON.stringify({ project_id: projectId, sql }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (j?.ok) {
+        ranAny = true;
+        lines.push(`✅ Block ${i + 1} ran successfully. Schema cache refreshed.`);
+      } else if (j?.blocked) {
+        lines.push(`⛔ Block ${i + 1} blocked by safety guard: **${j.reason}**`);
+        lines.push(`   → Open it manually in the [Supabase SQL Editor](https://supabase.com/dashboard) if you really need to run it.`);
+      } else {
+        lines.push(`❌ Block ${i + 1} failed: \`${(j?.error || "unknown error").toString().slice(0, 250)}\``);
+      }
+    } catch (e: any) {
+      lines.push(`❌ Block ${i + 1} crashed: \`${e?.message || "network error"}\``);
+    }
+  }
+  lines.push("");
+  return { report: lines.join("\n"), ranAny };
+}
+
 
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
@@ -761,16 +829,21 @@ function orderResumeRepairPaths(paths: string[]): string[] {
 }
 
 // ---------------- PLAN / CHAT (non-streaming) ----------------
-async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string, supabaseCtx: string = "") {
+async function handlePlanOrChat(
+  mode: string,
+  userMessage: string,
+  apiKey: string,
+  supabaseCtx: string = "",
+  projectId: string | null = null,
+  authHeader: string | null = null,
+) {
   const sys =
     mode === "plan"
       ? `You are a mobile app product architect. Plan a NATIVE-FEELING mobile app (4-7 features, 4-6 screens with bottom-tab navigation, 2-4 data models). Return via the create_plan tool.`
-      : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.`;
+      : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.\n${DATABASE_RULES}\n${supabaseCtx}`;
 
   const body: any = {
     model: MODEL,
-    // (d) Slightly higher temperature for plan/chat — natural prose benefits
-    // from a bit of creativity, unlike code where determinism is king.
     temperature: PROSE_TEMPERATURE,
     messages: [
       { role: "system", content: sys },
@@ -809,6 +882,15 @@ async function handlePlanOrChat(mode: string, userMessage: string, apiKey: strin
     }
   }
 
+  // Auto-run any ```sql blocks in the chat reply (chat mode only).
+  if (mode === "chat" && projectId && authHeader) {
+    const blocks = extractSqlBlocks(result.text);
+    if (blocks.length > 0) {
+      const { report } = await autoRunSqlBlocks(blocks, projectId, authHeader);
+      if (report) result.text = result.text + report;
+    }
+  }
+
   return new Response(JSON.stringify(result), {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
@@ -821,12 +903,62 @@ async function handleGenerateStream(
   plan: any,
   files: any[],
   apiKey: string,
-  supabaseCtx: string = "",
+  supabaseCtxIn: string = "",
+  projectId: string | null = null,
+  authHeader: string | null = null,
 ) {
   const stream = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
       const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
+      let supabaseCtx = supabaseCtxIn;
+      let sqlReport = "";
+
+      // ═══ PRE-FLIGHT: auto-create missing tables on user's Supabase ═══
+      // If Supabase is connected, ask a small LLM step whether new tables/policies
+      // are needed for this request. If yes, run guarded SQL before generating code.
+      if (projectId && authHeader && supabaseCtx.includes("CONNECTED")) {
+        try {
+          send({ type: "status", message: "🔍 Checking if your Supabase needs new tables…" });
+          const sqlPlanResp = await callGateway(apiKey, {
+            model: MODEL,
+            temperature: 0.1,
+            messages: [
+              {
+                role: "system",
+                content: `You decide if a user's app request requires NEW Postgres tables / columns / RLS policies on their Supabase project. The current schema is shown below. ONLY emit SQL if the request truly cannot be served by existing tables.
+
+${supabaseCtx}
+
+If new schema is needed, reply with ONLY a fenced \`\`\`sql ... \`\`\` block (no prose, no explanation). Include CREATE TABLE, ENABLE RLS, and CREATE POLICY for each new table. Use \`user_id uuid NOT NULL\` (never reference auth.users). Never DROP, TRUNCATE, or touch reserved schemas.
+
+If no new schema is needed (or the request is purely UI / single-user / mock-friendly), reply with EXACTLY: NO_SQL_NEEDED`,
+              },
+              { role: "user", content: userMessage },
+            ],
+          });
+          if (sqlPlanResp.ok) {
+            const sqlPlanJson = await sqlPlanResp.json();
+            const sqlPlanText = sqlPlanJson?.choices?.[0]?.message?.content || "";
+            if (!/NO_SQL_NEEDED/i.test(sqlPlanText)) {
+              const blocks = extractSqlBlocks(sqlPlanText);
+              if (blocks.length > 0) {
+                send({ type: "status", message: `🛠️ Running ${blocks.length} SQL block${blocks.length === 1 ? "" : "s"} on your Supabase…` });
+                const { report, ranAny } = await autoRunSqlBlocks(blocks, projectId, authHeader);
+                if (ranAny) {
+                  send({ type: "status", message: "✅ Schema updated. Continuing with code generation…" });
+                  const fresh = await buildSupabaseContext(projectId, authHeader);
+                  if (fresh) supabaseCtx = fresh;
+                }
+                sqlReport = report;
+              }
+            }
+          }
+        } catch (e) {
+          console.error("pre-flight sql check failed", e);
+        }
+      }
+
       const planCtx = plan ? `Approved plan:\n${JSON.stringify(plan, null, 2)}` : "";
       const designCtx = buildDesignContext(userMessage);
       // (r) File summaries instead of full content. Dumping every file's full source
@@ -2262,7 +2394,7 @@ RULES:
               ? `\n\n💡 Preview is fully working. Ask me to "fix [filename]" to retry any placeholder.`
               : ``;
             const fileList2 = writtenFiles.map((w: any) => `- \`${w.path}\`${w.isFallback ? " _(placeholder)_" : ""}`).join("\n");
-            return `${header}${tip}\n\n${fileList2}\n\nCheck the live preview to see your app running.`;
+            return `${header}${tip}\n\n${fileList2}\n\nCheck the live preview to see your app running.${sqlReport || ""}`;
           })(),
         });
         controller.close();
@@ -2287,12 +2419,13 @@ serve(async (req) => {
     const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
     if (!OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY not configured");
 
-    const supabaseCtx = await buildSupabaseContext(projectId ?? null, req.headers.get("Authorization"));
+    const authHeader = req.headers.get("Authorization");
+    const supabaseCtx = await buildSupabaseContext(projectId ?? null, authHeader);
 
     if (mode === "generate" || mode === "edit") {
-      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY, supabaseCtx);
+      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY, supabaseCtx, projectId ?? null, authHeader);
     }
-    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY, supabaseCtx);
+    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY, supabaseCtx, projectId ?? null, authHeader);
   } catch (e) {
     console.error("ai-chat error:", e);
     return jsonError(500, e instanceof Error ? e.message : "Unknown error");
