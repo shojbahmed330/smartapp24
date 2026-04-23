@@ -116,6 +116,124 @@ export type Database = {
         }
         Relationships: []
       }
+      app_build_steps: {
+        Row: {
+          build_id: string
+          created_at: string
+          detail: string | null
+          finished_at: string | null
+          id: string
+          label: string
+          started_at: string | null
+          status: string
+          step_key: string
+          step_order: number
+        }
+        Insert: {
+          build_id: string
+          created_at?: string
+          detail?: string | null
+          finished_at?: string | null
+          id?: string
+          label: string
+          started_at?: string | null
+          status?: string
+          step_key: string
+          step_order?: number
+        }
+        Update: {
+          build_id?: string
+          created_at?: string
+          detail?: string | null
+          finished_at?: string | null
+          id?: string
+          label?: string
+          started_at?: string | null
+          status?: string
+          step_key?: string
+          step_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_build_steps_build_id_fkey"
+            columns: ["build_id"]
+            isOneToOne: false
+            referencedRelation: "app_builds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      app_builds: {
+        Row: {
+          app_name: string
+          created_at: string
+          download_url: string | null
+          error_message: string | null
+          file_size_bytes: number | null
+          finished_at: string | null
+          github_run_id: string | null
+          github_run_url: string | null
+          id: string
+          package_id: string
+          platform: Database["public"]["Enums"]["build_platform"]
+          project_id: string
+          started_at: string | null
+          status: Database["public"]["Enums"]["build_status"]
+          updated_at: string
+          user_id: string
+          version_code: number
+          version_name: string
+        }
+        Insert: {
+          app_name?: string
+          created_at?: string
+          download_url?: string | null
+          error_message?: string | null
+          file_size_bytes?: number | null
+          finished_at?: string | null
+          github_run_id?: string | null
+          github_run_url?: string | null
+          id?: string
+          package_id?: string
+          platform?: Database["public"]["Enums"]["build_platform"]
+          project_id: string
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["build_status"]
+          updated_at?: string
+          user_id: string
+          version_code?: number
+          version_name?: string
+        }
+        Update: {
+          app_name?: string
+          created_at?: string
+          download_url?: string | null
+          error_message?: string | null
+          file_size_bytes?: number | null
+          finished_at?: string | null
+          github_run_id?: string | null
+          github_run_url?: string | null
+          id?: string
+          package_id?: string
+          platform?: Database["public"]["Enums"]["build_platform"]
+          project_id?: string
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["build_status"]
+          updated_at?: string
+          user_id?: string
+          version_code?: number
+          version_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_builds_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_settings: {
         Row: {
           contact_email: string
@@ -1225,6 +1343,15 @@ export type Database = {
     Enums: {
       activity_severity: "info" | "warn" | "critical"
       app_role: "admin" | "user"
+      build_platform: "android" | "ios"
+      build_status:
+        | "queued"
+        | "preparing"
+        | "building"
+        | "uploading"
+        | "ready"
+        | "failed"
+        | "cancelled"
       credit_source:
         | "purchase"
         | "admin_gift"
@@ -1376,6 +1503,16 @@ export const Constants = {
     Enums: {
       activity_severity: ["info", "warn", "critical"],
       app_role: ["admin", "user"],
+      build_platform: ["android", "ios"],
+      build_status: [
+        "queued",
+        "preparing",
+        "building",
+        "uploading",
+        "ready",
+        "failed",
+        "cancelled",
+      ],
       credit_source: [
         "purchase",
         "admin_gift",
