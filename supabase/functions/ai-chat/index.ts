@@ -394,6 +394,8 @@ C. AGGREGATES — never compute totals client-side over a large dataset.
 D. REAL-TIME — only subscribe to small, filtered streams.
    • \`supabase.channel('orders-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders', filter: 'status=eq.pending' }, …)\` — always pass a \`filter\` so you don't flood the client.
    • Always \`return () => supabase.removeChannel(channel);\` in the \`useEffect\` cleanup.
+   • Enable the table in the realtime publication once via SQL: \`ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;\` (idempotent — skip if already added).
+   • For UPDATE/DELETE payloads to include \`old\`, set \`ALTER TABLE public.orders REPLICA IDENTITY FULL;\`.
 
 E. CHEAT-SHEET — wrong vs right
    ❌ \`supabase.from('orders').select('*')\` (loads 10k+ rows)
