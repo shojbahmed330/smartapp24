@@ -942,10 +942,11 @@ async function handlePlanOrChat(
   projectId: string | null = null,
   authHeader: string | null = null,
 ) {
+  const dashboardBlock = needsDashboardRules(userMessage) ? `\n${DASHBOARD_RULES}\n` : "";
   const sys =
     mode === "plan"
-      ? `You are a mobile app product architect. Plan a NATIVE-FEELING mobile app (4-7 features, 4-6 screens with bottom-tab navigation, 2-4 data models). Return via the create_plan tool.`
-      : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.\n${DATABASE_RULES}\n${supabaseCtx}`;
+      ? `You are a mobile app product architect. Plan a NATIVE-FEELING mobile app (4-7 features, 4-6 screens with bottom-tab navigation, 2-4 data models). Return via the create_plan tool.${dashboardBlock}`
+      : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.\n${DATABASE_RULES}${dashboardBlock}\n${supabaseCtx}`;
 
   const body: any = {
     model: MODEL,
