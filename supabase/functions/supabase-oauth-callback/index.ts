@@ -60,108 +60,110 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
-  const url = new URL(req.url);
-  const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
-  const errorParam = url.searchParams.get("error");
-  const errorDesc = url.searchParams.get("error_description");
-
-  if (errorParam) {
-    return htmlResponse(closingPage(false, errorDesc || errorParam, "/dashboard"), 400);
-  }
-  if (!code || !state) {
-    return htmlResponse(closingPage(false, "Missing code or state", "/dashboard"), 400);
-  }
-
-  let parsedState: { uid: string; rt: string; n: string; ts: number };
   try {
-    parsedState = JSON.parse(atob(state));
-  } catch {
-    return htmlResponse(closingPage(false, "Invalid state", "/dashboard"), 400);
-  }
+    const url = new URL(req.url);
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
+    const errorParam = url.searchParams.get("error");
+    const errorDesc = url.searchParams.get("error_description");
 
-  if (Date.now() - parsedState.ts > 10 * 60 * 1000) {
-    return htmlResponse(closingPage(false, "State expired (over 10 min)", parsedState.rt), 400);
-  }
-
-  const clientId = Deno.env.get("SBOAUTH_CLIENT_ID");
-  const clientSecret = Deno.env.get("SBOAUTH_CLIENT_SECRET");
-  if (!clientId || !clientSecret) {
-    return htmlResponse(closingPage(false, "OAuth not configured", parsedState.rt), 500);
-  }
-
-  // Exchange code for tokens
-  const tokBody = new URLSearchParams({
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: getRedirectUri(),
-    client_id: clientId,
-    client_secret: clientSecret,
-  });
-
-  const tokRes = await fetch(SBOAUTH_TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: tokBody,
-  });
-
-  if (!tokRes.ok) {
-    const txt = await tokRes.text();
-    return htmlResponse(
-      closingPage(false, `Token exchange failed: ${txt.slice(0, 200)}`, parsedState.rt),
-      400,
-    );
-  }
-
-  const tok = await tokRes.json();
-  const accessToken = tok.access_token as string;
-  const refreshToken = tok.refresh_token as string;
-  const expiresIn = (tok.expires_in as number) ?? 3600;
-  const scopes: string[] = (tok.scope ? String(tok.scope).split(" ") : []);
-
-  // Fetch user info from Supabase Management API (orgs as a sanity check)
-  let supabaseEmail: string | null = null;
-  let supabaseUserId: string | null = null;
-  try {
-    const meRes = await fetch(`${SBOAUTH_API_BASE}/profile`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (meRes.ok) {
-      const me = await meRes.json();
-      supabaseEmail = me.primary_email || me.email || null;
-      supabaseUserId = me.id || null;
+    if (errorParam) {
+      return htmlResponse(closingPage(false, errorDesc || errorParam, "/dashboard"), 400);
     }
-  } catch (_) { /* non-fatal */ }
+    if (!code || !state) {
+      return htmlResponse(closingPage(false, "Missing code or state", "/dashboard"), 400);
+    }
 
-  // Save (upsert) into user_supabase_connections via service role
-  const admin = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-  );
+    let parsedState: { uid: string; rt: string; n: string; ts: number };
+    try {
+      parsedState = JSON.parse(atob(state));
+    } catch {
+      return htmlResponse(closingPage(false, "Invalid state", "/dashboard"), 400);
+    }
 
-  const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
+    if (Date.now() - parsedState.ts > 10 * 60 * 1000) {
+      return htmlResponse(closingPage(false, "State expired (over 10 min)", parsedState.rt), 400);
+    }
 
-  const { error: upErr } = await admin
-    .from("user_supabase_connections")
-    .upsert({
-      user_id: parsedState.uid,
-      access_token_encrypted: await encrypt(accessToken),
-      refresh_token_encrypted: await encrypt(refreshToken),
-      token_expires_at: expiresAt,
-      supabase_email: supabaseEmail,
-      supabase_user_id: supabaseUserId,
-      scopes,
-      connected_at: new Date().toISOString(),
-      last_refreshed_at: new Date().toISOString(),
-      revoked: false,
-    }, { onConflict: "user_id" });
+    const clientId = Deno.env.get("SBOAUTH_CLIENT_ID");
+    const clientSecret = Deno.env.get("SBOAUTH_CLIENT_SECRET");
+    if (!clientId || !clientSecret) {
+      return htmlResponse(closingPage(false, "OAuth not configured", parsedState.rt), 500);
+    }
 
-  if (upErr) {
-    await logOp(admin, parsedState.uid, "oauth.callback", "error", upErr.message);
-    return htmlResponse(closingPage(false, `DB error: ${upErr.message}`, parsedState.rt), 500);
+    const tokBody = new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: getRedirectUri(),
+      client_id: clientId,
+      client_secret: clientSecret,
+    });
+
+    const tokRes = await fetch(SBOAUTH_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: tokBody,
+    });
+
+    if (!tokRes.ok) {
+      const txt = await tokRes.text();
+      return htmlResponse(
+        closingPage(false, `Token exchange failed: ${txt.slice(0, 200)}`, parsedState.rt),
+        400,
+      );
+    }
+
+    const tok = await tokRes.json();
+    const accessToken = tok.access_token as string;
+    const refreshToken = tok.refresh_token as string;
+    const expiresIn = (tok.expires_in as number) ?? 3600;
+    const scopes: string[] = (tok.scope ? String(tok.scope).split(" ") : []);
+
+    let supabaseEmail: string | null = null;
+    let supabaseUserId: string | null = null;
+    try {
+      const meRes = await fetch(`${SBOAUTH_API_BASE}/profile`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (meRes.ok) {
+        const me = await meRes.json();
+        supabaseEmail = me.primary_email || me.email || null;
+        supabaseUserId = me.id || null;
+      }
+    } catch (_) { /* non-fatal */ }
+
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
+
+    const { error: upErr } = await admin
+      .from("user_supabase_connections")
+      .upsert({
+        user_id: parsedState.uid,
+        access_token_encrypted: await encrypt(accessToken),
+        refresh_token_encrypted: await encrypt(refreshToken),
+        token_expires_at: expiresAt,
+        supabase_email: supabaseEmail,
+        supabase_user_id: supabaseUserId,
+        scopes,
+        connected_at: new Date().toISOString(),
+        last_refreshed_at: new Date().toISOString(),
+        revoked: false,
+      }, { onConflict: "user_id" });
+
+    if (upErr) {
+      await logOp(admin, parsedState.uid, "oauth.callback", "error", upErr.message);
+      return htmlResponse(closingPage(false, `DB error: ${upErr.message}`, parsedState.rt), 500);
+    }
+
+    await logOp(admin, parsedState.uid, "oauth.callback", "success", `Connected ${supabaseEmail ?? ""}`);
+
+    return htmlResponse(closingPage(true, `Connected as ${supabaseEmail ?? "your Supabase account"}`, parsedState.rt));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unexpected callback error";
+    return htmlResponse(closingPage(false, message, "/dashboard"), 500);
   }
-
-  await logOp(admin, parsedState.uid, "oauth.callback", "success", `Connected ${supabaseEmail ?? ""}`);
-
-  return htmlResponse(closingPage(true, `Connected as ${supabaseEmail ?? "your Supabase account"}`, parsedState.rt));
 });

@@ -11,13 +11,33 @@ export const corsHeaders = {
 };
 
 // AES-GCM encryption helpers using SBOAUTH_ENCRYPTION_KEY (base64, 32 bytes)
+function normalizeBase64(input: string): string {
+  const sanitized = input
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .replace(/\s+/g, "")
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+
+  const padding = sanitized.length % 4;
+  return padding === 0 ? sanitized : sanitized + "=".repeat(4 - padding);
+}
+
 async function getKey(): Promise<CryptoKey> {
   const raw = Deno.env.get("SBOAUTH_ENCRYPTION_KEY");
   if (!raw) throw new Error("SBOAUTH_ENCRYPTION_KEY not set");
-  const keyBytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+
+  let keyBytes: Uint8Array;
+  try {
+    keyBytes = Uint8Array.from(atob(normalizeBase64(raw)), (c) => c.charCodeAt(0));
+  } catch {
+    throw new Error("SBOAUTH_ENCRYPTION_KEY must be valid base64 for a 32-byte key");
+  }
+
   if (keyBytes.length !== 32) {
     throw new Error(`Encryption key must be 32 bytes (got ${keyBytes.length})`);
   }
+
   return await crypto.subtle.importKey(
     "raw",
     keyBytes,
