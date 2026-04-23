@@ -221,6 +221,39 @@ export const ChatPanel = ({
         )}
       </div>
 
+      {/* Idle banner — surfaces after the agent has been waiting on a question
+          for 5+ minutes so the user can quickly jump back to it. */}
+      <AnimatePresence>
+        {idleTooLong && agentQuestion && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18 }}
+            className={cn(
+              "mx-3 mb-2 flex items-center gap-2 rounded-lg border border-primary/40",
+              "bg-primary/10 px-3 py-2 text-[12.5px] text-foreground",
+            )}
+            role="status"
+          >
+            <Clock className="size-4 shrink-0 text-primary" aria-hidden />
+            <span className="flex-1 truncate">
+              Agent is waiting on your answer.
+            </span>
+            <button
+              onClick={focusPendingQuestion}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md bg-primary/20 hover:bg-primary/30",
+                "px-2.5 py-1 font-medium min-h-[32px] transition-colors text-primary",
+              )}
+            >
+              <RotateCcw className="size-3.5" aria-hidden />
+              Resume
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Retry banner — appears when the last AI request failed (network or server). */}
       <AnimatePresence>
         {lastFailed && onRetry && !loading && (
