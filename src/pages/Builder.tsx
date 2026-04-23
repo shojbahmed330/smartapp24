@@ -331,6 +331,60 @@ Keep the original app idea and continue from the next unfinished file.`;
     };
   };
 
+  // Chat mode — discuss without modifying any files. Non-streaming, fast reply.
+  const handleChat = async (text: string) => {
+    const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
+    if (!latestProject) return;
+
+    if (!network.online) {
+      toast.warning("Offline — please reconnect to chat with the AI.");
+      return;
+    }
+
+    let workingProject = latestProject;
+    if (!workingProject.id) {
+      try {
+        const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
+        const created = await createProject(derivedName, "");
+        workingProject = { ...created, messages: [], files: [], plan: null };
+        setProject(workingProject);
+        navigate(`/dashboard/${created.id}`, { replace: true });
+      } catch (err: any) {
+        toast.error(err?.message ?? "Could not create project");
+        return;
+      }
+    }
+
+    setLoading(true);
+    try {
+      const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
+      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+
+      const ctx = mergeProjectSnapshot(projectRef.current ?? workingProject) ?? workingProject;
+      const response = await callAI("chat", text, {
+        plan: ctx.plan,
+        files: ctx.files,
+        projectId: workingProject.id,
+      });
+
+      const replyText = response.text || "…";
+      const saved = await addMessage(workingProject.id, {
+        role: "assistant",
+        content: replyText,
+        mode: "chat",
+      });
+      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
+
+      if (response.error) setLastFailed(text);
+      else setLastFailed(null);
+    } catch (err: any) {
+      toast.error(err?.message ?? "Chat failed");
+      setLastFailed(text);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSend = async (text: string) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
