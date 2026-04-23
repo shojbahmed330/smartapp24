@@ -94,6 +94,15 @@ const Builder = () => {
     allowOther?: boolean;
   } | null>(null);
   const agentHistoryRef = useRef<AgentMessage[]>([]);
+  // Full OpenAI-format conversation echoed by the backend on `paused`.
+  // Round-tripped verbatim on resume so tool_call_ids stay intact.
+  const agentResumedHistoryRef = useRef<any[]>([]);
+  // The original user message that started the current agent run — needed
+  // so multi-question chains keep the same logical "task" thread.
+  const agentOriginalMessageRef = useRef<string>("");
+  // The pending question text — we wrap the user's answer with it so the
+  // LLM clearly sees which question is being answered.
+  const agentPendingQuestionRef = useRef<string>("");
   const agentRunningRef = useRef(false);
   const network = useNetworkStatus();
   const healAttemptsRef = useRef(0);
