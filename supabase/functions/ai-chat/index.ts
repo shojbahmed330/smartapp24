@@ -377,12 +377,70 @@ SUPABASE_ANON_KEY: ask the user to copy from their Supabase dashboard → Settin
 Existing tables (use these — do NOT invent names):
 ${tableSummary}
 
-Follow rule 3 of the DATABASE RULES. Use only tables listed above; for anything missing, hand the user a SQL snippet.
+Follow rule 3 of the DATABASE RULES. Use the tables above; for anything missing, emit a \`\`\`sql block at the top of your reply and the platform will auto-run it (subject to safety guards).
 `;
   } catch (_e) {
     return `\nSUPABASE CONTEXT: unavailable (lookup error).\n`;
   }
 }
+
+// Extract fenced ```sql ... ``` blocks from an AI reply.
+function extractSqlBlocks(text: string): string[] {
+  const blocks: string[] = [];
+  const re = /```sql\s*\n([\s\S]*?)```/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const sql = m[1].trim();
+    if (sql) blocks.push(sql);
+  }
+  return blocks;
+}
+
+// Auto-run SQL blocks against the user's linked Supabase project.
+// Returns a markdown report to append to the AI's chat reply.
+async function autoRunSqlBlocks(
+  blocks: string[],
+  projectId: string | null,
+  authHeader: string | null,
+): Promise<{ report: string; ranAny: boolean }> {
+  if (blocks.length === 0 || !projectId || !authHeader) {
+    return { report: "", ranAny: false };
+  }
+  const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+  if (!SUPABASE_URL) return { report: "", ranAny: false };
+
+  const lines: string[] = ["", "---", "**🛠️ Auto-running SQL on your linked Supabase project…**", ""];
+  let ranAny = false;
+  for (let i = 0; i < blocks.length; i++) {
+    const sql = blocks[i];
+    try {
+      const r = await fetch(`${SUPABASE_URL}/functions/v1/supabase-run-sql`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: authHeader,
+          apikey: Deno.env.get("SUPABASE_ANON_KEY") || "",
+        },
+        body: JSON.stringify({ project_id: projectId, sql }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (j?.ok) {
+        ranAny = true;
+        lines.push(`✅ Block ${i + 1} ran successfully. Schema cache refreshed.`);
+      } else if (j?.blocked) {
+        lines.push(`⛔ Block ${i + 1} blocked by safety guard: **${j.reason}**`);
+        lines.push(`   → Open it manually in the [Supabase SQL Editor](https://supabase.com/dashboard) if you really need to run it.`);
+      } else {
+        lines.push(`❌ Block ${i + 1} failed: \`${(j?.error || "unknown error").toString().slice(0, 250)}\``);
+      }
+    } catch (e: any) {
+      lines.push(`❌ Block ${i + 1} crashed: \`${e?.message || "network error"}\``);
+    }
+  }
+  lines.push("");
+  return { report: lines.join("\n"), ranAny };
+}
+
 
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
