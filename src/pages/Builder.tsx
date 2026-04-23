@@ -652,6 +652,20 @@ Keep the original app idea and continue from the next unfinished file.`;
   };
 
   const handleAgentAnswer = (answer: string) => {
+    // Snapshot the question text BEFORE clearing it, then push a compact
+    // "Q → A" history row into the timeline so the conversation stays visible
+    // as the agent moves on to its next step.
+    const questionText =
+      agentQuestion?.question || agentPendingQuestionRef.current || "previous question";
+    setAgentSteps((prev) => [
+      ...prev,
+      {
+        kind: "answered_question",
+        id: `answered-${Date.now()}`,
+        question: questionText,
+        answer,
+      },
+    ]);
     setAgentQuestion(null);
     handleAgent(answer, true);
   };
