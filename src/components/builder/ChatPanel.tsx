@@ -144,8 +144,9 @@ export const ChatPanel = ({
         </AnimatePresence>
 
         {/* Agent timeline — live multi-step view (replaces the plain skeleton
-            when the agent is actively running). */}
-        {agentSteps.length > 0 && (
+            when the agent is actively running). The pending question card is
+            injected inline at the end so the conversation flows naturally. */}
+        {(agentSteps.length > 0 || (agentQuestion && onAgentAnswer)) && (
           <motion.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -156,18 +157,20 @@ export const ChatPanel = ({
               <Sparkles size={12} />
               Agent
             </div>
-            <AgentTimeline steps={agentSteps} />
+            <AgentTimeline
+              steps={agentSteps}
+              activeQuestion={
+                agentQuestion && onAgentAnswer ? (
+                  <QuestionCard
+                    question={agentQuestion.question}
+                    options={agentQuestion.options}
+                    allowOther={agentQuestion.allowOther}
+                    onAnswer={onAgentAnswer}
+                  />
+                ) : undefined
+              }
+            />
           </motion.div>
-        )}
-
-        {/* Pending question from ask_user tool */}
-        {agentQuestion && onAgentAnswer && (
-          <QuestionCard
-            question={agentQuestion.question}
-            options={agentQuestion.options}
-            allowOther={agentQuestion.allowOther}
-            onAnswer={onAgentAnswer}
-          />
         )}
 
         {loading && agentSteps.length === 0 && (
