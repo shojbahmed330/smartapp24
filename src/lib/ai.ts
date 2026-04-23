@@ -45,7 +45,7 @@ export async function callAI(
 export async function streamAI(
   mode: "generate" | "edit",
   userMessage: string,
-  context: { plan?: ProjectPlan | null; files?: ProjectFile[] },
+  context: { plan?: ProjectPlan | null; files?: ProjectFile[]; projectId?: string | null },
   onEvent: (e: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -65,6 +65,7 @@ export async function streamAI(
       userMessage,
       plan: context.plan ?? null,
       files: context.files ?? [],
+      projectId: context.projectId ?? null,
     }),
     signal,
   });
