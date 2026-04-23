@@ -199,12 +199,12 @@ export const ContentManager = () => {
   return (
     <div className="space-y-6">
       <Tabs value={tab} onValueChange={(v) => setTab(v as "announcements" | "faqs")}>
-        <TabsList>
-          <TabsTrigger value="announcements" className="gap-1.5">
-            <Megaphone size={14} /> Announcements
+        <TabsList className="w-full sm:w-auto overflow-x-auto">
+          <TabsTrigger value="announcements" className="gap-1.5 flex-1 sm:flex-none">
+            <Megaphone size={14} /> <span className="hidden xs:inline">Announcements</span><span className="xs:hidden">News</span>
             <Badge variant="outline" className="ml-1 text-[10px]">{stats.liveAnn}/{stats.totalAnn}</Badge>
           </TabsTrigger>
-          <TabsTrigger value="faqs" className="gap-1.5">
+          <TabsTrigger value="faqs" className="gap-1.5 flex-1 sm:flex-none">
             <HelpCircle size={14} /> FAQs
             <Badge variant="outline" className="ml-1 text-[10px]">{stats.activeFaq}/{stats.totalFaq}</Badge>
           </TabsTrigger>
@@ -212,11 +212,13 @@ export const ContentManager = () => {
 
         {/* ============= ANNOUNCEMENTS ============= */}
         <TabsContent value="announcements" className="mt-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p className="text-xs sm:text-sm text-muted-foreground">
               Shop page e top e dekhabe — schedule, expiry, variant set kora jay.
             </p>
-            <Button onClick={newAnn} leftIcon={<Plus size={14} />}>New announcement</Button>
+            <Button onClick={newAnn} leftIcon={<Plus size={14} />} className="shrink-0 w-full sm:w-auto">
+              <span className="sm:inline">New<span className="hidden sm:inline"> announcement</span></span>
+            </Button>
           </div>
 
           {anns.length === 0 ? (
@@ -293,9 +295,9 @@ export const ContentManager = () => {
 
         {/* ============= FAQs ============= */}
         <TabsContent value="faqs" className="mt-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">Shop page e bottom e dekhabe. Category diye group hobe.</p>
-            <Button onClick={newFaq} leftIcon={<Plus size={14} />}>New FAQ</Button>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p className="text-xs sm:text-sm text-muted-foreground">Shop page e bottom e dekhabe. Category diye group hobe.</p>
+            <Button onClick={newFaq} leftIcon={<Plus size={14} />} className="shrink-0 w-full sm:w-auto">New FAQ</Button>
           </div>
 
           {faqs.length === 0 ? (
@@ -340,7 +342,7 @@ export const ContentManager = () => {
 
       {/* ============= ANNOUNCEMENT DIALOG ============= */}
       <Dialog open={!!editAnn} onOpenChange={(o) => !o && setEditAnn(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editAnn?._new ? "New announcement" : "Edit announcement"}</DialogTitle>
           </DialogHeader>
@@ -440,7 +442,7 @@ export const ContentManager = () => {
 
       {/* ============= FAQ DIALOG ============= */}
       <Dialog open={!!editFaq} onOpenChange={(o) => !o && setEditFaq(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editFaq?._new ? "New FAQ" : "Edit FAQ"}</DialogTitle>
           </DialogHeader>

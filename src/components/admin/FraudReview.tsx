@@ -191,9 +191,9 @@ export const FraudReview = () => {
       )}
 
       {/* Filters */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <Select value={showResolved ? "all" : "pending"} onValueChange={(v) => setShowResolved(v === "all")}>
-          <SelectTrigger className="w-[200px] h-9">
+          <SelectTrigger className="w-full sm:w-[200px] h-9">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -201,7 +201,7 @@ export const FraudReview = () => {
             <SelectItem value="all">All flagged orders</SelectItem>
           </SelectContent>
         </Select>
-        <Button size="sm" variant="outline" onClick={load} disabled={loading} leftIcon={<RefreshCw size={12} className={loading ? "animate-spin" : ""} />}>
+        <Button size="sm" variant="outline" onClick={load} disabled={loading} leftIcon={<RefreshCw size={12} className={loading ? "animate-spin" : ""} />} className="w-full sm:w-auto">
           Refresh
         </Button>
       </div>
@@ -243,7 +243,7 @@ export const FraudReview = () => {
                       ))}
                     </div>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => setSelected(o)} leftIcon={<Eye size={12} />}>
+                  <Button size="sm" variant="outline" onClick={() => setSelected(o)} leftIcon={<Eye size={12} />} className="w-full sm:w-auto">
                     Review
                   </Button>
                 </div>
@@ -270,7 +270,7 @@ export const FraudReview = () => {
           {selected && (
             <div className="space-y-4 text-sm">
               {/* Order summary */}
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.06)]">
+              <div className="grid grid-cols-1 xs:grid-cols-2 gap-3 p-3 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.06)]">
                 <Field label="Package" value={selected.package_name} />
                 <Field label="Amount" value={`৳${selected.amount}`} />
                 <Field label="User" value={selected.user_email || "?"} />
