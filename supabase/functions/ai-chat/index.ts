@@ -761,7 +761,7 @@ function orderResumeRepairPaths(paths: string[]): string[] {
 }
 
 // ---------------- PLAN / CHAT (non-streaming) ----------------
-async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string) {
+async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string, supabaseCtx: string = "") {
   const sys =
     mode === "plan"
       ? `You are a mobile app product architect. Plan a NATIVE-FEELING mobile app (4-7 features, 4-6 screens with bottom-tab navigation, 2-4 data models). Return via the create_plan tool.`
@@ -820,7 +820,8 @@ async function handleGenerateStream(
   userMessage: string,
   plan: any,
   files: any[],
-  apiKey: string
+  apiKey: string,
+  supabaseCtx: string = "",
 ) {
   const stream = new ReadableStream({
     async start(controller) {
@@ -896,7 +897,7 @@ async function handleGenerateStream(
           ? `\n\n═══ TARGETED FIX MODE — CRITICAL ═══\nThis is NOT a new app request. Do NOT create a new plan. Do NOT regenerate the whole app.\nExisting files:\n${existingPathsList.map((p: string) => `  - ${p}`).join("\n")}\n${mentionedPaths.length > 0 ? `\nUser explicitly mentioned these file(s); update ONLY these unless impossible:\n${mentionedPaths.map((p) => `  🎯 ${p}`).join("\n")}` : "\nChoose the smallest set of existing files needed to fix the described bug (max 3). For bottom tab/nav clicks, usually update /src/App.tsx and the BottomTabBar/nav component only."}\nReturn ONLY existing file paths that need surgical patches. Never add screens/data/components in targeted fix mode.\n═══ END TARGETED FIX MODE ═══\n`
           : "";
 
-        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
+        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}\n${DATABASE_RULES}\n${supabaseCtx}
 ${blueprintCtx}${resumeBlock}${targetedBlock}
 
 The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.
@@ -1240,7 +1241,7 @@ STRICT IMPORT RULES:
             }
           }
 
-          const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
+          const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}\n${DATABASE_RULES}\n${supabaseCtx}
 ${blueprintCtx}
 
 ${planCtx}
@@ -1389,6 +1390,8 @@ Do NOT add any explanation before or after.`;
           const sys = `You are a senior mobile-app engineer making a SURGICAL edit to an existing file. Do NOT rewrite the whole file. Return only the smallest set of line-range patches needed.
 
 ${MOBILE_RULES}
+${DATABASE_RULES}
+${supabaseCtx}
 
 User request: ${userMessage}
 
