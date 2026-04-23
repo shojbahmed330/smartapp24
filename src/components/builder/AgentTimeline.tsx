@@ -1,7 +1,9 @@
 // AgentTimeline — renders the live "thought stream" of the agent inside a
 // chat message bubble. Shows each tool call as a compact row with status,
-// streams thinking text inline, and collapses long tool results.
-import { memo } from "react";
+// streams thinking text inline, collapses long tool results, and inlines
+// answered-question history + the active pending question card so the whole
+// conversation flows naturally in one column.
+import { memo, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FileText,
@@ -14,6 +16,7 @@ import {
   CheckCircle2,
   Loader2,
   AlertCircle,
+  MessageCircleQuestion,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -38,6 +41,14 @@ export type TimelineStep =
       question: string;
       options: string[];
       answered?: string;
+    }
+  // A previously-asked question that the user has answered. Rendered as a
+  // compact "Q → A" history pill inside the timeline.
+  | {
+      kind: "answered_question";
+      id: string;
+      question: string;
+      answer: string;
     };
 
 const TOOL_META: Record<
@@ -137,8 +148,43 @@ const ToolRow = memo(function ToolRow({
   );
 });
 
-export const AgentTimeline = ({ steps }: { steps: TimelineStep[] }) => {
-  if (steps.length === 0) return null;
+// Compact "Q → A" history pill for previously-answered questions.
+const AnsweredQuestionRow = memo(function AnsweredQuestionRow({
+  step,
+}: {
+  step: Extract<TimelineStep, { kind: "answered_question" }>;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 2 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18 }}
+      title={`Q: ${step.question}\nA: ${step.answer}`}
+      className={cn(
+        "flex items-center gap-2 rounded-md border border-primary/15 bg-primary/[0.04]",
+        "px-2.5 py-1.5 text-[12px]",
+      )}
+    >
+      <MessageCircleQuestion size={13} className="shrink-0 text-primary/80" />
+      <span className="shrink-0 text-[hsl(var(--foreground-muted))]">Q:</span>
+      <span className="truncate min-w-0 text-foreground/90">{step.question}</span>
+      <span className="shrink-0 text-[hsl(var(--foreground-muted))]">→</span>
+      <span className="shrink-0 text-[hsl(var(--foreground-muted))]">A:</span>
+      <span className="truncate min-w-0 font-medium text-foreground">{step.answer}</span>
+      <CheckCircle2 size={12} className="ml-auto shrink-0 text-primary" />
+    </motion.div>
+  );
+});
+
+type Props = {
+  steps: TimelineStep[];
+  // Optional active question card injected at the end of the timeline so the
+  // pending prompt sits naturally inline with the rest of the agent's flow.
+  activeQuestion?: ReactNode;
+};
+
+export const AgentTimeline = ({ steps, activeQuestion }: Props) => {
+  if (steps.length === 0 && !activeQuestion) return null;
   return (
     <div className="space-y-1.5">
       <AnimatePresence initial={false}>
@@ -158,10 +204,33 @@ export const AgentTimeline = ({ steps }: { steps: TimelineStep[] }) => {
           if (step.kind === "tool") {
             return <ToolRow key={step.id} step={step} />;
           }
-          // ask handled by QuestionCard outside the timeline
+          if (step.kind === "answered_question") {
+            return <AnsweredQuestionRow key={step.id} step={step} />;
+          }
+          // `ask` is rendered via the activeQuestion slot below.
           return null;
         })}
       </AnimatePresence>
+
+      {/* Active pending question — wrapped in a pulsing primary ring so it
+          stands out as the one thing waiting on the user. */}
+      {activeQuestion && (
+        <motion.div
+          layout
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className={cn(
+            "relative rounded-xl",
+            // Outer pulsing ring uses the primary token via box-shadow so it
+            // doesn't shift layout. Animation defined in tailwind config.
+            "before:absolute before:inset-0 before:rounded-xl before:pointer-events-none",
+            "before:ring-2 before:ring-primary/40 before:animate-pulse",
+          )}
+        >
+          <div className="relative">{activeQuestion}</div>
+        </motion.div>
+      )}
     </div>
   );
 };
