@@ -1480,7 +1480,7 @@ STRICT IMPORT RULES:
             }
           }
 
-          const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}\n${DATABASE_RULES}\n${supabaseCtx}
+          const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}\n${DATABASE_RULES}${needsDashboardRules(userMessage) ? `\n${DASHBOARD_RULES}\n` : ""}\n${supabaseCtx}
 ${blueprintCtx}
 
 ${planCtx}
