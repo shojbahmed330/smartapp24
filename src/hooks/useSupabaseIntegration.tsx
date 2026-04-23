@@ -78,21 +78,39 @@ export const useSupabaseIntegration = (projectId?: string) => {
 
     const popup = window.open(data.url, "sboauth", "width=620,height=720");
     if (!popup) throw new Error("Popup blocked — allow popups and retry");
+    popup.focus?.();
 
     return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        window.removeEventListener("message", handler);
+        window.clearTimeout(timeoutId);
+        if (!popup.closed) popup.close();
+      };
+
       const handler = (ev: MessageEvent) => {
+        if (settled) return;
         if (ev.data?.type === "sboauth_success") {
-          window.removeEventListener("message", handler);
-          refresh().then(resolve);
+          settled = true;
+          cleanup();
+          refresh()
+            .then(() => {
+              window.focus();
+              resolve();
+            })
+            .catch(reject);
         } else if (ev.data?.type === "sboauth_error") {
-          window.removeEventListener("message", handler);
+          settled = true;
+          cleanup();
           reject(new Error(ev.data.message || "OAuth failed"));
         }
       };
       window.addEventListener("message", handler);
       // Timeout after 5 min
-      setTimeout(() => {
-        window.removeEventListener("message", handler);
+      const timeoutId = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
         reject(new Error("Connection timed out"));
       }, 5 * 60 * 1000);
     });
