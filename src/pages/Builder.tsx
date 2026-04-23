@@ -31,6 +31,8 @@ import {
   type ProjectFile,
 } from "@/lib/store";
 import { streamAI, callAI } from "@/lib/ai";
+import { runAgent, type AgentMessage } from "@/lib/aiAgent";
+import type { TimelineStep } from "@/components/builder/AgentTimeline";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
@@ -83,6 +85,16 @@ const Builder = () => {
   const [mobileView, setMobileView] = useState<MobileView>("chat");
   const [lastFailed, setLastFailed] = useState<string | null>(null);
   const [queue, setQueue] = useState<string[]>([]);
+  // Agent mode state — separate from streamAI/build mode so the two can co-exist.
+  const [agentSteps, setAgentSteps] = useState<TimelineStep[]>([]);
+  const [agentQuestion, setAgentQuestion] = useState<{
+    id: string;
+    question: string;
+    options: string[];
+    allowOther?: boolean;
+  } | null>(null);
+  const agentHistoryRef = useRef<AgentMessage[]>([]);
+  const agentRunningRef = useRef(false);
   const network = useNetworkStatus();
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
