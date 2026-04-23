@@ -2283,14 +2283,16 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { mode, userMessage, plan, files } = await req.json();
+    const { mode, userMessage, plan, files, projectId } = await req.json();
     const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
     if (!OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY not configured");
 
+    const supabaseCtx = await buildSupabaseContext(projectId ?? null, req.headers.get("Authorization"));
+
     if (mode === "generate" || mode === "edit") {
-      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY);
+      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY, supabaseCtx);
     }
-    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY);
+    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY, supabaseCtx);
   } catch (e) {
     console.error("ai-chat error:", e);
     return jsonError(500, e instanceof Error ? e.message : "Unknown error");
