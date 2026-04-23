@@ -549,8 +549,7 @@ Keep the original app idea and continue from the next unfinished file.`;
     setAgentQuestion(null);
     handleAgent(answer, true);
   };
-
-
+  const handleSend = async (text: string) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
     if (!text.startsWith("The live preview crashed")) resetHeal();
