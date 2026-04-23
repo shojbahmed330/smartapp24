@@ -341,6 +341,68 @@ The user runs this app inside a platform that can connect their own Supabase pro
 
 4. NEVER hard-code a service_role key or any other secret. Anon key placeholder only.
 5. NEVER invent table names. If the schema cache is empty, freely emit a SQL block to create the tables you need (see rule 3 auto-run).
+
+═══ QUERY OPTIMIZATION RULES (apply on EVERY Supabase query) ═══
+
+The SUPABASE CONTEXT block lists each table with an approximate row count and tags large tables as \`[⚠️ LARGE]\` (≥1k rows) or \`[⚠️ HUGE]\` (≥10k rows). Use that signal to choose the right query shape.
+
+A. PAGINATION — never load a whole table.
+   • Default page size = 25. Hard cap = 100. Anything above 100 → reject and paginate.
+   • Use \`.range(from, to)\` with \`{ count: 'exact' }\` so you can show "Showing X–Y of Z":
+     \`\`\`ts
+     const PAGE = 25;
+     const from = page * PAGE;
+     const to   = from + PAGE - 1;
+     const { data, count } = await supabase
+       .from('orders')
+       .select('id, amount, status, created_at', { count: 'exact' })
+       .order('created_at', { ascending: false })
+       .range(from, to);
+     \`\`\`
+   • For HUGE tables (≥10k rows) prefer **keyset pagination** (\`.lt('created_at', cursor).limit(25)\`) over offset for stable performance.
+   • Always select ONLY the columns you need — never \`.select('*')\` on a large table.
+
+B. INDEXES — if the user filters / sorts / joins by a column, that column needs an index.
+   • Whenever your generated query uses \`.eq('col', …)\`, \`.order('col', …)\`, \`.in('col', …)\`, \`.gte/.lte('col', …)\` on a LARGE/HUGE table, append (or include up-front) an idempotent SQL block to create the index:
+     \`\`\`sql
+     CREATE INDEX IF NOT EXISTS idx_<table>_<col>     ON public.<table>(<col>);
+     CREATE INDEX IF NOT EXISTS idx_<table>_<a>_<b>   ON public.<table>(<a>, <b>);  -- composite when filtering + ordering
+     \`\`\`
+   • Common patterns: \`(status)\`, \`(user_id, created_at DESC)\`, \`(created_at DESC)\`, GIN on \`tsvector\` for full-text search, GIN on \`jsonb\`/\`text[]\`.
+   • Never suggest an index on a small (<1k rows) table — wastes write cost.
+
+C. AGGREGATES — never compute totals client-side over a large dataset.
+   • For COUNT / SUM / AVG / GROUP BY across LARGE/HUGE tables, emit a \`SECURITY DEFINER\` SQL function and call it via \`supabase.rpc()\`. Do NOT pull rows to the client and reduce them in JS.
+     \`\`\`sql
+     CREATE OR REPLACE FUNCTION public.orders_summary(_from timestamptz, _to timestamptz)
+     RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+       SELECT jsonb_build_object(
+         'total_revenue', COALESCE(SUM(amount), 0),
+         'order_count',   COUNT(*),
+         'avg_value',     COALESCE(AVG(amount), 0)
+       )
+       FROM public.orders
+       WHERE status = 'approved' AND created_at BETWEEN _from AND _to;
+     $$;
+     \`\`\`
+     \`\`\`ts
+     const { data } = await supabase.rpc('orders_summary', { _from, _to });
+     \`\`\`
+   • For "top N grouped by X" use a function returning a TABLE, ordered & LIMITed in SQL.
+   • For dashboard time-series, generate the date series in SQL (\`generate_series\`) so empty days appear as 0 — don't fill gaps in JS.
+
+D. REAL-TIME — only subscribe to small, filtered streams.
+   • \`supabase.channel('orders-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders', filter: 'status=eq.pending' }, …)\` — always pass a \`filter\` so you don't flood the client.
+   • Always \`return () => supabase.removeChannel(channel);\` in the \`useEffect\` cleanup.
+
+E. CHEAT-SHEET — wrong vs right
+   ❌ \`supabase.from('orders').select('*')\` (loads 10k+ rows)
+   ✅ \`supabase.from('orders').select('id, amount, status, created_at', { count: 'exact' }).order('created_at', { ascending: false }).range(0, 24)\`
+   ❌ \`(await supabase.from('orders').select('amount')).data.reduce((s,o)=>s+o.amount,0)\`
+   ✅ \`supabase.rpc('orders_summary', { _from, _to })\`
+   ❌ Filtering by \`status\` on a 50k-row table with no index
+   ✅ Same query + \`CREATE INDEX IF NOT EXISTS idx_orders_status ON public.orders(status);\`
+
 ═══ END DATABASE & PERSISTENCE RULES ═══
 `;
 
