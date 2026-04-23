@@ -1,6 +1,6 @@
 import { forwardRef, useState } from "react";
-import { motion } from "framer-motion";
-import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { CodeBlock } from "@/components/ui/code-block";
 import { FileDiffList, type FileChange } from "./FileDiffCard";
@@ -9,6 +9,20 @@ import { cn } from "@/lib/utils";
 
 // Strip status emoji lines like "✅ `src/App.tsx`" once we render diff cards.
 const STATUS_LINE_RE = /^\s*(?:✅|📝|📄|✏️|🚀)\s*`?[\w./-]+`?\s*$/gm;
+
+// Heuristic: a "long" assistant message (worth collapsing) is >280 chars or >4 paragraphs.
+const isLongContent = (s: string) => s.length > 280 || s.split(/\n\s*\n/).length > 4;
+
+// Pull a short 1-line headline from the first non-empty line (strip markdown).
+const extractHeadline = (s: string): string => {
+  const first = s.split("\n").find((l) => l.trim().length > 0) ?? "";
+  const clean = first
+    .replace(/^#+\s*/, "")
+    .replace(/[*_`]/g, "")
+    .replace(/^\s*[-•]\s*/, "")
+    .trim();
+  return clean.length > 120 ? clean.slice(0, 117) + "…" : clean;
+};
 
 // Markdown renderer with our CodeBlock for fenced blocks, inline code styled.
 const markdownComponents = {
@@ -117,10 +131,15 @@ export const ChatMessage = ({
   onEdit,
 }: Props) => {
   const isUser = message.role === "user";
-  const displayContent =
+  const rawContent =
     changes.length > 0
       ? message.content.replace(STATUS_LINE_RE, "").replace(/\n{3,}/g, "\n\n").trim()
       : message.content;
+
+  // Collapsible behavior: long assistant messages (when not streaming) start collapsed.
+  const collapsible = !isUser && !isStreaming && isLongContent(rawContent);
+  const [expanded, setExpanded] = useState(false);
+  const headline = collapsible ? extractHeadline(rawContent) : "";
 
   return (
     <motion.div
@@ -146,32 +165,73 @@ export const ChatMessage = ({
       </div>
       <div
         className={cn(
-          // Mobile: 15px / 1.75 line-height for comfortable reading. Desktop: 14.5px / 1.7.
           "relative flex-1 max-w-[85%] rounded-lg px-4 py-3 md:px-3.5 md:py-2.5 text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
           isUser
             ? "bg-primary/10 border border-primary/20 text-foreground"
             : "bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] text-foreground",
-          !isUser && "first-letter:font-semibold first-letter:text-[hsl(var(--foreground))]",
         )}
       >
-        {/* Branded gradient bar on assistant messages */}
         {!isUser && (
           <span
             className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-gradient-to-b from-primary via-primary/40 to-transparent"
             aria-hidden
           />
         )}
-        {displayContent && (
-          <div className="prose prose-sm prose-invert max-w-none prose-p:my-2 prose-p:text-[15px] md:prose-p:text-[14.5px] prose-p:leading-[1.75] md:prose-p:leading-[1.7] prose-li:my-1 prose-li:leading-[1.7] prose-headings:my-2.5 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
-            <ReactMarkdown components={markdownComponents}>{displayContent}</ReactMarkdown>
-            {isStreaming && (
-              <span
-                className="inline-block w-[7px] h-[14px] -mb-[2px] ml-0.5 align-middle bg-primary/80 animate-pulse rounded-[1px]"
-                aria-hidden
-              />
-            )}
-          </div>
+
+        {/* Collapsed: headline + "Show details" toggle */}
+        {collapsible && !expanded && rawContent && (
+          <button
+            onClick={() => setExpanded(true)}
+            className="w-full flex items-start gap-2 text-left group/toggle"
+          >
+            <ChevronRight
+              size={14}
+              className="mt-[3px] shrink-0 text-[hsl(var(--foreground-muted))] group-hover/toggle:text-primary transition-colors"
+            />
+            <span className="flex-1 min-w-0">
+              <span className="block text-[14px] md:text-[13.5px] text-foreground/90 line-clamp-2">
+                {headline}
+              </span>
+              <span className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-medium text-[hsl(var(--foreground-muted))] group-hover/toggle:text-primary transition-colors">
+                Show details
+              </span>
+            </span>
+          </button>
         )}
+
+        {/* Expanded or short: full markdown */}
+        <AnimatePresence initial={false}>
+          {(!collapsible || expanded) && rawContent && (
+            <motion.div
+              key="body"
+              initial={collapsible ? { opacity: 0, height: 0 } : false}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="prose prose-sm prose-invert max-w-none prose-p:my-2 prose-p:text-[15px] md:prose-p:text-[14.5px] prose-p:leading-[1.75] md:prose-p:leading-[1.7] prose-li:my-1 prose-li:leading-[1.7] prose-headings:my-2.5 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
+                <ReactMarkdown components={markdownComponents}>{rawContent}</ReactMarkdown>
+                {isStreaming && (
+                  <span
+                    className="inline-block w-[7px] h-[14px] -mb-[2px] ml-0.5 align-middle bg-primary/80 animate-pulse rounded-[1px]"
+                    aria-hidden
+                  />
+                )}
+              </div>
+              {collapsible && expanded && (
+                <button
+                  onClick={() => setExpanded(false)}
+                  className="mt-2 inline-flex items-center gap-1 text-[11.5px] font-medium text-[hsl(var(--foreground-muted))] hover:text-primary transition-colors"
+                >
+                  <ChevronRight size={12} className="rotate-90" />
+                  Hide details
+                </button>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {changes.length > 0 && onOpenFile && (
           <FileDiffList
             changes={changes}
