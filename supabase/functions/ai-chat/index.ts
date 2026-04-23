@@ -1135,7 +1135,8 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
           ? `\n\n═══ TARGETED FIX MODE — CRITICAL ═══\nThis is NOT a new app request. Do NOT create a new plan. Do NOT regenerate the whole app.\nExisting files:\n${existingPathsList.map((p: string) => `  - ${p}`).join("\n")}\n${mentionedPaths.length > 0 ? `\nUser explicitly mentioned these file(s); update ONLY these unless impossible:\n${mentionedPaths.map((p) => `  🎯 ${p}`).join("\n")}` : "\nChoose the smallest set of existing files needed to fix the described bug (max 3). For bottom tab/nav clicks, usually update /src/App.tsx and the BottomTabBar/nav component only."}\nReturn ONLY existing file paths that need surgical patches. Never add screens/data/components in targeted fix mode.\n═══ END TARGETED FIX MODE ═══\n`
           : "";
 
-        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}\n${DATABASE_RULES}\n${supabaseCtx}
+        const dashboardBlock = needsDashboardRules(userMessage) ? `\n${DASHBOARD_RULES}\n` : "";
+        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}\n${DATABASE_RULES}${dashboardBlock}\n${supabaseCtx}
 ${blueprintCtx}${resumeBlock}${targetedBlock}
 
 The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.
