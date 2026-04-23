@@ -627,6 +627,8 @@ Keep the original app idea and continue from the next unfinished file.`;
             agentResumedHistoryRef.current = [];
             agentPendingQuestionRef.current = "";
             agentOriginalMessageRef.current = "";
+            // Persistent session no longer needed.
+            clearAgentSession(workingProject.id);
           } else if (event.type === "error") {
             console.error("[agent] error:", event.message);
             toast.error(event.message);
