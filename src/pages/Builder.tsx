@@ -1177,6 +1177,7 @@ Keep the original app idea and continue from the next unfinished file.`;
                         .join("\n");
                 const fullText = (text || "(see attachments)") + attachBlock;
                 if (chatMode === "chat") handleChat(fullText);
+                else if (chatMode === "agent") handleAgent(fullText);
                 else handleSend(fullText);
               }}
               loading={loading}
@@ -1190,6 +1191,9 @@ Keep the original app idea and continue from the next unfinished file.`;
               projectFiles={project.files}
               lastFailed={lastFailed}
               onRetry={handleRetry}
+              agentSteps={agentSteps}
+              agentQuestion={agentQuestion}
+              onAgentAnswer={handleAgentAnswer}
             />
           </ResizablePanel>
 
