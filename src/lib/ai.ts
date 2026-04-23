@@ -13,6 +13,7 @@ export type StreamEvent =
   | { type: "status"; message: string }
   | { type: "stub"; path: string; content: string }
   | { type: "file"; path: string; content: string }
+  | { type: "ask_user"; id: string; question: string; options: string[]; allow_other?: boolean }
   | { type: "done"; summary: string }
   | { type: "error"; message: string };
 
