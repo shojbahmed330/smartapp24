@@ -99,6 +99,11 @@ const Builder = () => {
     options: string[];
     allowOther?: boolean;
   } | null>(null);
+  // Pre-filled retry state when an agent answer submission fails (network/server).
+  const [agentAnswerError, setAgentAnswerError] = useState<{
+    answer: string;
+    message: string;
+  } | null>(null);
   const agentHistoryRef = useRef<AgentMessage[]>([]);
   // Full OpenAI-format conversation echoed by the backend on `paused`.
   // Round-tripped verbatim on resume so tool_call_ids stay intact.
