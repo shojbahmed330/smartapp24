@@ -30,7 +30,7 @@ import {
   type ChatMessage,
   type ProjectFile,
 } from "@/lib/store";
-import { streamAI } from "@/lib/ai";
+import { streamAI, callAI } from "@/lib/ai";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
@@ -329,6 +329,60 @@ Keep the original app idea and continue from the next unfinished file.`;
       ...snapshot,
       files: Array.from(mergedFiles.values()),
     };
+  };
+
+  // Chat mode — discuss without modifying any files. Non-streaming, fast reply.
+  const handleChat = async (text: string) => {
+    const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
+    if (!latestProject) return;
+
+    if (!network.online) {
+      toast.warning("Offline — please reconnect to chat with the AI.");
+      return;
+    }
+
+    let workingProject = latestProject;
+    if (!workingProject.id) {
+      try {
+        const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
+        const created = await createProject(derivedName, "");
+        workingProject = { ...created, messages: [], files: [], plan: null };
+        setProject(workingProject);
+        navigate(`/dashboard/${created.id}`, { replace: true });
+      } catch (err: any) {
+        toast.error(err?.message ?? "Could not create project");
+        return;
+      }
+    }
+
+    setLoading(true);
+    try {
+      const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
+      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+
+      const ctx = mergeProjectSnapshot(projectRef.current ?? workingProject) ?? workingProject;
+      const response = await callAI("chat", text, {
+        plan: ctx.plan,
+        files: ctx.files,
+        projectId: workingProject.id,
+      });
+
+      const replyText = response.text || "…";
+      const saved = await addMessage(workingProject.id, {
+        role: "assistant",
+        content: replyText,
+        mode: "chat",
+      });
+      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
+
+      if (response.error) setLastFailed(text);
+      else setLastFailed(null);
+    } catch (err: any) {
+      toast.error(err?.message ?? "Chat failed");
+      setLastFailed(text);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSend = async (text: string) => {
@@ -685,10 +739,50 @@ Keep the original app idea and continue from the next unfinished file.`;
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <Button size="sm" variant="ghost" leftIcon={<Save size={13} />} className="hidden lg:inline-flex h-8">
-            <span className="text-xs">Saved</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            leftIcon={<Save size={13} />}
+            className="hidden lg:inline-flex h-8"
+            disabled={loading || !project}
+            onClick={() => {
+              if (loading) return;
+              toast.success("All changes saved", {
+                description: "Your project is auto-saved as you build.",
+              });
+            }}
+            title={loading ? "Saving…" : "All changes saved automatically"}
+          >
+            <span className="text-xs">{loading ? "Saving…" : "Saved"}</span>
           </Button>
-          <Button size="sm" variant="secondary" className="h-8 px-2 md:px-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 px-2 md:px-3"
+            disabled={!project}
+            onClick={async () => {
+              if (!project) return;
+              const url = `${window.location.origin}/dashboard/${project.id}`;
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title: project.name || "My project", url });
+                } else {
+                  await navigator.clipboard.writeText(url);
+                  toast.success("Project link copied", { description: url });
+                }
+              } catch (err: any) {
+                if (err?.name !== "AbortError") {
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    toast.success("Project link copied", { description: url });
+                  } catch {
+                    toast.error("Could not share link");
+                  }
+                }
+              }
+            }}
+            title="Share project link"
+          >
             <Share2 size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Share</span>
           </Button>
@@ -703,7 +797,20 @@ Keep the original app idea and continue from the next unfinished file.`;
             <Smartphone size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Build APK</span>
           </Button>
-          <Button size="sm" variant="primary" className="h-8 px-2 md:px-3">
+          <Button
+            size="sm"
+            variant="primary"
+            className="h-8 px-2 md:px-3"
+            disabled={!project || project.files.length === 0}
+            onClick={() => {
+              toast.info("Publish your app", {
+                description:
+                  "Click the Publish button at the top-right of the editor to deploy your app to a live URL.",
+                duration: 6000,
+              });
+            }}
+            title="Publish to a live URL"
+          >
             <Rocket size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Publish</span>
           </Button>
@@ -765,11 +872,9 @@ Keep the original app idea and continue from the next unfinished file.`;
                                   : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
                               )
                               .join("\n");
-                      const modeHint =
-                        chatMode === "chat"
-                          ? "\n\n_(Chat mode — please discuss without modifying any files.)_"
-                          : "";
-                      handleSend((text || "(see attachments)") + attachBlock + modeHint);
+                      const fullText = (text || "(see attachments)") + attachBlock;
+                      if (chatMode === "chat") handleChat(fullText);
+                      else handleSend(fullText);
                     }}
                     loading={loading}
                     onStop={handleStop}
@@ -902,8 +1007,9 @@ Keep the original app idea and continue from the next unfinished file.`;
                             : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
                         )
                         .join("\n");
-                const modeHint = chatMode === "chat" ? "\n\n_(Chat mode — please discuss without modifying any files.)_" : "";
-                handleSend((text || "(see attachments)") + attachBlock + modeHint);
+                const fullText = (text || "(see attachments)") + attachBlock;
+                if (chatMode === "chat") handleChat(fullText);
+                else handleSend(fullText);
               }}
               loading={loading}
               onStop={handleStop}
