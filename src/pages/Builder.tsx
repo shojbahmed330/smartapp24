@@ -315,8 +315,22 @@ Keep the original app idea and continue from the next unfinished file.`;
     healHistoryRef.current = [];
   };
 
+  const mergeProjectSnapshot = (snapshot: Project | null | undefined, extraFiles: ProjectFile[] = []) => {
+    if (!snapshot) return null;
+    if (extraFiles.length === 0) return snapshot;
+
+    const mergedFiles = new Map(snapshot.files.map((file) => [file.path, file]));
+    for (const file of extraFiles) mergedFiles.set(file.path, file);
+
+    return {
+      ...snapshot,
+      files: Array.from(mergedFiles.values()),
+    };
+  };
+
   const handleSend = async (text: string) => {
-    if (!project) return;
+    const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
+    if (!latestProject) return;
     if (!text.startsWith("The live preview crashed")) resetHeal();
 
     if (!network.online) {
@@ -346,7 +360,7 @@ Keep the original app idea and continue from the next unfinished file.`;
       return;
     }
 
-    let workingProject = project;
+    let workingProject = latestProject;
     if (!workingProject.id) {
       try {
         const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
@@ -406,10 +420,12 @@ Keep the original app idea and continue from the next unfinished file.`;
         );
       };
 
+      const streamContext = mergeProjectSnapshot(projectRef.current ?? workingProject) ?? workingProject;
+
       await streamAI(
         mode,
         finalText,
-        { plan: workingProject.plan, files: workingProject.files },
+        { plan: streamContext.plan, files: streamContext.files },
         (event) => {
           if (event.type === "status") {
             updateStatus(event.message);
@@ -465,7 +481,8 @@ Keep the original app idea and continue from the next unfinished file.`;
             // doesn't have to type "continue" every time the edge function closes early.
             // Broadened pattern: also catches rate-limit, 5xx, timeouts, network errors.
             const isResumable = /closed the connection|Connection dropped|Connection failed|network|timeout|fetch failed|AI request failed|rate limit|502|503|504|ECONN/i.test(event.message);
-            const hasProgress = workingProject.files.length > 0 || newFiles.length > 0;
+            const latestSnapshot = mergeProjectSnapshot(projectRef.current ?? workingProject, newFiles) ?? workingProject;
+            const hasProgress = latestSnapshot.files.length > 0;
             const autoContinueCount = (window as any).__autoContinueCount ?? 0;
             if (isResumable && autoContinueCount < 5) {
               (window as any).__autoContinueCount = autoContinueCount + 1;
@@ -489,7 +506,8 @@ Keep the original app idea and continue from the next unfinished file.`;
         // "error" event branch above.)
         const wasManualStop = (window as any).__manualStop === true;
         (window as any).__manualStop = false;
-        const partialNote = `⏸️ Stopped${wasManualStop ? " by user" : ""}. ${workingProject.files.length > 0 ? 'Type "continue" to resume from here.' : ""}`;
+        const latestSnapshot = mergeProjectSnapshot(projectRef.current ?? workingProject, newFiles) ?? workingProject;
+        const partialNote = `⏸️ Stopped${wasManualStop ? " by user" : ""}. ${latestSnapshot.files.length > 0 ? 'Type "continue" to resume from here.' : ""}`;
         try {
           await addMessage(workingProject.id, { role: "assistant", content: partialNote, mode });
           setProject((prev) =>
@@ -519,7 +537,8 @@ Keep the original app idea and continue from the next unfinished file.`;
         // Network/edge function error caught at fetch level (not via SSE event).
         // Try auto-continue if we have any progress + haven't exceeded the limit.
         const autoContinueCount = (window as any).__autoContinueCount ?? 0;
-        const hasProgress = workingProject.files.length > 0;
+        const latestSnapshot = mergeProjectSnapshot(projectRef.current ?? workingProject, newFiles) ?? workingProject;
+        const hasProgress = latestSnapshot.files.length > 0;
         if (autoContinueCount < 5 && navigator.onLine) {
           (window as any).__autoContinueCount = autoContinueCount + 1;
           toast.info(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
