@@ -428,7 +428,7 @@ Keep the original app idea and continue from the next unfinished file.`;
       await streamAI(
         mode,
         finalText,
-        { plan: streamContext.plan, files: streamContext.files },
+        { plan: streamContext.plan, files: streamContext.files, projectId: workingProject.id },
         (event) => {
           if (event.type === "status") {
             updateStatus(event.message);
