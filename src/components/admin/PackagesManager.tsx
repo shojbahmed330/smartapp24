@@ -181,25 +181,27 @@ export const PackagesManager = () => {
         {packages.map((p) => (
           <div
             key={p.id}
-            className="flex flex-wrap items-center gap-3 p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
+            className="flex flex-wrap items-center gap-2 sm:gap-3 p-3 sm:p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
           >
             <Checkbox checked={selected.has(p.id)} onCheckedChange={() => toggleOne(p.id)} />
-            <div className="flex-1 min-w-[160px]">
-              <div className="font-medium flex items-center gap-2">
-                {p.name}
+            <div className="flex-1 min-w-0">
+              <div className="font-medium flex items-center gap-1.5 flex-wrap text-sm sm:text-base">
+                <span className="truncate">{p.name}</span>
                 {p.is_popular && <Badge variant="outline" className="text-[10px]">popular</Badge>}
                 {!p.is_active && <Badge variant="outline" className="text-[10px]">inactive</Badge>}
               </div>
-              <div className="text-xs text-muted-foreground">{p.description}</div>
+              <div className="text-xs text-muted-foreground line-clamp-2">{p.description}</div>
             </div>
-            <div className="text-sm">৳{p.price}</div>
-            <div className="text-sm text-primary">{p.credits}c</div>
-            <Button size="icon-sm" variant="ghost" onClick={() => setEditing(p)}>
-              <Pencil size={14} />
-            </Button>
-            <Button size="icon-sm" variant="ghost" onClick={() => remove(p.id)}>
-              <Trash2 size={14} className="text-destructive" />
-            </Button>
+            <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+              <div className="text-sm whitespace-nowrap">৳{p.price}</div>
+              <div className="text-sm text-primary whitespace-nowrap">{p.credits}c</div>
+              <Button size="icon-sm" variant="ghost" onClick={() => setEditing(p)}>
+                <Pencil size={14} />
+              </Button>
+              <Button size="icon-sm" variant="ghost" onClick={() => remove(p.id)}>
+                <Trash2 size={14} className="text-destructive" />
+              </Button>
+            </div>
           </div>
         ))}
       </div>

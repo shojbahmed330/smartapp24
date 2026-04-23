@@ -253,21 +253,22 @@ export const OrdersManager = () => {
             return (
               <div
                 key={o.id}
-                className="flex flex-wrap items-center gap-3 p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
+                className="flex flex-wrap items-start sm:items-center gap-2 sm:gap-3 p-3 sm:p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
               >
                 {isPending && (
                   <Checkbox
                     checked={selected.has(o.id)}
                     onCheckedChange={() => toggleOne(o.id)}
                     aria-label="Select"
+                    className="mt-1 sm:mt-0"
                   />
                 )}
-                <div className="flex-1 min-w-[200px]">
-                  <div className="font-medium">{o.package_name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {new Date(o.created_at).toLocaleString()} · user: {o.user_id.slice(0, 8)}…
+                <div className="flex-1 min-w-0 basis-full sm:basis-auto sm:min-w-[200px]">
+                  <div className="font-medium text-sm sm:text-base truncate">{o.package_name}</div>
+                  <div className="text-[11px] sm:text-xs text-muted-foreground">
+                    {new Date(o.created_at).toLocaleString()} · {o.user_id.slice(0, 8)}…
                   </div>
-                  <div className="text-xs mt-1 font-mono break-all text-muted-foreground">
+                  <div className="text-[11px] sm:text-xs mt-1 font-mono break-all text-muted-foreground">
                     TX: {o.transaction_id || "—"}
                     {o.sender_account && ` · From: ${o.sender_account}`}
                   </div>
@@ -275,16 +276,19 @@ export const OrdersManager = () => {
                     <div className="text-xs mt-1 text-violet-300">Refund: {o.refund_reason}</div>
                   )}
                 </div>
-                <Badge variant="outline">{o.payment_method}</Badge>
-                <div className="text-sm">
-                  ৳{o.amount} <span className="text-primary">/ {o.credits}c</span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant="outline" className="text-[10px] sm:text-xs">{o.payment_method}</Badge>
+                  <div className="text-sm whitespace-nowrap">
+                    ৳{o.amount} <span className="text-primary">/ {o.credits}c</span>
+                  </div>
+                  <Badge variant="outline" className={`text-[10px] sm:text-xs ${statusMeta[o.status]}`}>
+                    {o.status}
+                  </Badge>
                 </div>
-                <Badge variant="outline" className={statusMeta[o.status]}>
-                  {o.status}
-                </Badge>
                 {isPending && (
                   <Button
                     size="sm"
+                    className="ml-auto"
                     onClick={() => {
                       setReviewOrder(o);
                       setAdminNotes("");
@@ -297,6 +301,7 @@ export const OrdersManager = () => {
                   <Button
                     size="sm"
                     variant="secondary"
+                    className="ml-auto"
                     onClick={() => {
                       setRefundOrder(o);
                       setRefundReason("");
