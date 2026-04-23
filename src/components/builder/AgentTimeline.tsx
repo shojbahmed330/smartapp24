@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Loader2,
   AlertCircle,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,7 @@ export type TimelineStep =
       answered?: string;
     };
 
-const TOOL_META: Record<string, { label: string; icon: React.ComponentType<{ size?: number; className?: string }> }> = {
+const TOOL_META: Record<string, { label: string; icon: LucideIcon }> = {
   read_file: { label: "Reading", icon: FileSearch },
   write_file: { label: "Writing", icon: FilePlus },
   list_files: { label: "Listing files", icon: ListTree },
