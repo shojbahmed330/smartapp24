@@ -660,12 +660,19 @@ serve(async (req) => {
           }
 
           if (pausedForUser) {
-            // Client must call this function again with the user's answer
-            // included in the messages array. We end this stream here.
+            // Echo the full conversation (minus system prompt) so the client
+            // can pass it back verbatim on resume. This preserves all
+            // tool_call_ids and prevents the LLM from "forgetting" what it
+            // already did or asking the same question twice.
+            const historyEcho = conversation.slice(1);
+            console.log(
+              `[ai-agent] PAUSED for ask_user, echoing ${historyEcho.length} messages`,
+            );
             send({
               type: "paused",
               reason: "ask_user",
               files_changed: ctx.filesChanged,
+              history: historyEcho,
             });
             break;
           }
