@@ -92,26 +92,28 @@ export const InvoicesManager = () => {
           {filtered.map((r) => (
             <div
               key={r.id}
-              className="flex flex-wrap items-center gap-3 p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
+              className="flex flex-wrap items-center gap-2 sm:gap-3 p-3 sm:p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
             >
               <FileText size={16} className="text-primary shrink-0" />
-              <div className="flex-1 min-w-[160px]">
-                <div className="font-medium font-mono text-sm">{r.invoice_number}</div>
-                <div className="text-xs text-muted-foreground">
-                  {new Date(r.issued_at).toLocaleString()} · order {r.order_id.slice(0, 8)}…
+              <div className="flex-1 min-w-0">
+                <div className="font-medium font-mono text-xs sm:text-sm truncate">{r.invoice_number}</div>
+                <div className="text-[11px] sm:text-xs text-muted-foreground truncate">
+                  {new Date(r.issued_at).toLocaleString()} · {r.order_id.slice(0, 8)}…
                 </div>
               </div>
-              <Badge variant="outline">
-                {r.currency} {Number(r.total).toFixed(2)}
-              </Badge>
-              {r.vat_percent > 0 && (
-                <Badge variant="outline" className="text-[10px]">
-                  VAT {r.vat_percent}%
+              <div className="flex items-center gap-1.5 ml-auto flex-wrap justify-end">
+                <Badge variant="outline" className="text-[10px] sm:text-xs whitespace-nowrap">
+                  {r.currency} {Number(r.total).toFixed(2)}
                 </Badge>
-              )}
-              <Button size="sm" variant="ghost" onClick={() => download(r)} leftIcon={<Download size={14} />}>
-                PDF
-              </Button>
+                {r.vat_percent > 0 && (
+                  <Badge variant="outline" className="text-[10px]">
+                    VAT {r.vat_percent}%
+                  </Badge>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => download(r)} leftIcon={<Download size={14} />}>
+                  PDF
+                </Button>
+              </div>
             </div>
           ))}
         </div>

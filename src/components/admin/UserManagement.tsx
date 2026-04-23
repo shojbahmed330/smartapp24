@@ -234,7 +234,7 @@ export const UserManagement = () => {
             return (
               <div
                 key={u.user_id}
-                className="flex flex-wrap items-center gap-3 p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
+                className="flex flex-wrap sm:flex-nowrap items-start sm:items-center gap-3 p-3 sm:p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
               >
                 {/* Avatar */}
                 <div className="size-10 rounded-full overflow-hidden flex items-center justify-center font-semibold text-background bg-gradient-primary shrink-0">
@@ -246,9 +246,9 @@ export const UserManagement = () => {
                 </div>
 
                 {/* Identity */}
-                <div className="flex-1 min-w-[180px]">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-sm truncate">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-medium text-sm truncate max-w-full">
                       {u.display_name || u.email?.split("@")[0] || "User"}
                     </span>
                     {isMe && <Badge variant="outline" className="text-[10px]">you</Badge>}
@@ -273,17 +273,17 @@ export const UserManagement = () => {
                 </div>
 
                 {/* Stats */}
-                <div className="text-right text-xs">
+                <div className="text-right text-xs shrink-0">
                   <div className="flex items-center gap-1 justify-end text-primary font-medium">
                     <Coins size={12} /> {u.credit_balance}
                   </div>
                   <div className="text-muted-foreground">
-                    Spent ৳{Number(u.total_spent).toLocaleString()}
+                    ৳{Number(u.total_spent).toLocaleString()}
                   </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap gap-1">
+                <div className="flex gap-0.5 sm:gap-1 basis-full sm:basis-auto justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-[hsl(0_0%_100%/0.06)]">
                   <Button
                     size="icon-sm"
                     variant="ghost"
