@@ -182,8 +182,8 @@ TECHNICAL CONSTRAINTS (preview compatibility — do not violate)
 - Entry is /src/App.tsx with a default export.
 - index.html: the <title> tag MUST describe THIS user's app (derived from their request). NEVER use generic placeholders like "App", "My App", "React App", or — worst of all — leave behind a title from a previous unrelated app (e.g. "Crypto Wallet App" when the user asked for a shopping site). Pick a concise, on-topic title in the user's domain.
 - Tailwind utility classes are available (CDN Tailwind is preloaded). Use them for ALL styling — no inline style objects unless dynamic.
-- Allowed imports ONLY: react, react-dom, lucide-react, framer-motion, and relative local imports (./, ../).
-- Do NOT use: next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, external image URLs, or @/ aliases.
+- Allowed imports ONLY: react, react-dom, lucide-react, framer-motion, @supabase/supabase-js (ONLY when the user has connected Supabase — see DATABASE RULES below), and relative local imports (./, ../).
+- Do NOT use: next/*, react-router*, react-native*, axios, node built-ins, external image URLs, or @/ aliases.
 - IMPORT SYNTAX RULES (strict — invalid imports crash the preview):
   • Named imports MUST be valid JS identifiers (letters, digits, _, $). NEVER write \`import { framer-motion } from 'framer-motion'\` — correct form is \`import { motion } from 'framer-motion'\`.
   • framer-motion: \`import { motion, AnimatePresence } from 'framer-motion';\`
@@ -203,8 +203,8 @@ Build a complete, native-feeling mobile React app for the user's exact request.
 - Use the whole available area naturally. Root can use w-full min-h-full or h-full; avoid fixed 280/580 wrappers.
 - Make it FEEL like a real native mobile app: touch-friendly controls, comfortable spacing, mobile-style navigation.
 - Use Tailwind utility classes; CDN Tailwind is preloaded.
-- Allowed imports only: react, react-dom, lucide-react, framer-motion, and relative local imports.
-- Never use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, image URLs, or @/ aliases.
+- Allowed imports only: react, react-dom, lucide-react, framer-motion, @supabase/supabase-js (ONLY when Supabase is connected — see DATABASE RULES), and relative local imports.
+- Never use next/*, react-router*, react-native*, axios, node built-ins, image URLs, or @/ aliases.
 - Entry is /src/App.tsx with a default export. If writing /index.html, the <title> MUST match THIS app's domain (never reuse a previous app's title).
 - Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
 - Hooks only at component top level. Functional components only.
@@ -217,8 +217,8 @@ Build a complete, native-feeling mobile React app for the user's exact request.
 - App-specific UI beats a forced skeleton. Add tabs/nav only when useful for the requested app.
 - If the user asks for a tool (calculator, converter, timer, notes), make the main tool usable on the first screen.
 - Use Tailwind utility classes; CDN Tailwind is preloaded. Keep controls touch-friendly.
-- Allowed imports only: react, react-dom, lucide-react, framer-motion, and relative local imports.
-- Never use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, image URLs, or @/ aliases.
+- Allowed imports only: react, react-dom, lucide-react, framer-motion, @supabase/supabase-js (ONLY when Supabase is connected — see DATABASE RULES), and relative local imports.
+- Never use next/*, react-router*, react-native*, axios, node built-ins, image URLs, or @/ aliases.
 - Entry is /src/App.tsx with a default export. If writing /index.html, the <title> MUST match THIS app's domain (never reuse a previous app's title).
 - Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
 - Hooks only at component top level. Functional components only.
@@ -285,8 +285,95 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
      • /capacitor.config.ts
    - The build pipeline ships with a fixed Vite + React + Tailwind + Capacitor scaffold. main.tsx already imports App from './App' and mounts it. index.html already loads /src/main.tsx. DO NOT recreate them.
    - Tailwind utility classes work normally (already configured via tailwind.config.js). Use them freely. Do NOT add <script src="https://cdn.tailwindcss.com"> — that breaks production builds.
-   - If you previously wrote any of the forbidden files into the project, OMIT them from your file list this time. The scaffold version will be used instead.
+    - If you previously wrote any of the forbidden files into the project, OMIT them from your file list this time. The scaffold version will be used instead.
 `;
+
+// ═══ DATABASE / SUPABASE RULES ═══
+// Appended after MOBILE_RULES on every system prompt. Tells the model when it
+// may use @supabase/supabase-js and how to handle missing connections.
+const DATABASE_RULES = `
+═══ DATABASE & PERSISTENCE RULES (read carefully) ═══
+
+The user runs this app inside a platform that can connect their own Supabase project. Whether Supabase is connected RIGHT NOW is provided in the SUPABASE CONTEXT block below. Follow these rules exactly:
+
+1. NEEDS-DATABASE DETECTION — first decide whether the requested feature genuinely needs a real database (data must persist across reloads / be shared between users / be queryable). Examples that NEED a database: user accounts with login that survives reload, social feed with posts from other users, multi-device sync, admin dashboards, persistent orders/bookings/messages. Examples that DO NOT need one: calculator, timer, single-user notes app, offline tools, demos, prototypes — for these always use useState / localStorage and never mention Supabase.
+
+2. WHEN A DATABASE IS NEEDED **AND SUPABASE IS NOT CONNECTED**:
+   - Build the feature with localStorage + useState as a working mock so the preview is fully usable.
+   - In the UI, render a small, friendly banner / card on the relevant screen telling the user (in their language when possible) something like: "এই feature এ data save রাখতে হলে আপনার Supabase connect করতে হবে। উপরের 'Cloud' tab এ গিয়ে 'Connect Supabase' button এ click করুন।" / "To persist data for this feature, connect your Supabase project from the Cloud tab in the top-right of the builder."
+   - Do NOT import @supabase/supabase-js. Do NOT write any SQL. The mock must keep working on its own.
+
+3. WHEN A DATABASE IS NEEDED **AND SUPABASE IS CONNECTED** (SUPABASE CONTEXT shows api_url + anon key + schema):
+   - You MAY import \`createClient\` from \`@supabase/supabase-js\` and use it in a small helper file like \`/src/lib/supabase.ts\`:
+     \`\`\`ts
+     import { createClient } from '@supabase/supabase-js';
+     export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+     \`\`\`
+     Hard-code SUPABASE_URL and SUPABASE_ANON_KEY from the SUPABASE CONTEXT block (the anon key is safe to ship in client code — it is gated by RLS).
+   - Use ONLY tables that already exist in the schema cache. Match column names exactly. Respect nullable / default values when inserting.
+   - For auth-bound tables, ALWAYS pass the current user id (\`(await supabase.auth.getUser()).data.user?.id\`) on insert when there is a \`user_id\` column, otherwise RLS will reject the insert.
+   - Wrap every query in try/catch and show a friendly error in the UI on failure. Never let a Supabase error crash a screen.
+   - If the requested feature needs tables / columns / RLS policies that DO NOT exist in the schema cache, do NOT silently skip them. Instead, in the chat reply (and as a comment at the top of the relevant file) provide a SQL snippet the user can paste into the Supabase SQL Editor, like:
+     \`\`\`sql
+     -- Run this in your Supabase SQL Editor to enable the "posts" feature:
+     CREATE TABLE public.posts (
+       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+       user_id uuid NOT NULL,
+       title text NOT NULL,
+       created_at timestamptz NOT NULL DEFAULT now()
+     );
+     ALTER TABLE public.posts ENABLE ROW LEVEL SECURITY;
+     CREATE POLICY "Users manage own posts" ON public.posts
+       FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+     \`\`\`
+     Until the user runs that SQL, fall back to a localStorage mock for that specific feature so the preview never breaks.
+   - You DO NOT have permission to run SQL or migrations directly on the user's Supabase project. Always hand the SQL to the user and ask them to run it.
+
+4. NEVER hard-code a service_role key or any other secret. Anon key only.
+5. NEVER invent table names. If the schema cache is empty, treat the project as "no useful tables yet" and follow rule 3's SQL-snippet path.
+═══ END DATABASE & PERSISTENCE RULES ═══
+`;
+
+// Build a per-request SUPABASE CONTEXT block describing the user's linked project (if any).
+async function buildSupabaseContext(projectId: string | null, authHeader: string | null): Promise<string> {
+  if (!projectId || !authHeader) {
+    return `\nSUPABASE CONTEXT: not connected.\nThe user has NOT linked a Supabase project to this app. Follow rule 2 of the DATABASE RULES (mock + connect-banner).\n`;
+  }
+  try {
+    const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+    const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return `\nSUPABASE CONTEXT: unavailable.\n`;
+    const r = await fetch(
+      `${SUPABASE_URL}/rest/v1/project_supabase_links?project_id=eq.${projectId}&select=supabase_project_ref,supabase_project_name,api_url,schema_cache`,
+      { headers: { apikey: SUPABASE_ANON_KEY, Authorization: authHeader } },
+    );
+    if (!r.ok) return `\nSUPABASE CONTEXT: not connected (lookup failed).\n`;
+    const rows = await r.json();
+    const link = Array.isArray(rows) ? rows[0] : null;
+    if (!link) {
+      return `\nSUPABASE CONTEXT: not connected.\nThe user has NOT linked a Supabase project to this app. Follow rule 2 of the DATABASE RULES (mock + connect-banner).\n`;
+    }
+    const tables = link?.schema_cache?.tables ?? [];
+    const tableSummary = tables.length === 0
+      ? "(no tables yet — empty database)"
+      : tables.slice(0, 25).map((t: any) => {
+          const cols = (t.columns ?? []).slice(0, 12).map((c: any) => `${c.name}:${c.type}${c.nullable ? "?" : ""}`).join(", ");
+          return `  • ${t.schema}.${t.name}(${cols})`;
+        }).join("\n");
+    return `\nSUPABASE CONTEXT: CONNECTED ✅
+Project: ${link.supabase_project_name || link.supabase_project_ref}
+SUPABASE_URL = "${link.api_url || ""}"
+SUPABASE_ANON_KEY: ask the user to copy from their Supabase dashboard → Settings → API (publishable anon key). For the generated code, use the literal placeholder string \`__SUPABASE_ANON_KEY__\` in /src/lib/supabase.ts and tell the user in chat to replace it once.
+Existing tables (use these — do NOT invent names):
+${tableSummary}
+
+Follow rule 3 of the DATABASE RULES. Use only tables listed above; for anything missing, hand the user a SQL snippet.
+`;
+  } catch (_e) {
+    return `\nSUPABASE CONTEXT: unavailable (lookup error).\n`;
+  }
+}
+
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
 const FILE_LIST_TOOL = {
@@ -674,7 +761,7 @@ function orderResumeRepairPaths(paths: string[]): string[] {
 }
 
 // ---------------- PLAN / CHAT (non-streaming) ----------------
-async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string) {
+async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string, supabaseCtx: string = "") {
   const sys =
     mode === "plan"
       ? `You are a mobile app product architect. Plan a NATIVE-FEELING mobile app (4-7 features, 4-6 screens with bottom-tab navigation, 2-4 data models). Return via the create_plan tool.`
@@ -733,7 +820,8 @@ async function handleGenerateStream(
   userMessage: string,
   plan: any,
   files: any[],
-  apiKey: string
+  apiKey: string,
+  supabaseCtx: string = "",
 ) {
   const stream = new ReadableStream({
     async start(controller) {
@@ -809,7 +897,7 @@ async function handleGenerateStream(
           ? `\n\n═══ TARGETED FIX MODE — CRITICAL ═══\nThis is NOT a new app request. Do NOT create a new plan. Do NOT regenerate the whole app.\nExisting files:\n${existingPathsList.map((p: string) => `  - ${p}`).join("\n")}\n${mentionedPaths.length > 0 ? `\nUser explicitly mentioned these file(s); update ONLY these unless impossible:\n${mentionedPaths.map((p) => `  🎯 ${p}`).join("\n")}` : "\nChoose the smallest set of existing files needed to fix the described bug (max 3). For bottom tab/nav clicks, usually update /src/App.tsx and the BottomTabBar/nav component only."}\nReturn ONLY existing file paths that need surgical patches. Never add screens/data/components in targeted fix mode.\n═══ END TARGETED FIX MODE ═══\n`
           : "";
 
-        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}
+        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}\n${DATABASE_RULES}\n${supabaseCtx}
 ${blueprintCtx}${resumeBlock}${targetedBlock}
 
 The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.
@@ -1153,7 +1241,7 @@ STRICT IMPORT RULES:
             }
           }
 
-          const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}
+          const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}\n${DATABASE_RULES}\n${supabaseCtx}
 ${blueprintCtx}
 
 ${planCtx}
@@ -1302,6 +1390,8 @@ Do NOT add any explanation before or after.`;
           const sys = `You are a senior mobile-app engineer making a SURGICAL edit to an existing file. Do NOT rewrite the whole file. Return only the smallest set of line-range patches needed.
 
 ${MOBILE_RULES}
+${DATABASE_RULES}
+${supabaseCtx}
 
 User request: ${userMessage}
 
@@ -2193,14 +2283,16 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { mode, userMessage, plan, files } = await req.json();
+    const { mode, userMessage, plan, files, projectId } = await req.json();
     const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
     if (!OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY not configured");
 
+    const supabaseCtx = await buildSupabaseContext(projectId ?? null, req.headers.get("Authorization"));
+
     if (mode === "generate" || mode === "edit") {
-      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY);
+      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY, supabaseCtx);
     }
-    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY);
+    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY, supabaseCtx);
   } catch (e) {
     console.error("ai-chat error:", e);
     return jsonError(500, e instanceof Error ? e.message : "Unknown error");
