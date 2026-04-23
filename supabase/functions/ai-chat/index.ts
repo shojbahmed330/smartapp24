@@ -1649,14 +1649,33 @@ RULES:
           // (m) Repair model — Claude Sonnet 4.6 is far better at surgical patches
           // and understanding cascade errors than Grok. Grok only writes the first draft.
           let currentModel = REPAIR_MODEL;
-          // Increased per user request: more chances to fix all errors in a file.
-          // Each attempt the AI sees the FULL list of remaining errors, so it tries
-          // to fix all of them at once — but new errors introduced by a fix get
-          // re-reported in the next round.
-          const MAX_PATCH = 4;
-          const MAX_REWRITE = 3;
+          // Per-file repair budget. NOTE: Babel only surfaces the FIRST syntax
+          // error per pass. So a file with 5 broken lines will burn 5 patch
+          // attempts even though each one is a different bug. Budget must be
+          // generous enough to clear several real errors before falling back to
+          // a full rewrite. Increased per user feedback: previously 4 patches +
+          // 3 rewrites was too tight for files with many cascading issues.
+          const MAX_PATCH = 8;
+          const MAX_REWRITE = 5;
+          // Track which lines we've already tried to patch — if we keep landing
+          // on the SAME line after a "fix", the patch isn't making progress and
+          // we should jump to a rewrite instead of burning more patch attempts.
+          let lastErrLine: number | null = null;
+          let stuckOnSameLineCount = 0;
+          let errorIndex = 0;
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
+            // Track whether this is a NEW error (different line) or the SAME
+            // line we just tried to fix. Same-line repeats mean no progress.
+            const currentErrLine = err.line ?? null;
+            if (currentErrLine !== null && currentErrLine === lastErrLine) {
+              stuckOnSameLineCount++;
+            } else {
+              stuckOnSameLineCount = 0;
+              errorIndex++;
+            }
+            lastErrLine = currentErrLine;
+
             // (Layer 1) Before burning AI tokens on a retry, try local repair again.
             if (err.kind !== "import") {
               const lfx2 = localSyntaxFix(f.path, content);
@@ -1689,13 +1708,25 @@ RULES:
               patchAttempts = MAX_PATCH; // force-skip patch path
             }
 
+            // If we've patched the same line 2+ times with no progress, the
+            // model is stuck — force a full rewrite instead of burning more
+            // patch attempts on a fix that clearly isn't working.
+            if (stuckOnSameLineCount >= 2 && patchAttempts < MAX_PATCH) {
+              send({
+                type: "status",
+                message: `⚠️ Stuck on line ${currentErrLine ?? "?"} of ${f.path.split("/").pop()} after ${stuckOnSameLineCount} patches — escalating to full rewrite.`,
+              });
+              patchAttempts = MAX_PATCH; // force-skip patch path → go to rewrite
+              stuckOnSameLineCount = 0;
+            }
+
             // (l) Targeted patch with rich error context. Skip for import errors
             // (those need a full rewrite with the valid path list).
             if (err.kind !== "import" && patchAttempts < MAX_PATCH) {
               patchAttempts++;
               send({
                 type: "status",
-                message: `🔧 Syntax error in ${f.path.split("/").pop()} at line ${err.line ?? "?"} — targeted fix (${patchAttempts}/${MAX_PATCH}, model: ${currentModel.split("/").pop()})...`,
+                message: `🔧 Error #${errorIndex} in ${f.path.split("/").pop()} at line ${err.line ?? "?"} — fix attempt ${patchAttempts}/${MAX_PATCH} (model: ${currentModel.split("/").pop()})...`,
               });
               const beforePatch = content;
               const patched = await fixWithPatch(f.path, content, err, previousPatchAttempts, currentModel);
