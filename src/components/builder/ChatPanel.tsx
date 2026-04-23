@@ -77,9 +77,13 @@ export const ChatPanel = ({
   agentSteps = [],
   agentQuestion = null,
   onAgentAnswer,
+  agentAnswerError,
+  onRetryAgentAnswer,
 }: Props) => {
   const [input, setInput] = useState("");
+  const [idleTooLong, setIdleTooLong] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const questionAnchorRef = useRef<HTMLDivElement>(null);
 
   const isFirst = useMemo(
     () => messages.filter((m) => m.role === "user").length === 0,
@@ -96,6 +100,28 @@ export const ChatPanel = ({
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, loading]);
+
+  // Idle/timeout detection: if a question stays unanswered for 5 minutes,
+  // surface a "Still there?" banner so the user knows the agent is paused
+  // and can resume by jumping to the question.
+  useEffect(() => {
+    setIdleTooLong(false);
+    if (!agentQuestion) return;
+    const t = setTimeout(() => setIdleTooLong(true), 5 * 60 * 1000);
+    return () => clearTimeout(t);
+  }, [agentQuestion?.id]);
+
+  const focusPendingQuestion = () => {
+    setIdleTooLong(false);
+    questionAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // Move keyboard focus into the question's first option for instant a11y nav.
+    setTimeout(() => {
+      const radio = questionAnchorRef.current?.querySelector<HTMLElement>(
+        '[role="radio"]',
+      );
+      radio?.focus();
+    }, 250);
+  };
 
   const handleSubmit = (payload: SendPayload) => {
     if ((!payload.text && payload.attachments.length === 0) || loading) return;
@@ -151,6 +177,7 @@ export const ChatPanel = ({
             injected inline at the end so the conversation flows naturally. */}
         {(agentSteps.length > 0 || (agentQuestion && onAgentAnswer)) && (
           <motion.div
+            ref={questionAnchorRef}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18 }}
@@ -169,6 +196,8 @@ export const ChatPanel = ({
                     options={agentQuestion.options}
                     allowOther={agentQuestion.allowOther}
                     onAnswer={onAgentAnswer}
+                    lastError={agentAnswerError}
+                    onRetry={onRetryAgentAnswer}
                   />
                 ) : undefined
               }
