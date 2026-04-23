@@ -904,6 +904,8 @@ async function handleGenerateStream(
   files: any[],
   apiKey: string,
   supabaseCtx: string = "",
+  projectId: string | null = null,
+  authHeader: string | null = null,
 ) {
   const stream = new ReadableStream({
     async start(controller) {
