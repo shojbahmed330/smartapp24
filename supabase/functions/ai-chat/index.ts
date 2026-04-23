@@ -1489,14 +1489,34 @@ ${isResume || targetedFix
 For EDIT: only files that need to change.
 Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.`;
 
+        // (clarify) Allow ONE clarifying question before planning files. We only
+        // expose the clarify tool for fresh "create" requests with no existing
+        // files — never on edit/resume/targeted-fix where the architecture is
+        // already locked in. The model is also free to skip and call plan_files.
+        const clarifyAllowed =
+          mode === "generate" &&
+          !targetedFix &&
+          !isResume &&
+          existingPathsList.length === 0 &&
+          // If the message ALREADY contains a "[Answer to ...]" suffix, the user
+          // already answered — don't ask again, just plan.
+          !/\[Answer to [^\]]+\]:/i.test(userMessage);
+
+        const planTools = clarifyAllowed
+          ? [FILE_LIST_TOOL, CLARIFY_TOOL]
+          : [FILE_LIST_TOOL];
+        const planToolChoice = clarifyAllowed
+          ? "auto"
+          : { type: "function", function: { name: "plan_files" } };
+
         const listRes = await callGateway(apiKey, {
           model: MODEL,
           messages: [
             { role: "system", content: listSys },
             { role: "user", content: userMessage },
           ],
-          tools: [FILE_LIST_TOOL],
-          tool_choice: { type: "function", function: { name: "plan_files" } },
+          tools: planTools,
+          tool_choice: planToolChoice as any,
         });
 
         if (listRes.status === 429) {
@@ -1517,12 +1537,45 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
 
         const listData = await listRes.json();
         const listCall = listData.choices?.[0]?.message?.tool_calls?.[0];
+
+        // (clarify) If the AI chose to ask a clarifying question, stream it as
+        // ask_user and end the run. The frontend will collect the answer and
+        // re-invoke this endpoint with the answer appended.
+        if (listCall?.function?.name === "ask_clarifying_question") {
+          try {
+            const args = JSON.parse(listCall.function.arguments || "{}");
+            const question = String(args.question || "").trim();
+            const options = Array.isArray(args.options)
+              ? args.options.map((o: any) => String(o)).filter(Boolean).slice(0, 4)
+              : [];
+            if (question && options.length >= 2) {
+              send({
+                type: "ask_user",
+                id: `q-${Date.now()}`,
+                question,
+                options,
+                allow_other: args.allow_other !== false,
+              });
+              send({
+                type: "done",
+                summary: `❓ Waiting for your answer: ${question}`,
+              });
+              controller.close();
+              return;
+            }
+          } catch (e) {
+            console.error("clarify parse error", e);
+          }
+          // Fall through if parsing failed — try a regular file plan.
+        }
+
         let fileList: { path: string; purpose: string }[] = [];
         try {
           fileList = JSON.parse(listCall?.function?.arguments || "{}").files || [];
         } catch (e) {
           console.error("file list parse error", e);
         }
+
 
         if (targetedFix) {
           const existingSet = new Set(existingPathsList);
