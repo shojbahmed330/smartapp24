@@ -1,7 +1,6 @@
 // Downloads the project file snapshot from Supabase build-files endpoint
 // and writes them into ./template/, scaffolding a base Vite+React+Capacitor
 // project first so AI-generated files have something to build on.
-// Required env: FILES_URL, WEBHOOK_SECRET
 
 const fs = require("fs");
 const path = require("path");
@@ -36,6 +35,23 @@ function writeFile(root, rel, content) {
   fs.writeFileSync(full, content, "utf8");
 }
 
+// Files we ALWAYS control — AI-generated versions of these are ignored
+// because they often have wrong entry points (/src/index.tsx) or use
+// Tailwind CDN which breaks production builds.
+const PROTECTED_FILES = new Set([
+  "index.html",
+  "package.json",
+  "vite.config.ts",
+  "vite.config.js",
+  "tsconfig.json",
+  "tailwind.config.js",
+  "tailwind.config.ts",
+  "postcss.config.js",
+  "capacitor.config.ts",
+  "src/main.tsx",
+  "src/index.css",
+]);
+
 function scaffoldBase(root, meta) {
   const appName = meta.app_name || "My App";
   const pkgId = meta.package_id || "app.lovable.generated";
@@ -46,11 +62,7 @@ function scaffoldBase(root, meta) {
       private: true,
       version: meta.version_name || "1.0.0",
       type: "module",
-      scripts: {
-        dev: "vite",
-        build: "vite build",
-        preview: "vite preview",
-      },
+      scripts: { dev: "vite", build: "vite build", preview: "vite preview" },
       dependencies: {
         react: "^18.3.1",
         "react-dom": "^18.3.1",
@@ -161,21 +173,27 @@ export default config;
   const root = path.join(process.cwd(), "template");
   fs.mkdirSync(root, { recursive: true });
 
-  // 1. Write base scaffolding (package.json, vite, tailwind, capacitor, etc.)
+  // 1. Write base scaffolding
   scaffoldBase(root, payload);
 
-  // 2. Overlay AI-generated files on top (these can override scaffold defaults)
+  // 2. Overlay AI-generated files, BUT skip protected ones
   let written = 0;
+  let skipped = 0;
   for (const f of files) {
     const rel = (f.path || "").replace(/^\/+/, "");
     if (!rel) continue;
-    if (rel.includes("..")) { console.warn("skip", rel); continue; }
+    if (rel.includes("..")) { console.warn("skip traversal:", rel); continue; }
+    if (PROTECTED_FILES.has(rel)) {
+      console.log(`⏭  Skipped protected file: ${rel} (using scaffold version)`);
+      skipped++;
+      continue;
+    }
     writeFile(root, rel, f.content ?? "");
     written++;
   }
-  console.log(`✓ Overlaid ${written} AI-generated files`);
+  console.log(`✓ Overlaid ${written} AI-generated files (${skipped} protected files kept from scaffold)`);
 
-  // 3. Persist metadata for patch-android.js
+  // 3. Persist metadata
   fs.writeFileSync(
     path.join(process.cwd(), ".build-meta.json"),
     JSON.stringify({
@@ -188,11 +206,21 @@ export default config;
 
   // 4. Sanity check
   const pkgPath = path.join(root, "package.json");
+  const mainPath = path.join(root, "src/main.tsx");
+  const appPath = path.join(root, "src/App.tsx");
   if (!fs.existsSync(pkgPath)) {
-    console.error("FATAL: template/package.json missing after scaffold!");
+    console.error("FATAL: template/package.json missing!");
     process.exit(1);
   }
-  console.log("✓ Done. App:", payload.app_name, "(" + payload.package_id + ")");
+  if (!fs.existsSync(mainPath)) {
+    console.error("FATAL: template/src/main.tsx missing!");
+    process.exit(1);
+  }
+  if (!fs.existsSync(appPath)) {
+    console.warn("⚠  src/App.tsx missing, creating placeholder");
+    writeFile(root, "src/App.tsx", `export default function App() { return <div style={{padding:20}}>App</div>; }\n`);
+  }
+  console.log("✓ Done. App:", payload.app_name);
 })().catch((e) => {
   console.error("inject-files failed:", e);
   process.exit(1);
