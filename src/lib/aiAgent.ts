@@ -65,6 +65,7 @@ export async function runAgent(
         projectId: input.projectId,
         message: input.message,
         messages: input.history ?? [],
+        resumedHistory: input.resumedHistory ?? [],
       }),
       signal,
     });
