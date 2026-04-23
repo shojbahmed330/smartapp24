@@ -829,16 +829,21 @@ function orderResumeRepairPaths(paths: string[]): string[] {
 }
 
 // ---------------- PLAN / CHAT (non-streaming) ----------------
-async function handlePlanOrChat(mode: string, userMessage: string, apiKey: string, supabaseCtx: string = "") {
+async function handlePlanOrChat(
+  mode: string,
+  userMessage: string,
+  apiKey: string,
+  supabaseCtx: string = "",
+  projectId: string | null = null,
+  authHeader: string | null = null,
+) {
   const sys =
     mode === "plan"
       ? `You are a mobile app product architect. Plan a NATIVE-FEELING mobile app (4-7 features, 4-6 screens with bottom-tab navigation, 2-4 data models). Return via the create_plan tool.`
-      : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.`;
+      : `You are a helpful mobile-app coding assistant. Answer clearly using markdown.\n${DATABASE_RULES}\n${supabaseCtx}`;
 
   const body: any = {
     model: MODEL,
-    // (d) Slightly higher temperature for plan/chat — natural prose benefits
-    // from a bit of creativity, unlike code where determinism is king.
     temperature: PROSE_TEMPERATURE,
     messages: [
       { role: "system", content: sys },
@@ -874,6 +879,15 @@ async function handlePlanOrChat(mode: string, userMessage: string, apiKey: strin
       };
     } catch (e) {
       console.error("plan parse error", e);
+    }
+  }
+
+  // Auto-run any ```sql blocks in the chat reply (chat mode only).
+  if (mode === "chat" && projectId && authHeader) {
+    const blocks = extractSqlBlocks(result.text);
+    if (blocks.length > 0) {
+      const { report } = await autoRunSqlBlocks(blocks, projectId, authHeader);
+      if (report) result.text = result.text + report;
     }
   }
 
