@@ -739,10 +739,50 @@ Keep the original app idea and continue from the next unfinished file.`;
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <Button size="sm" variant="ghost" leftIcon={<Save size={13} />} className="hidden lg:inline-flex h-8">
-            <span className="text-xs">Saved</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            leftIcon={<Save size={13} />}
+            className="hidden lg:inline-flex h-8"
+            disabled={loading || !project}
+            onClick={() => {
+              if (loading) return;
+              toast.success("All changes saved", {
+                description: "Your project is auto-saved as you build.",
+              });
+            }}
+            title={loading ? "Saving…" : "All changes saved automatically"}
+          >
+            <span className="text-xs">{loading ? "Saving…" : "Saved"}</span>
           </Button>
-          <Button size="sm" variant="secondary" className="h-8 px-2 md:px-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 px-2 md:px-3"
+            disabled={!project}
+            onClick={async () => {
+              if (!project) return;
+              const url = `${window.location.origin}/dashboard/${project.id}`;
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title: project.name || "My project", url });
+                } else {
+                  await navigator.clipboard.writeText(url);
+                  toast.success("Project link copied", { description: url });
+                }
+              } catch (err: any) {
+                if (err?.name !== "AbortError") {
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    toast.success("Project link copied", { description: url });
+                  } catch {
+                    toast.error("Could not share link");
+                  }
+                }
+              }
+            }}
+            title="Share project link"
+          >
             <Share2 size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Share</span>
           </Button>
@@ -757,7 +797,20 @@ Keep the original app idea and continue from the next unfinished file.`;
             <Smartphone size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Build APK</span>
           </Button>
-          <Button size="sm" variant="primary" className="h-8 px-2 md:px-3">
+          <Button
+            size="sm"
+            variant="primary"
+            className="h-8 px-2 md:px-3"
+            disabled={!project || project.files.length === 0}
+            onClick={() => {
+              toast.info("Publish your app", {
+                description:
+                  "Click the Publish button at the top-right of the editor to deploy your app to a live URL.",
+                duration: 6000,
+              });
+            }}
+            title="Publish to a live URL"
+          >
             <Rocket size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Publish</span>
           </Button>
@@ -819,11 +872,9 @@ Keep the original app idea and continue from the next unfinished file.`;
                                   : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
                               )
                               .join("\n");
-                      const modeHint =
-                        chatMode === "chat"
-                          ? "\n\n_(Chat mode — please discuss without modifying any files.)_"
-                          : "";
-                      handleSend((text || "(see attachments)") + attachBlock + modeHint);
+                      const fullText = (text || "(see attachments)") + attachBlock;
+                      if (chatMode === "chat") handleChat(fullText);
+                      else handleSend(fullText);
                     }}
                     loading={loading}
                     onStop={handleStop}
@@ -956,8 +1007,9 @@ Keep the original app idea and continue from the next unfinished file.`;
                             : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
                         )
                         .join("\n");
-                const modeHint = chatMode === "chat" ? "\n\n_(Chat mode — please discuss without modifying any files.)_" : "";
-                handleSend((text || "(see attachments)") + attachBlock + modeHint);
+                const fullText = (text || "(see attachments)") + attachBlock;
+                if (chatMode === "chat") handleChat(fullText);
+                else handleSend(fullText);
               }}
               loading={loading}
               onStop={handleStop}
