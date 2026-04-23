@@ -85,7 +85,7 @@ const ToolRow = memo(function ToolRow({
       )}
       <span className="ml-auto shrink-0">
         {step.status === "running" && <Loader2 size={12} className="animate-spin text-primary" />}
-        {step.status === "ok" && <CheckCircle2 size={12} className="text-green-500" />}
+        {step.status === "ok" && <CheckCircle2 size={12} className="text-primary" />}
         {step.status === "error" && <AlertCircle size={12} className="text-destructive" />}
       </span>
     </motion.div>
