@@ -903,7 +903,7 @@ async function handleGenerateStream(
   plan: any,
   files: any[],
   apiKey: string,
-  supabaseCtx: string = "",
+  supabaseCtxIn: string = "",
   projectId: string | null = null,
   authHeader: string | null = null,
 ) {
