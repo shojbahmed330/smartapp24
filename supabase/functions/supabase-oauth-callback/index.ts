@@ -15,9 +15,22 @@ function htmlResponse(body: string, status = 200) {
   });
 }
 
+function normalizeReturnTo(returnTo: string | null | undefined) {
+  if (!returnTo) return "/dashboard";
+  try {
+    const url = new URL(returnTo);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return url.toString();
+    }
+  } catch {
+    if (returnTo.startsWith("/")) return returnTo;
+  }
+  return "/dashboard";
+}
+
 function closingPage(success: boolean, message: string, returnTo: string) {
   const safeMsg = message.replace(/</g, "&lt;");
-  const safeReturn = returnTo.replace(/"/g, "%22");
+  const safeReturn = JSON.stringify(normalizeReturnTo(returnTo));
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>Supabase Connected</title>
 <style>
@@ -42,7 +55,7 @@ function closingPage(success: boolean, message: string, returnTo: string) {
         return;
       }
     }catch(e){}
-    window.location.href="${safeReturn}";
+    window.location.replace(${safeReturn});
   }
   // Auto-notify opener
   try{
