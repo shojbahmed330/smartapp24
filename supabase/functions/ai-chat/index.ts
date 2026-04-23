@@ -911,6 +911,54 @@ async function handleGenerateStream(
     async start(controller) {
       const enc = new TextEncoder();
       const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
+
+      // ═══ PRE-FLIGHT: auto-create missing tables on user's Supabase ═══
+      // If Supabase is connected, ask a small LLM step whether new tables/policies
+      // are needed for this request. If yes, run guarded SQL before generating code.
+      if (projectId && authHeader && supabaseCtx.includes("CONNECTED")) {
+        try {
+          send({ type: "status", message: "🔍 Checking if your Supabase needs new tables…" });
+          const sqlPlanResp = await callGateway(apiKey, {
+            model: MODEL,
+            temperature: 0.1,
+            messages: [
+              {
+                role: "system",
+                content: `You decide if a user's app request requires NEW Postgres tables / columns / RLS policies on their Supabase project. The current schema is shown below. ONLY emit SQL if the request truly cannot be served by existing tables.
+
+${supabaseCtx}
+
+If new schema is needed, reply with ONLY a fenced \`\`\`sql ... \`\`\` block (no prose, no explanation). Include CREATE TABLE, ENABLE RLS, and CREATE POLICY for each new table. Use \`user_id uuid NOT NULL\` (never reference auth.users). Never DROP, TRUNCATE, or touch reserved schemas.
+
+If no new schema is needed (or the request is purely UI / single-user / mock-friendly), reply with EXACTLY: NO_SQL_NEEDED`,
+              },
+              { role: "user", content: userMessage },
+            ],
+          });
+          if (sqlPlanResp.ok) {
+            const sqlPlanJson = await sqlPlanResp.json();
+            const sqlPlanText = sqlPlanJson?.choices?.[0]?.message?.content || "";
+            if (!/NO_SQL_NEEDED/i.test(sqlPlanText)) {
+              const blocks = extractSqlBlocks(sqlPlanText);
+              if (blocks.length > 0) {
+                send({ type: "status", message: `🛠️ Running ${blocks.length} SQL block${blocks.length === 1 ? "" : "s"} on your Supabase…` });
+                const { report, ranAny } = await autoRunSqlBlocks(blocks, projectId, authHeader);
+                if (ranAny) {
+                  send({ type: "status", message: "✅ Schema updated. Continuing with code generation…" });
+                  // Refresh supabaseCtx so the rest of the generation sees the new tables.
+                  const fresh = await buildSupabaseContext(projectId, authHeader);
+                  if (fresh) supabaseCtx = fresh;
+                }
+                // Stash the report so we can append to the final summary.
+                (globalThis as any).__sqlReport = report;
+              }
+            }
+          }
+        } catch (e) {
+          console.error("pre-flight sql check failed", e);
+        }
+      }
+
       const planCtx = plan ? `Approved plan:\n${JSON.stringify(plan, null, 2)}` : "";
       const designCtx = buildDesignContext(userMessage);
       // (r) File summaries instead of full content. Dumping every file's full source
