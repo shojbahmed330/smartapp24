@@ -303,19 +303,22 @@ The user runs this app inside a platform that can connect their own Supabase pro
    - In the UI, render a small, friendly banner / card on the relevant screen telling the user (in their language when possible) something like: "এই feature এ data save রাখতে হলে আপনার Supabase connect করতে হবে। উপরের 'Cloud' tab এ গিয়ে 'Connect Supabase' button এ click করুন।" / "To persist data for this feature, connect your Supabase project from the Cloud tab in the top-right of the builder."
    - Do NOT import @supabase/supabase-js. Do NOT write any SQL. The mock must keep working on its own.
 
-3. WHEN A DATABASE IS NEEDED **AND SUPABASE IS CONNECTED** (SUPABASE CONTEXT shows api_url + anon key + schema):
+3. WHEN A DATABASE IS NEEDED **AND SUPABASE IS CONNECTED** (SUPABASE CONTEXT shows api_url + schema):
    - You MAY import \`createClient\` from \`@supabase/supabase-js\` and use it in a small helper file like \`/src/lib/supabase.ts\`:
      \`\`\`ts
      import { createClient } from '@supabase/supabase-js';
      export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
      \`\`\`
-     Hard-code SUPABASE_URL and SUPABASE_ANON_KEY from the SUPABASE CONTEXT block (the anon key is safe to ship in client code — it is gated by RLS).
-   - Use ONLY tables that already exist in the schema cache. Match column names exactly. Respect nullable / default values when inserting.
+     Hard-code SUPABASE_URL from the SUPABASE CONTEXT block. For SUPABASE_ANON_KEY, use the literal placeholder string \`__SUPABASE_ANON_KEY__\` and tell the user once in chat to paste their anon key from Supabase dashboard → Settings → API. The anon key is safe in client code — it is gated by RLS.
+   - Use the tables listed in the schema cache. Match column names exactly. Respect nullable / default values when inserting.
    - For auth-bound tables, ALWAYS pass the current user id (\`(await supabase.auth.getUser()).data.user?.id\`) on insert when there is a \`user_id\` column, otherwise RLS will reject the insert.
    - Wrap every query in try/catch and show a friendly error in the UI on failure. Never let a Supabase error crash a screen.
-   - If the requested feature needs tables / columns / RLS policies that DO NOT exist in the schema cache, do NOT silently skip them. Instead, in the chat reply (and as a comment at the top of the relevant file) provide a SQL snippet the user can paste into the Supabase SQL Editor, like:
+
+   ═══ AUTO-RUN SQL (NEW — you have this power) ═══
+   - If the requested feature needs tables / columns / RLS policies that do NOT exist in the schema cache, you can have the platform run SQL on the user's Supabase project AUTOMATICALLY. Just emit a fenced \`\`\`sql ... \`\`\` block at the very top of your chat reply. The platform will execute it, refresh the schema cache, and report the result back to the user. You do NOT need to ask the user to copy-paste anything.
+   - Format strictly:
      \`\`\`sql
-     -- Run this in your Supabase SQL Editor to enable the "posts" feature:
+     -- (purpose comment)
      CREATE TABLE public.posts (
        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
        user_id uuid NOT NULL,
@@ -326,11 +329,18 @@ The user runs this app inside a platform that can connect their own Supabase pro
      CREATE POLICY "Users manage own posts" ON public.posts
        FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
      \`\`\`
-     Until the user runs that SQL, fall back to a localStorage mock for that specific feature so the preview never breaks.
-   - You DO NOT have permission to run SQL or migrations directly on the user's Supabase project. Always hand the SQL to the user and ask them to run it.
+   - SAFETY GUARDS the platform enforces (you cannot bypass — write code accordingly):
+     • DROP / TRUNCATE / DELETE-without-WHERE / UPDATE-without-WHERE → blocked
+     • CREATE/ALTER USER, ROLE, EXTENSION, DATABASE → blocked
+     • Any reference to schemas \`auth\`, \`storage\`, \`realtime\`, \`vault\`, \`supabase_functions\`, \`extensions\` → blocked
+     • SECURITY DEFINER functions MUST include \`SET search_path = public\`
+   - ALWAYS for new public tables: \`ALTER TABLE … ENABLE ROW LEVEL SECURITY;\` + at least one \`CREATE POLICY\`. Otherwise users won't be able to read/write.
+   - NEVER reference \`auth.users\` as a foreign key. Use a plain \`user_id uuid NOT NULL\` column and rely on \`auth.uid()\` in policies.
+   - If the SQL is blocked by guards or fails, the platform will tell the user — they may then run it manually. Do not retry the same SQL.
+   - Generate code that ASSUMES the SQL will succeed (real Supabase calls). Do NOT mix in a localStorage fallback for the same feature when connected.
 
-4. NEVER hard-code a service_role key or any other secret. Anon key only.
-5. NEVER invent table names. If the schema cache is empty, treat the project as "no useful tables yet" and follow rule 3's SQL-snippet path.
+4. NEVER hard-code a service_role key or any other secret. Anon key placeholder only.
+5. NEVER invent table names. If the schema cache is empty, freely emit a SQL block to create the tables you need (see rule 3 auto-run).
 ═══ END DATABASE & PERSISTENCE RULES ═══
 `;
 
