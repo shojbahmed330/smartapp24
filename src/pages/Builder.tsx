@@ -397,7 +397,160 @@ Keep the original app idea and continue from the next unfinished file.`;
     }
   };
 
-  const handleSend = async (text: string) => {
+  // ─────────────────────────────────────────────────────────────────────────
+  // Agent mode — multi-step autonomous loop. The edge function (`ai-agent`)
+  // calls tools (read_file, write_file, ask_user, run_typecheck…) and streams
+  // back structured events that we render as a live timeline.
+  // ─────────────────────────────────────────────────────────────────────────
+  const handleAgent = async (text: string, isResumeAnswer = false) => {
+    const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
+    if (!latestProject) return;
+    if (!network.online) {
+      toast.warning("Offline — agent needs an internet connection.");
+      return;
+    }
+
+    let workingProject = latestProject;
+    if (!workingProject.id) {
+      try {
+        const derivedName = text.trim().split("\n")[0].slice(0, 60) || "Agent run";
+        const created = await createProject(derivedName, "");
+        workingProject = { ...created, messages: [], files: [], plan: null };
+        setProject(workingProject);
+        navigate(`/dashboard/${created.id}`, { replace: true });
+      } catch (err: any) {
+        toast.error(err?.message ?? "Could not create project");
+        return;
+      }
+    }
+
+    if (!isResumeAnswer) {
+      try {
+        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
+        setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+      } catch {
+        /* persistence failure shouldn't block the agent */
+      }
+      setAgentSteps([]);
+      agentHistoryRef.current = [];
+    } else {
+      try {
+        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
+        setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+      } catch {
+        /* ignore */
+      }
+    }
+
+    setAgentQuestion(null);
+    setLoading(true);
+    agentRunningRef.current = true;
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const toolIndex = new Map<string, number>();
+    const filesTouched = new Set<string>();
+
+    try {
+      await runAgent(
+        {
+          projectId: workingProject.id,
+          message: text,
+          history: agentHistoryRef.current,
+        },
+        (event) => {
+          if (event.type === "thinking" && event.text) {
+            setAgentSteps((prev) => [
+              ...prev,
+              { kind: "thinking", id: `t-${prev.length}`, text: event.text },
+            ]);
+          } else if (event.type === "tool_call") {
+            setAgentSteps((prev) => {
+              toolIndex.set(event.id, prev.length);
+              return [
+                ...prev,
+                { kind: "tool", id: event.id, name: event.name, args: event.args, status: "running" },
+              ];
+            });
+          } else if (event.type === "tool_result") {
+            const idx = toolIndex.get(event.id);
+            if (idx === undefined) return;
+            const ok = !(event.result && event.result.error);
+            setAgentSteps((prev) => {
+              const next = [...prev];
+              const step = next[idx];
+              if (step?.kind === "tool") {
+                next[idx] = { ...step, status: ok ? "ok" : "error", result: event.result };
+              }
+              return next;
+            });
+          } else if (event.type === "file_changed") {
+            filesTouched.add(event.path);
+            loadProject(workingProject.id).then((p) => {
+              if (!p) return;
+              setProject(p);
+              setActivePath(event.path);
+              setRightView("code");
+              if (isMobile) setMobileView("code");
+            });
+          } else if (event.type === "ask_user") {
+            setAgentQuestion({
+              id: event.id,
+              question: event.question,
+              options: event.options,
+              allowOther: event.allow_other,
+            });
+            // Save history for resume.
+            agentHistoryRef.current = [
+              ...agentHistoryRef.current,
+              { role: "user", content: text },
+            ];
+          } else if (event.type === "done") {
+            const summary = event.summary || "Done.";
+            addMessage(workingProject.id, { role: "assistant", content: summary, mode: "chat" })
+              .then((saved) => {
+                setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
+              })
+              .catch(() => {
+                /* ignore */
+              });
+            if (filesTouched.size > 0) {
+              loadProject(workingProject.id).then((p) => {
+                if (p) setProject(p);
+              });
+              setRightView("preview");
+              if (isMobile) setMobileView("preview");
+            }
+            setAgentSteps([]);
+            agentHistoryRef.current = [];
+          } else if (event.type === "error") {
+            toast.error(event.message);
+            setAgentSteps((prev) => [
+              ...prev,
+              { kind: "thinking", id: `err-${prev.length}`, text: `❌ ${event.message}` },
+            ]);
+          }
+        },
+        controller.signal,
+      );
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        toast.error(err?.message ?? "Agent run failed");
+      }
+    } finally {
+      abortRef.current = null;
+      agentRunningRef.current = false;
+      setLoading(false);
+    }
+  };
+
+  const handleAgentAnswer = (answer: string) => {
+    setAgentQuestion(null);
+    handleAgent(answer, true);
+  };
+
+
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
     if (!text.startsWith("The live preview crashed")) resetHeal();
