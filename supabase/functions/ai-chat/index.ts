@@ -394,6 +394,8 @@ C. AGGREGATES — never compute totals client-side over a large dataset.
 D. REAL-TIME — only subscribe to small, filtered streams.
    • \`supabase.channel('orders-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders', filter: 'status=eq.pending' }, …)\` — always pass a \`filter\` so you don't flood the client.
    • Always \`return () => supabase.removeChannel(channel);\` in the \`useEffect\` cleanup.
+   • Enable the table in the realtime publication once via SQL: \`ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;\` (idempotent — skip if already added).
+   • For UPDATE/DELETE payloads to include \`old\`, set \`ALTER TABLE public.orders REPLICA IDENTITY FULL;\`.
 
 E. CHEAT-SHEET — wrong vs right
    ❌ \`supabase.from('orders').select('*')\` (loads 10k+ rows)
@@ -412,7 +414,7 @@ E. CHEAT-SHEET — wrong vs right
 // (todo, chat, calculator, etc.) while making dashboard requests dramatically
 // better when they DO appear.
 const DASHBOARD_TRIGGER_RE =
-  /\b(dashboard|admin\s*panel|admin\s*page|admin\s*route|admin\s*area|analytics|kpi|stat\s*cards?|metrics?\s*page|reports?\s*page|charts?\s*page|data\s*table|users?\s*management|orders?\s*management|sales\s*page|revenue|leaderboard|cms|control\s*panel|backoffice|back-office|monitoring|insights?\s*page|moderator|role[-\s]*based|protected\s*route)\b|\/admin(?:\b|\/)|\/dashboard(?:\b|\/)|ড্যাশবোর্ড|এডমিন|অ্যাডমিন|এনালিটিক্স|চার্ট|রিপোর্ট/i;
+  /\b(dashboard|admin\s*panel|admin\s*page|admin\s*route|admin\s*area|analytics|kpi|stat\s*cards?|metrics?\s*page|reports?\s*page|charts?\s*page|data\s*table|users?\s*management|orders?\s*management|sales\s*page|revenue|leaderboard|cms|control\s*panel|backoffice|back-office|monitoring|insights?\s*page|moderator|role[-\s]*based|protected\s*route|real[-\s]*time|realtime|live\s*(updates?|feed|orders?|messages?|notifications?|chat)|subscribe\s*to\s*(changes|updates|inserts?)|postgres_changes|supabase\.channel)\b|\/admin(?:\b|\/)|\/dashboard(?:\b|\/)|ড্যাশবোর্ড|এডমিন|অ্যাডমিন|এনালিটিক্স|চার্ট|রিপোর্ট|রিয়েল[-\s]*টাইম|লাইভ/i;
 
 function needsDashboardRules(userMessage: string): boolean {
   if (!userMessage) return false;
@@ -538,17 +540,74 @@ The user is building a DASHBOARD or ADMIN-style screen. Follow these patterns st
    - For aggregates (totals, counts, group-by) prefer a SECURITY DEFINER SQL function returning JSON — do NOT pull 10k rows to the client. Suggest such a function in your SQL block when needed.
    - Suggest indexes on filtered/sorted columns in your SQL block: \`CREATE INDEX IF NOT EXISTS idx_orders_status_created ON public.orders(status, created_at DESC);\`.
 
-7. REAL-TIME UPDATES (when the screen shows live activity like new orders / messages)
-   \`\`\`tsx
-   useEffect(() => {
-     const ch = supabase.channel('orders-live')
-       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' },
-           (payload) => setRows((prev) => [payload.new as any, ...prev].slice(0, pageSize)))
-       .subscribe();
-     return () => { supabase.removeChannel(ch); };
-   }, [pageSize]);
+7. REAL-TIME UPDATES (when the screen shows live activity like new orders / messages / notifications)
+   MANDATORY pattern — every dashboard list/feed MUST subscribe to changes for the table it shows.
+
+   a) Enable replication ONCE in the SQL block (idempotent):
+   \`\`\`sql
+   ALTER TABLE public.orders REPLICA IDENTITY FULL;          -- so UPDATE/DELETE payloads carry old row
+   ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;  -- ignore "already member" errors
    \`\`\`
-   Show a small "🟢 Live" pill in the header while subscribed.
+
+   b) Subscribe in a single \`useEffect\` and handle ALL three events. ALWAYS pass a \`filter\` to scope the stream — never subscribe to a whole table on a busy dashboard.
+
+   \`\`\`tsx
+   const PAGE_SIZE = 25;
+   const [rows, setRows] = useState<Order[]>([]);
+   const [live, setLive] = useState<'connecting' | 'live' | 'off'>('connecting');
+
+   useEffect(() => {
+     // initial load (paginated, see rule #6)
+     supabase.from('orders')
+       .select('*', { count: 'exact' })
+       .order('created_at', { ascending: false })
+       .range(0, PAGE_SIZE - 1)
+       .then(({ data }) => setRows((data ?? []) as Order[]));
+
+     const channel = supabase
+       .channel('orders-live')                                 // unique per screen
+       .on('postgres_changes',
+           { event: 'INSERT', schema: 'public', table: 'orders', filter: 'status=eq.pending' },
+           (payload) => {
+             const row = payload.new as Order;
+             setRows((prev) =>
+               prev.some((r) => r.id === row.id)               // dedup against optimistic insert
+                 ? prev
+                 : [row, ...prev].slice(0, PAGE_SIZE),         // cap memory
+             );
+             toast.success(\`New order: \${row.package_name}\`);
+           })
+       .on('postgres_changes',
+           { event: 'UPDATE', schema: 'public', table: 'orders' },
+           (payload) => {
+             const row = payload.new as Order;
+             setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, ...row } : r)));
+           })
+       .on('postgres_changes',
+           { event: 'DELETE', schema: 'public', table: 'orders' },
+           (payload) => {
+             const oldId = (payload.old as { id: string }).id;
+             setRows((prev) => prev.filter((r) => r.id !== oldId));
+           })
+       .subscribe((status) => {
+         if (status === 'SUBSCRIBED') setLive('live');
+         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setLive('off');
+       });
+
+     return () => { supabase.removeChannel(channel); };        // MANDATORY cleanup
+   }, []);
+   \`\`\`
+
+   c) Show a \`🟢 Live\` / \`🟡 Connecting\` / \`🔴 Offline\` pill in the header bound to \`live\`.
+   d) Rules to enforce:
+      • One channel per screen, unique name (e.g. \`orders-live\`, \`messages-\${ticketId}\`).
+      • ALWAYS \`removeChannel\` in cleanup — leaks crash the tab after navigation.
+      • Filter by status / user_id / parent_id so each client only gets rows it cares about.
+      • Dedup by primary key when merging — INSERT can race with the optimistic UI write.
+      • Cap the in-memory list (\`.slice(0, PAGE_SIZE)\`) so a busy table doesn't balloon.
+      • Realtime respects RLS — if the user can't SELECT the row, they won't receive it. Don't bypass.
+      • For per-row screens (a single ticket / order detail) use \`filter: 'id=eq.\${id}'\`.
+
 
 8. LOADING & EMPTY STATES
    - Loading → shadcn \`Skeleton\` blocks shaped like the final UI (rows of skeleton bars, not a spinner).
