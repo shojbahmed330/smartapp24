@@ -344,6 +344,111 @@ The user runs this app inside a platform that can connect their own Supabase pro
 ═══ END DATABASE & PERSISTENCE RULES ═══
 `;
 
+// ═══ DASHBOARD / ADMIN PANEL RULES (conditional) ═══
+// Only injected when the user's request mentions dashboard / admin / analytics
+// / charts / stats / data table. Keeps prompt size small for non-dashboard apps
+// (todo, chat, calculator, etc.) while making dashboard requests dramatically
+// better when they DO appear.
+const DASHBOARD_TRIGGER_RE =
+  /\b(dashboard|admin\s*panel|admin\s*page|analytics|kpi|stat\s*cards?|metrics?\s*page|reports?\s*page|charts?\s*page|data\s*table|users?\s*management|orders?\s*management|sales\s*page|revenue|leaderboard|cms|control\s*panel|backoffice|back-office|monitoring|insights?\s*page)\b|ড্যাশবোর্ড|এডমিন|অ্যাডমিন|এনালিটিক্স|চার্ট|রিপোর্ট/i;
+
+function needsDashboardRules(userMessage: string): boolean {
+  if (!userMessage) return false;
+  return DASHBOARD_TRIGGER_RE.test(userMessage);
+}
+
+const DASHBOARD_RULES = `
+═══ DASHBOARD / ADMIN PANEL PATTERNS (apply when building a dashboard) ═══
+
+The user is building a DASHBOARD or ADMIN-style screen. Follow these patterns strictly — they are what makes the difference between a toy table and a real product.
+
+1. LAYOUT
+   - Use a 2-column layout: fixed left **Sidebar** (240px desktop, collapsible/sheet on mobile) + main content area.
+   - Sidebar items: emoji or lucide icon + label, active state highlighted with \`bg-accent\`.
+   - Top bar inside content: page title (left) + search input + notification bell + avatar (right).
+   - Use semantic design tokens (\`bg-background\`, \`text-foreground\`, \`bg-card\`, \`border-border\`). NEVER raw colors like \`bg-white\`, \`text-black\`.
+
+2. STAT CARDS (KPI tiles)
+   - Build ONE reusable component \`<StatCard title value trend icon />\` in \`/src/components/StatCard.tsx\` and reuse it.
+   - Each card: small label (text-muted-foreground), large value (text-3xl font-bold), trend pill (▲ +12.4% green / ▼ -3.1% red), lucide icon top-right.
+   - Layout in a \`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4\`.
+
+3. CHARTS — MUST use \`recharts\` (already installed). NEVER hand-draw SVG.
+   \`\`\`tsx
+   import { LineChart, Line, BarChart, Bar, PieChart, Pie, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+   <ResponsiveContainer width="100%" height={280}>
+     <LineChart data={data}>
+       <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+       <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" />
+       <YAxis stroke="hsl(var(--muted-foreground))" />
+       <Tooltip contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))' }} />
+       <Line type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2} />
+     </LineChart>
+   </ResponsiveContainer>
+   \`\`\`
+   - Always wrap in \`<ResponsiveContainer>\`. Always use \`hsl(var(--…))\` for colors.
+   - Pick the right chart: time-series → Line/Area; categorical comparison → Bar; share-of-total → Pie/Donut.
+
+4. DATA TABLES — use shadcn \`Table\` (\`@/components/ui/table\`) + manual pagination.
+   - Columns header sticky, zebra rows optional, hover \`hover:bg-muted/50\`.
+   - Above the table: \`Input\` search (debounced 300ms) + filter \`Select\`s + optional \`DatePicker\`.
+   - Below the table: page-size selector (10 / 25 / 50), "Showing X–Y of Z", Prev/Next buttons.
+   - Pagination is CLIENT-side on the already-fetched page; server pagination uses \`.range(from, to)\`.
+
+5. ROLE-BASED PROTECTION (CRITICAL — never skip)
+   - Every \`/dashboard\` or \`/admin\` route MUST be wrapped in a \`<RequireAdmin>\` guard.
+   - Create \`/src/components/RequireAdmin.tsx\`:
+     \`\`\`tsx
+     import { Navigate } from 'react-router-dom';
+     import { useQuery } from '@tanstack/react-query';
+     import { supabase } from '@/lib/supabase'; // or your client path
+     export function RequireAdmin({ children }: { children: React.ReactNode }) {
+       const { data, isLoading } = useQuery({
+         queryKey: ['is-admin'],
+         queryFn: async () => {
+           const { data: { user } } = await supabase.auth.getUser();
+           if (!user) return false;
+           const { data: ok } = await supabase.rpc('has_role', { _role: 'admin', _user_id: user.id });
+           return !!ok;
+         },
+       });
+       if (isLoading) return <div className="p-8 text-muted-foreground">Checking access…</div>;
+       if (!data) return <Navigate to="/" replace />;
+       return <>{children}</>;
+     }
+     \`\`\`
+   - If Supabase is NOT connected, the guard falls back to a mock check (e.g. \`localStorage.getItem('mock-admin') === '1'\`) AND the dashboard shows a yellow banner: "⚠️ Demo mode — connect Supabase + add a \`user_roles\` table for real role-based access."
+   - When emitting SQL for dashboards, ALWAYS include the \`user_roles\` table + \`app_role\` enum + \`has_role\` SECURITY DEFINER function pattern (NEVER store role on profiles — privilege-escalation risk).
+
+6. SUPABASE QUERY PATTERNS (when connected)
+   - NEVER load all rows. Always paginate: \`supabase.from('orders').select('*', { count: 'exact' }).range(from, to).order('created_at', { ascending: false })\`.
+   - For aggregates (totals, counts, group-by) prefer a SECURITY DEFINER SQL function returning JSON — do NOT pull 10k rows to the client. Suggest such a function in your SQL block when needed.
+   - Suggest indexes on filtered/sorted columns in your SQL block: \`CREATE INDEX IF NOT EXISTS idx_orders_status_created ON public.orders(status, created_at DESC);\`.
+
+7. REAL-TIME UPDATES (when the screen shows live activity like new orders / messages)
+   \`\`\`tsx
+   useEffect(() => {
+     const ch = supabase.channel('orders-live')
+       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' },
+           (payload) => setRows((prev) => [payload.new as any, ...prev].slice(0, pageSize)))
+       .subscribe();
+     return () => { supabase.removeChannel(ch); };
+   }, [pageSize]);
+   \`\`\`
+   Show a small "🟢 Live" pill in the header while subscribed.
+
+8. LOADING & EMPTY STATES
+   - Loading → shadcn \`Skeleton\` blocks shaped like the final UI (rows of skeleton bars, not a spinner).
+   - Empty → centered icon + heading + 1-line CTA ("No orders yet — they'll appear here in real-time").
+   - Error → red-bordered card with the message + a "Retry" button. Never let an error crash the screen.
+
+9. MOCK DATA (when Supabase not connected)
+   - Generate at least 30–80 realistic seed rows so charts and tables look populated.
+   - Time-series should span the last 30 days with believable shape (not flat, not pure-random).
+
+═══ END DASHBOARD RULES ═══
+`;
+
 // Build a per-request SUPABASE CONTEXT block describing the user's linked project (if any).
 async function buildSupabaseContext(projectId: string | null, authHeader: string | null): Promise<string> {
   if (!projectId || !authHeader) {
