@@ -457,6 +457,13 @@ serve(async (req) => {
   const projectId: string | undefined = body.projectId;
   const userMessage: string | undefined = body.message;
   const priorMessages: any[] = Array.isArray(body.messages) ? body.messages : [];
+  // resumedHistory: full OpenAI-format conversation (assistant tool_calls,
+  // tool results, user messages) returned by the previous `paused` event.
+  // When present, we use it directly instead of rebuilding from priorMessages —
+  // this preserves all tool_call_ids and avoids dedup / reordering bugs.
+  const resumedHistory: any[] = Array.isArray(body.resumedHistory)
+    ? body.resumedHistory
+    : [];
   const model: string = typeof body.model === "string" ? body.model : DEFAULT_MODEL;
 
   if (!projectId || !userMessage) {
@@ -501,18 +508,40 @@ serve(async (req) => {
       };
 
       // Conversation history we feed back to the LLM each turn.
-      const conversation: any[] = [
-        { role: "system", content: AGENT_SYSTEM_PROMPT },
-        ...priorMessages
-          .filter(
-            (m) =>
-              m &&
-              typeof m.role === "string" &&
-              typeof m.content === "string",
-          )
-          .map((m) => ({ role: m.role, content: m.content })),
-        { role: "user", content: userMessage },
-      ];
+      // Two paths:
+      //   1) RESUME after ask_user — client sends `resumedHistory` (full
+      //      OpenAI message array including assistant tool_calls + tool
+      //      results). We append the user's answer as a synthetic user
+      //      message and continue the loop.
+      //   2) FRESH turn — build from priorMessages (plain text history) +
+      //      the new user message.
+      let conversation: any[];
+      if (resumedHistory.length > 0) {
+        console.log(
+          `[ai-agent] RESUME with ${resumedHistory.length} prior messages, answer="${userMessage.slice(0, 80)}"`,
+        );
+        conversation = [
+          { role: "system", content: AGENT_SYSTEM_PROMPT },
+          ...resumedHistory,
+          { role: "user", content: userMessage },
+        ];
+      } else {
+        console.log(
+          `[ai-agent] FRESH turn, ${priorMessages.length} prior text msgs, message="${userMessage.slice(0, 80)}"`,
+        );
+        conversation = [
+          { role: "system", content: AGENT_SYSTEM_PROMPT },
+          ...priorMessages
+            .filter(
+              (m) =>
+                m &&
+                typeof m.role === "string" &&
+                typeof m.content === "string",
+            )
+            .map((m) => ({ role: m.role, content: m.content })),
+          { role: "user", content: userMessage },
+        ];
+      }
 
       try {
         for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
