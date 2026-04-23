@@ -1212,6 +1212,8 @@ Keep the original app idea and continue from the next unfinished file.`;
                     agentSteps={agentSteps}
                     agentQuestion={agentQuestion}
                     onAgentAnswer={handleAgentAnswer}
+                    agentAnswerError={agentAnswerError}
+                    onRetryAgentAnswer={handleRetryAgentAnswer}
                   />
                 )}
                 {mobileView === "code" && (
