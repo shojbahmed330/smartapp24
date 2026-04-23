@@ -203,8 +203,8 @@ Build a complete, native-feeling mobile React app for the user's exact request.
 - Use the whole available area naturally. Root can use w-full min-h-full or h-full; avoid fixed 280/580 wrappers.
 - Make it FEEL like a real native mobile app: touch-friendly controls, comfortable spacing, mobile-style navigation.
 - Use Tailwind utility classes; CDN Tailwind is preloaded.
-- Allowed imports only: react, react-dom, lucide-react, framer-motion, and relative local imports.
-- Never use next/*, react-router*, react-native*, @supabase/*, axios, node built-ins, image URLs, or @/ aliases.
+- Allowed imports only: react, react-dom, lucide-react, framer-motion, @supabase/supabase-js (ONLY when Supabase is connected — see DATABASE RULES), and relative local imports.
+- Never use next/*, react-router*, react-native*, axios, node built-ins, image URLs, or @/ aliases.
 - Entry is /src/App.tsx with a default export. If writing /index.html, the <title> MUST match THIS app's domain (never reuse a previous app's title).
 - Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
 - Hooks only at component top level. Functional components only.
