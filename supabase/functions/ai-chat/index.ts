@@ -947,12 +947,10 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
                 const { report, ranAny } = await autoRunSqlBlocks(blocks, projectId, authHeader);
                 if (ranAny) {
                   send({ type: "status", message: "✅ Schema updated. Continuing with code generation…" });
-                  // Refresh supabaseCtx so the rest of the generation sees the new tables.
                   const fresh = await buildSupabaseContext(projectId, authHeader);
                   if (fresh) supabaseCtx = fresh;
                 }
-                // Stash the report so we can append to the final summary.
-                (globalThis as any).__sqlReport = report;
+                sqlReport = report;
               }
             }
           }
