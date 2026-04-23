@@ -265,6 +265,27 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
    - If the user mentioned N screens (login, feed, profile, settings, explore, detail, …), generate ALL N as real, populated screens with the relevant mock data rendered. No empty placeholder pages.
    - Each screen MUST render at least one piece of real content from the data contract on first load (a list, a profile card, a settings group, etc.). A blank screen with only a heading is NOT acceptable.
    - Profile / Settings screens MUST show the current mock user's data and have at least one working interactive control (edit name, toggle setting, sign out, etc.).
+
+6. BUILD-SAFE FILE RULES (CRITICAL — violating these breaks APK builds):
+   - You may ONLY write files in these locations:
+     • /src/App.tsx (the root component — REQUIRED)
+     • /src/components/*.tsx (UI components)
+     • /src/pages/*.tsx or /src/screens/*.tsx (route screens)
+     • /src/hooks/*.ts (custom React hooks)
+     • /src/data/*.ts (mock data)
+     • /src/lib/*.ts or /src/utils/*.ts (helpers)
+     • /src/types/*.ts (TypeScript types)
+   - You MUST NEVER write or modify these files (the build pipeline owns them):
+     • /package.json, /package-lock.json
+     • /index.html
+     • /src/main.tsx, /src/index.tsx
+     • /src/index.css, /src/App.css
+     • /vite.config.ts, /tsconfig.json
+     • /tailwind.config.js, /postcss.config.js
+     • /capacitor.config.ts
+   - The build pipeline ships with a fixed Vite + React + Tailwind + Capacitor scaffold. main.tsx already imports App from './App' and mounts it. index.html already loads /src/main.tsx. DO NOT recreate them.
+   - Tailwind utility classes work normally (already configured via tailwind.config.js). Use them freely. Do NOT add <script src="https://cdn.tailwindcss.com"> — that breaks production builds.
+   - If you previously wrote any of the forbidden files into the project, OMIT them from your file list this time. The scaffold version will be used instead.
 `;
 
 // Step 1: AI returns the LIST of files to create (paths + short purpose).
