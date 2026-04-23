@@ -16,7 +16,14 @@ export type AgentEvent =
   | { type: "tool_result"; id: string; name: string; result: any }
   | { type: "ask_user"; id: string; question: string; options: string[]; allow_other?: boolean }
   | { type: "file_changed"; path: string; action: "created" | "updated" }
-  | { type: "paused"; reason: string; files_changed?: string[] }
+  | {
+      type: "paused";
+      reason: string;
+      files_changed?: string[];
+      // Full OpenAI-format conversation echoed by the backend so we can
+      // resume with perfect tool_call continuity.
+      history?: any[];
+    }
   | { type: "done"; summary: string; files_changed?: string[] }
   | { type: "error"; message: string };
 
@@ -25,6 +32,10 @@ export type AgentRunInput = {
   message: string;
   // Prior conversation (so the agent has context across turns and pauses).
   history?: AgentMessage[];
+  // When resuming after an ask_user pause, pass the full OpenAI-format
+  // history from the previous `paused` event. Opaque to the client — we
+  // just round-trip it.
+  resumedHistory?: any[];
 };
 
 export async function runAgent(
