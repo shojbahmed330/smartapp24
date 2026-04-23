@@ -2394,7 +2394,7 @@ RULES:
               ? `\n\n💡 Preview is fully working. Ask me to "fix [filename]" to retry any placeholder.`
               : ``;
             const fileList2 = writtenFiles.map((w: any) => `- \`${w.path}\`${w.isFallback ? " _(placeholder)_" : ""}`).join("\n");
-            return `${header}${tip}\n\n${fileList2}\n\nCheck the live preview to see your app running.`;
+            return `${header}${tip}\n\n${fileList2}\n\nCheck the live preview to see your app running.${sqlReport || ""}`;
           })(),
         });
         controller.close();
