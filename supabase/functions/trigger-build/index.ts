@@ -162,9 +162,9 @@ if (import.meta.main) {
     }
 
     return json({ build_id: build.id, status: "queued" }, 200);
-  } catch (e) {
+  } catch (e: unknown) {
     console.error("trigger-build error", e);
-    return json({ error: "Internal error", detail: String(e?.message ?? e) }, 500);
+    return json({ error: "Internal error", detail: e instanceof Error ? e.message : String(e) }, 500);
   }
   });
 }
@@ -179,9 +179,9 @@ function json(data: unknown, status = 200) {
 export function normalizeGitHubRepo(value: string | null | undefined): string | null {
   if (!value) return null;
 
-  const trimmed = value.trim();
+  const trimmed = value.trim().replace(/\.git$/i, "");
   const slugMatch = trimmed.match(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
-  if (slugMatch) return trimmed.replace(/\.git$/i, "");
+  if (slugMatch) return trimmed;
 
   try {
     const url = new URL(trimmed);
