@@ -395,30 +395,81 @@ The user is building a DASHBOARD or ADMIN-style screen. Follow these patterns st
    - Below the table: page-size selector (10 / 25 / 50), "Showing X–Y of Z", Prev/Next buttons.
    - Pagination is CLIENT-side on the already-fetched page; server pagination uses \`.range(from, to)\`.
 
-5. ROLE-BASED PROTECTION (CRITICAL — never skip)
-   - Every \`/dashboard\` or \`/admin\` route MUST be wrapped in a \`<RequireAdmin>\` guard.
-   - Create \`/src/components/RequireAdmin.tsx\`:
+5. ROLE-BASED PROTECTION (CRITICAL — security hole if you skip this)
+   - **Rule**: ANY route whose path starts with \`/admin\`, \`/dashboard\`, \`/manage\`, \`/moderator\`, or any other admin-only area MUST be wrapped in \`<RequireAdmin>\`. No exceptions. Public dashboard routes are a privilege-escalation hole.
+   - Step 1 — create \`/src/components/RequireAdmin.tsx\` (write this file FIRST before any /admin or /dashboard screen):
      \`\`\`tsx
      import { Navigate } from 'react-router-dom';
      import { useQuery } from '@tanstack/react-query';
-     import { supabase } from '@/lib/supabase'; // or your client path
+     import { supabase } from '@/lib/supabase'; // adjust to your client path
      export function RequireAdmin({ children }: { children: React.ReactNode }) {
        const { data, isLoading } = useQuery({
          queryKey: ['is-admin'],
          queryFn: async () => {
            const { data: { user } } = await supabase.auth.getUser();
            if (!user) return false;
-           const { data: ok } = await supabase.rpc('has_role', { _role: 'admin', _user_id: user.id });
+           const { data: ok, error } = await supabase.rpc('has_role', {
+             _role: 'admin',
+             _user_id: user.id,
+           });
+           if (error) return false;
            return !!ok;
          },
+         staleTime: 60_000,
        });
-       if (isLoading) return <div className="p-8 text-muted-foreground">Checking access…</div>;
+       if (isLoading) {
+         return (
+           <div className="flex h-screen items-center justify-center text-muted-foreground">
+             Checking access…
+           </div>
+         );
+       }
        if (!data) return <Navigate to="/" replace />;
        return <>{children}</>;
      }
      \`\`\`
-   - If Supabase is NOT connected, the guard falls back to a mock check (e.g. \`localStorage.getItem('mock-admin') === '1'\`) AND the dashboard shows a yellow banner: "⚠️ Demo mode — connect Supabase + add a \`user_roles\` table for real role-based access."
-   - When emitting SQL for dashboards, ALWAYS include the \`user_roles\` table + \`app_role\` enum + \`has_role\` SECURITY DEFINER function pattern (NEVER store role on profiles — privilege-escalation risk).
+   - Step 2 — wrap EVERY admin/dashboard route in your router. Example for \`react-router-dom\`:
+     \`\`\`tsx
+     <Routes>
+       <Route path="/" element={<Home />} />
+       <Route path="/auth" element={<Auth />} />
+       <Route
+         path="/dashboard/*"
+         element={
+           <RequireAdmin>
+             <DashboardLayout />
+           </RequireAdmin>
+         }
+       >
+         <Route index element={<Overview />} />
+         <Route path="users" element={<Users />} />
+         <Route path="orders" element={<Orders />} />
+       </Route>
+     </Routes>
+     \`\`\`
+   - The wrapper goes on the PARENT route so every nested child inherits protection. Do NOT wrap each child individually — easy to forget one.
+   - Show "Admin only" / a small lock icon on any nav links that point into the protected area.
+   - **Mock fallback (when Supabase not connected)**: \`RequireAdmin\` should check \`localStorage.getItem('mock-admin') === '1'\` instead of calling \`supabase.rpc\`, and the dashboard shows a yellow banner: "⚠️ Demo mode — toggle mock admin via \`localStorage.setItem('mock-admin','1')\`. Connect Supabase + create the \`user_roles\` table for real role-based access."
+   - **SQL you MUST emit for dashboards** (when Supabase is connected and \`user_roles\` doesn't exist yet) — include all of this in your auto-run SQL block:
+     \`\`\`sql
+     CREATE TYPE public.app_role AS ENUM ('admin', 'moderator', 'user');
+     CREATE TABLE public.user_roles (
+       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+       user_id uuid NOT NULL,
+       role public.app_role NOT NULL,
+       created_at timestamptz NOT NULL DEFAULT now(),
+       UNIQUE (user_id, role)
+     );
+     ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+     CREATE POLICY "Users view own roles" ON public.user_roles
+       FOR SELECT USING (auth.uid() = user_id);
+     CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role public.app_role)
+     RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+     AS $$
+       SELECT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role = _role)
+     $$;
+     \`\`\`
+   - **NEVER** put a \`role\` column on the \`profiles\` table or store role in localStorage as the source of truth — both are privilege-escalation holes. Roles live in \`user_roles\` only.
 
 6. SUPABASE QUERY PATTERNS (when connected)
    - NEVER load all rows. Always paginate: \`supabase.from('orders').select('*', { count: 'exact' }).range(from, to).order('created_at', { ascending: false })\`.
