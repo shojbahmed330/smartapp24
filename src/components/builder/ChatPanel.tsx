@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { RotateCcw, AlertCircle } from "lucide-react";
+import { RotateCcw, AlertCircle, Sparkles } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
@@ -8,6 +8,8 @@ import { ChatHeader } from "./ChatHeader";
 import { ChatMessage } from "./ChatMessage";
 import { ChatMessageSkeleton } from "./Skeletons";
 import { type FileChange } from "./FileDiffCard";
+import { AgentTimeline, type TimelineStep } from "./AgentTimeline";
+import { QuestionCard } from "./QuestionCard";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
 
 export type SendPayload = { text: string; mode: ChatMode; attachments: Attachment[] };
@@ -26,6 +28,15 @@ type Props = {
   // Network resilience: last failed prompt + retry handler.
   lastFailed?: string | null;
   onRetry?: () => void;
+  // Agent mode — live timeline + interactive question card.
+  agentSteps?: TimelineStep[];
+  agentQuestion?: {
+    id: string;
+    question: string;
+    options: string[];
+    allowOther?: boolean;
+  } | null;
+  onAgentAnswer?: (answer: string) => void;
 };
 
 // Extract file paths mentioned in an assistant message.
@@ -60,6 +71,9 @@ export const ChatPanel = ({
   projectFiles = [],
   lastFailed,
   onRetry,
+  agentSteps = [],
+  agentQuestion = null,
+  onAgentAnswer,
 }: Props) => {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
