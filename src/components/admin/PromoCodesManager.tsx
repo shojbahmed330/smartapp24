@@ -143,23 +143,23 @@ export const PromoCodesManager = () => {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl p-4 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]">
-          <div className="text-xs text-muted-foreground">Total codes</div>
-          <div className="text-2xl font-bold">{stats.total}</div>
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="rounded-xl p-3 sm:p-4 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]">
+          <div className="text-[10px] sm:text-xs text-muted-foreground">Total codes</div>
+          <div className="text-xl sm:text-2xl font-bold">{stats.total}</div>
         </div>
-        <div className="rounded-xl p-4 bg-[hsl(var(--bg-elevated))] border border-emerald-500/20">
-          <div className="text-xs text-muted-foreground">Active</div>
-          <div className="text-2xl font-bold text-emerald-300">{stats.active}</div>
+        <div className="rounded-xl p-3 sm:p-4 bg-[hsl(var(--bg-elevated))] border border-emerald-500/20">
+          <div className="text-[10px] sm:text-xs text-muted-foreground">Active</div>
+          <div className="text-xl sm:text-2xl font-bold text-emerald-300">{stats.active}</div>
         </div>
-        <div className="rounded-xl p-4 bg-[hsl(var(--bg-elevated))] border border-primary/20">
-          <div className="text-xs text-muted-foreground">Total redemptions</div>
-          <div className="text-2xl font-bold text-primary">{stats.totalUses}</div>
+        <div className="rounded-xl p-3 sm:p-4 bg-[hsl(var(--bg-elevated))] border border-primary/20">
+          <div className="text-[10px] sm:text-xs text-muted-foreground">Redemptions</div>
+          <div className="text-xl sm:text-2xl font-bold text-primary">{stats.totalUses}</div>
         </div>
       </div>
 
       <div className="flex justify-end">
-        <Button onClick={() => setEditing({ ...empty })} leftIcon={<Plus size={14} />}>
+        <Button onClick={() => setEditing({ ...empty })} leftIcon={<Plus size={14} />} className="w-full sm:w-auto">
           New promo code
         </Button>
       </div>
@@ -266,7 +266,7 @@ export const PromoCodesManager = () => {
 
       {/* Edit dialog */}
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Sparkles size={16} className="text-primary" />

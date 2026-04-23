@@ -142,8 +142,8 @@ export const CreditTransactionsLog = () => {
 
       {/* Filters */}
       <div className="rounded-xl p-3 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]">
-        <div className="flex flex-wrap gap-2 items-end">
-          <div className="flex-1 min-w-[180px]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2 items-end">
+          <div className="lg:flex-1 lg:min-w-[180px] sm:col-span-2">
             <Label className="text-xs flex items-center gap-1">
               <Search size={12} /> Search
             </Label>
@@ -153,7 +153,7 @@ export const CreditTransactionsLog = () => {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <div className="min-w-[140px]">
+          <div className="lg:min-w-[140px] sm:col-span-2">
             <Label className="text-xs flex items-center gap-1">
               <Filter size={12} /> Source
             </Label>
@@ -179,10 +179,10 @@ export const CreditTransactionsLog = () => {
             <Label className="text-xs">To</Label>
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
-          <Button variant="ghost" size="sm" onClick={refresh} leftIcon={<RefreshCw size={14} />}>
+          <Button variant="ghost" size="sm" onClick={refresh} leftIcon={<RefreshCw size={14} />} className="w-full sm:w-auto">
             Refresh
           </Button>
-          <Button size="sm" onClick={exportCsv} leftIcon={<Download size={14} />}>
+          <Button size="sm" onClick={exportCsv} leftIcon={<Download size={14} />} className="w-full sm:w-auto">
             Export CSV
           </Button>
         </div>
