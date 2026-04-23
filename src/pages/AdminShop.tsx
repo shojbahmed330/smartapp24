@@ -173,9 +173,9 @@ const AdminShop = () => {
       />
 
       <header className="sticky top-0 z-30 backdrop-blur-xl bg-background/70 border-b border-[hsl(0_0%_100%/0.06)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button variant="ghost" size="icon-sm" onClick={() => navigate("/shop")} aria-label="Back">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Button variant="ghost" size="icon-sm" onClick={() => navigate("/shop")} aria-label="Back" className="shrink-0">
               <ArrowLeft size={16} />
             </Button>
             <div className="flex items-center gap-2 min-w-0">
@@ -183,15 +183,16 @@ const AdminShop = () => {
                 <ShieldCheck size={14} className="text-primary-foreground" />
               </div>
               <div className="min-w-0">
-                <div className="font-semibold tracking-tight leading-none truncate">Shop Admin</div>
+                <div className="font-semibold tracking-tight leading-none truncate text-sm sm:text-base">Shop Admin</div>
                 <div className="text-[10px] text-muted-foreground hidden sm:block">Control center</div>
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {pendingCount > 0 && (
-              <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30 animate-pulse shrink-0">
-                {pendingCount} pending
+              <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30 animate-pulse shrink-0 px-1.5 sm:px-2.5 text-[10px] sm:text-xs">
+                <span className="sm:hidden">{pendingCount}</span>
+                <span className="hidden sm:inline">{pendingCount} pending</span>
               </Badge>
             )}
             <Button
@@ -217,14 +218,14 @@ const AdminShop = () => {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-8">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
         <Tabs defaultValue="analytics">
-          <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
-            <TabsList className="inline-flex w-auto h-auto p-1 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.06)]">
-              <TabsTrigger value="analytics" className="gap-1.5 whitespace-nowrap">
+          <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 pb-1 scrollbar-thin snap-x snap-mandatory">
+            <TabsList className="inline-flex w-auto h-auto p-1 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.06)] gap-0.5">
+              <TabsTrigger value="analytics" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <BarChart3 size={14} /> Analytics
               </TabsTrigger>
-              <TabsTrigger value="orders" className="gap-1.5 whitespace-nowrap relative">
+              <TabsTrigger value="orders" className="gap-1.5 whitespace-nowrap relative snap-start text-xs sm:text-sm">
                 <ListChecks size={14} /> Orders
                 {pendingCount > 0 && (
                   <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-amber-500 text-amber-950">
@@ -232,7 +233,7 @@ const AdminShop = () => {
                   </span>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="fraud" className="gap-1.5 whitespace-nowrap relative">
+              <TabsTrigger value="fraud" className="gap-1.5 whitespace-nowrap relative snap-start text-xs sm:text-sm">
                 <ShieldAlert size={14} /> Fraud
                 {fraudCount > 0 && (
                   <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-red-500 text-white animate-pulse">
@@ -240,7 +241,7 @@ const AdminShop = () => {
                   </span>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="support" className="gap-1.5 whitespace-nowrap relative">
+              <TabsTrigger value="support" className="gap-1.5 whitespace-nowrap relative snap-start text-xs sm:text-sm">
                 <MessageSquare size={14} /> Support
                 {supportUnread > 0 && (
                   <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-red-500 text-white animate-pulse">
@@ -248,28 +249,28 @@ const AdminShop = () => {
                   </span>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="users" className="gap-1.5 whitespace-nowrap">
+              <TabsTrigger value="users" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <Users size={14} /> Users
               </TabsTrigger>
-              <TabsTrigger value="transactions" className="gap-1.5 whitespace-nowrap">
-                <Receipt size={14} /> Credits Log
+              <TabsTrigger value="transactions" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
+                <Receipt size={14} /> Credits
               </TabsTrigger>
-              <TabsTrigger value="promos" className="gap-1.5 whitespace-nowrap">
+              <TabsTrigger value="promos" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <Tag size={14} /> Promos
               </TabsTrigger>
-              <TabsTrigger value="packages" className="gap-1.5 whitespace-nowrap">
+              <TabsTrigger value="packages" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <PkgIcon size={14} /> Packages
               </TabsTrigger>
-              <TabsTrigger value="methods" className="gap-1.5 whitespace-nowrap">
+              <TabsTrigger value="methods" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <CreditCard size={14} /> Methods
               </TabsTrigger>
-              <TabsTrigger value="invoices" className="gap-1.5 whitespace-nowrap">
+              <TabsTrigger value="invoices" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <FileText size={14} /> Invoices
               </TabsTrigger>
-              <TabsTrigger value="content" className="gap-1.5 whitespace-nowrap">
+              <TabsTrigger value="content" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <Megaphone size={14} /> Content
               </TabsTrigger>
-              <TabsTrigger value="settings" className="gap-1.5 whitespace-nowrap">
+              <TabsTrigger value="settings" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <SettingsIcon size={14} /> Settings
               </TabsTrigger>
             </TabsList>
