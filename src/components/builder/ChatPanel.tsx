@@ -11,6 +11,7 @@ import { type FileChange } from "./FileDiffCard";
 import { AgentTimeline, type TimelineStep } from "./AgentTimeline";
 import { QuestionCard } from "./QuestionCard";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
 export type SendPayload = { text: string; mode: ChatMode; attachments: Attachment[] };
 
