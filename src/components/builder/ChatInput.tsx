@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import type { ProjectFile } from "@/lib/store";
 
-export type ChatMode = "build" | "chat";
+export type ChatMode = "build" | "chat" | "agent";
 
 export type Attachment = {
   id: string;
@@ -582,10 +582,19 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
             <div className="flex items-center gap-2">
             <div
                 className="flex items-center rounded-md bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)] p-0.5"
-                title={mode === "build" ? "Build: generates & edits files" : "Chat: discuss without changes"}
+                title={
+                  mode === "build"
+                    ? "Build: one-shot generation"
+                    : mode === "agent"
+                    ? "Agent: multi-step, asks questions, verifies"
+                    : "Chat: discuss without changes"
+                }
               >
                 <ModePill active={mode === "build"} onClick={() => setMode("build")}>
                   Build
+                </ModePill>
+                <ModePill active={mode === "agent"} onClick={() => setMode("agent")}>
+                  Agent
                 </ModePill>
                 <ModePill active={mode === "chat"} onClick={() => setMode("chat")}>
                   Chat
