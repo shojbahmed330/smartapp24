@@ -1,6 +1,6 @@
 import { forwardRef, useState } from "react";
-import { motion } from "framer-motion";
-import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { CodeBlock } from "@/components/ui/code-block";
 import { FileDiffList, type FileChange } from "./FileDiffCard";
@@ -9,6 +9,20 @@ import { cn } from "@/lib/utils";
 
 // Strip status emoji lines like "✅ `src/App.tsx`" once we render diff cards.
 const STATUS_LINE_RE = /^\s*(?:✅|📝|📄|✏️|🚀)\s*`?[\w./-]+`?\s*$/gm;
+
+// Heuristic: a "long" assistant message (worth collapsing) is >280 chars or >4 paragraphs.
+const isLongContent = (s: string) => s.length > 280 || s.split(/\n\s*\n/).length > 4;
+
+// Pull a short 1-line headline from the first non-empty line (strip markdown).
+const extractHeadline = (s: string): string => {
+  const first = s.split("\n").find((l) => l.trim().length > 0) ?? "";
+  const clean = first
+    .replace(/^#+\s*/, "")
+    .replace(/[*_`]/g, "")
+    .replace(/^\s*[-•]\s*/, "")
+    .trim();
+  return clean.length > 120 ? clean.slice(0, 117) + "…" : clean;
+};
 
 // Markdown renderer with our CodeBlock for fenced blocks, inline code styled.
 const markdownComponents = {
