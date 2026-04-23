@@ -598,6 +598,7 @@ Keep the original app idea and continue from the next unfinished file.`;
           } else if (event.type === "ask_user") {
             console.log("[agent] ask_user:", event.question, event.options);
             agentPendingQuestionRef.current = event.question;
+            pendingQuestionModeRef.current = "agent";
             setAgentQuestion({
               id: event.id,
               question: event.question,
