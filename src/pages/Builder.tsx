@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare, FolderOpen, Smartphone } from "lucide-react";
+import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare, FolderOpen, Smartphone, Database } from "lucide-react";
 import { BuildAPKDialog } from "@/components/builder/BuildAPKDialog";
+import { SupabaseCloudPanel } from "@/components/builder/SupabaseCloudPanel";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
@@ -34,7 +35,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
 
-type RightView = "preview" | "code";
+type RightView = "preview" | "code" | "cloud";
 type MobileView = "chat" | "code" | "preview";
 
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
@@ -671,6 +672,16 @@ Keep the original app idea and continue from the next unfinished file.`;
           >
             <Eye size={11} /> Preview
           </button>
+          <button
+            onClick={() => setRightView("cloud")}
+            className={`px-2.5 py-1 text-xs font-medium rounded flex items-center gap-1.5 transition-colors duration-150 ${
+              rightView === "cloud"
+                ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
+                : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
+            }`}
+          >
+            <Database size={11} /> Cloud
+          </button>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -940,6 +951,10 @@ Keep the original app idea and continue from the next unfinished file.`;
                       <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
                     </ResizablePanel>
                   </ResizablePanelGroup>
+                ) : rightView === "cloud" ? (
+                  <div className="h-full overflow-y-auto bg-[hsl(var(--bg-subtle))]">
+                    <SupabaseCloudPanel projectId={project.id} />
+                  </div>
                 ) : (
                   previewNode
                 )}
