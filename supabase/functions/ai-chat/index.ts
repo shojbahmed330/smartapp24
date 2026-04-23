@@ -775,6 +775,44 @@ const FILE_LIST_TOOL = {
   },
 };
 
+// Step 0 (NEW): Optional clarifying question before file planning. The AI can
+// pick this tool when the user's request is ambiguous on a SINGLE high-impact
+// decision (theme, auth needed?, target platform variant, etc). Use sparingly —
+// most requests should skip straight to plan_files. Question is streamed to the
+// client as an `ask_user` SSE event and the run pauses until the user answers.
+const CLARIFY_TOOL = {
+  type: "function",
+  function: {
+    name: "ask_clarifying_question",
+    description:
+      "Ask the user ONE quick clarifying question BEFORE generating files. " +
+      "Only use this when a single decision would meaningfully change the architecture (e.g. light vs dark theme, auth required vs guest-only, list vs grid layout). " +
+      "Do NOT use for trivial preferences or details that can be reasonably defaulted. Skip this tool entirely if the request is clear.",
+    parameters: {
+      type: "object",
+      properties: {
+        question: {
+          type: "string",
+          description: "Short, specific question (max 1 sentence). Example: 'Should this app require user login or work offline as a guest?'",
+        },
+        options: {
+          type: "array",
+          items: { type: "string" },
+          description: "2-4 short option labels (max 5 words each). Example: ['Login required', 'Guest only', 'Both']",
+          minItems: 2,
+          maxItems: 4,
+        },
+        allow_other: {
+          type: "boolean",
+          description: "Whether to allow a free-text 'Other' answer. Default true.",
+        },
+      },
+      required: ["question", "options"],
+    },
+  },
+};
+
+
 // (File writes and syntax patches use raw markdown extraction — no tool calls — to avoid
 // JSON escape bugs that corrupt code with extra \n / \" characters.)
 
