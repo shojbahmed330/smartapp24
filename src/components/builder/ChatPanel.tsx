@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { RotateCcw, AlertCircle, Sparkles } from "lucide-react";
+import { RotateCcw, AlertCircle, Sparkles, Clock } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
@@ -37,6 +37,9 @@ type Props = {
     allowOther?: boolean;
   } | null;
   onAgentAnswer?: (answer: string) => void;
+  // Pre-filled retry state when an answer submission failed.
+  agentAnswerError?: { answer: string; message: string } | null;
+  onRetryAgentAnswer?: () => void;
 };
 
 // Extract file paths mentioned in an assistant message.
