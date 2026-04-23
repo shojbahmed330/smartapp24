@@ -20,7 +20,7 @@ export type StreamEvent =
 export async function callAI(
   mode: ChatMode,
   userMessage: string,
-  context: { plan?: ProjectPlan | null; files?: ProjectFile[] } = {}
+  context: { plan?: ProjectPlan | null; files?: ProjectFile[]; projectId?: string | null } = {}
 ): Promise<AIResponse> {
   const { data, error } = await supabase.functions.invoke("ai-chat", {
     body: {
@@ -28,6 +28,7 @@ export async function callAI(
       userMessage,
       plan: context.plan ?? null,
       files: context.files ?? [],
+      projectId: context.projectId ?? null,
     },
   });
 
