@@ -690,7 +690,17 @@ Keep the original app idea and continue from the next unfinished file.`;
     });
     setAgentQuestion(null);
     try {
-      await handleAgent(answer, true);
+      if (pendingQuestionModeRef.current === "build") {
+        // Build mode: re-invoke handleSend with the answer wrapped so the
+        // backend planner sees both the original ask + the user's choice.
+        const original = agentOriginalMessageRef.current || "";
+        const wrapped = original
+          ? `${original}\n\n[Answer to '${questionText}']: ${answer}`
+          : `[Answer to '${questionText}']: ${answer}`;
+        await handleSend(wrapped);
+      } else {
+        await handleAgent(answer, true);
+      }
     } catch (err: any) {
       const message = err?.message || "Network error — please retry.";
       setAgentAnswerError({ answer, message });
