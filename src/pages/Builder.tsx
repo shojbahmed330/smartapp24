@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare, FolderOpen } from "lucide-react";
+import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, MessageSquare, FolderOpen, Smartphone } from "lucide-react";
+import { BuildAPKDialog } from "@/components/builder/BuildAPKDialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
@@ -90,6 +91,7 @@ const Builder = () => {
   const projectRef = useRef<Project | null>(null);
   const lastBuildIntentRef = useRef("");
   const MAX_HEAL_ATTEMPTS = 3;
+  const [buildDialogOpen, setBuildDialogOpen] = useState(false);
 
   const handleStop = () => {
     (window as any).__manualStop = true;
@@ -679,11 +681,29 @@ Keep the original app idea and continue from the next unfinished file.`;
             <Share2 size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Share</span>
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 px-2 md:px-3"
+            disabled={!project}
+            onClick={() => setBuildDialogOpen(true)}
+            title="Build Android APK"
+          >
+            <Smartphone size={13} />
+            <span className="hidden md:inline text-xs ml-1.5">Build APK</span>
+          </Button>
           <Button size="sm" variant="primary" className="h-8 px-2 md:px-3">
             <Rocket size={13} />
             <span className="hidden md:inline text-xs ml-1.5">Publish</span>
           </Button>
           <UserMenu variant="compact" />
+          {project && (
+            <BuildAPKDialog
+              open={buildDialogOpen}
+              onOpenChange={setBuildDialogOpen}
+              projectId={project.id}
+            />
+          )}
         </div>
       </header>
 
