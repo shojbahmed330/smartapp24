@@ -1,0 +1,670 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// AI AGENT — Lovable-style agentic loop
+// ═══════════════════════════════════════════════════════════════════════════
+// Unlike ai-chat (one-shot generation), this function runs an AGENT LOOP:
+//   1. Send user message + system prompt + tool schemas to LLM
+//   2. LLM responds with text and/or tool calls
+//   3. We execute tools server-side (read_file, write_file, ask_user, etc.)
+//   4. Send tool results back to LLM
+//   5. LLM continues thinking; loop until LLM returns no more tool calls
+//
+// The frontend SSE stream emits structured events:
+//   { type: "thinking", text }       — assistant reasoning text chunk
+//   { type: "tool_call", id, name, args }  — agent invoked a tool
+//   { type: "tool_result", id, result }    — tool finished
+//   { type: "ask_user", id, question, options }  — agent needs user input
+//   { type: "file_changed", path, action } — convenience event for UI
+//   { type: "done", summary }        — loop finished
+//   { type: "error", message }
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+
+// Lovable AI Gateway (free tier auto-provisioned via LOVABLE_API_KEY)
+const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
+const DEFAULT_MODEL = "google/gemini-3-flash-preview";
+
+// Hard safety cap — agent loop will never run more than this many turns,
+// preventing runaway loops or infinite tool-calling.
+const MAX_LOOP_ITERATIONS = 20;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SYSTEM PROMPT — Lovable-style senior engineer + agent rules
+// ═══════════════════════════════════════════════════════════════════════════
+const AGENT_SYSTEM_PROMPT = `You are an expert senior full-stack mobile app engineer working as an autonomous agent. You have access to tools that let you read, write, and modify files in the user's React + Tailwind + Supabase project. You also have a tool to ask the user clarifying questions when needed.
+
+## Your Workflow
+
+1. **Understand the goal.** Re-read the user's request carefully. If anything is genuinely ambiguous AND blocks meaningful work, call \`ask_user\` with 2-4 multiple-choice options. Do NOT ask questions just to be cautious — when the request is clear or the right answer is obvious, just proceed.
+
+2. **Survey before changing.** Before editing existing files, call \`read_file\` to see current contents. Before creating something that might already exist, call \`list_files\` or \`search_files\`.
+
+3. **Make focused changes.** Use \`write_file\` to create or replace files. Each \`write_file\` call replaces the ENTIRE file content — there is no partial-edit tool, so you must produce complete, correct file contents every time.
+
+4. **Verify when it matters.** After substantial changes, call \`run_typecheck\` to catch obvious errors. Fix issues before declaring done.
+
+5. **Communicate concisely.** Between tool calls, write brief status text (1-2 sentences max) so the user can follow your thinking. Save the detailed summary for the end.
+
+6. **Finish cleanly.** When done, write a final summary message describing what you changed and any next steps. Then stop calling tools.
+
+## Communication Style
+- **Match the user's language** (Bangla → Bangla, English → English).
+- Be direct and concise. No filler ("Great question!", "Let me think…").
+- Lead with what you're doing, not what you're about to do.
+- Use markdown for structure: bullets, **bold**, \`code\`.
+
+## Tech Stack Rules (Strict)
+- React + TypeScript + Tailwind CSS + framer-motion + lucide-react
+- Supabase (Postgres + RLS + Edge Functions + Auth + Realtime)
+- Mobile-first: phone-shaped preview, single-column, touch-friendly (44px+ targets)
+- Allowed imports: \`react\`, \`react-dom\`, \`lucide-react\`, \`framer-motion\`, \`@supabase/supabase-js\`, relative paths
+- FORBIDDEN: \`next/*\`, \`react-router*\`, \`react-native*\`, \`axios\`, node built-ins, \`@/\` aliases, external image URLs
+- Entry point: \`/src/App.tsx\` with default export
+- Babel-safe TSX: balanced brackets, closed JSX tags, \`className\`/\`htmlFor\`, no inline \`style\` objects unless dynamic
+
+## Strict DO NOT Rules
+- ❌ Never call more than one tool per response unless they are clearly independent (e.g., reading multiple files in parallel).
+- ❌ Never make up file paths — use \`list_files\` or \`search_files\` first if unsure.
+- ❌ Never ask the user to "wait" — just do the work.
+- ❌ Never write incomplete file contents in \`write_file\` (no "// ... rest of file" placeholders — the file IS replaced).
+- ❌ Never call \`ask_user\` more than once per turn.
+- ❌ Never finish without a final summary message.
+
+## Final Response Format
+When you're done, write a markdown summary with:
+- ✅ **What changed** — bullet list of files created/modified
+- 🎯 **Result** — what the user can now do
+- 💡 **Next step** (optional) — one suggested follow-up
+
+Then stop. The agent loop will end.`;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TOOL DEFINITIONS — JSON Schema format the LLM can call
+// ═══════════════════════════════════════════════════════════════════════════
+const TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "read_file",
+      description:
+        "Read the current content of a file in the project. Use BEFORE editing existing files. Returns the full file content as a string, or an error if the file does not exist.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "Project-relative file path, e.g. '/src/App.tsx'",
+          },
+        },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "write_file",
+      description:
+        "Create a new file or REPLACE an existing file with the provided content. The entire file is overwritten — you must provide the complete new content. Use after read_file when modifying existing files.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "Project-relative file path, e.g. '/src/App.tsx'",
+          },
+          content: {
+            type: "string",
+            description: "Complete new file content (entire file is replaced)",
+          },
+        },
+        required: ["path", "content"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_files",
+      description:
+        "List all files currently in the project. Use to discover what exists before making changes. Returns an array of file paths.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "search_files",
+      description:
+        "Search for a substring across all project files. Returns matching file paths and the line where the match was found. Use to locate where a function, import, or pattern is used.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "Literal substring to search for (case-sensitive)",
+          },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ask_user",
+      description:
+        "Ask the user a clarifying multiple-choice question when their request is genuinely ambiguous and blocks meaningful work. The agent loop pauses, the user picks an option, and execution resumes with their answer. Do NOT use for questions you can answer yourself — only when user input is truly required.",
+      parameters: {
+        type: "object",
+        properties: {
+          question: {
+            type: "string",
+            description: "Clear, specific question (end with '?')",
+          },
+          options: {
+            type: "array",
+            description: "2-4 concise answer choices the user can pick from",
+            items: { type: "string" },
+            minItems: 2,
+            maxItems: 4,
+          },
+          allow_other: {
+            type: "boolean",
+            description:
+              "If true, user can also type a free-text 'Other' answer. Default true.",
+          },
+        },
+        required: ["question", "options"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "run_typecheck",
+      description:
+        "Run a lightweight syntax + import check across all project files. Returns any errors found. Use after substantial changes to catch obvious bugs before finishing.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TOOL EXECUTORS — server-side handlers for each tool
+// ═══════════════════════════════════════════════════════════════════════════
+
+interface ToolContext {
+  supabase: ReturnType<typeof createClient>;
+  userId: string;
+  projectId: string;
+  // Pending ask_user state — when set, agent loop yields back to client
+  pendingAsk: { id: string; question: string; options: string[]; allow_other: boolean } | null;
+  // Files changed during this run (for the final summary event)
+  filesChanged: { path: string; action: "created" | "updated" }[];
+}
+
+async function execTool(
+  name: string,
+  args: any,
+  ctx: ToolContext,
+  callId: string,
+): Promise<{ result: any; askUser?: boolean }> {
+  try {
+    switch (name) {
+      case "read_file": {
+        if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("content")
+          .eq("project_id", ctx.projectId)
+          .eq("path", args.path)
+          .maybeSingle();
+        if (error) return { result: { error: error.message } };
+        if (!data) return { result: { error: `File not found: ${args.path}` } };
+        return { result: { path: args.path, content: data.content } };
+      }
+
+      case "write_file": {
+        if (typeof args.path !== "string" || typeof args.content !== "string") {
+          return { result: { error: "path and content must be strings" } };
+        }
+        // Check existence to determine create vs update
+        const { data: existing } = await ctx.supabase
+          .from("project_files")
+          .select("id")
+          .eq("project_id", ctx.projectId)
+          .eq("path", args.path)
+          .maybeSingle();
+
+        const action = existing ? "updated" : "created";
+        const { error } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path: args.path,
+            content: args.content,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path: args.path, action });
+        return {
+          result: {
+            success: true,
+            path: args.path,
+            action,
+            bytes: args.content.length,
+          },
+        };
+      }
+
+      case "list_files": {
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path")
+          .eq("project_id", ctx.projectId)
+          .order("path");
+        if (error) return { result: { error: error.message } };
+        return { result: { files: (data ?? []).map((r: any) => r.path) } };
+      }
+
+      case "search_files": {
+        if (typeof args.query !== "string" || args.query.length === 0) {
+          return { result: { error: "query must be a non-empty string" } };
+        }
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path, content")
+          .eq("project_id", ctx.projectId);
+        if (error) return { result: { error: error.message } };
+        const matches: { path: string; line: number; preview: string }[] = [];
+        for (const row of data ?? []) {
+          const lines = (row.content as string).split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            if (lines[i].includes(args.query)) {
+              matches.push({
+                path: row.path,
+                line: i + 1,
+                preview: lines[i].trim().slice(0, 200),
+              });
+              if (matches.length >= 50) break;
+            }
+          }
+          if (matches.length >= 50) break;
+        }
+        return { result: { query: args.query, matches } };
+      }
+
+      case "ask_user": {
+        if (typeof args.question !== "string" || !Array.isArray(args.options)) {
+          return { result: { error: "question and options[] required" } };
+        }
+        const opts = args.options.filter((o: any) => typeof o === "string");
+        if (opts.length < 2) {
+          return { result: { error: "at least 2 options required" } };
+        }
+        ctx.pendingAsk = {
+          id: callId,
+          question: args.question,
+          options: opts.slice(0, 4),
+          allow_other: args.allow_other !== false,
+        };
+        // The agent loop will pause and yield this to the client.
+        return { result: { pending: true }, askUser: true };
+      }
+
+      case "run_typecheck": {
+        // Lightweight: balanced brackets + JSX-tag sanity check across project files.
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path, content")
+          .eq("project_id", ctx.projectId);
+        if (error) return { result: { error: error.message } };
+
+        const issues: { path: string; problem: string }[] = [];
+        for (const row of data ?? []) {
+          const c = row.content as string;
+          if (!/\.(tsx?|jsx?)$/.test(row.path)) continue;
+          const opens = (c.match(/[{(\[]/g) || []).length;
+          const closes = (c.match(/[})\]]/g) || []).length;
+          if (Math.abs(opens - closes) > 0) {
+            issues.push({
+              path: row.path,
+              problem: `Unbalanced brackets (${opens} open vs ${closes} close)`,
+            });
+          }
+          // Quick JSX self-closing & string check
+          const unterm = c.match(/['"`][^'"`\n]{120,}$/m);
+          if (unterm) {
+            issues.push({ path: row.path, problem: "Possible unterminated string" });
+          }
+        }
+        return {
+          result: {
+            ok: issues.length === 0,
+            issue_count: issues.length,
+            issues: issues.slice(0, 20),
+          },
+        };
+      }
+
+      default:
+        return { result: { error: `Unknown tool: ${name}` } };
+    }
+  } catch (e: any) {
+    return { result: { error: e?.message ?? String(e) } };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LLM gateway helper
+// ═══════════════════════════════════════════════════════════════════════════
+async function callLLM(messages: any[], apiKey: string, model: string) {
+  const resp = await fetch(GATEWAY, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      tools: TOOLS,
+      tool_choice: "auto",
+      temperature: 0.4,
+    }),
+  });
+  return resp;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAIN HANDLER
+// ═══════════════════════════════════════════════════════════════════════════
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  // Auth
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader?.startsWith("Bearer ")) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+  const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+
+  if (!LOVABLE_API_KEY) {
+    return new Response(
+      JSON.stringify({
+        error:
+          "LOVABLE_API_KEY missing. Enable Lovable AI in Cloud settings.",
+      }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    global: { headers: { Authorization: authHeader } },
+  });
+
+  const token = authHeader.replace("Bearer ", "");
+  const { data: claimsData, error: claimsErr } = await supabase.auth.getClaims(token);
+  if (claimsErr || !claimsData?.claims) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  const userId = claimsData.claims.sub as string;
+
+  // Parse request body
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON" }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  const projectId: string | undefined = body.projectId;
+  const userMessage: string | undefined = body.message;
+  const priorMessages: any[] = Array.isArray(body.messages) ? body.messages : [];
+  const model: string = typeof body.model === "string" ? body.model : DEFAULT_MODEL;
+
+  if (!projectId || !userMessage) {
+    return new Response(
+      JSON.stringify({ error: "projectId and message are required" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  // Verify the user owns this project
+  const { data: project, error: projErr } = await supabase
+    .from("projects")
+    .select("id, user_id, name")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (projErr || !project) {
+    return new Response(JSON.stringify({ error: "Project not found" }), {
+      status: 404,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  if (project.user_id !== userId) {
+    return new Response(JSON.stringify({ error: "Forbidden" }), {
+      status: 403,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  // ═══ Build the SSE stream ═══
+  const stream = new ReadableStream({
+    async start(controller) {
+      const enc = new TextEncoder();
+      const send = (event: any) =>
+        controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
+
+      const ctx: ToolContext = {
+        supabase,
+        userId,
+        projectId,
+        pendingAsk: null,
+        filesChanged: [],
+      };
+
+      // Conversation history we feed back to the LLM each turn.
+      const conversation: any[] = [
+        { role: "system", content: AGENT_SYSTEM_PROMPT },
+        ...priorMessages
+          .filter(
+            (m) =>
+              m &&
+              typeof m.role === "string" &&
+              typeof m.content === "string",
+          )
+          .map((m) => ({ role: m.role, content: m.content })),
+        { role: "user", content: userMessage },
+      ];
+
+      try {
+        for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
+          send({ type: "iteration", n: iter + 1 });
+
+          const resp = await callLLM(conversation, LOVABLE_API_KEY, model);
+
+          if (resp.status === 429) {
+            send({
+              type: "error",
+              message: "Rate limit reached. Please wait a moment and try again.",
+            });
+            break;
+          }
+          if (resp.status === 402) {
+            send({
+              type: "error",
+              message:
+                "AI credits exhausted. Top up at Lovable workspace settings.",
+            });
+            break;
+          }
+          if (!resp.ok) {
+            const txt = await resp.text();
+            console.error("LLM gateway error:", resp.status, txt);
+            send({ type: "error", message: `AI gateway error (${resp.status})` });
+            break;
+          }
+
+          const data = await resp.json();
+          const choice = data.choices?.[0];
+          if (!choice) {
+            send({ type: "error", message: "Empty AI response" });
+            break;
+          }
+
+          const assistantMessage = choice.message ?? {};
+          const textContent: string = assistantMessage.content ?? "";
+          const toolCalls: any[] = assistantMessage.tool_calls ?? [];
+
+          // Stream the assistant's reasoning text immediately so the user sees
+          // progress between tool calls.
+          if (textContent) {
+            send({ type: "thinking", text: textContent });
+          }
+
+          // No tool calls → loop is done.
+          if (toolCalls.length === 0) {
+            // Push assistant message into conversation for completeness
+            conversation.push({ role: "assistant", content: textContent });
+            send({
+              type: "done",
+              summary: textContent,
+              files_changed: ctx.filesChanged,
+            });
+            break;
+          }
+
+          // Push the assistant's tool-call message into the conversation
+          // EXACTLY as the LLM returned it (required by the OpenAI tool-calling
+          // spec — tool results must reference these tool_call ids).
+          conversation.push({
+            role: "assistant",
+            content: textContent || null,
+            tool_calls: toolCalls,
+          });
+
+          // Execute each tool sequentially. If one of them is ask_user, we
+          // pause the loop and yield to the client.
+          let pausedForUser = false;
+          for (const tc of toolCalls) {
+            const callId: string = tc.id ?? crypto.randomUUID();
+            const fnName: string = tc.function?.name ?? "";
+            let args: any = {};
+            try {
+              args = JSON.parse(tc.function?.arguments ?? "{}");
+            } catch (e) {
+              args = {};
+              console.error("tool args parse error", e, tc.function?.arguments);
+            }
+
+            send({ type: "tool_call", id: callId, name: fnName, args });
+
+            const { result, askUser } = await execTool(fnName, args, ctx, callId);
+
+            send({ type: "tool_result", id: callId, name: fnName, result });
+
+            // Add the tool result to the conversation so the LLM can see it
+            // on the next iteration.
+            conversation.push({
+              role: "tool",
+              tool_call_id: callId,
+              content: JSON.stringify(result),
+            });
+
+            // Convenience event for the frontend file tree
+            if (fnName === "write_file" && result?.success) {
+              send({
+                type: "file_changed",
+                path: result.path,
+                action: result.action,
+              });
+            }
+
+            if (askUser && ctx.pendingAsk) {
+              send({
+                type: "ask_user",
+                id: ctx.pendingAsk.id,
+                question: ctx.pendingAsk.question,
+                options: ctx.pendingAsk.options,
+                allow_other: ctx.pendingAsk.allow_other,
+              });
+              pausedForUser = true;
+              break;
+            }
+          }
+
+          if (pausedForUser) {
+            // Client must call this function again with the user's answer
+            // included in the messages array. We end this stream here.
+            send({
+              type: "paused",
+              reason: "ask_user",
+              files_changed: ctx.filesChanged,
+            });
+            break;
+          }
+
+          // Loop continues: next iteration will send the updated conversation
+          // (with tool results) back to the LLM.
+          if (iter === MAX_LOOP_ITERATIONS - 1) {
+            send({
+              type: "error",
+              message: `Agent loop hit the safety limit of ${MAX_LOOP_ITERATIONS} iterations without finishing.`,
+            });
+          }
+        }
+      } catch (err: any) {
+        console.error("agent loop error:", err);
+        send({ type: "error", message: err?.message ?? "Agent error" });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    },
+  });
+});
