@@ -33,6 +33,12 @@ import {
 import { streamAI, callAI } from "@/lib/ai";
 import { runAgent, type AgentMessage } from "@/lib/aiAgent";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
+import {
+  saveAgentSession,
+  loadAgentSession,
+  clearAgentSession,
+  purgeExpiredAgentSessions,
+} from "@/lib/agentSession";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
@@ -262,8 +268,50 @@ Keep the original app idea and continue from the next unfinished file.`;
       }
       setProject(p);
       if (p.files.length > 0) setActivePath(p.files[0].path);
+
+      // Restore any pending agent session for this project (within 1h TTL).
+      // This brings back the QuestionCard + timeline + conversation history
+      // so the loop can continue exactly where the user left off.
+      const session = loadAgentSession(p.id);
+      if (session) {
+        console.log("[agent] restored session:", {
+          steps: session.agentSteps.length,
+          history: session.conversationHistory.length,
+          hasQuestion: !!session.pendingQuestion,
+        });
+        if (session.agentSteps.length) setAgentSteps(session.agentSteps);
+        if (session.pendingQuestion) setAgentQuestion(session.pendingQuestion);
+        agentResumedHistoryRef.current = session.conversationHistory ?? [];
+        agentPendingQuestionRef.current = session.pendingQuestionText ?? "";
+        agentOriginalMessageRef.current = session.originalMessage ?? "";
+        if (session.pendingQuestion) {
+          toast.info("Restored your pending agent question.");
+        }
+      }
     });
   }, [id, user, navigate]);
+
+  // Sweep expired sessions across all projects once on mount.
+  useEffect(() => {
+    purgeExpiredAgentSessions();
+  }, []);
+
+  // Persist agent session whenever its parts change (only while a run is
+  // pending — i.e. there's a question or active timeline). Done events
+  // explicitly clear the session below.
+  useEffect(() => {
+    const projectId = project?.id;
+    if (!projectId) return;
+    if (!agentQuestion && agentSteps.length === 0) return;
+    saveAgentSession(projectId, {
+      pendingQuestion: agentQuestion,
+      agentSteps,
+      conversationHistory: agentResumedHistoryRef.current,
+      originalMessage: agentOriginalMessageRef.current,
+      pendingQuestionText: agentPendingQuestionRef.current,
+    });
+  }, [project?.id, agentQuestion, agentSteps]);
+
 
   useEffect(() => {
     const state = location.state as { autoPrompt?: string } | null;
@@ -579,6 +627,8 @@ Keep the original app idea and continue from the next unfinished file.`;
             agentResumedHistoryRef.current = [];
             agentPendingQuestionRef.current = "";
             agentOriginalMessageRef.current = "";
+            // Persistent session no longer needed.
+            clearAgentSession(workingProject.id);
           } else if (event.type === "error") {
             console.error("[agent] error:", event.message);
             toast.error(event.message);
