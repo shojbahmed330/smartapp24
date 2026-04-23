@@ -656,24 +656,56 @@ Keep the original app idea and continue from the next unfinished file.`;
     }
   };
 
-  const handleAgentAnswer = (answer: string) => {
-    // Snapshot the question text BEFORE clearing it, then push a compact
-    // "Q → A" history row into the timeline so the conversation stays visible
-    // as the agent moves on to its next step.
+  // Last submitted answer — kept so we can retry on failure without losing context.
+  const lastAgentAnswerRef = useRef<{ answer: string; question: typeof agentQuestion } | null>(null);
+
+  const submitAgentAnswer = async (answer: string, question: typeof agentQuestion) => {
+    setAgentAnswerError(null);
+    // Snapshot Q→A into the timeline (idempotent — same id won't dupe React keys).
     const questionText =
-      agentQuestion?.question || agentPendingQuestionRef.current || "previous question";
-    setAgentSteps((prev) => [
-      ...prev,
-      {
-        kind: "answered_question",
-        id: `answered-${Date.now()}`,
-        question: questionText,
-        answer,
-      },
-    ]);
+      question?.question || agentPendingQuestionRef.current || "previous question";
+    setAgentSteps((prev) => {
+      // Avoid duplicate answered_question rows on retry.
+      const last = prev[prev.length - 1];
+      if (
+        last?.kind === "answered_question" &&
+        last.question === questionText &&
+        last.answer === answer
+      ) {
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          kind: "answered_question",
+          id: `answered-${Date.now()}`,
+          question: questionText,
+          answer,
+        },
+      ];
+    });
     setAgentQuestion(null);
-    handleAgent(answer, true);
+    try {
+      await handleAgent(answer, true);
+    } catch (err: any) {
+      const message = err?.message || "Network error — please retry.";
+      setAgentAnswerError({ answer, message });
+      // Re-show the question so the retry banner inside QuestionCard appears.
+      setAgentQuestion(question);
+    }
   };
+
+  const handleAgentAnswer = (answer: string) => {
+    lastAgentAnswerRef.current = { answer, question: agentQuestion };
+    submitAgentAnswer(answer, agentQuestion);
+  };
+
+  const handleRetryAgentAnswer = () => {
+    const last = lastAgentAnswerRef.current;
+    if (!last) return;
+    submitAgentAnswer(last.answer, last.question);
+  };
+
   const handleSend = async (text: string) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
