@@ -24,18 +24,25 @@ const STEPS: Array<{ key: string; label: string; order: number }> = [
   { key: "ready",        label: "APK ready to download",             order: 9 },
 ];
 
-Deno.serve(async (req) => {
+if (import.meta.main) {
+  Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
     const PAT = Deno.env.get("GITHUB_BUILD_PAT");
-    const REPO = Deno.env.get("GITHUB_BUILD_REPO"); // e.g. "owner/repo"
+    const rawRepo = Deno.env.get("GITHUB_BUILD_REPO");
+    const REPO = normalizeGitHubRepo(rawRepo);
     const WEBHOOK_SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET");
+    const WORKFLOW = Deno.env.get("GITHUB_BUILD_WORKFLOW")?.trim() || "build-apk.yml";
+    const BUILD_REF = Deno.env.get("GITHUB_BUILD_REF")?.trim() || "main";
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-    if (!PAT || !REPO || !WEBHOOK_SECRET) {
+    if (!PAT || !rawRepo || !WEBHOOK_SECRET) {
       return json({ error: "Build service not configured. Missing GITHUB_BUILD_PAT / GITHUB_BUILD_REPO / GITHUB_WEBHOOK_SECRET." }, 500);
+    }
+    if (!REPO) {
+      return json({ error: "Build service not configured. GITHUB_BUILD_REPO must be an 'owner/repo' pair or a full GitHub repository URL." }, 500);
     }
 
     // Authenticate caller
@@ -114,7 +121,7 @@ Deno.serve(async (req) => {
     const filesUrl = `${SUPABASE_URL}/functions/v1/build-files?build_id=${build.id}`;
 
     const dispatchRes = await fetch(
-      `https://api.github.com/repos/${REPO}/actions/workflows/build-apk.yml/dispatches`,
+      `https://api.github.com/repos/${REPO}/actions/workflows/${encodeURIComponent(WORKFLOW)}/dispatches`,
       {
         method: "POST",
         headers: {
@@ -124,7 +131,7 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          ref: "main",
+          ref: BUILD_REF,
           inputs: {
             build_id: build.id,
             app_name: appName,
@@ -141,9 +148,10 @@ Deno.serve(async (req) => {
 
     if (!dispatchRes.ok) {
       const txt = await dispatchRes.text();
+      const failureDetail = `GitHub dispatch failed for ${REPO}/${WORKFLOW}@${BUILD_REF}: ${dispatchRes.status} ${txt.slice(0, 220)}`;
       await admin
         .from("app_builds")
-        .update({ status: "failed", error_message: `GitHub dispatch failed: ${dispatchRes.status} ${txt.slice(0, 300)}`, finished_at: new Date().toISOString() })
+        .update({ status: "failed", error_message: failureDetail, finished_at: new Date().toISOString() })
         .eq("id", build.id);
       await admin
         .from("app_build_steps")
@@ -154,15 +162,37 @@ Deno.serve(async (req) => {
     }
 
     return json({ build_id: build.id, status: "queued" }, 200);
-  } catch (e) {
+  } catch (e: unknown) {
     console.error("trigger-build error", e);
-    return json({ error: "Internal error", detail: String(e?.message ?? e) }, 500);
+    return json({ error: "Internal error", detail: e instanceof Error ? e.message : String(e) }, 500);
   }
-});
+  });
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+export function normalizeGitHubRepo(value: string | null | undefined): string | null {
+  if (!value) return null;
+
+  const trimmed = value.trim().replace(/\.git$/i, "");
+  const slugMatch = trimmed.match(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+  if (slugMatch) return trimmed;
+
+  try {
+    const url = new URL(trimmed);
+    if (!/(^|\.)github\.com$/i.test(url.hostname)) return null;
+
+    const [owner, repo] = url.pathname.split("/").filter(Boolean);
+    const normalizedRepo = repo?.replace(/\.git$/i, "");
+    if (!owner || !normalizedRepo) return null;
+
+    return `${owner}/${normalizedRepo}`;
+  } catch {
+    return null;
+  }
 }
