@@ -33,6 +33,12 @@ import {
 import { streamAI, callAI } from "@/lib/ai";
 import { runAgent, type AgentMessage } from "@/lib/aiAgent";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
+import {
+  saveAgentSession,
+  loadAgentSession,
+  clearAgentSession,
+  purgeExpiredAgentSessions,
+} from "@/lib/agentSession";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
