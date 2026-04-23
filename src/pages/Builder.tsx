@@ -840,6 +840,20 @@ Keep the original app idea and continue from the next unfinished file.`;
             });
             setActivePath(event.path);
             upsertFiles(workingProject.id, [file]).catch((e) => console.error("save file", e));
+          } else if (event.type === "ask_user") {
+            // Build mode clarifying question — surface the same QuestionCard
+            // used by Agent mode. The submit handler routes back to handleSend.
+            console.log("[build] ask_user:", event.question, event.options);
+            agentPendingQuestionRef.current = event.question;
+            agentOriginalMessageRef.current = text;
+            pendingQuestionModeRef.current = "build";
+            updateStatus(`❓ ${event.question}`);
+            setAgentQuestion({
+              id: event.id,
+              question: event.question,
+              options: event.options,
+              allowOther: event.allow_other,
+            });
           } else if (event.type === "done") {
             (window as any).__autoContinueCount = 0;
             statusLog = event.summary;
