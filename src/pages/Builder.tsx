@@ -30,7 +30,7 @@ import {
   type ChatMessage,
   type ProjectFile,
 } from "@/lib/store";
-import { streamAI } from "@/lib/ai";
+import { streamAI, callAI } from "@/lib/ai";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
