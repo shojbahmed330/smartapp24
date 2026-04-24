@@ -183,10 +183,12 @@ export const ChatMessage = ({
       </div>
       <div
         className={cn(
-          "relative flex-1 max-w-[85%] rounded-lg px-4 py-3 md:px-3.5 md:py-2.5 text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
-          isUser
-            ? "bg-primary/10 border border-primary/20 text-foreground"
-            : "bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] text-foreground",
+          "relative flex-1 max-w-[85%] rounded-lg text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
+          resume
+            ? "bg-transparent border-0 px-0 py-0.5"
+            : isUser
+              ? "bg-primary/10 border border-primary/20 text-foreground px-4 py-3 md:px-3.5 md:py-2.5"
+              : "bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] text-foreground px-4 py-3 md:px-3.5 md:py-2.5",
         )}
       >
         {!isUser && (
