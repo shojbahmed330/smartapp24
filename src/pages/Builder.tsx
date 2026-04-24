@@ -17,11 +17,7 @@ import {
   loadProject,
   addMessage,
   upsertFiles,
-  updateFileContent,
   createProject,
-  renameFile,
-  deleteFile,
-  createFile,
   type ChatMode,
   type Project,
   type ChatMessage,
@@ -43,6 +39,7 @@ import {
   mergeProjectSnapshot,
 } from "@/hooks/useBuilderResume";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
+import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
