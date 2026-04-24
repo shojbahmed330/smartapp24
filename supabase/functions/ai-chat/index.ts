@@ -117,6 +117,8 @@ const smokeTraceFlow = (...args: Parameters<typeof smokeTraceFlow_real>) =>
   RAW_MODE ? [] : smokeTraceFlow_real(...args);
 const validateApiContracts = (...args: Parameters<typeof validateApiContracts_real>) =>
   RAW_MODE ? [] : validateApiContracts_real(...args);
+const validatePropContracts = (...args: Parameters<typeof validatePropContracts_real>) =>
+  RAW_MODE ? [] : validatePropContracts_real(...args);
 
 // (System prompt strings + per-mode prompt builders moved to ./prompts.ts.
 //  Per-request Supabase context + SQL auto-run helpers moved to ./supabaseContext.ts.
