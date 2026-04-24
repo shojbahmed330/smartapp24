@@ -19,28 +19,66 @@ export function extractMentionedPaths(userMessage: string, existingPaths: string
   return Array.from(found);
 }
 
-export function looksLikeTargetedFix(userMessage: string): boolean {
-  // Targeted-fix mode is restricted to surgical edits on EXISTING files only.
-  // It must NEVER trigger when the user is asking to add a new page, screen,
-  // feature, or section — those need normal planning so new files can be created.
+// Extract the "noun" the user is talking about ("settings page", "profile screen",
+// "checkout flow"). Returns lowercase keywords like "settings", "profile", etc.
+// Used to check whether the surface they're asking about already exists.
+function extractSurfaceKeywords(userMessage: string): string[] {
+  const out = new Set<string>();
+  const re = /\b([a-z][\w-]{2,})\s+(?:page|screen|view|section|tab|feature|component|module|dialog|modal|sheet|drawer)\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(userMessage))) out.add(m[1].toLowerCase());
+  return Array.from(out);
+}
+
+// Check whether a "surface keyword" (e.g. "settings", "profile") already has a
+// matching file in the project. Matches by filename or directory segment.
+function surfaceExists(keyword: string, existingPaths: string[]): boolean {
+  const k = keyword.toLowerCase();
+  return existingPaths.some((p) => {
+    const lower = p.toLowerCase();
+    const base = lower.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "";
+    return base === k
+      || base.startsWith(k)
+      || base.endsWith(k)
+      || lower.includes(`/${k}.`)
+      || lower.includes(`/${k}/`)
+      || lower.includes(`/${k}page`)
+      || lower.includes(`/${k}screen`);
+  });
+}
+
+export function looksLikeTargetedFix(userMessage: string, existingPaths: string[] = []): boolean {
+  // Targeted-fix mode = surgical edits on EXISTING files only.
   //
-  // Rule of thumb:
-  //   • Full rebuild keywords  → false (let normal planner run a full rebuild)
-  //   • Add/implement/new keywords → false (let planner add new files)
-  //   • Otherwise (fix/change/update/style tweak/bug) → true (surgical patch)
+  // Decision tree:
+  //   1. Full rebuild keywords ("from scratch", "notun kore banao") → false
+  //   2. Explicit "new"/"another"/"notun" surface → false (always create new)
+  //   3. "add/create/implement X page" where X ALREADY exists → true (patch)
+  //   4. "add/create/implement X page" where X does NOT exist → false (create)
+  //   5. Otherwise (fix/change/update/style tweak/bug) → true (surgical patch)
 
   const fullRebuild = /\b(rebuild|recreate|start over|from scratch|scrap|redo everything|new app|brand new|wipe|delete everything|reset (?:the )?app|abar (?:notun|new) (?:kore|theke)|notun kore (?:banao|baniye|build|toiri)|scratch theke|sob mucche|sob delete)\b/i.test(userMessage);
   if (fullRebuild) return false;
 
-  // English: "add X", "create X", "implement X", "build X", "new X page/screen/feature/section/component"
-  // Bangla/Banglish: "X add koro", "X banao", "X toiri koro", "X implement koro", "notun X", "ekta X"
-  const addsNewSurface = /\b(add|create|implement|build|introduce|include|make)\s+(?:a |an |the |new |another |full |complete )*[\w-]+\s*(?:page|screen|view|section|tab|feature|component|module|dialog|modal|sheet|drawer)\b/i.test(userMessage)
-    || /\b(?:new|another|extra|additional)\s+[\w-]+\s*(?:page|screen|view|section|tab|feature|component)\b/i.test(userMessage)
+  // Strong "new" signals: user explicitly wants a brand new surface
+  const explicitlyNew = /\b(?:new|another|extra|additional|notun|aro\s+ekta|r\s+ekta|second|2nd)\s+(?:ekta\s+)?[\w-]+\s*(?:page|screen|view|section|tab|feature|component)\b/i.test(userMessage);
+  if (explicitlyNew) return false;
+
+  // Detect "add/create/implement/build X page/screen/..." phrasing
+  const addsSurface = /\b(add|create|implement|build|introduce|include|make)\s+(?:a |an |the |new |another |full |complete )*[\w-]+\s*(?:page|screen|view|section|tab|feature|component|module|dialog|modal|sheet|drawer)\b/i.test(userMessage)
     || /\b(?:page|screen|view|section|tab|feature|component|module)\s+(?:full(?:y)?\s+)?(?:add|implement|create|build|banao|toiri|koro)\b/i.test(userMessage)
     || /\b(?:full(?:y)?\s+)?implement\s+(?:koro|kor|hobe)\b/i.test(userMessage)
-    || /\b(notun|new)\s+(?:ekta\s+)?[\w-]+\s*(?:page|screen|feature|section|tab|component|add|banao|toiri|implement)/i.test(userMessage)
     || /\b[\w-]+\s+(?:page|screen|section|tab|feature|component)\s+(?:add|banao|toiri|implement|full)/i.test(userMessage);
-  if (addsNewSurface) return false;
+
+  if (addsSurface) {
+    // If the surface mentioned already exists in the project, treat it as a
+    // targeted patch on that existing file. Otherwise let the planner create
+    // a new one.
+    const keywords = extractSurfaceKeywords(userMessage);
+    if (keywords.length === 0) return false; // ambiguous → safer to plan new
+    const allExist = keywords.every((k) => surfaceExists(k, existingPaths));
+    return allExist;
+  }
 
   return true;
 }
