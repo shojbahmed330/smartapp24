@@ -1,14 +1,23 @@
 // Auto-heal pipeline for the live preview.
 // Listens for `preview-error` window events, extracts the most likely culprit
-// file from the stack, and asks the AI for a surgical fix (max 3 attempts).
+// file from the stack, and tries to fix it.
+//
+// Strategy (3 attempts max):
+//   - Attempts 1 & 2: regular AI edit via `onHealPrompt` (cheap, fast).
+//   - Attempt 3 (LAST): direct Claude Sonnet 4.6 call via `heal-claude` edge
+//     function with the broken file + error context. If Claude returns a fix
+//     we persist it and call `onClaudeHealed(path, content)` so the page can
+//     update local project state without a full re-generation.
 //
 // Extracted from Builder.tsx so the page only wires it up via a single hook.
 
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import type { Project, ProjectFile } from "@/lib/store";
 
 const MAX_HEAL_ATTEMPTS = 3;
+const CLAUDE_ATTEMPT = 3; // Last attempt switches to Claude Layer-2.
 
 type Culprit = { path: string | null; line: number | null; column: number | null };
 
@@ -61,19 +70,25 @@ export function useBuilderHeal({
   project,
   loading,
   onHealPrompt,
+  onClaudeHealed,
 }: {
   project: Project | null;
   loading: boolean;
   onHealPrompt: (prompt: string) => Promise<void>;
+  // Called when Claude Layer-2 successfully rewrites a file. The page should
+  // splice `content` into the project files for `path` so the preview reloads.
+  onClaudeHealed?: (path: string, content: string) => void;
 }) {
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
   const healHistoryRef = useRef<string[]>([]);
+  const claudeInFlightRef = useRef(false);
 
   const resetHeal = () => {
     healAttemptsRef.current = 0;
     lastHealedErrorRef.current = "";
     healHistoryRef.current = [];
+    claudeInFlightRef.current = false;
   };
 
   useEffect(() => {
@@ -86,6 +101,7 @@ export function useBuilderHeal({
       if (!message && !stack) return;
       if (!project || loading) return;
       if (detailKey === lastHealedErrorRef.current) return;
+      if (claudeInFlightRef.current) return;
 
       if (healAttemptsRef.current >= MAX_HEAL_ATTEMPTS) {
         const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
@@ -102,8 +118,50 @@ export function useBuilderHeal({
       healAttemptsRef.current += 1;
       healHistoryRef.current.push(message);
 
+      const attempt = healAttemptsRef.current;
       const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
       const culpritFile = culprit.path ? project.files.find((f) => f.path === culprit.path) : null;
+
+      // ─── Layer 2: Claude direct rewrite on final attempt ───
+      if (attempt === CLAUDE_ATTEMPT && culpritFile && onClaudeHealed) {
+        claudeInFlightRef.current = true;
+        toast.info(
+          `Layer-2: asking Claude to deeply review ${culpritFile.path.split("/").pop()}…`,
+        );
+        try {
+          const { data, error } = await supabase.functions.invoke("heal-claude", {
+            body: {
+              projectId: project.id,
+              filePath: culpritFile.path,
+              errorMessage: message,
+              errorStack: stack,
+              componentStack,
+              errorLine: culprit.line,
+              errorColumn: culprit.column,
+            },
+          });
+          if (error) throw new Error(error.message || "Claude heal failed");
+          if (data?.error) throw new Error(data.error);
+          if (data?.success && typeof data?.content === "string") {
+            onClaudeHealed(culpritFile.path, data.content);
+            toast.success(
+              `Layer-2 healed ${culpritFile.path.split("/").pop()} (${data.bytesBefore}→${data.bytesAfter} bytes).`,
+            );
+          } else {
+            throw new Error("Claude returned no content");
+          }
+        } catch (err: any) {
+          console.error("[heal] Claude Layer-2 failed:", err);
+          toast.error(
+            `Layer-2 failed: ${err?.message || "unknown error"}. Edit the file manually or retry.`,
+          );
+        } finally {
+          claudeInFlightRef.current = false;
+        }
+        return;
+      }
+
+      // ─── Attempts 1 & 2: regular AI edit via prompt ───
       const codeWindow = culpritFile ? buildCodeWindow(culpritFile, culprit.line) : "";
       const previousAttempts =
         healHistoryRef.current.length > 1
@@ -121,7 +179,7 @@ export function useBuilderHeal({
         : `\n\n(Could not pinpoint the culprit file from the stack — fix the most likely file based on the error message.)`;
 
       toast.info(
-        `Auto-fixing preview error (attempt ${healAttemptsRef.current}/${MAX_HEAL_ATTEMPTS})${
+        `Auto-fixing preview error (attempt ${attempt}/${MAX_HEAL_ATTEMPTS})${
           culprit.path ? ` — ${culprit.path.split("/").pop()}` : ""
         }…`,
       );
@@ -133,7 +191,7 @@ export function useBuilderHeal({
 
     window.addEventListener("preview-error", handler as EventListener);
     return () => window.removeEventListener("preview-error", handler as EventListener);
-  }, [loading, project, onHealPrompt]);
+  }, [loading, project, onHealPrompt, onClaudeHealed]);
 
   return { resetHeal };
 }
