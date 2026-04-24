@@ -12,6 +12,17 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { prefetchRoute, routeForPath, type RouteName } from "@/lib/prefetch";
+
+/**
+ * Warm a route's JS chunk on hover/focus/touch so the click feels instant.
+ * Spread the returned handlers onto the <Link>.
+ */
+const prefetchHandlers = (name: RouteName | null) => {
+  if (!name) return {};
+  const fire = () => prefetchRoute(name);
+  return { onMouseEnter: fire, onFocus: fire, onTouchStart: fire };
+};
 
 type Props = {
   // Compact = small avatar (Builder header). Default = larger pill (Dashboard).
