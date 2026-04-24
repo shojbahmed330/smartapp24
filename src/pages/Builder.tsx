@@ -22,6 +22,7 @@ import {
   type Project,
   type ChatMessage,
   type ProjectFile,
+  type BuildEvent,
 } from "@/lib/store";
 import {
   RenameFileDialog,
