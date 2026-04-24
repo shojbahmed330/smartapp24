@@ -15,7 +15,7 @@
 // All three call OpenRouter via callGateway and throw "RATE_LIMIT" / "CREDITS"
 // / "GATEWAY" so the streaming loop can surface the right error to the UI.
 import { MODEL, REPAIR_MODEL } from "./config.ts";
-import { callGateway } from "./gateway.ts";
+import { callGateway, GatewayStallError } from "./gateway.ts";
 import { extractCodeBlock, extractPatch, extractMultiPatches } from "./patches.ts";
 import { renderSummaries } from "./summarize.ts";
 import {
