@@ -1038,10 +1038,21 @@ RULES:
             }
           }
 
-          // Simplified validation: only Babel parse. Import/type/smoke errors
-          // surface at runtime (caught by the preview's auto-heal pipeline).
-          const runValidation = (c: string): ValidationError | null =>
-            validateCode(f.path, c);
+          // Validation: Babel parse + import resolution + named-export check.
+          // The named-export check needs siblings' source so it can verify
+          // `import { Foo } from './bar'` actually finds `Foo` in `bar`.
+          const buildContentMap = (currentDraft: string): Map<string, string> => {
+            const m = new Map<string, string>();
+            for (const ef of files || []) m.set(ef.path, ef.content);
+            for (const wf of writtenFiles) m.set(wf.path, wf.content);
+            m.set(f.path, currentDraft);
+            return m;
+          };
+          const runValidation = (c: string): ValidationError | null => {
+            const syn = validateCode(f.path, c);
+            if (syn) return syn;
+            return validateImports(f.path, c, allPathsArr(), buildContentMap(c));
+          };
 
           let err = runValidation(content);
           let patchAttempts = 0;
