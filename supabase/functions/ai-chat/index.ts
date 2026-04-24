@@ -268,7 +268,7 @@ async function handleGenerateStream(
       const safeClose = () => {
         if (__closed) return;
         __closed = true;
-        try { controller.close(); } catch (_e) { /* already closed */ }
+        try { safeClose(); } catch (_e) { /* already closed */ }
       };
       let supabaseCtx = supabaseCtxIn;
       let sqlReport = "";
@@ -493,17 +493,17 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
 
         if (listRes.status === 429) {
           send({ type: "error", message: "Rate limit reached." });
-          controller.close();
+          safeClose();
           return;
         }
         if (listRes.status === 402) {
           send({ type: "error", message: "AI credits exhausted." });
-          controller.close();
+          safeClose();
           return;
         }
         if (!listRes.ok) {
           send({ type: "error", message: "AI gateway error while planning files." });
-          controller.close();
+          safeClose();
           return;
         }
 
@@ -532,7 +532,7 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
                 type: "done",
                 summary: `❓ Waiting for your answer: ${question}`,
               });
-              controller.close();
+              safeClose();
               return;
             }
           } catch (e) {
@@ -615,7 +615,7 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
               ? "✅ Nothing unfinished found — the existing files already look complete. If preview still crashes, send the runtime error and I’ll patch that file only."
               : "AI did not return any files. Try again with a more specific app request.",
           });
-          controller.close();
+          safeClose();
           return;
         }
 
@@ -884,7 +884,7 @@ RULES:
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                controller.close();
+                safeClose();
                 return;
               }
               send({
@@ -902,7 +902,7 @@ RULES:
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                controller.close();
+                safeClose();
                 return;
               }
               send({ type: "status", message: `⚠️ Skipped ${f.path.split("/").pop()} (gateway error) — ask me to retry it.` });
@@ -1049,7 +1049,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
               }
@@ -1093,7 +1093,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
               }
@@ -1260,7 +1260,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
               }
@@ -1385,7 +1385,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
               }
@@ -1539,7 +1539,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
                 send({ type: "status", message: `🧪 Smoke test auto-fix failed (${e.message ?? "unknown"}) — proceeding with current files.` });
@@ -1608,7 +1608,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
                 send({ type: "status", message: `🔗 API contract auto-fix failed (${e.message ?? "unknown"}) — proceeding.` });
@@ -1677,7 +1677,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
                 send({ type: "status", message: `🧩 Prop contract auto-fix failed (${e.message ?? "unknown"}) — proceeding.` });
@@ -1710,11 +1710,11 @@ RULES:
             return `${header}${tip}\n\n${fileList2}\n\nCheck the live preview to see your app running.${sqlReport || ""}`;
           })(),
         });
-        controller.close();
+        safeClose();
       } catch (e) {
         console.error("stream error", e);
         send({ type: "error", message: e instanceof Error ? e.message : "Unknown error" });
-        controller.close();
+        safeClose();
       }
     },
   });
