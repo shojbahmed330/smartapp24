@@ -934,17 +934,38 @@ RULES:
 
           if (!content) {
             // Single-pass generation only — simpler, fewer AI calls, less confusion.
+            // STALL-aware retry: if the primary model hangs, immediately retry
+            // once with the fallback model instead of skipping the file. This
+            // recovers gracefully from transient OpenRouter latency spikes.
+            const tryWriteOnce = async (modelToUse: string) =>
+              await writeFullFile(f, "", modelToUse, stateSnapshot);
             try {
               send({ type: "status", message: `📝 Writing ${f.path} (${i + 1}/${fileList.length})...` });
-              content = await writeFullFile(f, "", MODEL, stateSnapshot);
+              content = await tryWriteOnce(MODEL);
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
                 safeClose();
                 return;
               }
-              send({ type: "status", message: `⚠️ Skipped ${f.path.split("/").pop()} (gateway error) — ask me to retry it.` });
-              continue;
+              if (e.message === "STALL") {
+                const nm = nextModel(MODEL);
+                if (nm) {
+                  send({ type: "status", message: `⏱️ ${MODEL.split("/").pop()} stalled — retrying ${f.path.split("/").pop()} with ${nm.split("/").pop()}.` });
+                  try {
+                    content = await tryWriteOnce(nm);
+                  } catch (e2: any) {
+                    send({ type: "status", message: `⚠️ Skipped ${f.path.split("/").pop()} (stalled twice) — ask me to retry it.` });
+                    continue;
+                  }
+                } else {
+                  send({ type: "status", message: `⚠️ Skipped ${f.path.split("/").pop()} (stalled, no fallback) — ask me to retry it.` });
+                  continue;
+                }
+              } else {
+                send({ type: "status", message: `⚠️ Skipped ${f.path.split("/").pop()} (gateway error) — ask me to retry it.` });
+                continue;
+              }
             }
           }
         
