@@ -14,6 +14,7 @@ import { BuilderSkeleton } from "./components/builder/Skeletons";
 import { MaintenanceGate } from "./components/MaintenanceGate";
 import { Logo } from "./components/Logo";
 import { CommandPalette } from "./components/CommandPalette";
+import { ThemeProvider } from "./components/ThemeProvider";
 
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 const Projects = lazy(() => import("./pages/Dashboard.tsx")); // formerly /dashboard, now /projects
@@ -60,10 +61,11 @@ const Lazy = ({ children, heavy = false }: { children: React.ReactNode; heavy?: 
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
+    <ThemeProvider>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
         <AuthProvider>
           <ViewportSetup>
           <PageTransition>
@@ -101,7 +103,8 @@ const App = () => (
           </ViewportSetup>
         </AuthProvider>
       </BrowserRouter>
-    </TooltipProvider>
+      </TooltipProvider>
+    </ThemeProvider>
   </QueryClientProvider>
 );
 
