@@ -109,6 +109,18 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
    - When a consumer destructures a hook return like \`const { play, pause, currentSong } = usePlayer()\`, every key destructured MUST be a key the hook actually returns. Don't pull \`currentSong\` if the hook only returns \`current\`.
    - When in doubt, prefer the WIDER signature (object + index) so call sites have what they need. Inside the hook, ignore unused params instead of forcing every caller to remove them.
 
+2b. ZUSTAND / STATE-STORE TYPING (prevent "x is undefined" runtime crashes):
+   - When you create a Zustand store (or any custom store hook like useAuthStore, useCartStore, useThemeStore), ALWAYS:
+     a) Define an explicit \`State\` interface listing every field with concrete types (never \`any\`). Nullable fields use \`T | null\`, not \`T | undefined\`.
+     b) Initialise EVERY field in the \`create<State>()(set => ({ ... }))\` body — no missing keys. Object fields default to \`null\`, arrays to \`[]\`, numbers to \`0\`, booleans to \`false\`, strings to \`""\`.
+     c) Export the typed hook: \`export const useAuthStore = create<AuthState>()((set) => ({ user: null, token: null, ... }))\`.
+   - In every CONSUMER, destructure with safe defaults so a never-initialised field can't blow up the render:
+       WRONG:  const { user } = useAuthStore();           // user can be undefined → user.name crashes
+       RIGHT:  const { user = null } = useAuthStore();    // explicit null fallback
+       BEST:   const user = useAuthStore((s) => s.user);  // selector form, returns the typed field
+   - Never read nested fields without optional chaining: use \`user?.name ?? "Guest"\`, never \`user.name\`.
+   - If you add a new field to a store later in the build, update the State interface AND every \`create()\` initialiser AND every selector in the same file write — don't leave dangling consumers.
+
 3. FUNCTIONAL CRUD ON MOCK DATA:
    - Mock data lives in /src/data/*.ts as a mutable seed. Screens MUST keep a useState copy of the relevant slice so the UI re-renders on change.
    - Every interactive control the user mentioned MUST actually mutate state:
