@@ -311,6 +311,42 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
     }
   };
 
+  const handleVisualReview = useCallback(async () => {
+    if (!previewWrapRef.current) return;
+    if (!isReady) {
+      toast.info("Wait for the preview to finish loading first.");
+      return;
+    }
+    haptic("medium");
+    setVisualLoading(true);
+    setShowVisual(true);
+    try {
+      const result = await runVisualReview({
+        element: previewWrapRef.current,
+        appDescription,
+        filePaths: files.map((f) => f.path),
+      });
+      if (result.error) {
+        toast.error("Visual review failed", { description: result.error });
+        setVisualIssues([]);
+        setVisualSummary(result.error);
+      } else {
+        setVisualIssues(result.issues);
+        setVisualSummary(result.summary);
+        if (result.issues.length === 0) {
+          toast.success("No visual issues detected");
+        } else {
+          toast.warning(`${result.issues.length} visual issue${result.issues.length === 1 ? "" : "s"} found`);
+        }
+      }
+    } catch (err: any) {
+      toast.error("Visual review failed", { description: err?.message });
+      setVisualIssues([]);
+    } finally {
+      setVisualLoading(false);
+    }
+  }, [isReady, appDescription, files]);
+
   const sandpackKey = `${reloadKey}-${files.length}`;
 
   const previewArea = (
