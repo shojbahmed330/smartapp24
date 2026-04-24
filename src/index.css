@@ -831,3 +831,41 @@
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* ─── Sonner toast: thin progress bar at the bottom of each toast ─── */
+.toaster-with-progress [data-sonner-toast] {
+  position: relative;
+}
+.toaster-with-progress [data-sonner-toast]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, hsl(var(--primary)), hsl(var(--primary-glow)));
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: toast-progress var(--duration, 4500ms) linear forwards;
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.toaster-with-progress [data-sonner-toast][data-type="success"]::after {
+  background: linear-gradient(90deg, hsl(var(--success)), hsl(145 70% 65%));
+}
+.toaster-with-progress [data-sonner-toast][data-type="error"]::after {
+  background: linear-gradient(90deg, hsl(var(--destructive)), hsl(0 80% 70%));
+}
+.toaster-with-progress [data-sonner-toast][data-type="warning"]::after {
+  background: linear-gradient(90deg, hsl(var(--warning)), hsl(38 95% 72%));
+}
+.toaster-with-progress [data-sonner-toast]:hover::after,
+.toaster-with-progress [data-sonner-toast][data-swiping="true"]::after {
+  animation-play-state: paused;
+}
+@keyframes toast-progress {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}
