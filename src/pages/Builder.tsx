@@ -285,7 +285,18 @@ const Builder = () => {
   };
 
   // ─── Build / Edit mode (streaming file generation) ───
-  const handleSend = async (text: string) => {
+  // `text`             — what the USER originally typed (saved to chat history)
+  // `opts.serverPrompt`— optional override for what we send to the AI; lets
+  //                      auto-resume keep the original user message clean while
+  //                      still passing the heavy structured "RESUME REQUEST"
+  //                      blob to the backend.
+  // `opts.displayText` — optional override for what's saved as the user
+  //                      message (e.g. compact "▶︎RESUME:2/5:..." marker
+  //                      instead of dumping the full structured prompt).
+  const handleSend = async (
+    text: string,
+    opts: { serverPrompt?: string; displayText?: string } = {},
+  ) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
     if (!text.startsWith("The live preview crashed")) resetHeal();
@@ -333,11 +344,15 @@ const Builder = () => {
 
     const hasFiles = workingProject.files.length > 0;
     const mode: ChatMode = hasFiles ? "edit" : "generate";
-    const finalText = normalizeResumePrompt(text, workingProject);
+    // Server prompt: caller-supplied override wins; otherwise normalize.
+    const finalText = opts.serverPrompt ?? normalizeResumePrompt(text, workingProject);
     const isResume = finalText !== text;
     if (!isResume && !text.startsWith("The live preview crashed")) {
       lastBuildIntentRef.current = text;
     }
+    // What we save in chat history: a compact resume badge marker, or the
+    // user's original text. NEVER the giant structured prompt.
+    const visibleContent = opts.displayText ?? text;
 
     setLoading(true);
     const controller = new AbortController();
@@ -346,7 +361,7 @@ const Builder = () => {
     let statusLog = "";
 
     try {
-      const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode });
+      const userMsg = await addMessage(workingProject.id, { role: "user", content: visibleContent, mode });
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
 
       setRightView("code");
