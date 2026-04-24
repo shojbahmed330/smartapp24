@@ -68,6 +68,36 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_response_cache: {
+        Row: {
+          cache_key: string
+          created_at: string
+          expires_at: string
+          hit_count: number
+          last_hit_at: string
+          model: string
+          response: Json
+        }
+        Insert: {
+          cache_key: string
+          created_at?: string
+          expires_at?: string
+          hit_count?: number
+          last_hit_at?: string
+          model: string
+          response: Json
+        }
+        Update: {
+          cache_key?: string
+          created_at?: string
+          expires_at?: string
+          hit_count?: number
+          last_hit_at?: string
+          model?: string
+          response?: Json
+        }
+        Relationships: []
+      }
       announcements: {
         Row: {
           body: string
@@ -780,6 +810,50 @@ export type Database = {
           },
         ]
       }
+      project_memory: {
+        Row: {
+          category: string
+          content: string
+          created_at: string
+          id: string
+          project_id: string
+          source: string
+          updated_at: string
+          user_id: string
+          weight: number
+        }
+        Insert: {
+          category?: string
+          content: string
+          created_at?: string
+          id?: string
+          project_id: string
+          source?: string
+          updated_at?: string
+          user_id: string
+          weight?: number
+        }
+        Update: {
+          category?: string
+          content?: string
+          created_at?: string
+          id?: string
+          project_id?: string
+          source?: string
+          updated_at?: string
+          user_id?: string
+          weight?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_memory_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_plans: {
         Row: {
           app_name: string
@@ -1448,6 +1522,7 @@ export type Database = {
       admin_support_stats: { Args: never; Returns: Json }
       auto_reject_stale_orders: { Args: never; Returns: number }
       auto_reject_stale_orders_cron: { Args: never; Returns: number }
+      cleanup_ai_cache: { Args: never; Returns: number }
       consume_credits: {
         Args: { _amount: number; _reason?: string }
         Returns: number

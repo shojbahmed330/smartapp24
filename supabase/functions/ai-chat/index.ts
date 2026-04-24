@@ -146,6 +146,11 @@ import {
   autoRunSqlBlocks,
 } from "./supabaseContext.ts";
 import { runPreflightSql } from "./preflightSql.ts";
+import {
+  loadProjectMemory,
+  renderMemoryForPrompt,
+  extractAndSaveLessons,
+} from "./projectMemory.ts";
 import { planFileList } from "./planFiles.ts";
 import {
   buildReferenceBlockFactory,
@@ -244,7 +249,11 @@ async function handleGenerateStream(
   const stream = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
-      const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
+      // Each event gets a monotonically increasing `seq` so the client can
+      // detect drops or out-of-order delivery and reorder its buffer.
+      let __seq = 0;
+      const send = (event: any) =>
+        controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
       let supabaseCtx = supabaseCtxIn;
       let sqlReport = "";
 
@@ -1659,14 +1668,30 @@ serve(async (req) => {
     if (!OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY not configured");
 
     const authHeader = req.headers.get("Authorization");
-    const [supabaseCtx, errorHistoryCtx] = await Promise.all([
+    const [supabaseCtx, errorHistoryCtx, memoryEntries] = await Promise.all([
       buildSupabaseContext(projectId ?? null, authHeader),
       buildErrorHistoryContext(projectId ?? null, authHeader),
+      loadProjectMemory(projectId ?? null, authHeader),
     ]);
-    // Append error-memory block to the supabase context — both prompts already
-    // splice supabaseCtx into the system message verbatim, so this piggybacks
-    // without needing to thread a new parameter through every call site.
-    const fullCtx = supabaseCtx + (errorHistoryCtx || "");
+    // Append error-memory + project-memory blocks to the supabase context — both
+    // prompts already splice supabaseCtx into the system message verbatim, so this
+    // piggybacks without needing to thread new parameters through every call site.
+    const memoryBlock = renderMemoryForPrompt(memoryEntries);
+    const fullCtx = supabaseCtx + (errorHistoryCtx || "") + memoryBlock;
+
+    // Fire-and-forget memory extraction. Runs in background after response
+    // starts streaming; never blocks the user.
+    if (projectId && mode !== "chat") {
+      // EdgeRuntime.waitUntil keeps the worker alive past response close.
+      const bg = extractAndSaveLessons(projectId, userMessage, authHeader, OPENROUTER_API_KEY);
+      // @ts-ignore - EdgeRuntime is provided by Supabase Functions
+      if (typeof EdgeRuntime !== "undefined" && EdgeRuntime?.waitUntil) {
+        // @ts-ignore
+        EdgeRuntime.waitUntil(bg);
+      } else {
+        bg.catch(() => {});
+      }
+    }
 
     if (mode === "generate" || mode === "edit") {
       return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY, fullCtx, projectId ?? null, authHeader);

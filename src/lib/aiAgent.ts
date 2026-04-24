@@ -96,14 +96,38 @@ export async function runAgent(
   let buffer = "";
   let sawTerminal = false;
 
+  // Sequence-based reorder buffer (mirrors src/lib/ai.ts).
+  let nextSeq = 0;
+  const pending = new Map<number, AgentEvent>();
+  const flushPending = () => {
+    while (pending.has(nextSeq)) {
+      const ev = pending.get(nextSeq)!;
+      pending.delete(nextSeq);
+      nextSeq++;
+      if (ev.type === "done" || ev.type === "error" || ev.type === "paused") sawTerminal = true;
+      onEvent(ev);
+    }
+  };
+  const dispatch = (raw: any) => {
+    const seq = typeof raw?.seq === "number" ? raw.seq : null;
+    const { seq: _s, ...event } = raw as any;
+    const ev = event as AgentEvent;
+    if (seq === null) {
+      if (ev.type === "done" || ev.type === "error" || ev.type === "paused") sawTerminal = true;
+      onEvent(ev);
+      return;
+    }
+    if (seq < nextSeq) return;
+    pending.set(seq, ev);
+    flushPending();
+  };
+
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
 
-      // SSE frames are separated by "\n\n", and each frame contains one or
-      // more "data: …" lines. We only care about the "data:" lines.
       let sepIdx: number;
       while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
         const frame = buffer.slice(0, sepIdx);
@@ -113,16 +137,20 @@ export async function runAgent(
           const json = line.slice(6).trim();
           if (!json) continue;
           try {
-            const event = JSON.parse(json) as AgentEvent;
-            if (event.type === "done" || event.type === "error" || event.type === "paused") {
-              sawTerminal = true;
-            }
-            onEvent(event);
+            dispatch(JSON.parse(json));
           } catch (e) {
             console.warn("agent: bad SSE json", json);
           }
         }
       }
+    }
+    if (pending.size > 0) {
+      const sorted = [...pending.entries()].sort((a, b) => a[0] - b[0]);
+      for (const [, ev] of sorted) {
+        if (ev.type === "done" || ev.type === "error" || ev.type === "paused") sawTerminal = true;
+        onEvent(ev);
+      }
+      pending.clear();
     }
   } catch (err: any) {
     if (!sawTerminal) {
