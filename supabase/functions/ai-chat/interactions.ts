@@ -157,6 +157,106 @@ function checkGenericDeadHandlers(content: string): InteractionIssue[] {
   return issues;
 }
 
+// ── Forms: <form> must have onSubmit handler ──────────────────────
+function checkForms(content: string): InteractionIssue[] {
+  const issues: InteractionIssue[] = [];
+  const tagRe = /<form\b([\s\S]*?)>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(content))) {
+    const line = content.slice(0, m.index).split("\n").length;
+    const attrs = m[1];
+    const submit = attrs.match(/\bonSubmit\s*=\s*\{([\s\S]*?)\}/);
+    if (!submit) {
+      issues.push({
+        severity: "error",
+        message: `<form> at line ${line} has no onSubmit handler — form will reload the page on submit and lose all state.`,
+        line,
+      });
+      continue;
+    }
+    const body = submit[1].trim();
+    if (
+      /^\(\s*\)\s*=>\s*\{\s*\}$/.test(body) ||
+      /^\(\s*e\s*\)\s*=>\s*\{\s*\}$/.test(body) ||
+      /^function\s*\([^)]*\)\s*\{\s*\}$/.test(body)
+    ) {
+      issues.push({
+        severity: "error",
+        message: `<form> at line ${line} has a dead onSubmit ({}) — wire a real submit handler that calls e.preventDefault() and processes the data.`,
+        line,
+      });
+    }
+  }
+  return issues;
+}
+
+// ── Inputs: controlled inputs must have onChange when value is set ─
+function checkInputs(content: string): InteractionIssue[] {
+  const issues: InteractionIssue[] = [];
+  const tagRe = /<(input|textarea|select|Input|Textarea|Select)\b([\s\S]*?)\/?>/g;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(content))) {
+    const tagName = m[1];
+    const attrs = m[2];
+    const line = content.slice(0, m.index).split("\n").length;
+
+    const hasValue = /\bvalue\s*=\s*\{/.test(attrs);
+    const hasDefaultValue = /\bdefaultValue\s*=\s*/.test(attrs);
+    const hasChange =
+      /\bonChange\s*=\s*\{/.test(attrs) ||
+      /\bonValueChange\s*=\s*\{/.test(attrs) ||
+      /\bonInput\s*=\s*\{/.test(attrs);
+
+    const isReadOnly = /\breadOnly\b|\bdisabled\b/.test(attrs);
+    const isHidden = /\btype\s*=\s*['"]hidden['"]/.test(attrs);
+    const isSubmitBtn = /\btype\s*=\s*['"](submit|reset|button)['"]/.test(attrs);
+    if (isReadOnly || isHidden || isSubmitBtn) continue;
+
+    if (hasValue && !hasChange && !hasDefaultValue) {
+      issues.push({
+        severity: "error",
+        message: `<${tagName}> at line ${line} has \`value={...}\` but no onChange — React will warn and the field will be frozen. Add onChange or switch to defaultValue.`,
+        line,
+      });
+    }
+  }
+  return issues;
+}
+
+// ── Links: <a> must have href OR onClick ──────────────────────────
+function checkLinks(content: string): InteractionIssue[] {
+  const issues: InteractionIssue[] = [];
+  const tagRe = /<a\b([\s\S]*?)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(content))) {
+    const attrs = m[1];
+    const line = content.slice(0, m.index).split("\n").length;
+
+    const hasHref = /\bhref\s*=\s*/.test(attrs);
+    const hasClick = /\bonClick\s*=\s*\{/.test(attrs);
+
+    if (!hasHref && !hasClick) {
+      issues.push({
+        severity: "warn",
+        message: `<a> at line ${line} has neither href nor onClick — clicking it does nothing. Either add a destination or convert to <button>.`,
+        line,
+      });
+      continue;
+    }
+    if (hasHref && !hasClick) {
+      const hrefMatch = attrs.match(/\bhref\s*=\s*['"]([^'"]*)['"]/);
+      if (hrefMatch && (hrefMatch[1].trim() === "" || hrefMatch[1].trim() === "#")) {
+        issues.push({
+          severity: "warn",
+          message: `<a> at line ${line} has placeholder href="${hrefMatch[1]}" and no onClick — clicking it does nothing.`,
+          line,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
 export function validateInteractions(path: string, content: string): InteractionIssue[] {
   if (!/\.(tsx|jsx)$/i.test(path)) return [];
   if (!content || content.trim().length === 0) return [];
@@ -168,6 +268,10 @@ export function validateInteractions(path: string, content: string): Interaction
   issues.push(...checkTabBar(content, fileName));
   // App.tsx → state-driven nav check
   issues.push(...checkAppNavigation(content, path));
+  // Forms / inputs / links — apply to every JSX file
+  issues.push(...checkForms(content));
+  issues.push(...checkInputs(content));
+  issues.push(...checkLinks(content));
   // Everything else → soft dead-handler scan
   if (!TAB_BAR_NAME_RE.test(fileName) && !/App\.tsx$/.test(fileName)) {
     issues.push(...checkGenericDeadHandlers(content));
