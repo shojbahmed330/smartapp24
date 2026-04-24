@@ -556,36 +556,9 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
       </div>
 
       <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
-        {view === "phone" ? (
-          <div
-            className="relative"
-            style={{
-              width: 320,
-              height: 680,
-              borderRadius: 40,
-              padding: 10,
-              background: "linear-gradient(135deg,#1a1a1a,#0a0a0a)",
-              boxShadow:
-                "0 25px 60px -15px hsl(var(--primary) / 0.35), 0 0 0 1.5px hsl(0 0% 100% / 0.06), inset 0 0 0 1px rgba(255,255,255,0.04)",
-            }}
-          >
-            <div className="relative h-full w-full overflow-hidden rounded-[32px] bg-black" style={{ boxShadow: "inset 0 0 0 1.5px #000" }}>
-              <div
-                className="absolute left-1/2 top-1.5 z-50 -translate-x-1/2 rounded-full bg-black"
-                style={{ width: 80, height: 22, pointerEvents: "none" }}
-              />
-              {previewArea}
-              <div
-                className="absolute bottom-1 left-1/2 z-50 -translate-x-1/2 rounded-full bg-white/70"
-                style={{ width: 90, height: 3, pointerEvents: "none" }}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="relative h-full w-full max-w-5xl overflow-hidden rounded-lg border border-[hsl(0_0%_100%/0.08)] shadow-2xl">
-            {previewArea}
-          </div>
-        )}
+        <DeviceFrame device={device} orientation={orientation} scheme={scheme}>
+          {previewArea}
+        </DeviceFrame>
       </div>
 
       {showConsole && errorMsg && (
