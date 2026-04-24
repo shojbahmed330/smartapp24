@@ -146,6 +146,11 @@ import {
   autoRunSqlBlocks,
 } from "./supabaseContext.ts";
 import { runPreflightSql } from "./preflightSql.ts";
+import {
+  loadProjectMemory,
+  renderMemoryForPrompt,
+  extractAndSaveLessons,
+} from "./projectMemory.ts";
 import { planFileList } from "./planFiles.ts";
 import {
   buildReferenceBlockFactory,
