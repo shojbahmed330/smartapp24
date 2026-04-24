@@ -268,6 +268,53 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
                 </div>
               )}
 
+              {/* "Show details" toggle — only renders when there are hidden
+                  internal/auto-fix events. Animated chevron + tabular count. */}
+              {debugCount > 0 && (
+                <motion.button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowDebug((v) => !v);
+                  }}
+                  layout
+                  initial={{ opacity: 0, y: -2 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileHover={{ scale: 1.005 }}
+                  whileTap={{ scale: 0.995 }}
+                  transition={{ duration: 0.15 }}
+                  className={cn(
+                    "group flex w-full items-center gap-2 rounded-md border px-2.5 py-1 text-left",
+                    "border-[hsl(0_0%_100%/0.06)] bg-[hsl(0_0%_100%/0.02)]",
+                    "hover:bg-[hsl(0_0%_100%/0.04)] transition-colors",
+                  )}
+                  aria-pressed={showDebug}
+                >
+                  <Wrench className="size-3 text-[hsl(var(--foreground-muted))]" aria-hidden />
+                  <span className="text-[11px] text-[hsl(var(--foreground-muted))]">
+                    {showDebug ? "Hide" : "Show"} {debugCount} internal{" "}
+                    {debugCount === 1 ? "fix" : "fixes"}
+                  </span>
+                  <span
+                    className={cn(
+                      "ml-auto inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide",
+                      showDebug
+                        ? "bg-primary/15 text-primary"
+                        : "bg-foreground/5 text-[hsl(var(--foreground-muted))]",
+                    )}
+                  >
+                    {showDebug ? "Visible" : "Hidden"}
+                  </span>
+                  <motion.span
+                    animate={{ rotate: showDebug ? 90 : 0 }}
+                    transition={{ duration: 0.18 }}
+                    className="text-[hsl(var(--foreground-muted))]"
+                  >
+                    <ChevronRight className="size-3" aria-hidden />
+                  </motion.span>
+                </motion.button>
+              )}
+
               {/* All-files-complete summary banner */}
               {allDone && (
                 <motion.div
