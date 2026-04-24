@@ -527,12 +527,20 @@ const Builder = () => {
             const hasProgress = latestSnapshot.files.length > 0;
             const autoContinueCount = (window as any).__autoContinueCount ?? 0;
             if (isResumable && autoContinueCount < 5) {
-              (window as any).__autoContinueCount = autoContinueCount + 1;
-              const resumeMsg = hasProgress
+              const nextAttempt = autoContinueCount + 1;
+              (window as any).__autoContinueCount = nextAttempt;
+              const baseIntent = lastBuildIntentRef.current || text;
+              const serverPrompt = hasProgress
                 ? buildAutoResumePrompt(text, statusLog, latestSnapshot, newFiles, lastBuildIntentRef.current)
                 : text;
-              pushEvent(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
-              setTimeout(() => handleSend(resumeMsg), 1500);
+              const displayText = hasProgress
+                ? buildResumeMarker(nextAttempt, 5, baseIntent)
+                : text;
+              pushEvent(`🔁 Auto-resuming (attempt ${nextAttempt}/5)…`);
+              setTimeout(
+                () => handleSend(text, { serverPrompt, displayText }),
+                1500,
+              );
             } else {
               (window as any).__autoContinueCount = 0;
               finalizeBuild(`❌ ${event.message}`, "error");
