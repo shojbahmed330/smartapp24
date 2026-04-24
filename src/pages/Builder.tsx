@@ -40,6 +40,7 @@ import {
   mergeProjectSnapshot,
 } from "@/hooks/useBuilderResume";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
+import { buildResumeMarker } from "@/components/builder/ResumeBadge";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 
 type RightView = "preview" | "code" | "cloud";
