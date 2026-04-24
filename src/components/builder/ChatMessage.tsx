@@ -209,6 +209,10 @@ export const ChatMessage = ({
           {timeLabel}
         </span>
 
+        {/* Resume marker — render compact animated badge instead of the
+            giant structured prompt that gets sent to the AI. */}
+        {resume && <ResumeBadge parsed={resume} />}
+
         {/* Live build progress card — shown ONLY while a generation is running
             or just finished. Contains the streaming status events that used to
             be appended to message.content as plain text. Auto-collapses on
