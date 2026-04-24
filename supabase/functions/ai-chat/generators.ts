@@ -231,6 +231,7 @@ ${errorKindHint}
 ═══ CODE CONTEXT (with line numbers, >> marks the error line) ═══
 ${numbered}
 ${previousBlock}
+${extraGuidance ? `\n═══ ADDITIONAL STRUCTURAL CONTEXT (from pre-parse scan) ═══\n${extraGuidance}\n` : ""}
 
 ═══ INSTRUCTIONS ═══
 1. Identify the SMALLEST contiguous line range (within ${ctxStart}..${ctxEnd}) that contains the bug.
