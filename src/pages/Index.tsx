@@ -29,6 +29,11 @@ const steps = [
 
 const Index = () => {
   const reduce = useReducedMotion();
+  const { user, loading } = useAuth();
+
+  if (!loading && user) {
+    return <Navigate to="/projects" replace />;
+  }
 
   return (
     <div className="min-h-[100dvh] bg-background overflow-x-hidden">
