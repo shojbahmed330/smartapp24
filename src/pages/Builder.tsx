@@ -144,18 +144,31 @@ const Builder = () => {
   // ─── Load project + restore agent session ───
   useEffect(() => {
     if (!id || !user) return;
-    loadProject(id).then((p) => {
-      if (!p) {
-        toast.error("Project not found");
+    let cancelled = false;
+    loadProject(id)
+      .then((p) => {
+        if (cancelled) return;
+        if (!p) {
+          toast.error("Project not found");
+          navigate("/projects", { replace: true });
+          return;
+        }
+        setProject(p);
+        if (p.files.length > 0) setActivePath(p.files[0].path);
+        agent.restoreAgentSession(p.id);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("[Builder] loadProject failed:", err);
+        toast.error("Couldn't load project. Please try again.");
         navigate("/projects", { replace: true });
-        return;
-      }
-      setProject(p);
-      if (p.files.length > 0) setActivePath(p.files[0].path);
-      agent.restoreAgentSession(p.id);
-    });
+      });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user, navigate]);
+
 
   // ─── Auto-prompt from navigation state ───
   // Wait until the project is fully loaded AND projectRef is in sync before firing.
