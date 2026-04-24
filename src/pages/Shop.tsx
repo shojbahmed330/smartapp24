@@ -175,7 +175,16 @@ const Shop = () => {
       toast.error(error.message);
       return;
     }
-    toast.success("Order submitted! Admin approval er por credit add hobe.");
+    // Capture confirmation snapshot before clearing dialog state
+    setConfirmation({
+      packageName: selected.name,
+      amount: finalAmount,
+      credits: selected.credits,
+      bonusCredits: promoApplied?.bonus ?? 0,
+      methodType: selectedMethod.type,
+      transactionId: transactionId.trim(),
+      promoCode: promoApplied?.code ?? null,
+    });
     closeDialog();
     // Refresh order history
     const { data } = await supabase
