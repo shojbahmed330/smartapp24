@@ -1444,6 +1444,8 @@ RULES:
           });
           writtenFiles.push({ path: f.path, content, isFallback: usedFallback } as any);
           send({ type: "file", path: f.path, content });
+          // (resume-checkpoint) Persist progress so a crash mid-loop can resume.
+          saveCheckpoint(f.path, "running").catch(() => {});
         }
 
         // ═══ Layer 6: Hybrid Auto-Retry for placeholders ═══
