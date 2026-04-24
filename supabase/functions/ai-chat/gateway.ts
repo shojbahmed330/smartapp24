@@ -43,17 +43,17 @@ async function pgGet(key: string): Promise<any | null> {
   try {
     const { data } = await pg
       .from("ai_response_cache")
-      .select("response, expires_at")
+      .select("response, expires_at, hit_count")
       .eq("cache_key", key)
       .maybeSingle();
     if (!data) return null;
-    if (new Date(data.expires_at as string).getTime() < Date.now()) return null;
+    if (new Date((data as any).expires_at as string).getTime() < Date.now()) return null;
     // Fire-and-forget hit-count bump.
     pg.from("ai_response_cache")
-      .update({ hit_count: (data as any).hit_count != null ? undefined : undefined, last_hit_at: new Date().toISOString() })
+      .update({ hit_count: ((data as any).hit_count ?? 0) + 1, last_hit_at: new Date().toISOString() })
       .eq("cache_key", key)
       .then(() => {}, () => {});
-    return data.response;
+    return (data as any).response;
   } catch {
     return null;
   }
