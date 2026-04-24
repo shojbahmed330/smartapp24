@@ -121,6 +121,8 @@ const validateApiContracts = (...args: Parameters<typeof validateApiContracts_re
 //  Tool schemas, gateway/cache, patch helpers, fallback, and intent helpers
 //  live in ./tools.ts, ./gateway.ts, ./patches.ts, ./fallback.ts, ./intent.ts.)
 import {
+  MOBILE_RULES,
+  DATABASE_RULES,
   DASHBOARD_RULES,
   needsDashboardRules,
   buildChatSystemPrompt,
