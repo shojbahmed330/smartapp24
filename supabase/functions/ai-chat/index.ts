@@ -9,6 +9,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { detectBlueprint as detectBlueprint_real, listBlueprintNames as listBlueprintNames_real, GENERIC_BLUEPRINT as GENERIC_BLUEPRINT_real } from "./blueprints.ts";
 import { validateCode as validateCode_real, validateImports as validateImports_real, type ValidationError } from "./validator.ts";
 import { autoFix as autoFix_real } from "./autofix.ts";
+import { preflightStructural } from "./structural.ts";
 import { localSyntaxFix as localSyntaxFix_real } from "./localfix.ts";
 import { lightTypeCheck as lightTypeCheck_real } from "./typecheck.ts";
 import { renderSummaries, buildStateSnapshot, type RecentError } from "./summarize.ts";
