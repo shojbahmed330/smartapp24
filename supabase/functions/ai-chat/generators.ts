@@ -15,7 +15,7 @@
 // All three call OpenRouter via callGateway and throw "RATE_LIMIT" / "CREDITS"
 // / "GATEWAY" so the streaming loop can surface the right error to the UI.
 import { MODEL, REPAIR_MODEL } from "./config.ts";
-import { callGateway } from "./gateway.ts";
+import { callGateway, GatewayStallError } from "./gateway.ts";
 import { extractCodeBlock, extractPatch, extractMultiPatches } from "./patches.ts";
 import { renderSummaries } from "./summarize.ts";
 import {
@@ -153,13 +153,21 @@ Reply with ONLY a single fenced code block, nothing else (no prose, no headings,
 
 Do NOT escape characters. Do NOT wrap in JSON. Do NOT include the file path inside the block. Just write the raw code as it should be saved to disk.`;
 
-  const r = await callGateway(deps.apiKey, {
-    model,
-    messages: [
-      { role: "system", content: writeSys },
-      { role: "user", content: `Write the file ${f.path} now. Output only the fenced code block.` },
-    ],
-  });
+  let r: Response;
+  try {
+    r = await callGateway(deps.apiKey, {
+      model,
+      messages: [
+        { role: "system", content: writeSys },
+        { role: "user", content: `Write the file ${f.path} now. Output only the fenced code block.` },
+      ],
+      // Full rewrites get a more generous stall budget than tiny patches.
+      __stallTimeoutMs: 60_000,
+    });
+  } catch (e) {
+    if (e instanceof GatewayStallError) throw new Error("STALL");
+    throw e;
+  }
   if (r.status === 429) throw new Error("RATE_LIMIT");
   if (r.status === 402) throw new Error("CREDITS");
   if (!r.ok) throw new Error("GATEWAY");
@@ -240,13 +248,21 @@ REPLACEMENT:
 
 Do NOT add any explanation before or after.`;
 
-  const r = await callGateway(deps.apiKey, {
-    model,
-    messages: [
-      { role: "system", content: sys },
-      { role: "user", content: `Output the patch in the required format.` },
-    ],
-  });
+  let r: Response;
+  try {
+    r = await callGateway(deps.apiKey, {
+      model,
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: `Output the patch in the required format.` },
+      ],
+      // Patches are small — fail fast if the model hangs.
+      __stallTimeoutMs: 30_000,
+    });
+  } catch (e) {
+    if (e instanceof GatewayStallError) return null;
+    throw e;
+  }
   if (!r.ok) return null;
   const data = await r.json();
   const raw = data.choices?.[0]?.message?.content || "";
