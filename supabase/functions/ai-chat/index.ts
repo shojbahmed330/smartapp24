@@ -244,7 +244,11 @@ async function handleGenerateStream(
   const stream = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
-      const send = (event: any) => controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
+      // Each event gets a monotonically increasing `seq` so the client can
+      // detect drops or out-of-order delivery and reorder its buffer.
+      let __seq = 0;
+      const send = (event: any) =>
+        controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
       let supabaseCtx = supabaseCtxIn;
       let sqlReport = "";
 
