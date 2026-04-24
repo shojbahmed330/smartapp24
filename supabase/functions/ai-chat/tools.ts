@@ -64,6 +64,74 @@ export const CLARIFY_TOOL = {
   },
 };
 
+// ─── DISCOVERY TOOLS (agent-style exploration before planning) ───
+// These let the planner read/search the actual project files BEFORE deciding
+// what to patch — critical for "implement the X page" requests where the
+// summary alone hides whether the page already exists and what shape it has.
+
+export const READ_FILE_TOOL = {
+  type: "function",
+  function: {
+    name: "read_file",
+    description:
+      "Read the FULL contents of an existing project file before deciding what to change. Use this whenever the user mentions a page/screen/component (e.g. 'Settings page', 'profile screen') and you need to see what's already there. Prefer this over guessing from summaries.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Absolute path starting with / (e.g. /src/screens/Settings.tsx). Must be an existing path from the project file list.",
+        },
+      },
+      required: ["path"],
+    },
+  },
+};
+
+export const LIST_FILES_TOOL = {
+  type: "function",
+  function: {
+    name: "list_files",
+    description:
+      "List all existing file paths in the project. Useful when you're not sure what files exist or how they're organised. Returns paths only — call read_file for contents.",
+    parameters: { type: "object", properties: {}, required: [] },
+  },
+};
+
+export const SEARCH_FILES_TOOL = {
+  type: "function",
+  function: {
+    name: "search_files",
+    description:
+      "Search file contents for a literal string (case-insensitive). Returns matching paths with line numbers and the matching line. Useful to find where a feature/component is wired up before patching.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "The string to search for. 2-80 chars. Literal match, no regex." },
+        max_results: { type: "number", description: "Max number of matches to return. Default 20.", minimum: 1, maximum: 50 },
+      },
+      required: ["query"],
+    },
+  },
+};
+
+// Signals the discovery loop is done and the planner should proceed to plan_files.
+export const FINISH_DISCOVERY_TOOL = {
+  type: "function",
+  function: {
+    name: "finish_discovery",
+    description:
+      "Call this when you have enough context to plan the file changes. After this, you'll be asked to call plan_files with the file list.",
+    parameters: {
+      type: "object",
+      properties: {
+        reason: { type: "string", description: "1-sentence summary of what you learned (e.g. 'Settings.tsx exists with 3 sections, will add theme toggle + notifications').", },
+      },
+      required: ["reason"],
+    },
+  },
+};
+
 export const PLAN_TOOL = {
   type: "function",
   function: {
