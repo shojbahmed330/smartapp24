@@ -253,37 +253,76 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
             transition={{ duration: 0.24, ease: [0.4, 0, 0.2, 1] }}
             className="relative overflow-hidden border-t border-[hsl(0_0%_100%/0.06)]"
           >
-            <div className="max-h-[260px] overflow-y-auto px-3.5 py-2.5 space-y-1 scrollbar-thin">
+            <div className="max-h-[320px] overflow-y-auto px-3 py-2.5 space-y-1.5 scrollbar-thin">
               {events.length === 0 && (
-                <div className="text-[12px] text-[hsl(var(--foreground-muted))] py-1">
+                <div className="text-[12px] text-[hsl(var(--foreground-muted))] py-1 px-1">
                   Waiting for the agent…
                 </div>
               )}
-              {events.map((e) => (
+
+              {/* All-files-complete summary banner */}
+              {allDone && (
                 <motion.div
-                  key={e.id}
-                  layout
-                  initial={{ opacity: 0, x: -6 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.16 }}
-                  className="flex items-start gap-2 text-[12px] leading-[1.5] text-foreground/85"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-3 py-2",
+                    "border-emerald-500/25 bg-emerald-500/[0.07]",
+                  )}
                 >
-                  <span className="mt-[3px]">
-                    <EventIcon kind={e.kind} />
+                  <Sparkles className="size-3.5 text-emerald-300" aria-hidden />
+                  <span className="text-[12px] font-medium text-emerald-100">
+                    Built {doneFiles}/{totalFiles} files
                   </span>
-                  <span className="flex-1 min-w-0 break-words">
-                    {e.path && (
-                      <span className="inline-flex items-center gap-1 mr-1.5 text-[hsl(var(--foreground-muted))] font-mono text-[11px]">
-                        <FileCode2 className="size-3" aria-hidden />
-                        {e.path.split("/").pop()}
-                      </span>
-                    )}
-                    <span className={cn(e.kind === "error" && "text-rose-300", e.kind === "warn" && "text-amber-200/90")}>
-                      {e.message}
+                  {stats.fixes > 0 && (
+                    <span className="text-[11px] text-[hsl(var(--foreground-muted))]">
+                      • {stats.fixes} auto-fix{stats.fixes === 1 ? "" : "es"}
                     </span>
-                  </span>
+                  )}
                 </motion.div>
-              ))}
+              )}
+
+              {/* Per-file collapsible cards */}
+              <AnimatePresence initial={false}>
+                {groups.map((g) => (
+                  <FileCard
+                    key={g.path}
+                    group={g}
+                    inFlight={inFlightPath === g.path && isRunning}
+                    forceCollapsed={allDone}
+                  />
+                ))}
+              </AnimatePresence>
+
+              {/* Orphan (non-file) events shown as compact stage rows */}
+              {orphans.length > 0 && (
+                <div className="pt-1 space-y-0.5">
+                  {orphans.map((e) => (
+                    <motion.div
+                      key={e.id}
+                      layout
+                      initial={{ opacity: 0, x: -4 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.16 }}
+                      className="flex items-start gap-2 px-1 text-[12px] leading-[1.5] text-foreground/75"
+                    >
+                      <span className="mt-[3px]">
+                        <EventIcon kind={e.kind} />
+                      </span>
+                      <span
+                        className={cn(
+                          "flex-1 min-w-0 break-words",
+                          e.kind === "error" && "text-rose-300",
+                          e.kind === "warn" && "text-amber-200/90",
+                          e.kind === "milestone" && "text-foreground/95 font-medium",
+                        )}
+                      >
+                        {e.message}
+                      </span>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {!isRunning && events.length > 0 && (
