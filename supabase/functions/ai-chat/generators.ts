@@ -190,6 +190,7 @@ export async function fixWithPatch(
   err: ValidationError,
   previousAttempts: string[] = [],
   model: string = REPAIR_MODEL,
+  extraGuidance: string = "",
 ): Promise<string | null> {
   const lines = brokenContent.split("\n");
   const errLine = err.line ?? 1;
