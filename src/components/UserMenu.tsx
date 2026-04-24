@@ -12,6 +12,17 @@ import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { prefetchRoute, routeForPath, type RouteName } from "@/lib/prefetch";
+
+/**
+ * Warm a route's JS chunk on hover/focus/touch so the click feels instant.
+ * Spread the returned handlers onto the <Link>.
+ */
+const prefetchHandlers = (name: RouteName | null) => {
+  if (!name) return {};
+  const fire = () => prefetchRoute(name);
+  return { onMouseEnter: fire, onFocus: fire, onTouchStart: fire };
+};
 
 type Props = {
   // Compact = small avatar (Builder header). Default = larger pill (Dashboard).
@@ -92,37 +103,37 @@ export const UserMenu = ({ variant = "default" }: Props) => {
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="bg-[hsl(0_0%_100%/0.08)]" />
         <DropdownMenuItem asChild className="cursor-pointer">
-          <Link to="/profile" className="flex items-center gap-2">
+          <Link to="/profile" {...prefetchHandlers(routeForPath("/profile"))} className="flex items-center gap-2">
             <UserIcon size={14} />
             <span>Profile</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="cursor-pointer">
-          <Link to="/dashboard" className="flex items-center gap-2">
+          <Link to="/dashboard" {...prefetchHandlers(routeForPath("/dashboard"))} className="flex items-center gap-2">
             <LayoutDashboard size={14} />
             <span>Dashboard</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="cursor-pointer">
-          <Link to="/projects" className="flex items-center gap-2">
+          <Link to="/projects" {...prefetchHandlers(routeForPath("/projects"))} className="flex items-center gap-2">
             <FolderKanban size={14} />
             <span>Projects</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="cursor-pointer">
-          <Link to="/shop" className="flex items-center gap-2">
+          <Link to="/shop" {...prefetchHandlers(routeForPath("/shop"))} className="flex items-center gap-2">
             <ShoppingBag size={14} />
             <span>Shop · Buy credits</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="cursor-pointer">
-          <Link to="/support" className="flex items-center gap-2">
+          <Link to="/support" {...prefetchHandlers(routeForPath("/support"))} className="flex items-center gap-2">
             <MessageSquare size={14} />
             <span>Support</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="cursor-pointer">
-          <Link to="/profile?tab=settings" className="flex items-center gap-2">
+          <Link to="/profile?tab=settings" {...prefetchHandlers(routeForPath("/profile"))} className="flex items-center gap-2">
             <Settings size={14} />
             <span>Settings</span>
           </Link>
