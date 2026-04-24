@@ -102,6 +102,28 @@ export const ChatPanel = ({
     return -1;
   }, [messages]);
 
+  // Detect interrupted build: the last assistant message contains a hint that
+  // generation stopped mid-way and we should pick up where we left off.
+  // (Server closes the SSE stream early, hits a timeout, or explicitly tells
+  // the user to "type continue".) Showing a one-click Resume button is much
+  // friendlier than asking the user to re-type the same prompt.
+  const buildInterrupted = useMemo(() => {
+    if (loading) return false;
+    if (lastAssistantIdx < 0) return false;
+    const last = messages[lastAssistantIdx];
+    const text = String(last?.content ?? "").toLowerCase();
+    if (!text) return false;
+    return (
+      text.includes("type 'continue'") ||
+      text.includes("type \"continue\"") ||
+      text.includes("type continue") ||
+      text.includes("server closed the connection") ||
+      text.includes("connection dropped mid-generation") ||
+      text.includes("auto-resume failed") ||
+      text.includes("continue from where it stopped")
+    );
+  }, [loading, lastAssistantIdx, messages]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, loading]);
