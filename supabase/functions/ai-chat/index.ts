@@ -839,7 +839,8 @@ RULES:
           err: ValidationError,
           previousAttempts: string[] = [],
           model: string = REPAIR_MODEL,
-        ) => fixWithPatch_real(genDeps, path, brokenContent, err, previousAttempts, model);
+          extraGuidance: string = "",
+        ) => fixWithPatch_real(genDeps, path, brokenContent, err, previousAttempts, model, extraGuidance);
         const writeDiffPatch = (path: string, existing: string, purpose: string) =>
           writeDiffPatch_real(genDeps, path, existing, purpose);
 
