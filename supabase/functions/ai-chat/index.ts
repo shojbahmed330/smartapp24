@@ -1,6 +1,7 @@
 // Lovable AI edge function — STREAMING file-by-file mobile app generation.
 // PLAN/CHAT modes return JSON. GENERATE/EDIT modes stream SSE events:
-//   { type: "status", message }  — progress updates
+//   { type: "status", message }  — user-facing progress (always visible)
+//   { type: "debug", message, path? }  — internal noise (auto-fix details, hidden by default)
 //   { type: "stub", path, content }  — pre-generated baseline (Layer 2.5)
 //   { type: "file", path, content }  — a finished file
 //   { type: "done", summary }  — final summary
