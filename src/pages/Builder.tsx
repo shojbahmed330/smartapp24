@@ -655,6 +655,7 @@ const Builder = () => {
                     projectFiles={project.files}
                     lastFailed={lastFailed}
                     onRetry={handleRetry}
+                    onResumeBuild={handleResumeBuild}
                     agentSteps={agent.agentSteps}
                     agentQuestion={agent.agentQuestion}
                     onAgentAnswer={agent.handleAgentAnswer}
