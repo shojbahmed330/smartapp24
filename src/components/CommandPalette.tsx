@@ -1,5 +1,4 @@
-import { create } from "zustand";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   CommandDialog,
@@ -25,20 +24,29 @@ import {
 import { listProjects, type Project } from "@/lib/store";
 import { useAuth } from "@/hooks/useAuth";
 
-type PaletteState = {
-  open: boolean;
-  setOpen: (v: boolean) => void;
+/**
+ * Tiny external store so any component anywhere in the tree can pop the
+ * palette without prop drilling or a context provider.
+ */
+let _open = false;
+const _listeners = new Set<() => void>();
+const _emit = () => _listeners.forEach((l) => l());
+
+export const commandPalette = {
+  open: () => { _open = true; _emit(); },
+  close: () => { _open = false; _emit(); },
+  toggle: () => { _open = !_open; _emit(); },
+  set: (v: boolean) => { _open = v; _emit(); },
 };
 
-/**
- * Global command palette store — any component can pop the palette via
- * `useCommandPalette().setOpen(true)`. The actual dialog is rendered once
- * by <CommandPalette /> mounted at the app root.
- */
-export const useCommandPalette = create<PaletteState>((set) => ({
-  open: false,
-  setOpen: (v) => set({ open: v }),
-}));
+export const useCommandPalette = () => {
+  const open = useSyncExternalStore(
+    (cb) => { _listeners.add(cb); return () => _listeners.delete(cb); },
+    () => _open,
+    () => false,
+  );
+  return { open, setOpen: commandPalette.set };
+};
 
 export const CommandPalette = () => {
   const { open, setOpen } = useCommandPalette();
@@ -51,12 +59,12 @@ export const CommandPalette = () => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        setOpen(!open);
+        commandPalette.toggle();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, setOpen]);
+  }, []);
 
   // Lazy-load the user's projects the first time the palette opens.
   useEffect(() => {
@@ -80,11 +88,11 @@ export const CommandPalette = () => {
           <CommandItem onSelect={() => go("/")}>
             <Home className="mr-2 size-4" /> Home
           </CommandItem>
-          <CommandItem onSelect={() => go("/dashboard")}>
-            <LayoutDashboard className="mr-2 size-4" /> Dashboard
-          </CommandItem>
           <CommandItem onSelect={() => go("/projects")}>
-            <FolderKanban className="mr-2 size-4" /> All projects
+            <FolderKanban className="mr-2 size-4" /> Projects
+          </CommandItem>
+          <CommandItem onSelect={() => go("/dashboard")}>
+            <LayoutDashboard className="mr-2 size-4" /> Builder workspace
           </CommandItem>
           <CommandItem onSelect={() => go("/shop")}>
             <ShoppingBag className="mr-2 size-4" /> Shop · Buy credits
@@ -121,7 +129,7 @@ export const CommandPalette = () => {
 
         <CommandSeparator />
         <CommandGroup heading="Actions">
-          <CommandItem onSelect={() => go("/dashboard")}>
+          <CommandItem onSelect={() => go("/projects")}>
             <Sparkles className="mr-2 size-4" /> New project
           </CommandItem>
           {user && (

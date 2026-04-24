@@ -4,14 +4,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X, Command } from "lucide-react";
 import { Logo } from "./Logo";
 import { Button } from "@/components/ui/button";
-import { useCommandPalette } from "@/components/CommandPalette";
+import { commandPalette } from "@/components/CommandPalette";
 
 export const Navbar = () => {
   const location = useLocation();
   const onLanding = location.pathname === "/";
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const palette = useCommandPalette();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -49,7 +48,7 @@ export const Navbar = () => {
         {/* Desktop actions */}
         <div className="hidden md:flex items-center gap-2">
           <button
-            onClick={() => palette.setOpen(true)}
+            onClick={() => commandPalette.open()}
             className="hidden lg:flex items-center gap-2 h-9 px-3 rounded-lg border border-border/60 bg-background/50 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
             aria-label="Open command palette"
           >
@@ -111,7 +110,7 @@ export const Navbar = () => {
               <a href="#pricing" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">Pricing</a>
               <a href="#faq" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">FAQ</a>
               <button
-                onClick={() => { close(); palette.setOpen(true); }}
+                onClick={() => { close(); commandPalette.open(); }}
                 className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors text-left flex items-center gap-2"
               >
                 <Command size={14} /> Quick jump
