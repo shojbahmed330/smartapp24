@@ -1,6 +1,6 @@
 {
-  "name": "Forge AI",
-  "short_name": "Forge AI",
+  "name": "OneClick Studio",
+  "short_name": "OneClick",
   "description": "Generate, edit, and manage mobile apps with an intelligent AI software engineer.",
   "start_url": "/",
   "scope": "/",
