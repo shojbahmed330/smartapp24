@@ -74,14 +74,66 @@ async function pgSet(key: string, model: string, json: any) {
   }
 }
 
+// Per-request stall detection. If the upstream model takes longer than
+// STALL_TIMEOUT_MS to respond AT ALL, abort and let the caller fall through
+// to the next attempt or fallback model. This prevents the edge function
+// from burning its entire 60-150s budget on a single hung GPT-4.1 call.
+//
+// Default: 45s — generous enough for big rewrites, tight enough to give the
+// retry/fallback loop multiple chances within the function's overall budget.
+export const STALL_TIMEOUT_MS = 45_000;
+
+export class GatewayStallError extends Error {
+  constructor(public readonly elapsedMs: number) {
+    super(`Upstream model stalled after ${elapsedMs}ms (no response received)`);
+    this.name = "GatewayStallError";
+  }
+}
+
+async function fetchWithStallTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const ctrl = new AbortController();
+  const start = Date.now();
+  // Chain the user-supplied signal (if any) into our timeout controller so
+  // upstream cancellation still works.
+  const userSignal = init.signal;
+  if (userSignal) {
+    if (userSignal.aborted) ctrl.abort();
+    else userSignal.addEventListener("abort", () => ctrl.abort(), { once: true });
+  }
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch (e: any) {
+    if (e?.name === "AbortError") {
+      throw new GatewayStallError(Date.now() - start);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Streaming requests + tool-call requests with side effects shouldn't be cached;
 // callers can opt out via body.__noCache = true.
+//
+// Stall behaviour: if the upstream takes longer than STALL_TIMEOUT_MS to even
+// start responding, we throw GatewayStallError so the caller can react fast
+// (escalate to fallback model, save checkpoint, etc) instead of waiting for
+// the full edge-function timeout.
 export async function callGateway(apiKey: string, body: any) {
   if (!body.model) body.model = MODEL;
   if (body.temperature == null) body.temperature = CODE_TEMPERATURE;
 
   const noCache = body.__noCache === true || body.stream === true;
   if (body.__noCache !== undefined) delete body.__noCache;
+  // Allow callers to override the stall timeout per-request (longer for
+  // initial generation, shorter for quick patches).
+  const stallMs = typeof body.__stallTimeoutMs === "number" ? body.__stallTimeoutMs : STALL_TIMEOUT_MS;
+  if (body.__stallTimeoutMs !== undefined) delete body.__stallTimeoutMs;
 
   let cacheKey = "";
   if (!noCache) {
@@ -113,7 +165,7 @@ export async function callGateway(apiKey: string, body: any) {
     }
   }
 
-  const r = await fetch(GATEWAY, {
+  const r = await fetchWithStallTimeout(GATEWAY, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -122,7 +174,7 @@ export async function callGateway(apiKey: string, body: any) {
       "X-Title": "Lovable App Builder",
     },
     body: JSON.stringify(body),
-  });
+  }, stallMs);
 
   if (r.ok && !noCache) {
     try {
