@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Database,
   Link2,
@@ -14,12 +15,27 @@ import {
   Table2,
   AlertCircle,
   ExternalLink,
+  Play,
+  ShieldAlert,
+  Terminal,
 } from "lucide-react";
 import {
   useSupabaseIntegration,
   type SupabaseProjectInfo,
 } from "@/hooks/useSupabaseIntegration";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+
+type SqlResult =
+  | { kind: "success"; rows: any; ranAt: number }
+  | { kind: "blocked"; reason: string }
+  | { kind: "error"; message: string };
+
+const SAMPLE_QUERIES = [
+  { label: "List public tables", sql: "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name;" },
+  { label: "Row counts", sql: "SELECT schemaname, relname AS table, n_live_tup AS rows\nFROM pg_stat_user_tables\nORDER BY n_live_tup DESC LIMIT 20;" },
+  { label: "Recent activity", sql: "SELECT now() AS server_time, current_user AS db_user, version() AS pg_version;" },
+];
 
 export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
   const {
@@ -39,6 +55,43 @@ export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
   const [pickerProjects, setPickerProjects] = useState<SupabaseProjectInfo[]>([]);
   const [pickerLoading, setPickerLoading] = useState(false);
   const [linking, setLinking] = useState<string | null>(null);
+
+  // SQL runner state
+  const [sql, setSql] = useState("SELECT now() AS server_time;");
+  const [running, setRunning] = useState(false);
+  const [sqlResult, setSqlResult] = useState<SqlResult | null>(null);
+
+  const runSql = async () => {
+    if (!link) return;
+    const trimmed = sql.trim();
+    if (!trimmed) return;
+    setRunning(true);
+    setSqlResult(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("supabase-run-sql", {
+        body: { project_id: projectId, sql: trimmed },
+      });
+      if (error) throw error;
+      if (data?.blocked) {
+        setSqlResult({ kind: "blocked", reason: data.reason || "Query blocked by safety guard" });
+        toast.warning("Query blocked by safety guard");
+      } else if (data?.ok) {
+        setSqlResult({ kind: "success", rows: data.result, ranAt: Date.now() });
+        toast.success("Query executed");
+        if (/\b(create|alter|drop)\b/i.test(trimmed)) {
+          setTimeout(() => handleRefreshSchema(), 800);
+        }
+      } else {
+        setSqlResult({ kind: "error", message: data?.error || "Query failed" });
+        toast.error(data?.error || "Query failed");
+      }
+    } catch (e: any) {
+      setSqlResult({ kind: "error", message: e?.message || "Network error" });
+      toast.error(e?.message || "Network error");
+    } finally {
+      setRunning(false);
+    }
+  };
 
   const handleConnect = async () => {
     setConnecting(true);
@@ -269,6 +322,86 @@ export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
                     )}
                   </div>
                 </ScrollArea>
+              </div>
+
+              {/* SQL runner — server-side guards block destructive ops + reserved schemas */}
+              <div className="rounded-lg border border-border">
+                <div className="flex items-center justify-between px-3 py-2 border-b border-border">
+                  <div className="flex items-center gap-2">
+                    <Terminal className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="text-xs font-medium">SQL Runner</span>
+                  </div>
+                  <Button size="sm" onClick={runSql} loading={running} disabled={!sql.trim()}>
+                    <Play className="h-3 w-3" /> Run
+                  </Button>
+                </div>
+                <div className="p-2 space-y-2">
+                  <Textarea
+                    value={sql}
+                    onChange={(e) => setSql(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        runSql();
+                      }
+                    }}
+                    placeholder="SELECT * FROM …"
+                    spellCheck={false}
+                    className="font-mono text-xs min-h-[110px] resize-y"
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {SAMPLE_QUERIES.map((q) => (
+                      <button
+                        key={q.label}
+                        onClick={() => setSql(q.sql)}
+                        className="text-[10px] font-mono px-2 py-0.5 rounded border border-border bg-muted/30 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                    <span className="ml-auto text-[10px] text-muted-foreground self-center">
+                      ⌘/Ctrl+Enter to run
+                    </span>
+                  </div>
+                  {sqlResult && (
+                    <div className="mt-2 rounded-md border border-border overflow-hidden">
+                      {sqlResult.kind === "blocked" && (
+                        <div className="flex items-start gap-2 bg-yellow-500/10 text-yellow-700 dark:text-yellow-300 p-2 text-xs">
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-medium">Blocked by safety guard</p>
+                            <p className="text-[11px] opacity-80 mt-0.5">{sqlResult.reason}</p>
+                          </div>
+                        </div>
+                      )}
+                      {sqlResult.kind === "error" && (
+                        <div className="flex items-start gap-2 bg-destructive/10 text-destructive p-2 text-xs">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-medium">Query failed</p>
+                            <p className="text-[11px] opacity-80 mt-0.5 font-mono break-all">{sqlResult.message}</p>
+                          </div>
+                        </div>
+                      )}
+                      {sqlResult.kind === "success" && (
+                        <div>
+                          <div className="flex items-center gap-2 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-2 py-1 text-[11px]">
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>
+                              Success ·{" "}
+                              {Array.isArray(sqlResult.rows)
+                                ? `${sqlResult.rows.length} row${sqlResult.rows.length === 1 ? "" : "s"}`
+                                : "ok"}
+                            </span>
+                          </div>
+                          <pre className="text-[10px] font-mono p-2 max-h-[200px] overflow-auto bg-muted/20 text-foreground whitespace-pre">
+                            {JSON.stringify(sqlResult.rows, null, 2)}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="flex gap-2">
