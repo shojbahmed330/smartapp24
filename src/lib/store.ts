@@ -3,12 +3,33 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type ChatMode = "plan" | "generate" | "edit" | "chat";
 
+// Per-event entry shown inside the live build-progress card. These are
+// in-memory only — never persisted to the chat_messages table — so the
+// chat history stays clean once a build completes.
+export type BuildEvent = {
+  id: string;
+  // "info" = generic status, "file" = file written successfully,
+  // "warn" = recoverable issue (auto-fix, retry), "error" = failed step,
+  // "fix" = patch attempt, "milestone" = chunk/plan/finished marker.
+  kind: "info" | "file" | "warn" | "error" | "fix" | "milestone";
+  message: string;
+  // Optional file path so we can group events per file.
+  path?: string;
+  at: number;
+};
+
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
   mode: ChatMode;
   createdAt: number;
+  // Transient, in-memory only — used to render the live BuildProgressCard
+  // while a generation is streaming. Never round-trips to the database.
+  buildEvents?: BuildEvent[];
+  buildStatus?: "running" | "done" | "error";
+  buildStartedAt?: number;
+  buildEndedAt?: number;
 };
 
 export type ProjectFile = {
