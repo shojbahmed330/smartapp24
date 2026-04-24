@@ -372,6 +372,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
                           e.kind === "error" && "text-rose-300",
                           e.kind === "warn" && "text-amber-200/90",
                           e.kind === "milestone" && "text-foreground/95 font-medium",
+                          e.kind === "debug" && "text-foreground/55 italic",
                         )}
                       >
                         {e.message}
