@@ -32,7 +32,7 @@ const Index = () => {
   const { user, loading } = useAuth();
 
   if (!loading && user) {
-    return <Navigate to="/projects" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   return (
