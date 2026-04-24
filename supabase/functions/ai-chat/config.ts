@@ -24,13 +24,15 @@ export const FREEDOM_MODE = true;
 
 export const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 
-// Primary (build/generate/edit): GPT-4o mini — cheap & fast code gen.
-export const MODEL = "openai/gpt-4o-mini";
+// Primary (build/generate/edit): GPT-4.1 — strong code generation, big context.
+export const MODEL = "openai/gpt-4.1";
 // CHAT_MODEL — used for plain chat replies (cheap + fast Gemini Flash via OpenRouter).
 export const CHAT_MODEL = "google/gemini-2.5-flash-lite";
 // REPAIR_MODEL — used for ALL patches, rewrites, and Layer 2 reviews.
-export const REPAIR_MODEL = "openai/gpt-4o-mini";
+export const REPAIR_MODEL = "openai/gpt-4.1";
+// Fallback chain if primary fails (cheaper/faster backups).
 export const FALLBACK_MODELS = [
+  "openai/gpt-4.1-mini",
   "openai/gpt-4o-mini",
 ];
 
