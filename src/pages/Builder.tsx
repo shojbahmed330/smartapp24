@@ -788,6 +788,32 @@ const Builder = () => {
           </ResizablePanel>
         </ResizablePanelGroup>
       )}
+
+      {/* File CRUD dialogs — controlled centrally so any tree (desktop or mobile) can trigger */}
+      <RenameFileDialog
+        open={fileDialog?.kind === "rename"}
+        onOpenChange={(v) => !v && setFileDialog(null)}
+        currentPath={fileDialog?.kind === "rename" ? fileDialog.path : ""}
+        existingPaths={new Set(project.files.map((f) => f.path))}
+        onConfirm={(np) =>
+          fileDialog?.kind === "rename" && applyFileOp("rename", fileDialog.path, np)
+        }
+      />
+      <DeleteFileDialog
+        open={fileDialog?.kind === "delete"}
+        onOpenChange={(v) => !v && setFileDialog(null)}
+        path={fileDialog?.kind === "delete" ? fileDialog.path : ""}
+        onConfirm={() =>
+          fileDialog?.kind === "delete" && applyFileOp("delete", fileDialog.path)
+        }
+      />
+      <NewFileDialog
+        open={fileDialog?.kind === "new"}
+        onOpenChange={(v) => !v && setFileDialog(null)}
+        existingPaths={new Set(project.files.map((f) => f.path))}
+        defaultDir={fileDialog?.kind === "new" ? fileDialog.path : "src/"}
+        onConfirm={(p) => applyFileOp("create", p)}
+      />
     </div>
   );
 };
