@@ -189,6 +189,17 @@ export const ChatMessage = ({
           />
         )}
 
+        {/* Hover-only timestamp — floats above the bubble on the appropriate side */}
+        <span
+          className={cn(
+            "pointer-events-none absolute -top-4 text-[10px] font-mono text-[hsl(var(--foreground-subtle))] opacity-0 group-hover:opacity-100 transition-opacity duration-150",
+            isUser ? "right-1" : "left-2",
+          )}
+          aria-hidden
+        >
+          {timeLabel}
+        </span>
+
         {/* Collapsed: headline + "Show details" toggle */}
         {collapsible && !expanded && rawContent && (
           <button
