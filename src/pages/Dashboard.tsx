@@ -22,6 +22,7 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { TemplateGallery } from "@/components/dashboard/TemplateGallery";
 import { EmptyProjectsState } from "@/components/dashboard/EmptyProjectsState";
 import { RecentActivityTimeline } from "@/components/dashboard/RecentActivityTimeline";
+import { celebrate } from "@/lib/celebrate";
 
 const Dashboard = () => {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -111,6 +112,7 @@ const Dashboard = () => {
     setBusy(true);
     try {
       const p = await createProject(name.trim(), desc.trim());
+      celebrate("project");
       setOpen(false);
       const prompt = selectedTemplate?.starterPrompt;
       setSelectedTemplate(null);
