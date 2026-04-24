@@ -270,7 +270,60 @@ export async function planFileList(opts: {
   let fileList: PlannedFile[] = [];
   try {
     fileList = JSON.parse(listCall?.function?.arguments || "{}").files || [];
-  } catch (e) {
+  } catch (_e) { /* fall through */ }
+
+  // ─── Folder convention enforcement ───
+  // Models occasionally drop hooks into /src/data/ or use the wrong extension
+  // (e.g. /src/data/index.tsx alongside /src/data/index.ts). Normalize paths
+  // BEFORE any other processing so dedup can collapse the collisions.
+  const normalizePath = (rawPath: string): string => {
+    let p = rawPath.trim();
+    if (!p.startsWith("/")) p = "/" + p;
+    p = p.replace(/\/{2,}/g, "/");
+
+    const fname = p.split("/").pop() || "";
+    const base = fname.replace(/\.(tsx?|jsx?)$/, "");
+    const isHookName = /^use[A-Z0-9]/.test(base);
+    const isComponentName = /^[A-Z]/.test(base);
+    const isContextName = /(Context|Provider)$/.test(base);
+
+    // Route hooks → /src/hooks/  (never /src/data/, /src/utils/, /src/lib/)
+    if (isHookName && /\/(data|utils|lib|helpers|services)\//i.test(p)) {
+      p = `/src/hooks/${base}.ts`;
+    }
+    // Route React contexts → /src/context/
+    if (isContextName && /\/(data|utils|lib|helpers)\//i.test(p)) {
+      p = `/src/context/${base}.tsx`;
+    }
+    // PascalCase identifier in /src/data/ usually means a component misfiled.
+    if (isComponentName && /^\/src\/data\//i.test(p) && !/(types|schema|model)/i.test(base)) {
+      p = `/src/components/${base}.tsx`;
+    }
+
+    // Extension correction:
+    //   • Files that contain JSX (components/screens/App) → .tsx
+    //   • Hooks, data, utils, types → .ts (never .tsx)
+    //   • Anything in /data/, /types/, /utils/, /lib/ → .ts
+    const looksLikeJsxLocation = /\/(components|screens|pages)\//i.test(p) || /\/App$|\/App\.[jt]sx?$/.test(p);
+    const looksLikeTsLocation = /\/(data|hooks|utils|lib|types|helpers|services|context)\//i.test(p);
+    if (looksLikeJsxLocation && /\.(ts|js)$/.test(p) && !/\.tsx?$/.test(p.replace(/\.tsx?$/, ".tsx"))) {
+      p = p.replace(/\.(ts|js)$/, ".tsx");
+    }
+    // Hooks/utils/data must NOT be .tsx (no JSX expected) — except contexts.
+    if (
+      looksLikeTsLocation &&
+      /\.tsx$/.test(p) &&
+      !/\/context\//i.test(p) &&
+      !isContextName
+    ) {
+      p = p.replace(/\.tsx$/, ".ts");
+    }
+    return p;
+  };
+
+  fileList = fileList
+    .map((f) => ({ ...f, path: normalizePath(f.path) }))
+    .filter((f) => f.path && f.path !== "/");
     console.error("file list parse error", e);
   }
 
