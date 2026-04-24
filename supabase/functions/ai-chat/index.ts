@@ -49,6 +49,8 @@ import {
   renderSemanticIssuesForPrompt,
 } from "./semanticGuard.ts";
 import { buildDesignContext } from "./designContext.ts";
+import { detectDomainHybrid } from "./domainClassifier.ts";
+import { extractDesignTokens, renderDesignTokensForPrompt } from "./designTokens.ts";
 import {
   RAW_MODE,
   ENABLE_CLAUDE_LAYER_2,
