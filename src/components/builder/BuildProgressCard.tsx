@@ -100,16 +100,24 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
     return { files: filesWritten.size, fixes, warnings, errors };
   }, [events]);
 
-  const { groups, orphans } = useMemo(() => groupByFile(events), [events]);
+  // Debug events (auto-fix internals) are noise — hidden behind a toggle.
+  const [showDebug, setShowDebug] = useState(false);
+  const debugCount = useMemo(() => events.filter((e) => e.kind === "debug").length, [events]);
+  const visibleEvents = useMemo(
+    () => (showDebug ? events : events.filter((e) => e.kind !== "debug")),
+    [events, showDebug],
+  );
+
+  const { groups, orphans } = useMemo(() => groupByFile(visibleEvents), [visibleEvents]);
   // While running, the most recently touched file is treated as "in-flight"
   // so its spinner stays alive even between its file/fix events.
   const inFlightPath = useMemo(() => {
     if (!isRunning) return null;
-    for (let i = events.length - 1; i >= 0; i--) {
-      if (events[i].path) return events[i].path!;
+    for (let i = visibleEvents.length - 1; i >= 0; i--) {
+      if (visibleEvents[i].path) return visibleEvents[i].path!;
     }
     return null;
-  }, [events, isRunning]);
+  }, [visibleEvents, isRunning]);
 
   const totalFiles = groups.length;
   const doneFiles = groups.filter((g) => g.status === "ok").length;
