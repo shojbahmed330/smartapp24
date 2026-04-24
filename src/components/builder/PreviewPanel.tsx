@@ -243,7 +243,7 @@ SandpackErrorBridge.displayName = "SandpackErrorBridge";
 
 const MAX_AUTO_RETRIES = 2;
 
-export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
+export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; appDescription?: string }) => {
   const [view, setView] = useState<View>("phone");
   const [reloadKey, setReloadKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -252,6 +252,11 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [isReady, setIsReady] = useState(false);
   const [startupFailed, setStartupFailed] = useState(false);
   const [autoRetries, setAutoRetries] = useState(0);
+  const [visualLoading, setVisualLoading] = useState(false);
+  const [visualIssues, setVisualIssues] = useState<VisualIssue[] | null>(null);
+  const [visualSummary, setVisualSummary] = useState<string>("");
+  const [showVisual, setShowVisual] = useState(false);
+  const previewWrapRef = useRef<HTMLDivElement>(null);
 
   const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
 
