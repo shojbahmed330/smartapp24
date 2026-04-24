@@ -327,6 +327,46 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
         const mentionedPaths = extractMentionedPaths(userMessage, existingPathsList);
         const targetedFix = mode === "edit" && existingPathsList.length > 0 && looksLikeTargetedFix(userMessage);
 
+        // ─── Agentic DISCOVERY (NEW) ───
+        // Before planning files, give the AI tool access (read_file / list_files /
+        // search_files) so it can inspect REAL contents of files relevant to the
+        // user's request — not just the auto-generated summaries. This fixes the
+        // long-standing "implement X page" problem where the planner had to guess
+        // from a summary whether X already existed and what shape it had.
+        // Skipped for fresh creates and resume runs (they don't need it).
+        const discoveryIsResume = looksLikeResume(userMessage);
+        if (shouldRunDiscovery({
+          mode,
+          userMessage,
+          existingPaths: existingPathsList,
+          isResume: discoveryIsResume,
+        })) {
+          try {
+            const discovery = await runDiscovery({
+              userMessage,
+              files: (files || []).map((f: any) => ({ path: f.path, content: f.content || "" })),
+              existingPaths: existingPathsList,
+              apiKey,
+              send,
+            });
+            if (discovery.readPaths.size > 0) {
+              // Rebuild filesCtx: FULL contents for explored files, summaries
+              // for the rest. This is the whole point of discovery.
+              const explored = (files || []).filter((f: any) => discovery.readPaths.has(f.path));
+              const others = (files || []).filter((f: any) => !discovery.readPaths.has(f.path));
+              const fullBlock = explored
+                .map((f: any) => `--- ${f.path} ---\n${(f.content || "").slice(0, 15000)}`)
+                .join("\n\n");
+              const summaryBlock = others.length > 0
+                ? `\n\nOther existing files (summaries only):\n${renderSummaries(others)}`
+                : "";
+              filesCtx = `Existing files — relevant ones shown in FULL (you explored these in discovery), the rest summarised:\n\n${fullBlock}${summaryBlock}`;
+            }
+          } catch (e) {
+            console.error("[discovery] failed; falling back to summaries", e);
+          }
+        }
+
         // FREEDOM_MODE: skip blueprint detection + generic skeleton + minFiles enforcement.
         // Re-enable by flipping FREEDOM_MODE to false at top of this file.
         const blueprint = FREEDOM_MODE ? null : detectBlueprint(userMessage, plan);
