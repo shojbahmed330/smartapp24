@@ -324,8 +324,6 @@ export async function planFileList(opts: {
   fileList = fileList
     .map((f) => ({ ...f, path: normalizePath(f.path) }))
     .filter((f) => f.path && f.path !== "/");
-    console.error("file list parse error", e);
-  }
 
   // ─── TARGETED FIX merging ───
   if (targetedFix) {
