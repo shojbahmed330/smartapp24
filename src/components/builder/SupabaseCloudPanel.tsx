@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Database,
   Link2,
@@ -14,12 +15,27 @@ import {
   Table2,
   AlertCircle,
   ExternalLink,
+  Play,
+  ShieldAlert,
+  Terminal,
 } from "lucide-react";
 import {
   useSupabaseIntegration,
   type SupabaseProjectInfo,
 } from "@/hooks/useSupabaseIntegration";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+
+type SqlResult =
+  | { kind: "success"; rows: any; ranAt: number }
+  | { kind: "blocked"; reason: string }
+  | { kind: "error"; message: string };
+
+const SAMPLE_QUERIES = [
+  { label: "List public tables", sql: "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name;" },
+  { label: "Row counts", sql: "SELECT schemaname, relname AS table, n_live_tup AS rows\nFROM pg_stat_user_tables\nORDER BY n_live_tup DESC LIMIT 20;" },
+  { label: "Recent activity", sql: "SELECT now() AS server_time, current_user AS db_user, version() AS pg_version;" },
+];
 
 export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
   const {
