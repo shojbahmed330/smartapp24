@@ -50,12 +50,35 @@ const LazyPreviewPanel = lazy(() =>
   import("@/components/builder/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
 );
 
-const WorkspaceLoader = ({ label }: { label: string }) => (
-  <div className="min-h-[100dvh] flex items-center justify-center text-[hsl(var(--foreground-muted))] gap-2 font-mono text-sm">
-    <div className="size-2 rounded-full bg-primary animate-pulse" />
-    {label}
-  </div>
-);
+const WorkspaceLoader = ({ label }: { label: string }) => {
+  // After 12s without project data, show a soft "still loading" hint with a
+  // retry option — so users never get stuck staring at a silent dot.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 12_000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="min-h-[100dvh] flex flex-col items-center justify-center text-[hsl(var(--foreground-muted))] gap-3 font-mono text-sm px-6 text-center">
+      <div className="flex items-center gap-2">
+        <div className="size-2 rounded-full bg-primary animate-pulse" />
+        {label}
+      </div>
+      {slow && (
+        <div className="space-y-2 max-w-xs animate-fade-in">
+          <p className="text-xs">Taking longer than usual…</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="text-xs px-3 py-1.5 rounded-md bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)] hover:bg-[hsl(var(--bg-subtle))] transition"
+          >
+            Reload workspace
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 
 const PreviewFallback = ({ filesReady = false }: { filesReady?: boolean }) => (
   <div className="h-full flex items-center justify-center bg-[hsl(var(--bg-subtle))] px-6">
@@ -144,18 +167,31 @@ const Builder = () => {
   // ─── Load project + restore agent session ───
   useEffect(() => {
     if (!id || !user) return;
-    loadProject(id).then((p) => {
-      if (!p) {
-        toast.error("Project not found");
+    let cancelled = false;
+    loadProject(id)
+      .then((p) => {
+        if (cancelled) return;
+        if (!p) {
+          toast.error("Project not found");
+          navigate("/projects", { replace: true });
+          return;
+        }
+        setProject(p);
+        if (p.files.length > 0) setActivePath(p.files[0].path);
+        agent.restoreAgentSession(p.id);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("[Builder] loadProject failed:", err);
+        toast.error("Couldn't load project. Please try again.");
         navigate("/projects", { replace: true });
-        return;
-      }
-      setProject(p);
-      if (p.files.length > 0) setActivePath(p.files[0].path);
-      agent.restoreAgentSession(p.id);
-    });
+      });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user, navigate]);
+
 
   // ─── Auto-prompt from navigation state ───
   // Wait until the project is fully loaded AND projectRef is in sync before firing.

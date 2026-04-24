@@ -117,22 +117,52 @@ export const updateProject = async (
 };
 
 export const loadProject = async (id: string): Promise<Project | null> => {
-  const [{ data: p }, { data: msgs }, { data: files }, { data: plan }] = await Promise.all([
-    supabase.from("projects").select("*").eq("id", id).maybeSingle(),
-    supabase.from("chat_messages").select("*").eq("project_id", id).order("created_at"),
-    supabase.from("project_files").select("*").eq("project_id", id).order("path"),
-    supabase.from("project_plans").select("*").eq("project_id", id).maybeSingle(),
+  // Resilient load: each query is isolated so one slow/failing table never
+  // hangs the whole workspace. Project row is required; the rest fall back
+  // to empty arrays so the UI can render fast and recover gracefully.
+  const safe = <T,>(p: PromiseLike<{ data: T | null; error: any }>, label: string) =>
+    Promise.resolve(p).then(
+      (r) => {
+        if (r.error) console.warn(`[loadProject] ${label} failed:`, r.error.message);
+        return r.data;
+      },
+      (e) => {
+        console.warn(`[loadProject] ${label} threw:`, e?.message ?? e);
+        return null;
+      },
+    );
+
+  const [p, msgs, files, plan] = await Promise.all([
+    safe(supabase.from("projects").select("*").eq("id", id).maybeSingle(), "projects"),
+    safe(
+      supabase
+        .from("chat_messages")
+        .select("id,role,content,mode,created_at")
+        .eq("project_id", id)
+        .order("created_at"),
+      "chat_messages",
+    ),
+    safe(
+      supabase
+        .from("project_files")
+        .select("path,content,updated_at")
+        .eq("project_id", id)
+        .order("path"),
+      "project_files",
+    ),
+    safe(supabase.from("project_plans").select("*").eq("project_id", id).maybeSingle(), "project_plans"),
   ]);
+
   if (!p) return null;
   // Lazy-import to avoid a circular dep with hooks/useBuilderResume.
   const { isBuildLogMessage } = await import("@/hooks/useBuilderResume");
   return {
-    id: p.id,
-    name: p.name,
-    description: p.description || "",
-    createdAt: new Date(p.created_at).getTime(),
-    updatedAt: new Date(p.updated_at).getTime(),
-    messages: (msgs || [])
+    id: (p as any).id,
+    name: (p as any).name,
+    description: (p as any).description || "",
+    createdAt: new Date((p as any).created_at).getTime(),
+    updatedAt: new Date((p as any).updated_at).getTime(),
+    messages: ((msgs as any[]) || [])
       // Filter legacy build-log rows ("Will create…", "Writing…", "Chunk 2/4 done", etc.)
       // saved by older versions of the builder. Keeps chat history clean and prevents
       // context bloat on auto-resume — see useBuilderResume.isBuildLogMessage.
@@ -144,23 +174,24 @@ export const loadProject = async (id: string): Promise<Project | null> => {
         mode: m.mode,
         createdAt: new Date(m.created_at).getTime(),
       })),
-    files: (files || []).map((f: any) => ({
+    files: ((files as any[]) || []).map((f: any) => ({
       path: f.path,
       content: f.content,
       updatedAt: new Date(f.updated_at).getTime(),
     })),
     plan: plan
       ? {
-          appName: plan.app_name,
-          description: plan.description,
-          features: (plan.features as string[]) || [],
-          screens: (plan.screens as any[]) || [],
-          dataModels: (plan.data_models as any[]) || [],
-          approved: plan.approved,
+          appName: (plan as any).app_name,
+          description: (plan as any).description,
+          features: ((plan as any).features as string[]) || [],
+          screens: ((plan as any).screens as any[]) || [],
+          dataModels: ((plan as any).data_models as any[]) || [],
+          approved: (plan as any).approved,
         }
       : null,
   };
 };
+
 
 export const addMessage = async (projectId: string, msg: Omit<ChatMessage, "id" | "createdAt">) => {
   const { data: auth } = await supabase.auth.getUser();
