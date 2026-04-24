@@ -1,14 +1,23 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X } from "lucide-react";
+import { Menu, X, Command } from "lucide-react";
 import { Logo } from "./Logo";
 import { Button } from "@/components/ui/button";
+import { commandPalette } from "@/components/CommandPalette";
 
 export const Navbar = () => {
   const location = useLocation();
   const onLanding = location.pathname === "/";
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const close = () => setOpen(false);
 
@@ -16,7 +25,12 @@ export const Navbar = () => {
     <motion.header
       initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      className="fixed top-0 inset-x-0 z-50 glass-strong border-b border-border/50"
+      className={[
+        "fixed top-0 inset-x-0 z-50 transition-all duration-300",
+        scrolled
+          ? "backdrop-blur-xl bg-background/70 border-b border-border/60 shadow-[0_2px_24px_-12px_hsl(var(--primary)/0.35)]"
+          : "backdrop-blur-md bg-background/30 border-b border-transparent",
+      ].join(" ")}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between">
         <Link to="/" onClick={close} className="shrink-0">
@@ -32,7 +46,16 @@ export const Navbar = () => {
         </nav>
 
         {/* Desktop actions */}
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-2">
+          <button
+            onClick={() => commandPalette.open()}
+            className="hidden lg:flex items-center gap-2 h-9 px-3 rounded-lg border border-border/60 bg-background/50 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
+            aria-label="Open command palette"
+          >
+            <Command size={12} />
+            <span>Quick jump</span>
+            <kbd className="ml-2 px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-mono">⌘K</kbd>
+          </button>
           {onLanding ? (
             <>
               <Link to="/auth">
@@ -82,34 +105,16 @@ export const Navbar = () => {
             className="md:hidden overflow-hidden border-t border-border/50 bg-background/95 backdrop-blur-xl"
           >
             <div className="px-4 py-3 flex flex-col gap-1">
-              <a
-                href="#features"
-                onClick={close}
-                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
+              <a href="#features" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">Features</a>
+              <a href="#how" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">How it works</a>
+              <a href="#pricing" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">Pricing</a>
+              <a href="#faq" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">FAQ</a>
+              <button
+                onClick={() => { close(); commandPalette.open(); }}
+                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors text-left flex items-center gap-2"
               >
-                Features
-              </a>
-              <a
-                href="#how"
-                onClick={close}
-                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
-              >
-                How it works
-              </a>
-              <a
-                href="#pricing"
-                onClick={close}
-                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
-              >
-                Pricing
-              </a>
-              <a
-                href="#faq"
-                onClick={close}
-                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
-              >
-                FAQ
-              </a>
+                <Command size={14} /> Quick jump
+              </button>
               <div className="h-px bg-border/50 my-2" />
               {onLanding ? (
                 <Link to="/auth" onClick={close}>

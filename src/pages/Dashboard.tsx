@@ -1,20 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Plus, Sparkles, ArrowLeft } from "lucide-react";
+import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
+import { NotificationBell } from "@/components/NotificationBell";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createProject, deleteProject, listProjects, updateProject, type Project } from "@/lib/store";
-import { TEMPLATES, type Template } from "@/lib/templates";
+import { type Template } from "@/lib/templates";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { useCredits } from "@/hooks/useCredits";
 import { ProjectCard } from "@/components/ProjectCard";
 import { haptic } from "@/lib/haptics";
+import { supabase } from "@/integrations/supabase/client";
+import { StatCard } from "@/components/dashboard/StatCard";
+import { TemplateGallery } from "@/components/dashboard/TemplateGallery";
+import { EmptyProjectsState } from "@/components/dashboard/EmptyProjectsState";
+import { RecentActivityTimeline } from "@/components/dashboard/RecentActivityTimeline";
 
 const Dashboard = () => {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -27,14 +34,11 @@ const Dashboard = () => {
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editBusy, setEditBusy] = useState(false);
+  const [buildsCount, setBuildsCount] = useState(0);
+  const [buildsTrend, setBuildsTrend] = useState<number[]>([]);
   const navigate = useNavigate();
-  const { user, loading, signOut } = useAuth();
-
-  // Show a fresh, randomized subset of templates every page load.
-  const featuredTemplates = useMemo(() => {
-    const shuffled = [...TEMPLATES].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, 4);
-  }, []);
+  const { user, loading } = useAuth();
+  const { balance } = useCredits();
 
   useEffect(() => {
     if (!loading && !user) navigate("/auth", { replace: true });
@@ -43,6 +47,56 @@ const Dashboard = () => {
   useEffect(() => {
     if (user) listProjects().then(setProjects).catch((e) => toast.error(e.message));
   }, [user]);
+
+  // Fetch the user's recent builds — used by the "Apps built" stat card and its sparkline.
+  useEffect(() => {
+    if (!user) return;
+    (async () => {
+      const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+      const { data, count } = await supabase
+        .from("app_builds")
+        .select("created_at, status", { count: "exact" })
+        .eq("user_id", user.id)
+        .gte("created_at", since)
+        .order("created_at", { ascending: true });
+      setBuildsCount(count ?? 0);
+      // Bucket builds into 14 daily counts for the sparkline.
+      const buckets = new Array(14).fill(0);
+      const dayMs = 86_400_000;
+      const start = Date.now() - 14 * dayMs;
+      (data ?? []).forEach((b) => {
+        const idx = Math.min(13, Math.max(0, Math.floor((new Date(b.created_at).getTime() - start) / dayMs)));
+        buckets[idx]++;
+      });
+      setBuildsTrend(buckets);
+    })();
+  }, [user]);
+
+  // Derived sparkline for the "Total projects" card — count by day over last 14d.
+  const projectsTrend = useMemo(() => {
+    const buckets = new Array(14).fill(0);
+    const dayMs = 86_400_000;
+    const start = Date.now() - 14 * dayMs;
+    projects.forEach((p) => {
+      const idx = Math.floor((p.createdAt - start) / dayMs);
+      if (idx >= 0 && idx < 14) buckets[idx]++;
+    });
+    return buckets;
+  }, [projects]);
+
+  // "Last active" — relative time from the most recently updated project.
+  const lastActive = useMemo(() => {
+    if (projects.length === 0) return { value: "—", caption: "No activity yet" };
+    const latest = Math.max(...projects.map((p) => p.updatedAt));
+    const diff = Date.now() - latest;
+    const m = Math.floor(diff / 60_000);
+    if (m < 1) return { value: "now", caption: "Just now" };
+    if (m < 60) return { value: `${m}m`, caption: "ago" };
+    const h = Math.floor(m / 60);
+    if (h < 24) return { value: `${h}h`, caption: "ago" };
+    const d = Math.floor(h / 24);
+    return { value: `${d}d`, caption: "ago" };
+  }, [projects]);
 
   const openWithTemplate = (tpl: Template | null) => {
     setSelectedTemplate(tpl);
@@ -62,7 +116,6 @@ const Dashboard = () => {
       setSelectedTemplate(null);
       setName("");
       setDesc("");
-      // If a template was picked, auto-send its starter prompt in the workspace via URL state.
       navigate(`/dashboard/${p.id}`, prompt ? { state: { autoPrompt: prompt } } : undefined);
     } catch (err: any) {
       toast.error(err.message);
@@ -92,16 +145,9 @@ const Dashboard = () => {
     if (!editing || !editName.trim()) return;
     setEditBusy(true);
     try {
-      await updateProject(editing.id, {
-        name: editName.trim(),
-        description: editDesc.trim(),
-      });
+      await updateProject(editing.id, { name: editName.trim(), description: editDesc.trim() });
       setProjects((prev) =>
-        prev.map((p) =>
-          p.id === editing.id
-            ? { ...p, name: editName.trim(), description: editDesc.trim() }
-            : p
-        )
+        prev.map((p) => (p.id === editing.id ? { ...p, name: editName.trim(), description: editDesc.trim() } : p))
       );
       toast.success("Project updated");
       setEditing(null);
@@ -112,42 +158,46 @@ const Dashboard = () => {
     }
   };
 
-  const onSignOut = async () => {
-    await signOut();
-    navigate("/");
-  };
-
   if (loading) return <div className="min-h-[100dvh] flex items-center justify-center text-muted-foreground">Loading...</div>;
 
   return (
     <div className="min-h-[100dvh]">
-      <header className="sticky top-0 z-10 glass-strong border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3">
+      <header className="sticky top-0 z-10 backdrop-blur-xl bg-background/70 border-b border-border/60 shadow-[0_2px_24px_-12px_hsl(var(--primary)/0.35)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <Link
-              to="/dashboard"
-              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground px-2 py-1.5 -ml-2 rounded-md hover:bg-muted transition"
-              aria-label="Back to dashboard"
+              to="/"
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground px-2 py-1.5 -ml-2 rounded-md hover:bg-muted transition shrink-0"
+              aria-label="Home"
             >
               <ArrowLeft size={16} />
-              <span className="hidden sm:inline">Dashboard</span>
+              <span className="hidden sm:inline">Home</span>
             </Link>
             <div className="h-5 w-px bg-border hidden sm:block" />
             <Logo size="sm" />
+            <div className="hidden md:block ml-2">
+              <Breadcrumbs />
+            </div>
           </div>
-          <UserMenu />
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <NotificationBell />
+            <UserMenu />
+          </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-20">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 sm:mb-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-20">
+        {/* Page header */}
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold mb-1">Your projects</h1>
-            <p className="text-sm sm:text-base text-muted-foreground">Open an existing project or start a new one.</p>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Welcome back 👋</h1>
+            <p className="text-sm sm:text-base text-muted-foreground mt-1">
+              Here's a snapshot of your workspace.
+            </p>
           </div>
           <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setSelectedTemplate(null); }}>
             <DialogTrigger asChild>
-              <Button onClick={() => openWithTemplate(null)} className="w-full sm:w-auto h-11 sm:h-10 bg-gradient-primary text-primary-foreground shadow-glow">
+              <Button onClick={() => openWithTemplate(null)} className="w-full sm:w-auto h-11 bg-gradient-primary text-primary-foreground shadow-glow">
                 <Plus size={16} className="mr-2" /> New project
               </Button>
             </DialogTrigger>
@@ -181,65 +231,86 @@ const Dashboard = () => {
           </Dialog>
         </div>
 
-        {/* Template gallery */}
-        <div className="mb-10">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-              Start from a template
-            </h2>
-            <span className="text-xs text-muted-foreground">Click to auto-build</span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {featuredTemplates.map((tpl, i) => (
-              <motion.button
-                key={tpl.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.04 }}
-                onClick={() => openWithTemplate(tpl)}
-                className="group relative overflow-hidden rounded-2xl p-4 text-left bg-card/50 border border-border/50 hover:border-primary/50 hover:scale-[1.02] transition-all"
-              >
-                <div className={`absolute inset-0 bg-gradient-to-br ${tpl.gradient} opacity-0 group-hover:opacity-100 transition-opacity`} />
-                <div className="relative">
-                  <div className="text-3xl mb-2">{tpl.emoji}</div>
-                  <div className="font-semibold text-sm group-hover:text-white transition-colors">{tpl.name}</div>
-                  <div className="text-xs text-muted-foreground group-hover:text-white/80 transition-colors line-clamp-2 mt-0.5">
-                    {tpl.tagline}
-                  </div>
-                </div>
-              </motion.button>
-            ))}
-          </div>
+        {/* Stats hero */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
+          <StatCard
+            label="Total projects"
+            value={projects.length}
+            icon={<FolderKanban size={16} />}
+            spark={projectsTrend}
+            gradient="from-violet-500/25 to-fuchsia-500/10"
+            caption={projects.length === 0 ? "Start your first" : "Last 14 days"}
+            delay={0.0}
+          />
+          <StatCard
+            label="Credits left"
+            value={balance}
+            icon={<Coins size={16} />}
+            gradient="from-amber-500/25 to-orange-500/10"
+            caption="Top up in Shop"
+            delay={0.05}
+          />
+          <StatCard
+            label="Apps built"
+            value={buildsCount}
+            icon={<Hammer size={16} />}
+            spark={buildsTrend}
+            gradient="from-cyan-500/25 to-sky-500/10"
+            caption="Last 14 days"
+            delay={0.1}
+          />
+          <StatCard
+            label="Last active"
+            value={lastActive.value}
+            icon={<Clock size={16} />}
+            gradient="from-emerald-500/25 to-teal-500/10"
+            caption={lastActive.caption}
+            delay={0.15}
+          />
         </div>
 
-        {projects.length === 0 ? (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass rounded-2xl p-12 text-center">
-            <Sparkles className="mx-auto mb-4 text-primary" size={48} />
-            <h2 className="text-xl font-semibold mb-2">No projects yet</h2>
-            <p className="text-muted-foreground mb-6">Create your first AI-powered app to get started.</p>
-            <Button onClick={() => setOpen(true)} className="bg-gradient-primary text-primary-foreground">
-              <Plus size={16} className="mr-2" /> Create project
-            </Button>
-          </motion.div>
-        ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {projects.map((p, i) => (
-              <ProjectCard
-                key={p.id}
-                project={p}
-                index={i}
-                onOpen={() => navigate(`/dashboard/${p.id}`)}
-                onDelete={() => handleDelete(p.id)}
-                onEdit={() => openEdit(p)}
-                onCopyLink={() => {
-                  navigator.clipboard.writeText(`${window.location.origin}/dashboard/${p.id}`);
-                  haptic("success");
-                  toast.success("Link copied");
-                }}
-              />
-            ))}
+        {/* 2-column layout: main + activity timeline */}
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-6">
+          <div className="min-w-0">
+            {/* Templates */}
+            <TemplateGallery onPick={openWithTemplate} />
+
+            {/* Projects */}
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-lg sm:text-xl font-bold">Your projects</h2>
+              {projects.length > 0 && (
+                <span className="text-xs text-muted-foreground">{projects.length} total</span>
+              )}
+            </div>
+
+            {projects.length === 0 ? (
+              <EmptyProjectsState onCreate={() => openWithTemplate(null)} />
+            ) : (
+              <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                {projects.map((p, i) => (
+                  <ProjectCard
+                    key={p.id}
+                    project={p}
+                    index={i}
+                    onOpen={() => navigate(`/dashboard/${p.id}`)}
+                    onDelete={() => handleDelete(p.id)}
+                    onEdit={() => openEdit(p)}
+                    onCopyLink={() => {
+                      navigator.clipboard.writeText(`${window.location.origin}/dashboard/${p.id}`);
+                      haptic("success");
+                      toast.success("Link copied");
+                    }}
+                  />
+                ))}
+              </div>
+            )}
           </div>
-        )}
+
+          {/* Right rail — recent activity timeline (desktop only) */}
+          <div className="hidden lg:block">
+            <RecentActivityTimeline projects={projects} onCreate={() => openWithTemplate(null)} />
+          </div>
+        </div>
       </main>
 
       {/* Edit project dialog — rename + update description */}
