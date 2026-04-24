@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.visual-review]
 verify_jwt = false
+
+[functions.name-project]
+verify_jwt = false
