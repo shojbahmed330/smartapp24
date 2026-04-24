@@ -24,12 +24,13 @@ export const FREEDOM_MODE = true;
 
 export const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 
-// Primary: Grok 4 Fast (fast + cheap). Fallback/retry: Claude Sonnet 4.6.
-export const MODEL = "x-ai/grok-4-fast";
+// Primary (build/generate/edit): Claude Sonnet 4.6 — best quality code gen.
+export const MODEL = "anthropic/claude-sonnet-4.6";
+// CHAT_MODEL — used for plain chat replies (cheap + fast Gemini Flash via OpenRouter).
+export const CHAT_MODEL = "google/gemini-2.5-flash-lite";
 // REPAIR_MODEL — used for ALL patches, rewrites, and Layer 2 reviews.
 export const REPAIR_MODEL = "anthropic/claude-sonnet-4.6";
 export const FALLBACK_MODELS = [
-  "anthropic/claude-sonnet-4.6",
   "anthropic/claude-sonnet-4.6",
 ];
 

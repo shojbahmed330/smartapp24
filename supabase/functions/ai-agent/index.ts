@@ -27,9 +27,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-// Lovable AI Gateway (free tier auto-provisioned via LOVABLE_API_KEY)
-const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const DEFAULT_MODEL = "google/gemini-3-flash-preview";
+// OpenRouter gateway — same provider as ai-chat for consistent billing.
+const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
+const DEFAULT_MODEL = "anthropic/claude-sonnet-4.6";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
@@ -386,6 +386,8 @@ async function callLLM(messages: any[], apiKey: string, model: string) {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      "HTTP-Referer": "https://lovable.dev",
+      "X-Title": "Lovable Agent",
     },
     body: JSON.stringify({
       model,
@@ -417,13 +419,13 @@ serve(async (req) => {
 
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+  const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 
-  if (!LOVABLE_API_KEY) {
+  if (!OPENROUTER_API_KEY) {
     return new Response(
       JSON.stringify({
         error:
-          "LOVABLE_API_KEY missing. Enable Lovable AI in Cloud settings.",
+          "OPENROUTER_API_KEY missing. Add it in Supabase edge function secrets.",
       }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
@@ -548,7 +550,7 @@ serve(async (req) => {
         for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
           send({ type: "iteration", n: iter + 1 });
 
-          const resp = await callLLM(conversation, LOVABLE_API_KEY, model);
+          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model);
 
           if (resp.status === 429) {
             send({

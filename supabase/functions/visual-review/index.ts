@@ -18,8 +18,8 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const VISION_MODEL = "google/gemini-2.5-flash"; // multimodal capable
-const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
+const VISION_MODEL = "google/gemini-2.5-flash"; // strong multimodal vision via OpenRouter
+const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 
 interface VisualReviewBody {
   screenshot: string;          // data URL: data:image/png;base64,...
@@ -35,9 +35,9 @@ serve(async (req) => {
   }
 
   try {
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
+    const apiKey = Deno.env.get("OPENROUTER_API_KEY");
     if (!apiKey) {
-      return json({ error: "LOVABLE_API_KEY not configured" }, 500);
+      return json({ error: "OPENROUTER_API_KEY not configured" }, 500);
     }
 
     const body = (await req.json()) as VisualReviewBody;
@@ -78,6 +78,8 @@ Review the screenshot and report concrete visual problems. If the app looks fine
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
+        "HTTP-Referer": "https://lovable.dev",
+        "X-Title": "Lovable Visual Review",
       },
       body: JSON.stringify({
         model: VISION_MODEL,
@@ -97,10 +99,10 @@ Review the screenshot and report concrete visual problems. If the app looks fine
     });
 
     if (resp.status === 429) {
-      return json({ error: "Rate limit reached on Lovable AI gateway." }, 429);
+      return json({ error: "Rate limit reached on OpenRouter." }, 429);
     }
     if (resp.status === 402) {
-      return json({ error: "Lovable AI credits exhausted." }, 402);
+      return json({ error: "OpenRouter credits exhausted." }, 402);
     }
     if (!resp.ok) {
       const t = await resp.text();
