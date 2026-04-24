@@ -5,6 +5,7 @@ import { Menu, X, Command } from "lucide-react";
 import { Logo } from "./Logo";
 import { Button } from "@/components/ui/button";
 import { commandPalette } from "@/components/CommandPalette";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 
 export const Navbar = () => {
   const location = useLocation();
@@ -47,6 +48,7 @@ export const Navbar = () => {
 
         {/* Desktop actions */}
         <div className="hidden md:flex items-center gap-2">
+          <ThemeSwitcher variant="compact" />
           <button
             onClick={() => commandPalette.open()}
             className="hidden lg:flex items-center gap-2 h-9 px-3 rounded-lg border border-border/60 bg-background/50 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
@@ -74,8 +76,9 @@ export const Navbar = () => {
           )}
         </div>
 
-        {/* Mobile: primary CTA + hamburger */}
+        {/* Mobile: theme toggle + primary CTA + hamburger */}
         <div className="flex md:hidden items-center gap-1.5">
+          <ThemeSwitcher variant="compact" />
           {onLanding && (
             <Link to="/dashboard" onClick={close}>
               <Button size="sm" className="h-8 px-3 text-xs bg-gradient-primary text-primary-foreground font-semibold shadow-glow">
