@@ -259,7 +259,7 @@ export const ChatMessage = ({
 
         {/* Expanded or short: full markdown */}
         <AnimatePresence initial={false}>
-          {!resume && (!collapsible || expanded) && rawContent && (
+          {!resume && !heal && (!collapsible || expanded) && rawContent && (
             <motion.div
               key="body"
               initial={collapsible ? { opacity: 0, height: 0 } : false}
