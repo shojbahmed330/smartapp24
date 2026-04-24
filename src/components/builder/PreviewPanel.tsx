@@ -535,7 +535,7 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
         </div>
       </div>
 
-      <div className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
+      <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
         {view === "phone" ? (
           <div
             className="relative"
