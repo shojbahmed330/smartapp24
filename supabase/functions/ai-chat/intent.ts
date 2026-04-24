@@ -20,7 +20,13 @@ export function extractMentionedPaths(userMessage: string, existingPaths: string
 }
 
 export function looksLikeTargetedFix(userMessage: string): boolean {
-  return /live preview crashed|runtime crash|runtime error|\bbug\b|\bfix\b|not working|doesn'?t work|click\w*\s*(?:e\s*)?(?:hoi|hoy|kaj)|click.*(?:na|not)|button|nav|tab|somossa|problem|issue|crash|optional chaining|default values/i.test(userMessage);
+  // In EDIT mode with existing files, we ALWAYS want targeted/surgical edits —
+  // never re-plan the whole app. The only exception is when the user explicitly
+  // asks for a full rebuild / rewrite / scrap-and-restart. Detect those and
+  // return false; otherwise default to true.
+  const fullRebuild = /\b(rebuild|recreate|start over|from scratch|scrap|redo everything|new app|brand new|wipe|delete everything|reset (?:the )?app|abar (?:notun|new) (?:kore|theke)|notun kore (?:banao|baniye|build|toiri)|scratch theke|sob mucche|sob delete)\b/i.test(userMessage);
+  if (fullRebuild) return false;
+  return true;
 }
 
 export function looksLikeResume(userMessage: string): boolean {
