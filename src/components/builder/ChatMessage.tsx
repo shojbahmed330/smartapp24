@@ -217,6 +217,10 @@ export const ChatMessage = ({
             giant structured prompt that gets sent to the AI. */}
         {resume && <ResumeBadge parsed={resume} />}
 
+        {/* Auto-heal prompt — render compact "Auto-fixing preview error"
+            badge instead of the giant crash report sent to the AI. */}
+        {heal && <HealBadge parsed={heal} />}
+
         {/* Live build progress card — shown ONLY while a generation is running
             or just finished. Contains the streaming status events that used to
             be appended to message.content as plain text. Auto-collapses on
