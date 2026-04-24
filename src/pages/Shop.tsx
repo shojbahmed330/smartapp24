@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, Check, Sparkles, ShieldCheck, Coins, Clock, History, Tag, X as XIcon } from "lucide-react";
+import { ArrowLeft, Check, Sparkles, ShieldCheck, Coins, Clock, History } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useCredits } from "@/hooks/useCredits";
@@ -24,6 +24,12 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { UserInvoices } from "@/components/UserInvoices";
 import { AnnouncementsBar } from "@/components/AnnouncementsBar";
 import { FaqSection } from "@/components/FaqSection";
+import { TiltCard } from "@/components/shop/TiltCard";
+import { AnimatedCounter } from "@/components/shop/AnimatedCounter";
+import { PaymentMethodPicker } from "@/components/shop/PaymentMethodPicker";
+import { PromoInput, type AppliedPromo } from "@/components/shop/PromoInput";
+import { OrderConfirmation, type ConfirmationData } from "@/components/shop/OrderConfirmation";
+import { PaymentLogo } from "@/components/shop/PaymentLogo";
 
 type Package = {
   id: string;
