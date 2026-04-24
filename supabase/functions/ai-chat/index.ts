@@ -268,7 +268,7 @@ async function handleGenerateStream(
       const safeClose = () => {
         if (__closed) return;
         __closed = true;
-        try { safeClose(); } catch (_e) { /* already closed */ }
+        try { controller.close(); } catch (_e) { /* already closed */ }
       };
       let supabaseCtx = supabaseCtxIn;
       let sqlReport = "";
