@@ -248,13 +248,21 @@ REPLACEMENT:
 
 Do NOT add any explanation before or after.`;
 
-  const r = await callGateway(deps.apiKey, {
-    model,
-    messages: [
-      { role: "system", content: sys },
-      { role: "user", content: `Output the patch in the required format.` },
-    ],
-  });
+  let r: Response;
+  try {
+    r = await callGateway(deps.apiKey, {
+      model,
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: `Output the patch in the required format.` },
+      ],
+      // Patches are small — fail fast if the model hangs.
+      __stallTimeoutMs: 30_000,
+    });
+  } catch (e) {
+    if (e instanceof GatewayStallError) return null;
+    throw e;
+  }
   if (!r.ok) return null;
   const data = await r.json();
   const raw = data.choices?.[0]?.message?.content || "";
