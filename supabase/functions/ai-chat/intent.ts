@@ -20,12 +20,28 @@ export function extractMentionedPaths(userMessage: string, existingPaths: string
 }
 
 export function looksLikeTargetedFix(userMessage: string): boolean {
-  // In EDIT mode with existing files, we ALWAYS want targeted/surgical edits —
-  // never re-plan the whole app. The only exception is when the user explicitly
-  // asks for a full rebuild / rewrite / scrap-and-restart. Detect those and
-  // return false; otherwise default to true.
+  // Targeted-fix mode is restricted to surgical edits on EXISTING files only.
+  // It must NEVER trigger when the user is asking to add a new page, screen,
+  // feature, or section — those need normal planning so new files can be created.
+  //
+  // Rule of thumb:
+  //   • Full rebuild keywords  → false (let normal planner run a full rebuild)
+  //   • Add/implement/new keywords → false (let planner add new files)
+  //   • Otherwise (fix/change/update/style tweak/bug) → true (surgical patch)
+
   const fullRebuild = /\b(rebuild|recreate|start over|from scratch|scrap|redo everything|new app|brand new|wipe|delete everything|reset (?:the )?app|abar (?:notun|new) (?:kore|theke)|notun kore (?:banao|baniye|build|toiri)|scratch theke|sob mucche|sob delete)\b/i.test(userMessage);
   if (fullRebuild) return false;
+
+  // English: "add X", "create X", "implement X", "build X", "new X page/screen/feature/section/component"
+  // Bangla/Banglish: "X add koro", "X banao", "X toiri koro", "X implement koro", "notun X", "ekta X"
+  const addsNewSurface = /\b(add|create|implement|build|introduce|include|make)\s+(?:a |an |the |new |another |full |complete )*[\w-]+\s*(?:page|screen|view|section|tab|feature|component|module|dialog|modal|sheet|drawer)\b/i.test(userMessage)
+    || /\b(?:new|another|extra|additional)\s+[\w-]+\s*(?:page|screen|view|section|tab|feature|component)\b/i.test(userMessage)
+    || /\b(?:page|screen|view|section|tab|feature|component|module)\s+(?:full(?:y)?\s+)?(?:add|implement|create|build|banao|toiri|koro)\b/i.test(userMessage)
+    || /\b(?:full(?:y)?\s+)?implement\s+(?:koro|kor|hobe)\b/i.test(userMessage)
+    || /\b(notun|new)\s+(?:ekta\s+)?[\w-]+\s*(?:page|screen|feature|section|tab|component|add|banao|toiri|implement)/i.test(userMessage)
+    || /\b[\w-]+\s+(?:page|screen|section|tab|feature|component)\s+(?:add|banao|toiri|implement|full)/i.test(userMessage);
+  if (addsNewSurface) return false;
+
   return true;
 }
 
