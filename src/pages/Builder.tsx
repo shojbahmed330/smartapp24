@@ -588,15 +588,18 @@ const Builder = () => {
         const latestSnapshot = mergeProjectSnapshot(projectRef.current ?? workingProject, newFiles) ?? workingProject;
         const hasProgress = latestSnapshot.files.length > 0;
         if (autoContinueCount < 5 && navigator.onLine) {
-          (window as any).__autoContinueCount = autoContinueCount + 1;
-          toast.info(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
+          const nextAttempt = autoContinueCount + 1;
+          (window as any).__autoContinueCount = nextAttempt;
+          const baseIntent = lastBuildIntentRef.current || text;
+          const serverPrompt = hasProgress
+            ? buildAutoResumePrompt(text, statusLog, latestSnapshot, newFiles, lastBuildIntentRef.current)
+            : text;
+          const displayText = hasProgress
+            ? buildResumeMarker(nextAttempt, 5, baseIntent)
+            : text;
+          toast.info(`🔁 Auto-resuming (attempt ${nextAttempt}/5)…`);
           setTimeout(
-            () =>
-              handleSend(
-                hasProgress
-                  ? buildAutoResumePrompt(text, statusLog, latestSnapshot, newFiles, lastBuildIntentRef.current)
-                  : text,
-              ),
+            () => handleSend(text, { serverPrompt, displayText }),
             1500,
           );
         } else {
