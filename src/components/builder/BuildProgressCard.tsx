@@ -100,6 +100,21 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
     return { files: filesWritten.size, fixes, warnings, errors };
   }, [events]);
 
+  const { groups, orphans } = useMemo(() => groupByFile(events), [events]);
+  // While running, the most recently touched file is treated as "in-flight"
+  // so its spinner stays alive even between its file/fix events.
+  const inFlightPath = useMemo(() => {
+    if (!isRunning) return null;
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i].path) return events[i].path!;
+    }
+    return null;
+  }, [events, isRunning]);
+
+  const totalFiles = groups.length;
+  const doneFiles = groups.filter((g) => g.status === "ok").length;
+  const allDone = !isRunning && totalFiles > 0 && doneFiles === totalFiles && stats.errors === 0;
+
   const [, force] = useState(0);
   useEffect(() => {
     if (!isRunning || !startedAt) return;
