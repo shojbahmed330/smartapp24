@@ -21,6 +21,31 @@ const CLAUDE_ATTEMPT = 3; // Last attempt switches to Claude Layer-2.
 
 type Culprit = { path: string | null; line: number | null; column: number | null };
 
+// Best-effort: persist the (error, fix) pair so future AI generations can see
+// the project's recent failures and avoid repeating them. Errors are silent —
+// the heal pipeline must keep working even if logging fails (e.g. RPC missing).
+async function recordErrorHistory(args: {
+  projectId: string;
+  filePath: string;
+  errorMessage: string;
+  errorStack: string;
+  fixSummary: string;
+  fixKind: string;
+}): Promise<void> {
+  try {
+    await supabase.rpc("record_project_error", {
+      _project_id: args.projectId,
+      _file_path: args.filePath ?? "",
+      _error_message: args.errorMessage ?? "",
+      _error_stack: args.errorStack ?? "",
+      _fix_summary: args.fixSummary ?? "",
+      _fix_kind: args.fixKind ?? "auto-heal",
+    });
+  } catch (err) {
+    console.warn("[heal] record_project_error failed:", err);
+  }
+}
+
 export function extractCulprit(text: string, files: ProjectFile[]): Culprit {
   if (!text) return { path: null, line: null, column: null };
   const paths = files.map((f) => f.path);
