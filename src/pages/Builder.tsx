@@ -156,14 +156,21 @@ const Builder = () => {
   }, [id, user, navigate]);
 
   // ─── Auto-prompt from navigation state ───
+  // Wait until the project is fully loaded AND projectRef is in sync before firing.
+  // Capture the prompt locally so a re-render that nukes location.state can't lose it.
   useEffect(() => {
     const state = location.state as { autoPrompt?: string } | null;
-    if (!state?.autoPrompt || !project || autoPromptFiredRef.current || project.messages.length > 0) return;
+    const prompt = state?.autoPrompt;
+    if (!prompt || !project || autoPromptFiredRef.current || project.messages.length > 0) return;
+    // Ensure the ref is synced with the latest project before handleSend reads it.
+    if (projectRef.current?.id !== project.id) return;
     autoPromptFiredRef.current = true;
-    navigate(location.pathname, { replace: true, state: null });
-    setTimeout(() => {
-      handleSend(state.autoPrompt!);
-    }, 50);
+    // Fire the build first, THEN clear the navigation state — otherwise the
+    // re-render from navigate() can race with handleSend's project snapshot
+    // and the very first send silently no-ops.
+    handleSend(prompt).finally(() => {
+      navigate(location.pathname, { replace: true, state: null });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, location.state, navigate, project]);
 
