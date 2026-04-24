@@ -992,8 +992,10 @@ RULES:
           const fix = autoFix(f.path, content);
           if (fix.fixes.length > 0) {
             content = fix.content;
+            // Internal noise — keep available for "Show details" but hidden by default.
             send({
-              type: "status",
+              type: "debug",
+              path: f.path,
               message: `🧹 Auto-fixed ${f.path.split("/").pop()}: ${fix.fixes.join("; ")}.`,
             });
           }
@@ -1006,7 +1008,8 @@ RULES:
           if (lfx.fixes.length > 0) {
             content = lfx.content;
             send({
-              type: "status",
+              type: "debug",
+              path: f.path,
               message: `🛠️ Local fix ${f.path.split("/").pop()}: ${lfx.fixes.join("; ")}.`,
             });
           }
@@ -1019,7 +1022,8 @@ RULES:
           if (semFix.fixes.length > 0) {
             content = semFix.content;
             send({
-              type: "status",
+              type: "debug",
+              path: f.path,
               message: `🛡️ Semantic fix ${f.path.split("/").pop()}: ${semFix.fixes.slice(0, 3).join("; ")}${semFix.fixes.length > 3 ? ` (+${semFix.fixes.length - 3} more)` : ""}.`,
             });
           }
