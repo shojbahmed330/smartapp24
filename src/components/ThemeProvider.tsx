@@ -10,8 +10,8 @@ import type { ComponentProps } from "react";
 export const ThemeProvider = (props: ComponentProps<typeof NextThemesProvider>) => (
   <NextThemesProvider
     attribute="class"
-    defaultTheme="system"
-    enableSystem
+    defaultTheme="dark"
+    enableSystem={false}
     storageKey="oneclick-theme"
     disableTransitionOnChange={false}
     {...props}
