@@ -1521,6 +1521,75 @@ RULES:
         }
         // ═══ END API CONTRACT VALIDATOR ═══
 
+        // ═══ PROP CONTRACT VALIDATOR ═══
+        // Catches the silent-crash bug where component A passes <Card user={u} /> with
+        // { name } but Card destructures `user.fullName` → runtime error at render.
+        // Cross-file AST scan: extract each exported component's prop type, compare
+        // against every JSX usage. Missing required props OR unknown prop names are
+        // flagged. ONE targeted rewrite of the worst-offending caller per pass.
+        if (!FREEDOM_MODE && mode === "generate" && writtenFiles.length >= 2) {
+          const filesForProp = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
+          let propIssues = validatePropContracts(filesForProp);
+          let propErrs = propIssues.filter((i) => i.severity === "error");
+
+          if (propErrs.length === 0) {
+            send({ type: "status", message: `🧩 Prop contract check passed — all components receive the props they declare.` });
+          } else {
+            const target = pickPropFixTarget(propIssues);
+            send({
+              type: "status",
+              message: `🧩 Prop contract MISMATCH (${propErrs.length} error${propErrs.length === 1 ? "" : "s"}) — components may crash at render. Auto-fixing ${target?.split("/").pop() ?? "caller file"}...`,
+            });
+
+            if (target) {
+              const targetIdx = writtenFiles.findIndex((w) => w.path === target);
+              const purposeFromPlan = (fileList as any[]).find((x) => x.path === target)?.purpose ?? "Component caller";
+              const targetIssues = propIssues.filter((i) => i.file === target);
+
+              try {
+                const guidance = `\nPROP CONTRACT MISMATCH DETECTED — your previous version passes wrong props to imported components, OR omits required props. This causes runtime crashes (cannot read property 'X' of undefined) when the child destructures the missing field.\n\n${renderPropContractIssuesForPrompt(targetIssues)}\n\nFIX RULES:\n- For every flagged usage, OPEN the imported component's file in your mind and check its EXACT prop list and field names. Match them precisely.\n- Provide ALL required props. Use the EXACT field names the child expects (e.g. if Card expects \`user.fullName\`, do NOT pass \`user.name\`).\n- Remove typo'd / extra props that the child doesn't accept.\n- Do NOT change the child component's prop type — fix the CALLER to match.\n- Return the COMPLETE fixed file. Keep all UI/styling intact.`;
+                const fresh = await writeFullFile(
+                  { path: target, purpose: purposeFromPlan },
+                  guidance,
+                  REPAIR_MODEL,
+                  "",
+                );
+                if (fresh && fresh.trim().length > 20) {
+                  const ferr = validateCode(target, fresh);
+                  if (!ferr) {
+                    if (targetIdx >= 0) (writtenFiles[targetIdx] as any) = { path: target, content: fresh, isFallback: false };
+                    send({ type: "file", path: target, content: fresh });
+                    const filesForProp2 = writtenFiles.map((w: any) => ({ path: w.path, content: w.content }));
+                    propIssues = validatePropContracts(filesForProp2);
+                    propErrs = propIssues.filter((i) => i.severity === "error");
+                    if (propErrs.length === 0) {
+                      send({ type: "status", message: `🧩 Prop contract now matches ✓` });
+                    } else {
+                      send({
+                        type: "status",
+                        message: `🧩 Prop contract still has ${propErrs.length} mismatch${propErrs.length === 1 ? "" : "es"} — first: ${propErrs[0].message}`,
+                      });
+                    }
+                  } else {
+                    send({
+                      type: "status",
+                      message: `🧩 Prop contract auto-fix produced syntax error — keeping previous version.`,
+                    });
+                  }
+                }
+              } catch (e: any) {
+                if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
+                  send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
+                  controller.close();
+                  return;
+                }
+                send({ type: "status", message: `🧩 Prop contract auto-fix failed (${e.message ?? "unknown"}) — proceeding.` });
+              }
+            }
+          }
+        }
+        // ═══ END PROP CONTRACT VALIDATOR ═══
+
         send({
           type: "done",
           summary: (() => {
