@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Loader2,
   Sparkles,
   AlertTriangle,
@@ -10,9 +11,40 @@ import {
   FileCode2,
   Wrench,
   Hammer,
+  Circle,
 } from "lucide-react";
 import type { BuildEvent } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+// Per-file aggregation. Each file gets its own collapsible card.
+type FileGroup = {
+  path: string;
+  events: BuildEvent[];
+  status: "running" | "ok" | "warn" | "error";
+  lastAt: number;
+};
+
+function groupByFile(events: BuildEvent[]): { groups: FileGroup[]; orphans: BuildEvent[] } {
+  const map = new Map<string, FileGroup>();
+  const orphans: BuildEvent[] = [];
+  for (const e of events) {
+    if (!e.path) {
+      orphans.push(e);
+      continue;
+    }
+    const g = map.get(e.path) ?? { path: e.path, events: [], status: "running" as const, lastAt: e.at };
+    g.events.push(e);
+    g.lastAt = Math.max(g.lastAt, e.at);
+    // Severity precedence: error > warn > running(fix) > ok(file)
+    if (e.kind === "error") g.status = "error";
+    else if (e.kind === "warn" && g.status !== "error") g.status = "warn";
+    else if (e.kind === "fix" && g.status === "ok") g.status = "running";
+    else if (e.kind === "file" && g.status === "running") g.status = "ok";
+    else if (e.kind === "file" && g.status !== "error" && g.status !== "warn") g.status = "ok";
+    map.set(e.path, g);
+  }
+  return { groups: Array.from(map.values()).sort((a, b) => a.lastAt - b.lastAt), orphans };
+}
 
 type Props = {
   events: BuildEvent[];
