@@ -43,12 +43,18 @@ export async function callAI(
 }
 
 // Streaming call for generate/edit modes — emits events as files are written.
+// Auto-resumes on premature disconnects (edge function timeout, network blip)
+// up to MAX_AUTO_RESUMES times, so the user doesn't have to type "continue"
+// when the SSE stream dies mid-generation.
+const MAX_AUTO_RESUMES = 2;
+
 export async function streamAI(
   mode: "generate" | "edit",
   userMessage: string,
   context: { plan?: ProjectPlan | null; files?: ProjectFile[]; projectId?: string | null },
   onEvent: (e: StreamEvent) => void,
   signal?: AbortSignal,
+  _resumeAttempt = 0,
 ): Promise<void> {
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-chat`;
   const { data: sess } = await supabase.auth.getSession();
@@ -82,19 +88,24 @@ export async function streamAI(
   let buffer = "";
   let sawDone = false;
   let sawAnyEvent = false;
+  // Track newly written files during THIS attempt so an auto-resume can include
+  // them in `files` context — preventing the resumed run from re-writing them.
+  const newlyWrittenFiles: ProjectFile[] = [];
 
-  // Stream sequencing: server emits a `seq` on every event. Under load (HTTP/2
-  // multiplexing, retries, proxies) frames can arrive out of order. We buffer
-  // any event whose seq > nextExpected and flush in order. This eliminates
-  // rare "stuck loading" bugs where a `done` arrived before its preceding `file`.
   let nextSeq = 0;
   const pending = new Map<number, StreamEvent>();
+  // Suppress the user-visible "connection dropped — type continue" message when
+  // we're about to auto-resume. The auto-resume will surface its own status.
+  let suppressFinalError = false;
   const flushPending = () => {
     while (pending.has(nextSeq)) {
       const ev = pending.get(nextSeq)!;
       pending.delete(nextSeq);
       nextSeq++;
       if (ev.type === "done" || ev.type === "error") sawDone = true;
+      if (ev.type === "file") {
+        newlyWrittenFiles.push({ path: ev.path, content: ev.content } as ProjectFile);
+      }
       onEvent(ev);
     }
   };
@@ -104,14 +115,53 @@ export async function streamAI(
     const { seq: _s, ...event } = raw as any;
     const ev = event as StreamEvent;
     if (seq === null) {
-      // Legacy server (no seq) — pass straight through.
       if (ev.type === "done" || ev.type === "error") sawDone = true;
+      if (ev.type === "file") {
+        newlyWrittenFiles.push({ path: ev.path, content: ev.content } as ProjectFile);
+      }
       onEvent(ev);
       return;
     }
-    if (seq < nextSeq) return; // duplicate, drop
+    if (seq < nextSeq) return;
     pending.set(seq, ev);
     flushPending();
+  };
+
+  const tryAutoResume = async (reason: string): Promise<boolean> => {
+    if (sawDone) return false;
+    if (signal?.aborted) return false;
+    if (_resumeAttempt >= MAX_AUTO_RESUMES) return false;
+    if (!sawAnyEvent && _resumeAttempt === 0) return false; // never started — let the error bubble
+    suppressFinalError = true;
+    onEvent({
+      type: "status",
+      message: `🔄 Connection ${reason} — auto-resuming (attempt ${_resumeAttempt + 1}/${MAX_AUTO_RESUMES})…`,
+    });
+    // Merge any files we just wrote into the context so the resumed run sees
+    // them as "already done" and skips re-planning them.
+    const mergedFiles = [
+      ...(context.files ?? []),
+      ...newlyWrittenFiles.filter(
+        (nf) => !(context.files ?? []).some((f) => f.path === nf.path),
+      ),
+    ];
+    try {
+      await streamAI(
+        mode,
+        "continue",
+        { ...context, files: mergedFiles },
+        onEvent,
+        signal,
+        _resumeAttempt + 1,
+      );
+      return true;
+    } catch (e: any) {
+      onEvent({
+        type: "error",
+        message: `Auto-resume failed: ${e?.message || "unknown error"}. Type 'continue' to retry manually.`,
+      });
+      return true;
+    }
   };
 
   try {
@@ -131,14 +181,11 @@ export async function streamAI(
         try {
           dispatch(JSON.parse(json));
         } catch {
-          // partial JSON — put back
           buffer = line + "\n" + buffer;
           break;
         }
       }
     }
-    // Stream closed cleanly. If pending events remain past a small grace window,
-    // flush them in seq order anyway so the UI doesn't hang on a missed seq.
     if (pending.size > 0) {
       const sorted = [...pending.entries()].sort((a, b) => a[0] - b[0]);
       for (const [, ev] of sorted) {
@@ -148,9 +195,9 @@ export async function streamAI(
       pending.clear();
     }
   } catch (err: any) {
-    // Network drop mid-stream. If we already received "done"/"error" this is
-    // benign; otherwise surface it so the UI can offer a clean retry.
     if (!sawDone) {
+      const resumed = await tryAutoResume("dropped");
+      if (resumed) return;
       onEvent({
         type: "error",
         message: sawAnyEvent
@@ -161,9 +208,9 @@ export async function streamAI(
     return;
   }
 
-  // Stream ended cleanly but server never sent a terminal event — likely a
-  // premature WebSocket close on the edge function side.
   if (!sawDone && sawAnyEvent) {
+    const resumed = await tryAutoResume("closed early");
+    if (resumed || suppressFinalError) return;
     onEvent({
       type: "error",
       message: "Server closed the connection before finishing. Type 'continue' to resume from where it stopped.",
