@@ -55,7 +55,7 @@ TECHNICAL CONSTRAINTS (preview compatibility — do not violate)
   • lucide-react: \`import { Home, ChevronLeft, User } from 'lucide-react';\` (PascalCase named icons only).
   • react: \`import React, { useState, useEffect } from 'react';\` — never \`import { react } from 'react'\`.
   • A package name with a hyphen is ONLY valid inside the quoted string after \`from\`, never inside \`{ }\`.
-- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
+- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor. SEMICOLONS ARE MANDATORY — every statement (import, const, let, var, return, throw, expression, function call) MUST end with a semicolon. Code without semicolons will fail to compile.
 - Hooks only at component top level. Functional components only.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined ("" not undefined).
 - Split code into small components under /src/components/ and screens under /src/screens/ when it improves clarity.
@@ -71,7 +71,7 @@ Build a complete, native-feeling mobile React app for the user's exact request.
 - Allowed imports only: react, react-dom, lucide-react, framer-motion, @supabase/supabase-js (ONLY when Supabase is connected — see DATABASE RULES), and relative local imports.
 - Never use next/*, react-router*, react-native*, axios, node built-ins, image URLs, or @/ aliases.
 - Entry is /src/App.tsx with a default export. If writing /index.html, the <title> MUST match THIS app's domain (never reuse a previous app's title).
-- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
+- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor. SEMICOLONS ARE MANDATORY — every statement (import, const, let, var, return, throw, expression, function call) MUST end with a semicolon. Code without semicolons will fail to compile.
 - Hooks only at component top level. Functional components only.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined.
 `
@@ -85,7 +85,7 @@ Build a complete, native-feeling mobile React app for the user's exact request.
 - Allowed imports only: react, react-dom, lucide-react, framer-motion, @supabase/supabase-js (ONLY when Supabase is connected — see DATABASE RULES), and relative local imports.
 - Never use next/*, react-router*, react-native*, axios, node built-ins, image URLs, or @/ aliases.
 - Entry is /src/App.tsx with a default export. If writing /index.html, the <title> MUST match THIS app's domain (never reuse a previous app's title).
-- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor, semicolons.
+- Babel-safe TSX only: balanced brackets/strings/templates, closed JSX tags, className/htmlFor. SEMICOLONS ARE MANDATORY — every statement (import, const, let, var, return, throw, expression, function call) MUST end with a semicolon. Code without semicolons will fail to compile.
 - Hooks only at component top level. Functional components only.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects, controlled inputs start defined.
 - No "coming soon", no placeholder-only screens, no marketing landing page when an app/tool was requested.

@@ -270,9 +270,60 @@ export async function planFileList(opts: {
   let fileList: PlannedFile[] = [];
   try {
     fileList = JSON.parse(listCall?.function?.arguments || "{}").files || [];
-  } catch (e) {
-    console.error("file list parse error", e);
-  }
+  } catch (_e) { /* fall through */ }
+
+  // ─── Folder convention enforcement ───
+  // Models occasionally drop hooks into /src/data/ or use the wrong extension
+  // (e.g. /src/data/index.tsx alongside /src/data/index.ts). Normalize paths
+  // BEFORE any other processing so dedup can collapse the collisions.
+  const normalizePath = (rawPath: string): string => {
+    let p = rawPath.trim();
+    if (!p.startsWith("/")) p = "/" + p;
+    p = p.replace(/\/{2,}/g, "/");
+
+    const fname = p.split("/").pop() || "";
+    const base = fname.replace(/\.(tsx?|jsx?)$/, "");
+    const isHookName = /^use[A-Z0-9]/.test(base);
+    const isComponentName = /^[A-Z]/.test(base);
+    const isContextName = /(Context|Provider)$/.test(base);
+
+    // Route hooks → /src/hooks/  (never /src/data/, /src/utils/, /src/lib/)
+    if (isHookName && /\/(data|utils|lib|helpers|services)\//i.test(p)) {
+      p = `/src/hooks/${base}.ts`;
+    }
+    // Route React contexts → /src/context/
+    if (isContextName && /\/(data|utils|lib|helpers)\//i.test(p)) {
+      p = `/src/context/${base}.tsx`;
+    }
+    // PascalCase identifier in /src/data/ usually means a component misfiled.
+    if (isComponentName && /^\/src\/data\//i.test(p) && !/(types|schema|model)/i.test(base)) {
+      p = `/src/components/${base}.tsx`;
+    }
+
+    // Extension correction:
+    //   • Files that contain JSX (components/screens/App) → .tsx
+    //   • Hooks, data, utils, types → .ts (never .tsx)
+    //   • Anything in /data/, /types/, /utils/, /lib/ → .ts
+    const looksLikeJsxLocation = /\/(components|screens|pages)\//i.test(p) || /\/App$|\/App\.[jt]sx?$/.test(p);
+    const looksLikeTsLocation = /\/(data|hooks|utils|lib|types|helpers|services|context)\//i.test(p);
+    if (looksLikeJsxLocation && /\.(ts|js)$/.test(p) && !/\.tsx?$/.test(p.replace(/\.tsx?$/, ".tsx"))) {
+      p = p.replace(/\.(ts|js)$/, ".tsx");
+    }
+    // Hooks/utils/data must NOT be .tsx (no JSX expected) — except contexts.
+    if (
+      looksLikeTsLocation &&
+      /\.tsx$/.test(p) &&
+      !/\/context\//i.test(p) &&
+      !isContextName
+    ) {
+      p = p.replace(/\.tsx$/, ".ts");
+    }
+    return p;
+  };
+
+  fileList = fileList
+    .map((f) => ({ ...f, path: normalizePath(f.path) }))
+    .filter((f) => f.path && f.path !== "/");
 
   // ─── TARGETED FIX merging ───
   if (targetedFix) {
@@ -341,6 +392,24 @@ export async function planFileList(opts: {
   const deduped = new Map<string, PlannedFile>();
   for (const f of fileList) deduped.set(f.path, f);
   fileList = Array.from(deduped.values());
+
+  // Extension-aware dedup: if both /foo/bar.ts and /foo/bar.tsx are planned,
+  // keep only one (prefer .tsx when the location implies JSX, else .ts).
+  const byBase = new Map<string, PlannedFile>();
+  for (const f of fileList) {
+    const base = f.path.replace(/\.(tsx?|jsx?)$/, "");
+    const existing = byBase.get(base);
+    if (!existing) {
+      byBase.set(base, f);
+      continue;
+    }
+    const wantsTsx = /\/(components|screens|pages)\//i.test(f.path) || /\/App\.[jt]sx?$/.test(f.path);
+    const winner = wantsTsx
+      ? (f.path.endsWith(".tsx") ? f : existing)
+      : (f.path.endsWith(".ts") && !f.path.endsWith(".tsx") ? f : existing);
+    byBase.set(base, winner);
+  }
+  fileList = Array.from(byBase.values());
 
   if (fileList.length === 0) {
     send({

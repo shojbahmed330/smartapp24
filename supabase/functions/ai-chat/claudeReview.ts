@@ -19,7 +19,7 @@ Rules for the fix:
 - Named imports must be valid JS identifiers. NEVER write { framer-motion }. Correct: { motion } from 'framer-motion'.
 - lucide-react icons must be PascalCase named imports.
 - Functional components only. Hooks at top level only.
-- Balanced brackets, closed JSX tags, className/htmlFor, semicolons.
+- Balanced brackets, closed JSX tags, className/htmlFor. SEMICOLONS ARE MANDATORY at the end of every statement.
 - Default-export the main component when the file is /src/App.tsx or /src/screens/* or /src/components/*.
 - Guard runtime data: arrays default to [], optional chaining for uncertain objects.
 
