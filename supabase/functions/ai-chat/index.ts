@@ -2947,12 +2947,19 @@ serve(async (req) => {
     if (!OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY not configured");
 
     const authHeader = req.headers.get("Authorization");
-    const supabaseCtx = await buildSupabaseContext(projectId ?? null, authHeader);
+    const [supabaseCtx, errorHistoryCtx] = await Promise.all([
+      buildSupabaseContext(projectId ?? null, authHeader),
+      buildErrorHistoryContext(projectId ?? null, authHeader),
+    ]);
+    // Append error-memory block to the supabase context — both prompts already
+    // splice supabaseCtx into the system message verbatim, so this piggybacks
+    // without needing to thread a new parameter through every call site.
+    const fullCtx = supabaseCtx + (errorHistoryCtx || "");
 
     if (mode === "generate" || mode === "edit") {
-      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY, supabaseCtx, projectId ?? null, authHeader);
+      return handleGenerateStream(mode, userMessage, plan, files || [], OPENROUTER_API_KEY, fullCtx, projectId ?? null, authHeader);
     }
-    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY, supabaseCtx, projectId ?? null, authHeader);
+    return handlePlanOrChat(mode, userMessage, OPENROUTER_API_KEY, fullCtx, projectId ?? null, authHeader);
   } catch (e) {
     console.error("ai-chat error:", e);
     return jsonError(500, e instanceof Error ? e.message : "Unknown error");
