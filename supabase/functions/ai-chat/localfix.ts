@@ -514,5 +514,14 @@ export function localSyntaxFix(path: string, content: string): LocalFixResult {
     }
   }
 
+  // React-specific semantic fixes (only run when file parses).
+  if (res.ok) {
+    const r = fixCommonReactMistakes(working);
+    if (r.fixes.length > 0) {
+      working = r.content;
+      for (const f of r.fixes) fixes.push(f);
+    }
+  }
+
   return { content: working, fixes, parsed: res.ok };
 }
