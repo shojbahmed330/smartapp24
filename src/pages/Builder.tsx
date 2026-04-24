@@ -203,6 +203,24 @@ const Builder = () => {
     onClaudeHealed: handleClaudeHealed,
   });
 
+  // ─── File CRUD (separate hook) ───
+  const {
+    fileDialog,
+    setFileDialog,
+    handleFileChange,
+    handleFileAction,
+    applyFileOp,
+  } = useBuilderFileOps({
+    project,
+    setProject,
+    activePath,
+    setActivePath,
+    onAfterCreate: () => {
+      if (isMobile) setMobileView("code");
+      else setRightView("code");
+    },
+  });
+
   // ─── Chat mode (no file edits) ───
   const handleChat = async (text: string) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
