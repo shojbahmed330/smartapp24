@@ -304,6 +304,37 @@ export const ChatPanel = ({
         )}
       </AnimatePresence>
 
+      {/* Resume banner — appears when generation was interrupted mid-build.
+          Sends a structured "continue" prompt instead of forcing the user to
+          re-type their original request. */}
+      <AnimatePresence>
+        {buildInterrupted && onResumeBuild && !loading && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18 }}
+            className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12.5px] text-foreground"
+            role="status"
+          >
+            <RotateCcw className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="flex-1 truncate">
+              Build was interrupted — resume from the last file.
+            </span>
+            <button
+              onClick={onResumeBuild}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30",
+                "px-2.5 py-1 font-medium min-h-[32px] transition-colors text-amber-700 dark:text-amber-300",
+              )}
+            >
+              <Sparkles className="size-3.5" />
+              Resume build
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Input */}
       <ChatInput
         value={input}
