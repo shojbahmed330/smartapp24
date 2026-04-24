@@ -1118,8 +1118,12 @@ RULES:
           // generous enough to clear several real errors before falling back to
           // a full rewrite. Increased per user feedback: previously 4 patches +
           // 3 rewrites was too tight for files with many cascading issues.
-          const MAX_PATCH = 8;
-          const MAX_REWRITE = 5;
+          // (perf) Reduced from 8→3 patches and 5→3 rewrites. Repeated patch
+          // attempts on the same file rarely succeed past 3 — escalate fast to
+          // a fresh full rewrite or skip the file. This keeps the edge function
+          // well under its execution-time budget and prevents stream timeouts.
+          const MAX_PATCH = 3;
+          const MAX_REWRITE = 3;
           // Track which lines we've already tried to patch — if we keep landing
           // on the SAME line after a "fix", the patch isn't making progress and
           // we should jump to a rewrite instead of burning more patch attempts.
