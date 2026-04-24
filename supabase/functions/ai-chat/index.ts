@@ -7,7 +7,7 @@
 //   { type: "error", message }  — error
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { detectBlueprint as detectBlueprint_real, listBlueprintNames as listBlueprintNames_real, GENERIC_BLUEPRINT as GENERIC_BLUEPRINT_real } from "./blueprints.ts";
-import { validateCode as validateCode_real, type ValidationError } from "./validator.ts";
+import { validateCode as validateCode_real, validateImports as validateImports_real, type ValidationError } from "./validator.ts";
 import { autoFix as autoFix_real } from "./autofix.ts";
 import { localSyntaxFix as localSyntaxFix_real } from "./localfix.ts";
 import { lightTypeCheck as lightTypeCheck_real } from "./typecheck.ts";
@@ -103,6 +103,8 @@ const listBlueprintNames = () => (RAW_MODE ? "" : listBlueprintNames_real());
 const GENERIC_BLUEPRINT = RAW_MODE ? "" : GENERIC_BLUEPRINT_real;
 const validateCode = (...args: Parameters<typeof validateCode_real>): ValidationError | null =>
   RAW_MODE ? null : validateCode_real(...args);
+const validateImports = (...args: Parameters<typeof validateImports_real>): ValidationError | null =>
+  RAW_MODE ? null : validateImports_real(...args);
 const autoFix = (path: string, content: string) =>
   RAW_MODE ? { content, fixes: [] as string[] } : autoFix_real(path, content);
 const localSyntaxFix = (path: string, content: string) =>
@@ -1036,10 +1038,21 @@ RULES:
             }
           }
 
-          // Simplified validation: only Babel parse. Import/type/smoke errors
-          // surface at runtime (caught by the preview's auto-heal pipeline).
-          const runValidation = (c: string): ValidationError | null =>
-            validateCode(f.path, c);
+          // Validation: Babel parse + import resolution + named-export check.
+          // The named-export check needs siblings' source so it can verify
+          // `import { Foo } from './bar'` actually finds `Foo` in `bar`.
+          const buildContentMap = (currentDraft: string): Map<string, string> => {
+            const m = new Map<string, string>();
+            for (const ef of files || []) m.set(ef.path, ef.content);
+            for (const wf of writtenFiles) m.set(wf.path, wf.content);
+            m.set(f.path, currentDraft);
+            return m;
+          };
+          const runValidation = (c: string): ValidationError | null => {
+            const syn = validateCode(f.path, c);
+            if (syn) return syn;
+            return validateImports(f.path, c, allPathsArr(), buildContentMap(c));
+          };
 
           let err = runValidation(content);
           let patchAttempts = 0;

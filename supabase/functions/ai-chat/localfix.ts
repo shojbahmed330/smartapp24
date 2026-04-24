@@ -264,6 +264,191 @@ function wrapAdjacentJsxReturn(content: string, errLine: number, errMessage = ""
   return { content: wrapped.join("\n"), changed: true };
 }
 
+// ─── Fix 8: common React mistakes (AST-based, parse-required) ─────────────────
+// Runs ONLY when the file already parses (these are semantic, not syntactic).
+//   8a) Missing `key={…}` on JSX elements returned from `.map(...)` callbacks.
+//       We use the iteration variable's first sensible field (`.id` / `.key`),
+//       falling back to the iteration index. Conservative: skips when the
+//       returned root already has `key`, or when the .map callback returns a
+//       non-JSX value.
+//   8b) `useState(call())` → `useState(() => call())` lazy initializer.
+//       Only triggers for an OBVIOUS expensive call: an Identifier-callee with
+//       0–N args (e.g. `loadFromLocalStorage()`, `JSON.parse(raw)`,
+//       `computeInitial()`). Skips literals, member-call patterns like
+//       `localStorage.getItem(...)` are also wrapped (cheap to wrap, big
+//       win when storage isn't available on first paint).
+//
+// Both fixes do a "best-effort" textual splice driven by AST locations. If we
+// can't safely splice, we leave the source alone and surface nothing — the
+// downstream Claude pass can still rewrite the file.
+function fixCommonReactMistakes(content: string): { content: string; fixes: string[] } {
+  const fixes: string[] = [];
+  // Quick reject: only run on files that look like React.
+  if (!/\b(useState|\.map\s*\()/.test(content)) {
+    return { content, fixes };
+  }
+
+  let ast: any;
+  try {
+    ast = parser.parse(content, {
+      sourceType: "module",
+      allowImportExportEverywhere: true,
+      allowReturnOutsideFunction: true,
+      errorRecovery: false,
+      plugins: PARSER_PLUGINS,
+      // We need start/end offsets to splice cleanly.
+      ranges: true,
+    });
+  } catch {
+    return { content, fixes };
+  }
+
+  // Walk collected edits as { start, end, replacement } so we can apply them
+  // in reverse order without offset drift.
+  type Edit = { start: number; end: number; replacement: string; label: string };
+  const edits: Edit[] = [];
+
+  const walk = (node: any, parent: any | null) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child, parent);
+      return;
+    }
+    if (typeof node.type !== "string") return;
+
+    // ── 8a: missing-key on .map(...)
+    if (
+      node.type === "CallExpression" &&
+      node.callee?.type === "MemberExpression" &&
+      node.callee.property?.name === "map" &&
+      Array.isArray(node.arguments) &&
+      node.arguments.length >= 1
+    ) {
+      const cb = node.arguments[0];
+      if (
+        cb &&
+        (cb.type === "ArrowFunctionExpression" || cb.type === "FunctionExpression") &&
+        Array.isArray(cb.params) &&
+        cb.params.length >= 1
+      ) {
+        const itemParam = cb.params[0];
+        const indexParam = cb.params[1];
+        const itemName = itemParam?.type === "Identifier" ? itemParam.name : null;
+        const indexName = indexParam?.type === "Identifier" ? indexParam.name : null;
+
+        // Find the JSX root that the callback returns.
+        let returned: any = null;
+        if (cb.body?.type === "JSXElement" || cb.body?.type === "JSXFragment") {
+          returned = cb.body;
+        } else if (cb.body?.type === "BlockStatement") {
+          for (const stmt of cb.body.body || []) {
+            if (
+              stmt.type === "ReturnStatement" &&
+              (stmt.argument?.type === "JSXElement" || stmt.argument?.type === "JSXFragment")
+            ) {
+              returned = stmt.argument;
+              break;
+            }
+          }
+        }
+
+        if (returned && returned.type === "JSXElement" && returned.openingElement) {
+          const opening = returned.openingElement;
+          const attrs: any[] = opening.attributes || [];
+          const hasKey = attrs.some(
+            (a) => a.type === "JSXAttribute" && a.name?.name === "key",
+          );
+          // Spread props could contain key — be safe and skip those.
+          const hasSpread = attrs.some((a) => a.type === "JSXSpreadAttribute");
+          if (!hasKey && !hasSpread && opening.range) {
+            // Build the key expression. Prefer item.id, then item.key, then index.
+            const keyExpr = itemName
+              ? `${itemName}?.id ?? ${itemName}?.key ?? ${indexName ?? "undefined"}`
+              : indexName ?? null;
+            if (keyExpr) {
+              // Splice ` key={…}` just before the closing `>` (or `/>`).
+              const [, openEnd] = opening.range as [number, number];
+              // The opening element's range ends AT the `>`/`/>`. We need to
+              // insert before it. Find the last `>` in that range.
+              const openSrc = content.slice(opening.range[0], openEnd);
+              const lastGt = openSrc.lastIndexOf(">");
+              if (lastGt > 0) {
+                const isSelfClose = openSrc[lastGt - 1] === "/";
+                const insertOffset = opening.range[0] + (isSelfClose ? lastGt - 1 : lastGt);
+                edits.push({
+                  start: insertOffset,
+                  end: insertOffset,
+                  replacement: ` key={${keyExpr}}`,
+                  label: "added missing key prop in .map(...)",
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // ── 8b: useState(call()) → useState(() => call())
+    if (
+      node.type === "CallExpression" &&
+      ((node.callee?.type === "Identifier" && node.callee.name === "useState") ||
+        (node.callee?.type === "MemberExpression" &&
+          node.callee.property?.name === "useState"))
+    ) {
+      const arg = node.arguments?.[0];
+      if (arg && arg.type === "CallExpression" && arg.range) {
+        // Skip already-lazy patterns: useState(() => …) or useState(fnRef).
+        // Skip very cheap calls where wrapping is wasted: Number(…), String(…),
+        // Boolean(…), Array(…), Object(…).
+        const calleeName =
+          arg.callee?.type === "Identifier"
+            ? arg.callee.name
+            : arg.callee?.type === "MemberExpression"
+              ? arg.callee.property?.name
+              : null;
+        const cheap = new Set(["Number", "String", "Boolean", "Array", "Object", "Symbol"]);
+        if (!calleeName || !cheap.has(calleeName)) {
+          const [s, e] = arg.range as [number, number];
+          edits.push({
+            start: s,
+            end: e,
+            replacement: `() => ${content.slice(s, e)}`,
+            label: "wrapped useState initializer in lazy callback",
+          });
+        }
+      }
+    }
+
+    for (const k of Object.keys(node)) {
+      if (k === "loc" || k === "range" || k === "start" || k === "end" || k === "type") continue;
+      walk(node[k], node);
+    }
+  };
+
+  walk(ast.program ?? ast, null);
+
+  if (edits.length === 0) return { content, fixes };
+
+  // Apply in reverse order to keep offsets valid.
+  edits.sort((a, b) => b.start - a.start);
+  let out = content;
+  const labelCounts = new Map<string, number>();
+  for (const ed of edits) {
+    out = out.slice(0, ed.start) + ed.replacement + out.slice(ed.end);
+    labelCounts.set(ed.label, (labelCounts.get(ed.label) ?? 0) + 1);
+  }
+
+  // Verify the edited file still parses; if not, throw the edits away.
+  if (!tryParse(out).ok) {
+    return { content, fixes };
+  }
+
+  for (const [label, n] of labelCounts) {
+    fixes.push(n > 1 ? `${label} (×${n})` : label);
+  }
+  return { content: out, fixes };
+}
+
 // ─── Public entry ─────────────────────────────────────────────────────────────
 export function localSyntaxFix(path: string, content: string): LocalFixResult {
   const fixes: string[] = [];
@@ -326,6 +511,15 @@ export function localSyntaxFix(path: string, content: string): LocalFixResult {
     if (d1.changed) {
       const att = applyIfImproves(working, d1.content, res);
       if (att.improved) { working = att.content; res = att.res; fixes.push("appended missing default export"); }
+    }
+  }
+
+  // React-specific semantic fixes (only run when file parses).
+  if (res.ok) {
+    const r = fixCommonReactMistakes(working);
+    if (r.fixes.length > 0) {
+      working = r.content;
+      for (const f of r.fixes) fixes.push(f);
     }
   }
 
