@@ -14,7 +14,6 @@ export const ThemeProvider = (props: ComponentProps<typeof NextThemesProvider>) 
     enableSystem
     storageKey="oneclick-theme"
     disableTransitionOnChange={false}
-    value={{ light: "light", dark: "", system: "system" }}
     {...props}
   />
 );
