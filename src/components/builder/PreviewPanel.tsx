@@ -508,6 +508,19 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
             {shared ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
           </button>
           <button
+            onClick={handleVisualReview}
+            disabled={visualLoading}
+            title="Run AI visual review"
+            aria-label="Run visual review"
+            className={`p-1.5 rounded transition-colors ${
+              showVisual
+                ? "bg-primary/15 text-primary"
+                : "text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
+            } disabled:opacity-50`}
+          >
+            {visualLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+          </button>
+          <button
             onClick={() => setShowConsole((v) => !v)}
             title="Toggle console"
             aria-label="Toggle console"
