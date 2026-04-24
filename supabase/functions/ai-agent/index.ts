@@ -550,7 +550,7 @@ serve(async (req) => {
         for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
           send({ type: "iteration", n: iter + 1 });
 
-          const resp = await callLLM(conversation, LOVABLE_API_KEY, model);
+          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model);
 
           if (resp.status === 429) {
             send({
