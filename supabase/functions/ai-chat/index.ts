@@ -39,6 +39,11 @@ import {
   pickApiFixTarget,
 } from "./apiContract.ts";
 import {
+  validatePropContracts as validatePropContracts_real,
+  renderPropContractIssuesForPrompt,
+  pickPropFixTarget,
+} from "./propContract.ts";
+import {
   analyzeSemanticRisks,
   semanticAutoFix,
   renderSemanticIssuesForPrompt,
