@@ -536,71 +536,7 @@ const Builder = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastFailed]);
 
-  const handleFileChange = async (content: string) => {
-    if (!project || !activePath) return;
-    setProject({
-      ...project,
-      files: project.files.map((f) => (f.path === activePath ? { ...f, content } : f)),
-    });
-    try {
-      await updateFileContent(project.id, activePath, content);
-    } catch (e: any) {
-      toast.error(e.message);
-    }
-  };
-
-  const handleFileAction = (action: "rename" | "delete" | "copy" | "new", path: string) => {
-    if (action === "copy" && path) {
-      navigator.clipboard.writeText(path).then(() => toast.success("Path copied"));
-      return;
-    }
-    if (action === "new") {
-      // Suggest the directory of the currently active file as starting point.
-      const activeDir = activePath ? activePath.split("/").slice(0, -1).join("/") + "/" : "src/";
-      setFileDialog({ kind: "new", path: activeDir });
-      return;
-    }
-    if (action === "rename" || action === "delete") {
-      setFileDialog({ kind: action, path });
-    }
-  };
-
-  // Apply a CRUD operation against Supabase + local project state.
-  const applyFileOp = async (op: "rename" | "delete" | "create", path: string, newPath?: string) => {
-    if (!project) return;
-    if (op === "rename" && newPath) {
-      await renameFile(project.id, path, newPath);
-      setProject({
-        ...project,
-        files: project.files.map((f) =>
-          f.path === path ? { ...f, path: newPath, updatedAt: Date.now() } : f,
-        ),
-      });
-      if (activePath === path) setActivePath(newPath);
-      toast.success(`Renamed to ${newPath}`);
-    } else if (op === "delete") {
-      await deleteFile(project.id, path);
-      setProject({
-        ...project,
-        files: project.files.filter((f) => f.path !== path),
-      });
-      if (activePath === path) {
-        const next = project.files.find((f) => f.path !== path);
-        setActivePath(next?.path ?? "");
-      }
-      toast.success(`Deleted ${path}`);
-    } else if (op === "create") {
-      await createFile(project.id, path, "");
-      setProject({
-        ...project,
-        files: [...project.files, { path, content: "", updatedAt: Date.now() }],
-      });
-      setActivePath(path);
-      if (isMobile) setMobileView("code");
-      else setRightView("code");
-      toast.success(`Created ${path}`);
-    }
-  };
+  // File CRUD handlers live in `useBuilderFileOps` (see hook init above).
 
   if (!project) {
     return <WorkspaceLoader label={authLoading ? "Checking access…" : "Loading workspace…"} />;
