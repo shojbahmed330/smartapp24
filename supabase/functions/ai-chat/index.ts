@@ -251,8 +251,25 @@ async function handleGenerateStream(
       // Each event gets a monotonically increasing `seq` so the client can
       // detect drops or out-of-order delivery and reorder its buffer.
       let __seq = 0;
-      const send = (event: any) =>
-        controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
+      // (stability) Track whether the controller has been closed so we never
+      // double-close (which throws "Controller is already closed") and never
+      // enqueue into a dead stream after the client disconnects. This prevents
+      // the cascading "stream controller error" reports in the logs.
+      let __closed = false;
+      const send = (event: any) => {
+        if (__closed) return;
+        try {
+          controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
+        } catch (_e) {
+          // Client likely went away — mark closed so we stop trying.
+          __closed = true;
+        }
+      };
+      const safeClose = () => {
+        if (__closed) return;
+        __closed = true;
+        try { controller.close(); } catch (_e) { /* already closed */ }
+      };
       let supabaseCtx = supabaseCtxIn;
       let sqlReport = "";
 
