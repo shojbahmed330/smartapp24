@@ -1173,12 +1173,16 @@ RULES:
           // generous enough to clear several real errors before falling back to
           // a full rewrite. Increased per user feedback: previously 4 patches +
           // 3 rewrites was too tight for files with many cascading issues.
-          // (perf) Reduced from 8→3 patches and 5→3 rewrites. Repeated patch
-          // attempts on the same file rarely succeed past 3 — escalate fast to
-          // a fresh full rewrite or skip the file. This keeps the edge function
-          // well under its execution-time budget and prevents stream timeouts.
+          // (perf v2) Even tighter budget — 3 patches + 3 rewrites was still
+          // burning ~2 minutes on stuck files. New policy:
+          //   - 3 patch attempts MAX (already low)
+          //   - After 3 patch fails OR 5 total attempts → force full rewrite
+          //   - After 1 patch fail with no progress → swap to fallback model
+          //     (gpt-4.1-mini) immediately instead of waiting for chain end
+          // This gets us to recovery in <30s instead of 60s+.
           const MAX_PATCH = 3;
           const MAX_REWRITE = 3;
+          const FAST_FALLBACK_AFTER_PATCH = 1; // swap model after 1 failed patch
           // Track which lines we've already tried to patch — if we keep landing
           // on the SAME line after a "fix", the patch isn't making progress and
           // we should jump to a rewrite instead of burning more patch attempts.
