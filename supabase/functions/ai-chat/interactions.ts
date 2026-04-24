@@ -268,6 +268,10 @@ export function validateInteractions(path: string, content: string): Interaction
   issues.push(...checkTabBar(content, fileName));
   // App.tsx → state-driven nav check
   issues.push(...checkAppNavigation(content, path));
+  // Forms / inputs / links — apply to every JSX file
+  issues.push(...checkForms(content));
+  issues.push(...checkInputs(content));
+  issues.push(...checkLinks(content));
   // Everything else → soft dead-handler scan
   if (!TAB_BAR_NAME_RE.test(fileName) && !/App\.tsx$/.test(fileName)) {
     issues.push(...checkGenericDeadHandlers(content));
