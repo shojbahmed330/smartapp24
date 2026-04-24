@@ -34,20 +34,21 @@
     --muted: 240 6% 12%;
     --muted-foreground: 0 0% 75%;      /* up from 65% — AA on bg-muted */
 
-    /* ─── Single Bold Accent: Cyan → Violet ─────────────────────── */
-    /* One accent rules everything. Cyan is the "primary" hue;
-       violet shows up only inside gradients for added depth. */
-    --primary: 190 95% 55%;            /* electric cyan #1FD8F5      */
-    --primary-foreground: 240 10% 3.5%;
-    --primary-glow: 200 100% 65%;      /* lighter cyan for glows     */
-    --accent-violet: 265 90% 65%;      /* violet — gradient partner  */
+    /* ─── Signature Brand: Electric Violet → Cyan ────────────────── */
+    /* Violet is the brand anchor (#A855F7). Cyan accents gradients
+       and rare highlights — gives a premium, distinctive identity. */
+    --primary: 270 91% 65%;            /* electric violet #A855F7    */
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 280 100% 75%;      /* lighter violet for glows   */
+    --accent-cyan: 188 86% 53%;        /* cyan #22D3EE — gradient    */
+    --accent-violet: 270 91% 65%;      /* alias for legacy use       */
 
     /* shadcn aliases — same accent reused */
     --secondary: 240 6% 14%;
     --secondary-foreground: 0 0% 98%;
 
-    --accent: 190 95% 55%;
-    --accent-foreground: 240 10% 3.5%;
+    --accent: 270 91% 65%;
+    --accent-foreground: 0 0% 100%;
 
     --destructive: 0 75% 60%;
     --destructive-foreground: 0 0% 98%;
@@ -59,7 +60,7 @@
     --border: 0 0% 100% / 0.08;        /* default — barely visible   */
     --border-strong: 0 0% 100% / 0.14; /* hover/focus emphasis       */
     --input: 240 6% 14%;
-    --ring: 190 95% 55%;
+    --ring: 270 91% 65%;
 
     /* ─── Radii — consistent geometric scale ────────────────────── */
     --radius-xs: 0.375rem;             /* 6px  — chips, badges       */
@@ -70,18 +71,18 @@
     --radius-xl: 1.25rem;              /* 20px — featured cards      */
     --radius-2xl: 1.5rem;              /* 24px — hero panels         */
 
-    /* ─── Gradients ─────────────────────────────────────────────── */
-    --gradient-primary: linear-gradient(135deg, hsl(190 95% 55%), hsl(265 90% 65%));
-    --gradient-primary-soft: linear-gradient(135deg, hsl(190 95% 55% / 0.15), hsl(265 90% 65% / 0.15));
-    --gradient-hero: linear-gradient(135deg, hsl(190 95% 55%) 0%, hsl(220 90% 60%) 50%, hsl(265 90% 65%) 100%);
+    /* ─── Gradients (signature: violet → cyan) ──────────────────── */
+    --gradient-primary: linear-gradient(135deg, hsl(270 91% 65%), hsl(188 86% 53%));
+    --gradient-primary-soft: linear-gradient(135deg, hsl(270 91% 65% / 0.18), hsl(188 86% 53% / 0.14));
+    --gradient-hero: linear-gradient(135deg, hsl(280 95% 70%) 0%, hsl(265 90% 60%) 45%, hsl(200 95% 60%) 100%);
     --gradient-text: linear-gradient(135deg, hsl(0 0% 100%) 0%, hsl(0 0% 75%) 100%);
-    --gradient-accent-text: linear-gradient(135deg, hsl(190 95% 65%), hsl(265 90% 70%));
+    --gradient-accent-text: linear-gradient(135deg, hsl(280 100% 78%), hsl(195 95% 70%));
     --gradient-border: linear-gradient(135deg, hsl(0 0% 100% / 0.18), hsl(0 0% 100% / 0.04) 40%, hsl(0 0% 100% / 0.02));
-    --gradient-border-accent: linear-gradient(135deg, hsl(190 95% 55% / 0.6), hsl(265 90% 65% / 0.4) 50%, hsl(0 0% 100% / 0.04));
+    --gradient-border-accent: linear-gradient(135deg, hsl(270 91% 65% / 0.65), hsl(188 86% 53% / 0.4) 50%, hsl(0 0% 100% / 0.04));
     --gradient-mesh:
-      radial-gradient(at 15% 20%, hsl(190 95% 55% / 0.12) 0px, transparent 50%),
-      radial-gradient(at 85% 10%, hsl(265 90% 65% / 0.10) 0px, transparent 50%),
-      radial-gradient(at 50% 100%, hsl(220 90% 60% / 0.08) 0px, transparent 50%);
+      radial-gradient(at 15% 20%, hsl(270 91% 65% / 0.14) 0px, transparent 50%),
+      radial-gradient(at 85% 10%, hsl(188 86% 53% / 0.10) 0px, transparent 50%),
+      radial-gradient(at 50% 100%, hsl(265 85% 60% / 0.08) 0px, transparent 50%);
 
     /* ─── Glass / Blur Surfaces ─────────────────────────────────── */
     --glass-bg: hsl(240 8% 6% / 0.55);
@@ -103,9 +104,10 @@
     --shadow-2xl:
       0 8px 16px -4px hsl(0 0% 0% / 0.45),
       0 32px 80px -16px hsl(0 0% 0% / 0.7);
-    --shadow-glow: 0 0 32px hsl(190 95% 55% / 0.35);
-    --shadow-glow-lg: 0 0 60px hsl(190 95% 55% / 0.45);
-    --shadow-glow-violet: 0 0 40px hsl(265 90% 65% / 0.35);
+    --shadow-glow: 0 0 32px hsl(270 91% 65% / 0.38);
+    --shadow-glow-lg: 0 0 60px hsl(270 91% 65% / 0.5);
+    --shadow-glow-violet: 0 0 40px hsl(270 91% 65% / 0.4);
+    --shadow-glow-cyan: 0 0 40px hsl(188 86% 53% / 0.35);
     --shadow-elegant:
       0 1px 0 0 hsl(0 0% 100% / 0.04) inset,
       0 24px 64px -16px hsl(0 0% 0% / 0.8);
@@ -117,7 +119,7 @@
       0 1px 0 0 hsl(0 0% 100% / 0.06) inset,
       0 4px 8px -2px hsl(0 0% 0% / 0.45),
       0 16px 40px -12px hsl(0 0% 0% / 0.6),
-      0 0 24px hsl(190 95% 55% / 0.12);
+      0 0 24px hsl(270 91% 65% / 0.16);
 
     /* ─── Motion ────────────────────────────────────────────────── */
     --transition-smooth: cubic-bezier(0.4, 0, 0.2, 1);
@@ -126,12 +128,12 @@
     /* ─── Sidebar (matches surface system) ──────────────────────── */
     --sidebar-background: 240 10% 4%;
     --sidebar-foreground: 0 0% 75%;
-    --sidebar-primary: 190 95% 55%;
-    --sidebar-primary-foreground: 240 10% 3.5%;
+    --sidebar-primary: 270 91% 65%;
+    --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 240 7% 9%;
     --sidebar-accent-foreground: 0 0% 98%;
     --sidebar-border: 0 0% 100% / 0.06;
-    --sidebar-ring: 190 95% 55%;
+    --sidebar-ring: 270 91% 65%;
   }
 }
 

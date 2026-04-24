@@ -72,6 +72,9 @@ export default {
         violet: {
           DEFAULT: "hsl(var(--accent-violet))",
         },
+        cyan: {
+          DEFAULT: "hsl(var(--accent-cyan))",
+        },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",
@@ -132,6 +135,7 @@ export default {
         glow: "var(--shadow-glow)",
         "glow-lg": "var(--shadow-glow-lg)",
         "glow-violet": "var(--shadow-glow-violet)",
+        "glow-cyan": "var(--shadow-glow-cyan)",
         elegant: "var(--shadow-elegant)",
         card: "var(--shadow-card)",
         "card-hover": "var(--shadow-card-hover)",
