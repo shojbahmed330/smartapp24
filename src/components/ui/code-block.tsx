@@ -38,11 +38,12 @@ export const CodeBlock = ({
   language,
   filename,
   className,
-  showLineNumbers = false,
+  showLineNumbers = true,
   maxHeight,
 }: CodeBlockProps) => {
   const [copied, setCopied] = useState(false);
   const lang = langFor(filename, language);
+  const lineCount = code.split("\n").length;
 
   const handleCopy = async () => {
     try {
