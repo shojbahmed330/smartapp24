@@ -133,13 +133,18 @@ export const ChatMessage = ({
   onEdit,
 }: Props) => {
   const isUser = message.role === "user";
+
+  // Resume marker (e.g. "▶︎RESUME:2/5:Build a chat app") → render compact
+  // animated badge instead of leaking the giant structured prompt into chat.
+  const resume = isUser ? parseResumeMarker(message.content) : null;
+
   const rawContent =
     changes.length > 0
       ? message.content.replace(STATUS_LINE_RE, "").replace(/\n{3,}/g, "\n\n").trim()
       : message.content;
 
   // Collapsible behavior: long assistant messages (when not streaming) start collapsed.
-  const collapsible = !isUser && !isStreaming && isLongContent(rawContent);
+  const collapsible = !isUser && !isStreaming && !resume && isLongContent(rawContent);
   const [expanded, setExpanded] = useState(false);
   const headline = collapsible ? extractHeadline(rawContent) : "";
 
