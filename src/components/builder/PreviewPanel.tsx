@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2 } from "lucide-react";
+import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2, Eye, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   SandpackProvider,
@@ -9,6 +9,7 @@ import {
 } from "@codesandbox/sandpack-react";
 import { haptic } from "@/lib/haptics";
 import type { ProjectFile } from "@/lib/store";
+import { runVisualReview, type VisualIssue } from "@/lib/visualReview";
 
 // Simplified Sandpack-powered preview. Sandpack handles the bundler,
 // JSX/TS transform, module resolution, and runtime — so we don't have to
@@ -242,7 +243,7 @@ SandpackErrorBridge.displayName = "SandpackErrorBridge";
 
 const MAX_AUTO_RETRIES = 2;
 
-export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
+export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; appDescription?: string }) => {
   const [view, setView] = useState<View>("phone");
   const [reloadKey, setReloadKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -251,6 +252,11 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
   const [isReady, setIsReady] = useState(false);
   const [startupFailed, setStartupFailed] = useState(false);
   const [autoRetries, setAutoRetries] = useState(0);
+  const [visualLoading, setVisualLoading] = useState(false);
+  const [visualIssues, setVisualIssues] = useState<VisualIssue[] | null>(null);
+  const [visualSummary, setVisualSummary] = useState<string>("");
+  const [showVisual, setShowVisual] = useState(false);
+  const previewWrapRef = useRef<HTMLDivElement>(null);
 
   const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
 
@@ -304,6 +310,42 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
       toast.error("Couldn't copy preview", { description: err?.message });
     }
   };
+
+  const handleVisualReview = useCallback(async () => {
+    if (!previewWrapRef.current) return;
+    if (!isReady) {
+      toast.info("Wait for the preview to finish loading first.");
+      return;
+    }
+    haptic("medium");
+    setVisualLoading(true);
+    setShowVisual(true);
+    try {
+      const result = await runVisualReview({
+        element: previewWrapRef.current,
+        appDescription,
+        filePaths: files.map((f) => f.path),
+      });
+      if (result.error) {
+        toast.error("Visual review failed", { description: result.error });
+        setVisualIssues([]);
+        setVisualSummary(result.error);
+      } else {
+        setVisualIssues(result.issues);
+        setVisualSummary(result.summary);
+        if (result.issues.length === 0) {
+          toast.success("No visual issues detected");
+        } else {
+          toast.warning(`${result.issues.length} visual issue${result.issues.length === 1 ? "" : "s"} found`);
+        }
+      }
+    } catch (err: any) {
+      toast.error("Visual review failed", { description: err?.message });
+      setVisualIssues([]);
+    } finally {
+      setVisualLoading(false);
+    }
+  }, [isReady, appDescription, files]);
 
   const sandpackKey = `${reloadKey}-${files.length}`;
 
@@ -466,6 +508,19 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
             {shared ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
           </button>
           <button
+            onClick={handleVisualReview}
+            disabled={visualLoading}
+            title="Run AI visual review"
+            aria-label="Run visual review"
+            className={`p-1.5 rounded transition-colors ${
+              showVisual
+                ? "bg-primary/15 text-primary"
+                : "text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
+            } disabled:opacity-50`}
+          >
+            {visualLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+          </button>
+          <button
             onClick={() => setShowConsole((v) => !v)}
             title="Toggle console"
             aria-label="Toggle console"
@@ -480,7 +535,7 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
         </div>
       </div>
 
-      <div className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
+      <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
         {view === "phone" ? (
           <div
             className="relative"
@@ -517,6 +572,61 @@ export const PreviewPanel = ({ files }: { files: ProjectFile[] }) => {
         <div className="border-t border-destructive/30 bg-destructive/5 px-4 py-2 text-xs font-mono text-destructive max-h-32 overflow-auto animate-fade-in">
           <div className="font-semibold mb-1">Runtime error</div>
           <pre className="whitespace-pre-wrap break-all opacity-80">{errorMsg}</pre>
+        </div>
+      )}
+
+      {showVisual && (visualLoading || visualIssues !== null) && (
+        <div className="border-t border-[hsl(0_0%_100%/0.08)] bg-[hsl(var(--bg-muted))] max-h-48 overflow-auto animate-fade-in">
+          <div className="flex items-center justify-between px-3 py-1.5 border-b border-[hsl(0_0%_100%/0.06)] sticky top-0 bg-[hsl(var(--bg-muted))]">
+            <div className="flex items-center gap-2">
+              <Eye className="h-3 w-3 text-primary" />
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--foreground-subtle))]">
+                Visual Review
+              </span>
+              {visualIssues && (
+                <span className="text-[10px] font-mono text-[hsl(var(--foreground-muted))]">
+                  {visualIssues.length} issue{visualIssues.length === 1 ? "" : "s"}
+                </span>
+              )}
+            </div>
+            <button
+              onClick={() => setShowVisual(false)}
+              className="p-0.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
+              aria-label="Close visual review"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+          <div className="px-3 py-2 space-y-2">
+            {visualLoading && (
+              <div className="flex items-center gap-2 text-xs text-[hsl(var(--foreground-muted))]">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Capturing & analyzing preview…
+              </div>
+            )}
+            {!visualLoading && visualSummary && (
+              <div className="text-xs text-[hsl(var(--foreground-muted))] italic">{visualSummary}</div>
+            )}
+            {!visualLoading && visualIssues && visualIssues.length > 0 && (
+              <ul className="space-y-1.5">
+                {visualIssues.map((issue, i) => (
+                  <li
+                    key={i}
+                    className={`text-xs rounded-md px-2 py-1.5 border ${
+                      issue.severity === "error"
+                        ? "border-destructive/30 bg-destructive/5 text-destructive"
+                        : "border-warning/30 bg-warning/5 text-warning"
+                    }`}
+                  >
+                    <div className="font-semibold">{issue.message}</div>
+                    {issue.suggestion && (
+                      <div className="opacity-80 mt-0.5">→ {issue.suggestion}</div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
     </div>
