@@ -772,6 +772,44 @@ RULES:
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
 
+        // (resume-checkpoint) Persist progress to project_plans after every file
+        // so an interrupted run can resume from exactly where it left off
+        // instead of re-planning from scratch. Best-effort — never throws.
+        const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const allPlannedPaths = fileList.map((f) => f.path);
+        const completedPathsCheckpoint: string[] = [];
+        const saveCheckpoint = async (justCompleted: string | null, status: "running" | "done" | "error" = "running") => {
+          if (!projectId) return;
+          try {
+            const supaUrl = Deno.env.get("SUPABASE_URL");
+            const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+            if (!supaUrl || !serviceKey) return;
+            if (justCompleted && !completedPathsCheckpoint.includes(justCompleted)) {
+              completedPathsCheckpoint.push(justCompleted);
+            }
+            const pending = allPlannedPaths.filter((p) => !completedPathsCheckpoint.includes(p));
+            await fetch(`${supaUrl}/rest/v1/project_plans?project_id=eq.${projectId}`, {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+                "apikey": serviceKey,
+                "Authorization": `Bearer ${serviceKey}`,
+                "Prefer": "return=minimal",
+              },
+              body: JSON.stringify({
+                run_id: runId,
+                run_status: status,
+                pending_paths: pending,
+                completed_paths: completedPathsCheckpoint,
+                last_completed_path: justCompleted,
+                last_checkpoint_at: new Date().toISOString(),
+              }),
+            }).catch(() => {});
+          } catch (_e) { /* best-effort */ }
+        };
+        // Mark run as started.
+        saveCheckpoint(null, "running").catch(() => {});
+
         // Generator helpers (buildReferenceBlock / writeFullFile / fixWithPatch /
         // writeDiffPatch) live in ./generators.ts. We close over the per-stream
         // context here via `genDeps` so the module functions can be called as
