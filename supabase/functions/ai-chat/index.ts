@@ -153,6 +153,7 @@ import {
   extractAndSaveLessons,
 } from "./projectMemory.ts";
 import { planFileList } from "./planFiles.ts";
+import { runDiscovery, shouldRunDiscovery } from "./discovery.ts";
 import {
   buildReferenceBlockFactory,
   writeFullFile as writeFullFile_real,
@@ -314,7 +315,9 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
       // into context blew the window and confused the model. Summaries (exports,
       // prop signatures, mock-data shape) keep cross-file API knowledge while
       // leaving room for the file we actually want to write.
-      const filesCtx =
+      // Mutable so the agentic discovery step (below, inside the try block)
+      // can replace summaries with FULL contents for files the AI explored.
+      let filesCtx =
         files && files.length > 0
           ? `Existing files (SUMMARIES — full source available on request):\n${renderSummaries(files)}`
           : "No existing files.";
