@@ -22,6 +22,7 @@ import {
   type Project,
   type ChatMessage,
   type ProjectFile,
+  type BuildEvent,
 } from "@/lib/store";
 import {
   RenameFileDialog,
@@ -351,24 +352,86 @@ const Builder = () => {
       if (isMobile) setMobileView("code");
 
       const statusMsgId = `status-${Date.now()}`;
+      const buildStartedAt = Date.now();
+      const headlineContent = hasFiles
+        ? (isResume ? "▶️ Resuming your build…" : "✏️ Updating your app…")
+        : "🚀 Building your app…";
       const statusMsg: ChatMessage = {
         id: statusMsgId,
         role: "assistant",
-        content: hasFiles ? (isResume ? "▶️ Resuming from where we stopped..." : "✏️ Updating your app...") : "🚀 Building your app...",
+        // Keep content empty/short — all the noisy per-step text now lives in
+        // the BuildProgressCard rendered from `buildEvents`. The chat bubble
+        // shows just a clean summary line.
+        content: "",
         mode,
         createdAt: Date.now(),
+        buildEvents: [],
+        buildStatus: "running",
+        buildStartedAt,
       };
       setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, statusMsg] } : prev));
 
-      statusLog = statusMsg.content + "\n\n";
-      const updateStatus = (line: string) => {
-        statusLog += line + "\n";
+      // statusLog kept for the auto-resume prompt construction (server-side
+      // context only — never rendered to the user any more).
+      statusLog = headlineContent + "\n";
+
+      // Classify a raw status string into a typed BuildEvent. The patterns
+      // mirror the emoji prefixes the edge function uses — keep them in sync.
+      const classify = (raw: string): { kind: BuildEvent["kind"]; path?: string; message: string } => {
+        const m = raw.trim();
+        const fileMatch = m.match(/`?\/?([\w./-]+\.[a-z0-9]{1,6})`?/i);
+        const path = fileMatch?.[1];
+        if (/^(✅|✓)/.test(m)) return { kind: "file", path, message: m.replace(/^[✅✓]\s*/, "") };
+        if (/^(❌|✖|🛑)/.test(m)) return { kind: "error", path, message: m.replace(/^[❌✖🛑]\s*/, "") };
+        if (/^(⚠️|⚠|⏱️|🔁|🔄|⏸️|♻️)/.test(m)) return { kind: "warn", path, message: m.replace(/^[⚠️⚠⏱️🔁🔄⏸️♻️]\s*/, "") };
+        if (/^(🔧|🛠️|🛡️|🧹|🧠|🔍|🩹)/.test(m)) return { kind: "fix", path, message: m.replace(/^[🔧🛠️🛡️🧹🧠🔍🩹]\s*/, "") };
+        if (/^(🚀|🎯|✨|🎉|📋|📦|🧠|▶️|🏁)/.test(m)) return { kind: "milestone", path, message: m.replace(/^[🚀🎯✨🎉📋📦🧠▶️🏁]\s*/, "") };
+        if (/^(📝|📄|✏️|📂)/.test(m)) return { kind: "info", path, message: m.replace(/^[📝📄✏️📂]\s*/, "") };
+        return { kind: "info", path, message: m };
+      };
+
+      const pushEvent = (raw: string) => {
+        statusLog += raw + "\n";
+        const { kind, path, message } = classify(raw);
+        const ev: BuildEvent = {
+          id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          kind,
+          path,
+          message,
+          at: Date.now(),
+        };
         setProject((prev) =>
           prev
             ? {
                 ...prev,
                 messages: prev.messages.map((msg) =>
-                  msg.id === statusMsgId ? { ...msg, content: statusLog } : msg,
+                  msg.id === statusMsgId
+                    ? { ...msg, buildEvents: [...(msg.buildEvents ?? []), ev] }
+                    : msg,
+                ),
+              }
+            : prev,
+        );
+      };
+
+      const finalizeBuild = (
+        finalContent: string,
+        finalStatus: "done" | "error",
+      ) => {
+        const endedAt = Date.now();
+        setProject((prev) =>
+          prev
+            ? {
+                ...prev,
+                messages: prev.messages.map((msg) =>
+                  msg.id === statusMsgId
+                    ? {
+                        ...msg,
+                        content: finalContent,
+                        buildStatus: finalStatus,
+                        buildEndedAt: endedAt,
+                      }
+                    : msg,
                 ),
               }
             : prev,
@@ -383,7 +446,7 @@ const Builder = () => {
         { plan: streamContext.plan, files: streamContext.files, projectId: workingProject.id },
         (event) => {
           if (event.type === "status") {
-            updateStatus(event.message);
+            pushEvent(event.message);
           } else if (event.type === "stub") {
             const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
             setProject((prev) => {
@@ -395,7 +458,7 @@ const Builder = () => {
           } else if (event.type === "file") {
             const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
             newFiles.push(file);
-            updateStatus(`✅ \`${event.path}\``);
+            pushEvent(`✅ \`${event.path}\``);
             setProject((prev) => {
               if (!prev) return prev;
               const others = prev.files.filter((f) => f.path !== file.path);
@@ -404,7 +467,7 @@ const Builder = () => {
             setActivePath(event.path);
             upsertFiles(workingProject.id, [file]).catch((e) => console.error("save file", e));
           } else if (event.type === "ask_user") {
-            updateStatus(`❓ ${event.question}`);
+            pushEvent(`❓ ${event.question}`);
             agent.setBuildModeQuestion(
               {
                 id: event.id,
@@ -416,23 +479,23 @@ const Builder = () => {
             );
           } else if (event.type === "done") {
             (window as any).__autoContinueCount = 0;
+            // Build clean summary that gets PERSISTED to chat_messages — short,
+            // human-friendly. The full event log lives only in memory inside
+            // the BuildProgressCard and is dropped on reload.
             statusLog = event.summary;
-            setProject((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    messages: prev.messages.map((msg) =>
-                      msg.id === statusMsgId ? { ...msg, content: event.summary } : msg,
-                    ),
-                  }
-                : prev,
-            );
+            finalizeBuild(event.summary, "done");
+            // Persist the summary only (buildEvents are dropped — they are
+            // transient by design and not part of the ChatMessage DB schema).
             addMessage(workingProject.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
               setProject((prev) =>
                 prev
                   ? {
                       ...prev,
-                      messages: prev.messages.map((msg) => (msg.id === statusMsgId ? saved : msg)),
+                      messages: prev.messages.map((msg) =>
+                        msg.id === statusMsgId
+                          ? { ...saved, buildEvents: msg.buildEvents, buildStatus: "done", buildStartedAt: msg.buildStartedAt, buildEndedAt: msg.buildEndedAt }
+                          : msg,
+                      ),
                     }
                   : prev,
               );
@@ -442,7 +505,7 @@ const Builder = () => {
               if (isMobile) setMobileView("preview");
             }
           } else if (event.type === "error") {
-            updateStatus(`❌ ${event.message}`);
+            pushEvent(`❌ ${event.message}`);
             const isResumable = /closed the connection|Connection dropped|Connection failed|network|timeout|fetch failed|AI request failed|rate limit|502|503|504|ECONN/i.test(event.message);
             const latestSnapshot = mergeProjectSnapshot(projectRef.current ?? workingProject, newFiles) ?? workingProject;
             const hasProgress = latestSnapshot.files.length > 0;
@@ -452,10 +515,11 @@ const Builder = () => {
               const resumeMsg = hasProgress
                 ? buildAutoResumePrompt(text, statusLog, latestSnapshot, newFiles, lastBuildIntentRef.current)
                 : text;
-              updateStatus(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
+              pushEvent(`🔁 Auto-resuming (attempt ${autoContinueCount + 1}/5)…`);
               setTimeout(() => handleSend(resumeMsg), 1500);
             } else {
               (window as any).__autoContinueCount = 0;
+              finalizeBuild(`❌ ${event.message}`, "error");
               toast.error(event.message);
               setLastFailed(text);
             }
