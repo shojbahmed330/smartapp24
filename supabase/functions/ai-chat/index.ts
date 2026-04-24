@@ -690,7 +690,42 @@ Follow rule 3 of the DATABASE RULES. Use the tables above; for anything missing,
   }
 }
 
-// Extract fenced ```sql ... ``` blocks from an AI reply.
+// ─────────────────────────────────────────────────────────────────────────────
+// ERROR-MEMORY CONTEXT
+// Fetch the project's last 3 runtime errors + applied fixes (recorded by the
+// auto-heal pipeline) so each fresh generate/edit run can see what already
+// went wrong and avoid repeating the same bug. Silent on failure.
+// ─────────────────────────────────────────────────────────────────────────────
+async function buildErrorHistoryContext(
+  projectId: string | null,
+  authHeader: string | null,
+): Promise<string> {
+  if (!projectId || !authHeader) return "";
+  try {
+    const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+    const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return "";
+    const r = await fetch(
+      `${SUPABASE_URL}/rest/v1/project_error_history?project_id=eq.${projectId}&select=file_path,error_message,fix_summary,fix_kind,created_at&order=created_at.desc&limit=3`,
+      { headers: { apikey: SUPABASE_ANON_KEY, Authorization: authHeader } },
+    );
+    if (!r.ok) return "";
+    const rows = await r.json();
+    if (!Array.isArray(rows) || rows.length === 0) return "";
+    const lines = rows.map((row: any, i: number) => {
+      const file = row.file_path || "(unknown file)";
+      const err = String(row.error_message || "").slice(0, 240);
+      const fix = String(row.fix_summary || "").slice(0, 200);
+      const kind = row.fix_kind || "auto-heal";
+      return `  ${i + 1}. [${kind}] ${file}\n     error: ${err}\n     fix:   ${fix}`;
+    });
+    return `\n═══ RECENT ERROR MEMORY (last ${rows.length} runtime crash${rows.length > 1 ? "es" : ""} on this project) ═══\nLearn from these: do NOT reintroduce the same patterns. Apply the same defensive style (optional chaining, default values, guarded array methods).\n${lines.join("\n")}\n═══ END ERROR MEMORY ═══\n`;
+  } catch (_e) {
+    return "";
+  }
+}
+
+
 function extractSqlBlocks(text: string): string[] {
   const blocks: string[] = [];
   const re = /```sql\s*\n([\s\S]*?)```/gi;
