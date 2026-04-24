@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { ArrowRight, Bot, Code2, Eye, MessageSquare, Sparkles, Zap, Layers, Rocket } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Navbar } from "@/components/Navbar";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -28,6 +29,11 @@ const steps = [
 
 const Index = () => {
   const reduce = useReducedMotion();
+  const { user, loading } = useAuth();
+
+  if (!loading && user) {
+    return <Navigate to="/projects" replace />;
+  }
 
   return (
     <div className="min-h-[100dvh] bg-background overflow-x-hidden">
