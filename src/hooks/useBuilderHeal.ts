@@ -21,6 +21,31 @@ const CLAUDE_ATTEMPT = 3; // Last attempt switches to Claude Layer-2.
 
 type Culprit = { path: string | null; line: number | null; column: number | null };
 
+// Best-effort: persist the (error, fix) pair so future AI generations can see
+// the project's recent failures and avoid repeating them. Errors are silent —
+// the heal pipeline must keep working even if logging fails (e.g. RPC missing).
+async function recordErrorHistory(args: {
+  projectId: string;
+  filePath: string;
+  errorMessage: string;
+  errorStack: string;
+  fixSummary: string;
+  fixKind: string;
+}): Promise<void> {
+  try {
+    await supabase.rpc("record_project_error", {
+      _project_id: args.projectId,
+      _file_path: args.filePath ?? "",
+      _error_message: args.errorMessage ?? "",
+      _error_stack: args.errorStack ?? "",
+      _fix_summary: args.fixSummary ?? "",
+      _fix_kind: args.fixKind ?? "auto-heal",
+    });
+  } catch (err) {
+    console.warn("[heal] record_project_error failed:", err);
+  }
+}
+
 export function extractCulprit(text: string, files: ProjectFile[]): Culprit {
   if (!text) return { path: null, line: null, column: null };
   const paths = files.map((f) => f.path);
@@ -147,6 +172,15 @@ export function useBuilderHeal({
             toast.success(
               `Layer-2 healed ${culpritFile.path.split("/").pop()} (${data.bytesBefore}→${data.bytesAfter} bytes).`,
             );
+            // Persist to error history so future AI runs see this fix.
+            void recordErrorHistory({
+              projectId: project.id,
+              filePath: culpritFile.path,
+              errorMessage: message,
+              errorStack: stack,
+              fixSummary: `Claude L2 rewrote file (${data.bytesBefore}→${data.bytesAfter} bytes).`,
+              fixKind: "claude-l2",
+            });
           } else {
             throw new Error("Claude returned no content");
           }
@@ -187,6 +221,18 @@ export function useBuilderHeal({
       const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- Add optional chaining / default values to fix the runtime crash.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
 
       await onHealPrompt(prompt);
+
+      // Record this attempt so future AI generations learn from it. We log
+      // even if the fix turns out to be insufficient — repeated entries with
+      // the same file are a strong signal to the next AI run.
+      void recordErrorHistory({
+        projectId: project.id,
+        filePath: culprit.path ?? "",
+        errorMessage: message,
+        errorStack: stack,
+        fixSummary: `Surgical AI edit attempt ${attempt}/${MAX_HEAL_ATTEMPTS}${culprit.path ? ` on ${culprit.path}` : ""}.`,
+        fixKind: `auto-heal-${attempt}`,
+      });
     };
 
     window.addEventListener("preview-error", handler as EventListener);
