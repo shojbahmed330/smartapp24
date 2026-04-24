@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, Check, Sparkles, ShieldCheck, Coins, Clock, History, Tag, X as XIcon } from "lucide-react";
+import { ArrowLeft, Check, Sparkles, ShieldCheck, Coins, Clock, History } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useCredits } from "@/hooks/useCredits";
@@ -24,6 +24,12 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { UserInvoices } from "@/components/UserInvoices";
 import { AnnouncementsBar } from "@/components/AnnouncementsBar";
 import { FaqSection } from "@/components/FaqSection";
+import { TiltCard } from "@/components/shop/TiltCard";
+import { AnimatedCounter } from "@/components/shop/AnimatedCounter";
+import { PaymentMethodPicker } from "@/components/shop/PaymentMethodPicker";
+import { PromoInput, type AppliedPromo } from "@/components/shop/PromoInput";
+import { OrderConfirmation, type ConfirmationData } from "@/components/shop/OrderConfirmation";
+import { PaymentLogo } from "@/components/shop/PaymentLogo";
 
 type Package = {
   id: string;
@@ -85,14 +91,10 @@ const Shop = () => {
   const [submitting, setSubmitting] = useState(false);
 
   // Promo state
-  const [promoInput, setPromoInput] = useState("");
-  const [promoApplied, setPromoApplied] = useState<{
-    code: string;
-    discount: number;
-    bonus: number;
-    final: number;
-  } | null>(null);
-  const [promoChecking, setPromoChecking] = useState(false);
+  const [promoApplied, setPromoApplied] = useState<AppliedPromo | null>(null);
+
+  // Confirmation receipt
+  const [confirmation, setConfirmation] = useState<ConfirmationData | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
@@ -125,37 +127,7 @@ const Shop = () => {
     setSenderAccount("");
     setTransactionId("");
     setCryptoCurrency("USDT");
-    setPromoInput("");
     setPromoApplied(null);
-  };
-
-  const applyPromo = async () => {
-    if (!selected) return;
-    const code = promoInput.trim();
-    if (!code) return;
-    setPromoChecking(true);
-    const { data, error } = await supabase.rpc("validate_promo", {
-      _code: code,
-      _package_id: selected.id,
-      _amount: selected.price,
-    });
-    setPromoChecking(false);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    const row = (data ?? [])[0] as { promo_id: string | null; discount_amount: number; bonus_credits: number; final_amount: number; message: string } | undefined;
-    if (!row || !row.promo_id) {
-      toast.error(row?.message ?? "Invalid code");
-      return;
-    }
-    setPromoApplied({
-      code: code.toUpperCase(),
-      discount: Number(row.discount_amount),
-      bonus: Number(row.bonus_credits),
-      final: Number(row.final_amount),
-    });
-    toast.success(`Code applied! ৳${row.discount_amount} off`);
   };
 
 
@@ -203,7 +175,16 @@ const Shop = () => {
       toast.error(error.message);
       return;
     }
-    toast.success("Order submitted! Admin approval er por credit add hobe.");
+    // Capture confirmation snapshot before clearing dialog state
+    setConfirmation({
+      packageName: selected.name,
+      amount: finalAmount,
+      credits: selected.credits,
+      bonusCredits: promoApplied?.bonus ?? 0,
+      methodType: selectedMethod.type,
+      transactionId: transactionId.trim(),
+      promoCode: promoApplied?.code ?? null,
+    });
     closeDialog();
     // Refresh order history
     const { data } = await supabase
@@ -304,55 +285,62 @@ const Shop = () => {
             Kono package nei. {isAdmin && "Admin panel theke add korun."}
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {packages.map((p, i) => (
               <motion.div
                 key={p.id}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.05 }}
-                className={`relative rounded-2xl p-5 border transition-all hover:scale-[1.02] ${
-                  p.is_popular
-                    ? "bg-gradient-to-b from-primary/10 to-transparent border-primary/40"
-                    : "bg-[hsl(var(--bg-elevated))] border-[hsl(0_0%_100%/0.08)]"
-                }`}
               >
-                {p.is_popular && (
-                  <div className="absolute -top-2.5 left-1/2 -translate-x-1/2">
-                    <Badge className="bg-primary text-primary-foreground border-0">
-                      Most Popular
-                    </Badge>
+                <TiltCard glow={p.is_popular} className="h-full">
+                  <div
+                    className={`relative h-full rounded-2xl p-5 border ${
+                      p.is_popular
+                        ? "bg-gradient-to-b from-primary/10 via-[hsl(var(--bg-elevated))] to-[hsl(var(--bg-elevated))] border-primary/40"
+                        : "bg-[hsl(var(--bg-elevated))] border-[hsl(0_0%_100%/0.08)]"
+                    }`}
+                  >
+                    {p.is_popular && (
+                      <div className="absolute -top-2.5 left-1/2 -translate-x-1/2">
+                        <Badge className="bg-primary text-primary-foreground border-0 shadow-[0_4px_16px_hsl(var(--primary)/0.5)]">
+                          ✨ Most Popular
+                        </Badge>
+                      </div>
+                    )}
+                    <div className="text-sm font-medium text-muted-foreground">{p.name}</div>
+                    <div className="mt-2 flex items-baseline gap-1">
+                      <span className="text-3xl font-bold tabular-nums">৳{p.price}</span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5 text-primary">
+                      <Coins size={14} />
+                      <span className="font-semibold tabular-nums">
+                        <AnimatedCounter value={p.credits} /> credits
+                      </span>
+                    </div>
+                    {p.description && (
+                      <p className="mt-3 text-sm text-muted-foreground min-h-[40px]">{p.description}</p>
+                    )}
+                    <ul className="mt-4 space-y-1.5 text-sm">
+                      <li className="flex items-center gap-2">
+                        <Check size={14} className="text-primary" /> Instant after approval
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check size={14} className="text-primary" /> No expiry
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <Check size={14} className="text-primary" /> Use across all projects
+                      </li>
+                    </ul>
+                    <Button
+                      className="mt-5 w-full"
+                      variant={p.is_popular ? "primary" : "secondary"}
+                      onClick={() => setSelected(p)}
+                    >
+                      Buy now
+                    </Button>
                   </div>
-                )}
-                <div className="text-sm font-medium text-muted-foreground">{p.name}</div>
-                <div className="mt-2 flex items-baseline gap-1">
-                  <span className="text-3xl font-bold">৳{p.price}</span>
-                </div>
-                <div className="mt-1 flex items-center gap-1.5 text-primary">
-                  <Coins size={14} />
-                  <span className="font-semibold">{p.credits.toLocaleString()} credits</span>
-                </div>
-                {p.description && (
-                  <p className="mt-3 text-sm text-muted-foreground min-h-[40px]">{p.description}</p>
-                )}
-                <ul className="mt-4 space-y-1.5 text-sm">
-                  <li className="flex items-center gap-2">
-                    <Check size={14} className="text-primary" /> Instant after approval
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check size={14} className="text-primary" /> No expiry
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check size={14} className="text-primary" /> Use across all projects
-                  </li>
-                </ul>
-                <Button
-                  className="mt-5 w-full"
-                  variant={p.is_popular ? "primary" : "secondary"}
-                  onClick={() => setSelected(p)}
-                >
-                  Buy now
-                </Button>
+                </TiltCard>
               </motion.div>
             ))}
           </div>
@@ -425,31 +413,21 @@ const Shop = () => {
           </DialogHeader>
 
           {!selectedMethod ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <Label className="text-xs text-muted-foreground">Choose payment method</Label>
-              <div className="grid grid-cols-2 gap-2">
-                {methodsForSelection.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setSelectedMethod(m)}
-                    className="text-left rounded-lg p-3 border border-[hsl(0_0%_100%/0.08)] bg-[hsl(var(--bg-elevated))] hover:border-primary/40 transition-colors"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-sm">{METHOD_META[m.type].label}</span>
-                      <Badge variant="outline" className={METHOD_META[m.type].color}>
-                        {m.type}
-                      </Badge>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1 truncate">{m.label}</div>
-                  </button>
-                ))}
-              </div>
+              <PaymentMethodPicker
+                methods={methodsForSelection}
+                onSelect={(m) => setSelectedMethod(m)}
+              />
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="rounded-lg p-3 bg-[hsl(var(--bg-elevated))] border border-primary/20">
+              <div className="rounded-xl p-3 bg-[hsl(var(--bg-elevated))] border border-primary/20">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">{METHOD_META[selectedMethod.type].label}</span>
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold">
+                    <PaymentLogo type={selectedMethod.type} size={22} />
+                    {METHOD_META[selectedMethod.type].label}
+                  </span>
                   <button
                     onClick={() => setSelectedMethod(null)}
                     className="text-xs text-primary hover:underline"
@@ -472,9 +450,7 @@ const Shop = () => {
                   {promoApplied && (
                     <>
                       <div className="flex items-center justify-between text-emerald-300">
-                        <span className="flex items-center gap-1.5">
-                          <Tag size={12} /> {promoApplied.code}
-                        </span>
+                        <span>{promoApplied.code}</span>
                         <span>-৳{promoApplied.discount}</span>
                       </div>
                       {promoApplied.bonus > 0 && (
@@ -492,51 +468,16 @@ const Shop = () => {
                 </div>
               </div>
 
-              {/* Promo code input */}
-              <div>
-                <Label className="text-xs flex items-center gap-1">
-                  <Tag size={12} /> Promo code (optional)
-                </Label>
-                {promoApplied ? (
-                  <div className="flex items-center gap-2 mt-1.5 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                    <Check size={14} className="text-emerald-300" />
-                    <span className="font-mono text-sm font-semibold text-emerald-300">
-                      {promoApplied.code}
-                    </span>
-                    <span className="text-xs text-muted-foreground ml-auto">
-                      -৳{promoApplied.discount}
-                      {promoApplied.bonus > 0 && ` · +${promoApplied.bonus}c`}
-                    </span>
-                    <button
-                      onClick={() => {
-                        setPromoApplied(null);
-                        setPromoInput("");
-                      }}
-                      className="text-muted-foreground hover:text-foreground"
-                      aria-label="Remove promo"
-                    >
-                      <XIcon size={14} />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex gap-2 mt-1.5">
-                    <Input
-                      value={promoInput}
-                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                      placeholder="SAVE10"
-                      className="font-mono uppercase"
-                    />
-                    <Button
-                      variant="secondary"
-                      onClick={applyPromo}
-                      loading={promoChecking}
-                      disabled={!promoInput.trim()}
-                    >
-                      Apply
-                    </Button>
-                  </div>
-                )}
-              </div>
+              {/* Promo code with live validation */}
+              {selected && (
+                <PromoInput
+                  packageId={selected.id}
+                  amount={selected.price}
+                  applied={promoApplied}
+                  onApply={setPromoApplied}
+                  onClear={() => setPromoApplied(null)}
+                />
+              )}
 
               {selectedMethod.type === "crypto" ? (
                 <div>
@@ -592,6 +533,13 @@ const Shop = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Confetti success receipt */}
+      <OrderConfirmation
+        open={!!confirmation}
+        onClose={() => setConfirmation(null)}
+        data={confirmation}
+      />
     </div>
   );
 };
