@@ -245,7 +245,9 @@ SandpackErrorBridge.displayName = "SandpackErrorBridge";
 const MAX_AUTO_RETRIES = 2;
 
 export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; appDescription?: string }) => {
-  const [view, setView] = useState<View>("phone");
+  const [device, setDevice] = useState<DeviceId>("iphone15");
+  const [orientation, setOrientation] = useState<Orientation>("portrait");
+  const [scheme, setScheme] = useState<ColorScheme>("dark");
   const [reloadKey, setReloadKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showConsole, setShowConsole] = useState(false);
