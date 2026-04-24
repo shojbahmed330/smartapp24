@@ -188,7 +188,7 @@ export const ChatMessage = ({
       <div
         className={cn(
           "relative flex-1 max-w-[85%] rounded-lg text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
-          resume
+          resume || heal
             ? "bg-transparent border-0 px-0 py-0.5"
             : isUser
               ? "bg-primary/10 border border-primary/20 text-foreground px-4 py-3 md:px-3.5 md:py-2.5"
