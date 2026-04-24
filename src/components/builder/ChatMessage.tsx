@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import { CodeBlock } from "@/components/ui/code-block";
 import { FileDiffList, type FileChange } from "./FileDiffCard";
 import { BuildProgressCard } from "./BuildProgressCard";
+import { ResumeBadge, parseResumeMarker } from "./ResumeBadge";
 import type { ChatMessage as ChatMessageType } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -132,13 +133,18 @@ export const ChatMessage = ({
   onEdit,
 }: Props) => {
   const isUser = message.role === "user";
+
+  // Resume marker (e.g. "▶︎RESUME:2/5:Build a chat app") → render compact
+  // animated badge instead of leaking the giant structured prompt into chat.
+  const resume = isUser ? parseResumeMarker(message.content) : null;
+
   const rawContent =
     changes.length > 0
       ? message.content.replace(STATUS_LINE_RE, "").replace(/\n{3,}/g, "\n\n").trim()
       : message.content;
 
   // Collapsible behavior: long assistant messages (when not streaming) start collapsed.
-  const collapsible = !isUser && !isStreaming && isLongContent(rawContent);
+  const collapsible = !isUser && !isStreaming && !resume && isLongContent(rawContent);
   const [expanded, setExpanded] = useState(false);
   const headline = collapsible ? extractHeadline(rawContent) : "";
 
@@ -177,10 +183,12 @@ export const ChatMessage = ({
       </div>
       <div
         className={cn(
-          "relative flex-1 max-w-[85%] rounded-lg px-4 py-3 md:px-3.5 md:py-2.5 text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
-          isUser
-            ? "bg-primary/10 border border-primary/20 text-foreground"
-            : "bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] text-foreground",
+          "relative flex-1 max-w-[85%] rounded-lg text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
+          resume
+            ? "bg-transparent border-0 px-0 py-0.5"
+            : isUser
+              ? "bg-primary/10 border border-primary/20 text-foreground px-4 py-3 md:px-3.5 md:py-2.5"
+              : "bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] text-foreground px-4 py-3 md:px-3.5 md:py-2.5",
         )}
       >
         {!isUser && (
@@ -201,6 +209,10 @@ export const ChatMessage = ({
           {timeLabel}
         </span>
 
+        {/* Resume marker — render compact animated badge instead of the
+            giant structured prompt that gets sent to the AI. */}
+        {resume && <ResumeBadge parsed={resume} />}
+
         {/* Live build progress card — shown ONLY while a generation is running
             or just finished. Contains the streaming status events that used to
             be appended to message.content as plain text. Auto-collapses on
@@ -217,7 +229,7 @@ export const ChatMessage = ({
         )}
 
         {/* Collapsed: headline + "Show details" toggle */}
-        {collapsible && !expanded && rawContent && (
+        {!resume && collapsible && !expanded && rawContent && (
           <button
             onClick={() => setExpanded(true)}
             className="w-full flex items-start gap-2 text-left group/toggle"
@@ -239,7 +251,7 @@ export const ChatMessage = ({
 
         {/* Expanded or short: full markdown */}
         <AnimatePresence initial={false}>
-          {(!collapsible || expanded) && rawContent && (
+          {!resume && (!collapsible || expanded) && rawContent && (
             <motion.div
               key="body"
               initial={collapsible ? { opacity: 0, height: 0 } : false}
