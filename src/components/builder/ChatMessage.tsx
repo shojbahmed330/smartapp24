@@ -237,7 +237,7 @@ export const ChatMessage = ({
         )}
 
         {/* Collapsed: headline + "Show details" toggle */}
-        {!resume && collapsible && !expanded && rawContent && (
+        {!resume && !heal && collapsible && !expanded && rawContent && (
           <button
             onClick={() => setExpanded(true)}
             className="w-full flex items-start gap-2 text-left group/toggle"
