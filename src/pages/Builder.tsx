@@ -91,9 +91,6 @@ const Builder = () => {
   const [lastFailed, setLastFailed] = useState<string | null>(null);
   const [queue, setQueue] = useState<string[]>([]);
   const [buildDialogOpen, setBuildDialogOpen] = useState(false);
-  const [fileDialog, setFileDialog] = useState<
-    | { kind: "rename" | "delete"; path: string }
-    | { kind: "new"; path: string }
     | null
   >(null);
 
