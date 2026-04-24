@@ -1280,6 +1280,24 @@ RULES:
                 continue;
               }
             }
+
+            // Fast fallback: after FAST_FALLBACK_AFTER_PATCH failed patches,
+            // proactively swap to a cheaper/faster model BEFORE the rewrite,
+            // even if patches "produced changes" but didn't fix the error.
+            if (
+              patchAttempts >= FAST_FALLBACK_AFTER_PATCH &&
+              currentModel === MODEL
+            ) {
+              const nm = nextModel(currentModel);
+              if (nm && nm !== currentModel) {
+                send({
+                  type: "status",
+                  message: `⚡ Fast fallback after ${patchAttempts} attempt(s) → ${nm.split("/").pop()}.`,
+                });
+                currentModel = nm;
+              }
+            }
+
             if (rewriteAttempts < MAX_REWRITE) {
               rewriteAttempts++;
               const isImport = err.kind === "import";
