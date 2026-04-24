@@ -29,6 +29,9 @@ type Props = {
   // Network resilience: last failed prompt + retry handler.
   lastFailed?: string | null;
   onRetry?: () => void;
+  // Build resume: one-click button when last assistant message indicates an
+  // interrupted/incomplete generation (server closed early, type continue, etc).
+  onResumeBuild?: () => void;
   // Agent mode — live timeline + interactive question card.
   agentSteps?: TimelineStep[];
   agentQuestion?: {
