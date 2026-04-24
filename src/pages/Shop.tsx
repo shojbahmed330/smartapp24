@@ -413,31 +413,21 @@ const Shop = () => {
           </DialogHeader>
 
           {!selectedMethod ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <Label className="text-xs text-muted-foreground">Choose payment method</Label>
-              <div className="grid grid-cols-2 gap-2">
-                {methodsForSelection.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setSelectedMethod(m)}
-                    className="text-left rounded-lg p-3 border border-[hsl(0_0%_100%/0.08)] bg-[hsl(var(--bg-elevated))] hover:border-primary/40 transition-colors"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-sm">{METHOD_META[m.type].label}</span>
-                      <Badge variant="outline" className={METHOD_META[m.type].color}>
-                        {m.type}
-                      </Badge>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1 truncate">{m.label}</div>
-                  </button>
-                ))}
-              </div>
+              <PaymentMethodPicker
+                methods={methodsForSelection}
+                onSelect={(m) => setSelectedMethod(m)}
+              />
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="rounded-lg p-3 bg-[hsl(var(--bg-elevated))] border border-primary/20">
+              <div className="rounded-xl p-3 bg-[hsl(var(--bg-elevated))] border border-primary/20">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">{METHOD_META[selectedMethod.type].label}</span>
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold">
+                    <PaymentLogo type={selectedMethod.type} size={22} />
+                    {METHOD_META[selectedMethod.type].label}
+                  </span>
                   <button
                     onClick={() => setSelectedMethod(null)}
                     className="text-xs text-primary hover:underline"
@@ -460,9 +450,7 @@ const Shop = () => {
                   {promoApplied && (
                     <>
                       <div className="flex items-center justify-between text-emerald-300">
-                        <span className="flex items-center gap-1.5">
-                          <Tag size={12} /> {promoApplied.code}
-                        </span>
+                        <span>{promoApplied.code}</span>
                         <span>-৳{promoApplied.discount}</span>
                       </div>
                       {promoApplied.bonus > 0 && (
@@ -480,51 +468,16 @@ const Shop = () => {
                 </div>
               </div>
 
-              {/* Promo code input */}
-              <div>
-                <Label className="text-xs flex items-center gap-1">
-                  <Tag size={12} /> Promo code (optional)
-                </Label>
-                {promoApplied ? (
-                  <div className="flex items-center gap-2 mt-1.5 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                    <Check size={14} className="text-emerald-300" />
-                    <span className="font-mono text-sm font-semibold text-emerald-300">
-                      {promoApplied.code}
-                    </span>
-                    <span className="text-xs text-muted-foreground ml-auto">
-                      -৳{promoApplied.discount}
-                      {promoApplied.bonus > 0 && ` · +${promoApplied.bonus}c`}
-                    </span>
-                    <button
-                      onClick={() => {
-                        setPromoApplied(null);
-                        setPromoInput("");
-                      }}
-                      className="text-muted-foreground hover:text-foreground"
-                      aria-label="Remove promo"
-                    >
-                      <XIcon size={14} />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex gap-2 mt-1.5">
-                    <Input
-                      value={promoInput}
-                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                      placeholder="SAVE10"
-                      className="font-mono uppercase"
-                    />
-                    <Button
-                      variant="secondary"
-                      onClick={applyPromo}
-                      loading={promoChecking}
-                      disabled={!promoInput.trim()}
-                    >
-                      Apply
-                    </Button>
-                  </div>
-                )}
-              </div>
+              {/* Promo code with live validation */}
+              {selected && (
+                <PromoInput
+                  packageId={selected.id}
+                  amount={selected.price}
+                  applied={promoApplied}
+                  onApply={setPromoApplied}
+                  onClear={() => setPromoApplied(null)}
+                />
+              )}
 
               {selectedMethod.type === "crypto" ? (
                 <div>
@@ -580,6 +533,13 @@ const Shop = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Confetti success receipt */}
+      <OrderConfirmation
+        open={!!confirmation}
+        onClose={() => setConfirmation(null)}
+        data={confirmation}
+      />
     </div>
   );
 };
