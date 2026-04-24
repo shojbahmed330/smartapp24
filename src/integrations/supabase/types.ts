@@ -858,12 +858,18 @@ export type Database = {
         Row: {
           app_name: string
           approved: boolean
+          completed_paths: Json
           created_at: string
           data_models: Json
           description: string
           features: Json
           id: string
+          last_checkpoint_at: string | null
+          last_completed_path: string | null
+          pending_paths: Json
           project_id: string
+          run_id: string | null
+          run_status: string
           screens: Json
           updated_at: string
           user_id: string
@@ -871,12 +877,18 @@ export type Database = {
         Insert: {
           app_name?: string
           approved?: boolean
+          completed_paths?: Json
           created_at?: string
           data_models?: Json
           description?: string
           features?: Json
           id?: string
+          last_checkpoint_at?: string | null
+          last_completed_path?: string | null
+          pending_paths?: Json
           project_id: string
+          run_id?: string | null
+          run_status?: string
           screens?: Json
           updated_at?: string
           user_id: string
@@ -884,12 +896,18 @@ export type Database = {
         Update: {
           app_name?: string
           approved?: boolean
+          completed_paths?: Json
           created_at?: string
           data_models?: Json
           description?: string
           features?: Json
           id?: string
+          last_checkpoint_at?: string | null
+          last_completed_path?: string | null
+          pending_paths?: Json
           project_id?: string
+          run_id?: string | null
+          run_status?: string
           screens?: Json
           updated_at?: string
           user_id?: string

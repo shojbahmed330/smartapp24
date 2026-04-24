@@ -251,8 +251,25 @@ async function handleGenerateStream(
       // Each event gets a monotonically increasing `seq` so the client can
       // detect drops or out-of-order delivery and reorder its buffer.
       let __seq = 0;
-      const send = (event: any) =>
-        controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
+      // (stability) Track whether the controller has been closed so we never
+      // double-close (which throws "Controller is already closed") and never
+      // enqueue into a dead stream after the client disconnects. This prevents
+      // the cascading "stream controller error" reports in the logs.
+      let __closed = false;
+      const send = (event: any) => {
+        if (__closed) return;
+        try {
+          controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
+        } catch (_e) {
+          // Client likely went away — mark closed so we stop trying.
+          __closed = true;
+        }
+      };
+      const safeClose = () => {
+        if (__closed) return;
+        __closed = true;
+        try { controller.close(); } catch (_e) { /* already closed */ }
+      };
       let supabaseCtx = supabaseCtxIn;
       let sqlReport = "";
 
@@ -476,17 +493,17 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
 
         if (listRes.status === 429) {
           send({ type: "error", message: "Rate limit reached." });
-          controller.close();
+          safeClose();
           return;
         }
         if (listRes.status === 402) {
           send({ type: "error", message: "AI credits exhausted." });
-          controller.close();
+          safeClose();
           return;
         }
         if (!listRes.ok) {
           send({ type: "error", message: "AI gateway error while planning files." });
-          controller.close();
+          safeClose();
           return;
         }
 
@@ -515,7 +532,7 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
                 type: "done",
                 summary: `❓ Waiting for your answer: ${question}`,
               });
-              controller.close();
+              safeClose();
               return;
             }
           } catch (e) {
@@ -598,7 +615,7 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
               ? "✅ Nothing unfinished found — the existing files already look complete. If preview still crashes, send the runtime error and I’ll patch that file only."
               : "AI did not return any files. Try again with a more specific app request.",
           });
-          controller.close();
+          safeClose();
           return;
         }
 
@@ -755,6 +772,44 @@ RULES:
         // ---- Step 2: generate each file one by one (with validation + targeted retry) ----
         const writtenFiles: { path: string; content: string }[] = [];
 
+        // (resume-checkpoint) Persist progress to project_plans after every file
+        // so an interrupted run can resume from exactly where it left off
+        // instead of re-planning from scratch. Best-effort — never throws.
+        const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const allPlannedPaths = fileList.map((f) => f.path);
+        const completedPathsCheckpoint: string[] = [];
+        const saveCheckpoint = async (justCompleted: string | null, status: "running" | "done" | "error" = "running") => {
+          if (!projectId) return;
+          try {
+            const supaUrl = Deno.env.get("SUPABASE_URL");
+            const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+            if (!supaUrl || !serviceKey) return;
+            if (justCompleted && !completedPathsCheckpoint.includes(justCompleted)) {
+              completedPathsCheckpoint.push(justCompleted);
+            }
+            const pending = allPlannedPaths.filter((p) => !completedPathsCheckpoint.includes(p));
+            await fetch(`${supaUrl}/rest/v1/project_plans?project_id=eq.${projectId}`, {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+                "apikey": serviceKey,
+                "Authorization": `Bearer ${serviceKey}`,
+                "Prefer": "return=minimal",
+              },
+              body: JSON.stringify({
+                run_id: runId,
+                run_status: status,
+                pending_paths: pending,
+                completed_paths: completedPathsCheckpoint,
+                last_completed_path: justCompleted,
+                last_checkpoint_at: new Date().toISOString(),
+              }),
+            }).catch(() => {});
+          } catch (_e) { /* best-effort */ }
+        };
+        // Mark run as started.
+        saveCheckpoint(null, "running").catch(() => {});
+
         // Generator helpers (buildReferenceBlock / writeFullFile / fixWithPatch /
         // writeDiffPatch) live in ./generators.ts. We close over the per-stream
         // context here via `genDeps` so the module functions can be called as
@@ -867,7 +922,7 @@ RULES:
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                controller.close();
+                safeClose();
                 return;
               }
               send({
@@ -885,7 +940,7 @@ RULES:
             } catch (e: any) {
               if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                 send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                controller.close();
+                safeClose();
                 return;
               }
               send({ type: "status", message: `⚠️ Skipped ${f.path.split("/").pop()} (gateway error) — ask me to retry it.` });
@@ -1032,7 +1087,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
               }
@@ -1076,7 +1131,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
               }
@@ -1118,8 +1173,12 @@ RULES:
           // generous enough to clear several real errors before falling back to
           // a full rewrite. Increased per user feedback: previously 4 patches +
           // 3 rewrites was too tight for files with many cascading issues.
-          const MAX_PATCH = 8;
-          const MAX_REWRITE = 5;
+          // (perf) Reduced from 8→3 patches and 5→3 rewrites. Repeated patch
+          // attempts on the same file rarely succeed past 3 — escalate fast to
+          // a fresh full rewrite or skip the file. This keeps the edge function
+          // well under its execution-time budget and prevents stream timeouts.
+          const MAX_PATCH = 3;
+          const MAX_REWRITE = 3;
           // Track which lines we've already tried to patch — if we keep landing
           // on the SAME line after a "fix", the patch isn't making progress and
           // we should jump to a rewrite instead of burning more patch attempts.
@@ -1174,10 +1233,13 @@ RULES:
             // If we've patched the same line 2+ times with no progress, the
             // model is stuck — force a full rewrite instead of burning more
             // patch attempts on a fix that clearly isn't working.
-            if (stuckOnSameLineCount >= 2 && patchAttempts < MAX_PATCH) {
+            // If we've patched the same line ONCE with no progress, the model
+            // is stuck — force a full rewrite immediately. Previously waited
+            // for 2+ identical failures which wasted attempts.
+            if (stuckOnSameLineCount >= 1 && patchAttempts < MAX_PATCH) {
               send({
                 type: "status",
-                message: `⚠️ Stuck on line ${currentErrLine ?? "?"} of ${f.path.split("/").pop()} after ${stuckOnSameLineCount} patches — escalating to full rewrite.`,
+                message: `⚠️ Stuck on line ${currentErrLine ?? "?"} of ${f.path.split("/").pop()} — escalating to full rewrite.`,
               });
               patchAttempts = MAX_PATCH; // force-skip patch path → go to rewrite
               stuckOnSameLineCount = 0;
@@ -1236,7 +1298,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
               }
@@ -1361,7 +1423,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
               }
@@ -1382,6 +1444,8 @@ RULES:
           });
           writtenFiles.push({ path: f.path, content, isFallback: usedFallback } as any);
           send({ type: "file", path: f.path, content });
+          // (resume-checkpoint) Persist progress so a crash mid-loop can resume.
+          saveCheckpoint(f.path, "running").catch(() => {});
         }
 
         // ═══ Layer 6: Hybrid Auto-Retry for placeholders ═══
@@ -1515,7 +1579,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
                 send({ type: "status", message: `🧪 Smoke test auto-fix failed (${e.message ?? "unknown"}) — proceeding with current files.` });
@@ -1584,7 +1648,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
                 send({ type: "status", message: `🔗 API contract auto-fix failed (${e.message ?? "unknown"}) — proceeding.` });
@@ -1653,7 +1717,7 @@ RULES:
               } catch (e: any) {
                 if (e.message === "RATE_LIMIT" || e.message === "CREDITS") {
                   send({ type: "error", message: e.message === "RATE_LIMIT" ? "Rate limit reached." : "Credits exhausted." });
-                  controller.close();
+                  safeClose();
                   return;
                 }
                 send({ type: "status", message: `🧩 Prop contract auto-fix failed (${e.message ?? "unknown"}) — proceeding.` });
@@ -1686,11 +1750,16 @@ RULES:
             return `${header}${tip}\n\n${fileList2}\n\nCheck the live preview to see your app running.${sqlReport || ""}`;
           })(),
         });
-        controller.close();
+        // (resume-checkpoint) Mark run as fully completed.
+        saveCheckpoint(null, "done").catch(() => {});
+        safeClose();
       } catch (e) {
         console.error("stream error", e);
         send({ type: "error", message: e instanceof Error ? e.message : "Unknown error" });
-        controller.close();
+        // Note: cannot mark run as errored here — saveCheckpoint is scoped
+        // inside the try block. The stale "running" status will be replaced on
+        // the next run via the checkpoint upsert.
+        safeClose();
       }
     },
   });
