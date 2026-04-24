@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Loader2,
   Sparkles,
   AlertTriangle,
@@ -10,9 +11,40 @@ import {
   FileCode2,
   Wrench,
   Hammer,
+  Circle,
 } from "lucide-react";
 import type { BuildEvent } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+// Per-file aggregation. Each file gets its own collapsible card.
+type FileGroup = {
+  path: string;
+  events: BuildEvent[];
+  status: "running" | "ok" | "warn" | "error";
+  lastAt: number;
+};
+
+function groupByFile(events: BuildEvent[]): { groups: FileGroup[]; orphans: BuildEvent[] } {
+  const map = new Map<string, FileGroup>();
+  const orphans: BuildEvent[] = [];
+  for (const e of events) {
+    if (!e.path) {
+      orphans.push(e);
+      continue;
+    }
+    const g = map.get(e.path) ?? { path: e.path, events: [], status: "running" as const, lastAt: e.at };
+    g.events.push(e);
+    g.lastAt = Math.max(g.lastAt, e.at);
+    // Severity precedence: error > warn > running(fix) > ok(file)
+    if (e.kind === "error") g.status = "error";
+    else if (e.kind === "warn" && g.status !== "error") g.status = "warn";
+    else if (e.kind === "fix" && g.status === "ok") g.status = "running";
+    else if (e.kind === "file" && g.status === "running") g.status = "ok";
+    else if (e.kind === "file" && g.status !== "error" && g.status !== "warn") g.status = "ok";
+    map.set(e.path, g);
+  }
+  return { groups: Array.from(map.values()).sort((a, b) => a.lastAt - b.lastAt), orphans };
+}
 
 type Props = {
   events: BuildEvent[];
@@ -67,6 +99,21 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
     }
     return { files: filesWritten.size, fixes, warnings, errors };
   }, [events]);
+
+  const { groups, orphans } = useMemo(() => groupByFile(events), [events]);
+  // While running, the most recently touched file is treated as "in-flight"
+  // so its spinner stays alive even between its file/fix events.
+  const inFlightPath = useMemo(() => {
+    if (!isRunning) return null;
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i].path) return events[i].path!;
+    }
+    return null;
+  }, [events, isRunning]);
+
+  const totalFiles = groups.length;
+  const doneFiles = groups.filter((g) => g.status === "ok").length;
+  const allDone = !isRunning && totalFiles > 0 && doneFiles === totalFiles && stats.errors === 0;
 
   const [, force] = useState(0);
   useEffect(() => {
@@ -148,7 +195,11 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
               {status === "error"
                 ? "Build interrupted"
                 : status === "done"
-                ? `Built ${stats.files} file${stats.files === 1 ? "" : "s"}`
+                ? totalFiles > 0
+                  ? `Built ${doneFiles}/${totalFiles} files`
+                  : `Built ${stats.files} file${stats.files === 1 ? "" : "s"}`
+                : totalFiles > 0
+                ? `Building ${doneFiles}/${totalFiles} files…`
                 : "Building your app…"}
             </span>
             <span className="text-[11px] font-mono font-normal text-[hsl(var(--foreground-muted))]">
@@ -202,37 +253,76 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
             transition={{ duration: 0.24, ease: [0.4, 0, 0.2, 1] }}
             className="relative overflow-hidden border-t border-[hsl(0_0%_100%/0.06)]"
           >
-            <div className="max-h-[260px] overflow-y-auto px-3.5 py-2.5 space-y-1 scrollbar-thin">
+            <div className="max-h-[320px] overflow-y-auto px-3 py-2.5 space-y-1.5 scrollbar-thin">
               {events.length === 0 && (
-                <div className="text-[12px] text-[hsl(var(--foreground-muted))] py-1">
+                <div className="text-[12px] text-[hsl(var(--foreground-muted))] py-1 px-1">
                   Waiting for the agent…
                 </div>
               )}
-              {events.map((e) => (
+
+              {/* All-files-complete summary banner */}
+              {allDone && (
                 <motion.div
-                  key={e.id}
-                  layout
-                  initial={{ opacity: 0, x: -6 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.16 }}
-                  className="flex items-start gap-2 text-[12px] leading-[1.5] text-foreground/85"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-3 py-2",
+                    "border-emerald-500/25 bg-emerald-500/[0.07]",
+                  )}
                 >
-                  <span className="mt-[3px]">
-                    <EventIcon kind={e.kind} />
+                  <Sparkles className="size-3.5 text-emerald-300" aria-hidden />
+                  <span className="text-[12px] font-medium text-emerald-100">
+                    Built {doneFiles}/{totalFiles} files
                   </span>
-                  <span className="flex-1 min-w-0 break-words">
-                    {e.path && (
-                      <span className="inline-flex items-center gap-1 mr-1.5 text-[hsl(var(--foreground-muted))] font-mono text-[11px]">
-                        <FileCode2 className="size-3" aria-hidden />
-                        {e.path.split("/").pop()}
-                      </span>
-                    )}
-                    <span className={cn(e.kind === "error" && "text-rose-300", e.kind === "warn" && "text-amber-200/90")}>
-                      {e.message}
+                  {stats.fixes > 0 && (
+                    <span className="text-[11px] text-[hsl(var(--foreground-muted))]">
+                      • {stats.fixes} auto-fix{stats.fixes === 1 ? "" : "es"}
                     </span>
-                  </span>
+                  )}
                 </motion.div>
-              ))}
+              )}
+
+              {/* Per-file collapsible cards */}
+              <AnimatePresence initial={false}>
+                {groups.map((g) => (
+                  <FileCard
+                    key={g.path}
+                    group={g}
+                    inFlight={inFlightPath === g.path && isRunning}
+                    forceCollapsed={allDone}
+                  />
+                ))}
+              </AnimatePresence>
+
+              {/* Orphan (non-file) events shown as compact stage rows */}
+              {orphans.length > 0 && (
+                <div className="pt-1 space-y-0.5">
+                  {orphans.map((e) => (
+                    <motion.div
+                      key={e.id}
+                      layout
+                      initial={{ opacity: 0, x: -4 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.16 }}
+                      className="flex items-start gap-2 px-1 text-[12px] leading-[1.5] text-foreground/75"
+                    >
+                      <span className="mt-[3px]">
+                        <EventIcon kind={e.kind} />
+                      </span>
+                      <span
+                        className={cn(
+                          "flex-1 min-w-0 break-words",
+                          e.kind === "error" && "text-rose-300",
+                          e.kind === "warn" && "text-amber-200/90",
+                          e.kind === "milestone" && "text-foreground/95 font-medium",
+                        )}
+                      >
+                        {e.message}
+                      </span>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {!isRunning && events.length > 0 && (
@@ -255,6 +345,124 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
     </motion.div>
   );
 };
+
+function FileCard({
+  group,
+  inFlight,
+  forceCollapsed,
+}: {
+  group: FileGroup;
+  inFlight: boolean;
+  forceCollapsed: boolean;
+}) {
+  const { path, events, status } = group;
+  const isError = status === "error";
+  const isWarn = status === "warn";
+  const isOk = status === "ok";
+  const isRunning = status === "running" || inFlight;
+
+  // Auto-expand on error/warn; collapse when ok or when the whole build is done.
+  const [open, setOpen] = useState<boolean>(isError || isWarn);
+  useEffect(() => {
+    if (isError || isWarn) setOpen(true);
+    else if (forceCollapsed || isOk) setOpen(false);
+  }, [isError, isWarn, isOk, forceCollapsed]);
+
+  const fileName = path.split("/").pop() || path;
+  const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+
+  const tint = isError
+    ? "border-rose-500/30 bg-rose-500/[0.06] hover:bg-rose-500/[0.09]"
+    : isWarn
+    ? "border-amber-500/30 bg-amber-500/[0.05] hover:bg-amber-500/[0.08]"
+    : isRunning
+    ? "border-primary/25 bg-primary/[0.04] hover:bg-primary/[0.07]"
+    : "border-[hsl(0_0%_100%/0.06)] bg-[hsl(0_0%_100%/0.02)] hover:bg-[hsl(0_0%_100%/0.04)]";
+
+  const StatusBadge = () => {
+    if (isError) return <XCircle className="size-3.5 text-rose-400" aria-hidden />;
+    if (isWarn) return <AlertTriangle className="size-3.5 text-amber-400" aria-hidden />;
+    if (isRunning) return <Loader2 className="size-3.5 text-primary animate-spin" aria-hidden />;
+    if (isOk) return <CheckCircle2 className="size-3.5 text-emerald-400" aria-hidden />;
+    return <Circle className="size-3.5 text-foreground/40" aria-hidden />;
+  };
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -2 }}
+      transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+      className={cn("rounded-lg border overflow-hidden transition-colors", tint)}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left"
+        aria-expanded={open}
+      >
+        <StatusBadge />
+        <FileCode2 className="size-3.5 shrink-0 text-foreground/60" aria-hidden />
+        <span className="font-mono text-[12px] font-medium text-foreground truncate">
+          {fileName}
+        </span>
+        {dir && (
+          <span className="font-mono text-[10.5px] text-[hsl(var(--foreground-muted))] truncate hidden sm:inline">
+            {dir}
+          </span>
+        )}
+        <span className="ml-auto flex items-center gap-1.5 shrink-0">
+          <span className="text-[10px] tabular-nums text-[hsl(var(--foreground-muted))]">
+            {events.length}
+          </span>
+          <motion.span
+            animate={{ rotate: open ? 90 : 0 }}
+            transition={{ duration: 0.18 }}
+            className="text-[hsl(var(--foreground-muted))]"
+          >
+            <ChevronRight className="size-3.5" aria-hidden />
+          </motion.span>
+        </span>
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="file-body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+            className="overflow-hidden border-t border-[hsl(0_0%_100%/0.05)]"
+          >
+            <div className="px-2.5 py-1.5 space-y-0.5">
+              {events.map((e) => (
+                <div
+                  key={e.id}
+                  className="flex items-start gap-2 text-[11.5px] leading-[1.5]"
+                >
+                  <span className="mt-[3px]">
+                    <EventIcon kind={e.kind} />
+                  </span>
+                  <span
+                    className={cn(
+                      "flex-1 min-w-0 break-words text-foreground/80",
+                      e.kind === "error" && "text-rose-300",
+                      e.kind === "warn" && "text-amber-200/90",
+                    )}
+                  >
+                    {e.message}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
 
 function Chip({
   tone,
