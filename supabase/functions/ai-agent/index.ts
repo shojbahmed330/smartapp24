@@ -496,8 +496,9 @@ serve(async (req) => {
   const stream = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
+      let __seq = 0;
       const send = (event: any) =>
-        controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
+        controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
 
       const ctx: ToolContext = {
         supabase,
