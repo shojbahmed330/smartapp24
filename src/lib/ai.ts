@@ -83,6 +83,37 @@ export async function streamAI(
   let sawDone = false;
   let sawAnyEvent = false;
 
+  // Stream sequencing: server emits a `seq` on every event. Under load (HTTP/2
+  // multiplexing, retries, proxies) frames can arrive out of order. We buffer
+  // any event whose seq > nextExpected and flush in order. This eliminates
+  // rare "stuck loading" bugs where a `done` arrived before its preceding `file`.
+  let nextSeq = 0;
+  const pending = new Map<number, StreamEvent>();
+  const flushPending = () => {
+    while (pending.has(nextSeq)) {
+      const ev = pending.get(nextSeq)!;
+      pending.delete(nextSeq);
+      nextSeq++;
+      if (ev.type === "done" || ev.type === "error") sawDone = true;
+      onEvent(ev);
+    }
+  };
+  const dispatch = (raw: any) => {
+    sawAnyEvent = true;
+    const seq = typeof raw?.seq === "number" ? raw.seq : null;
+    const { seq: _s, ...event } = raw as any;
+    const ev = event as StreamEvent;
+    if (seq === null) {
+      // Legacy server (no seq) — pass straight through.
+      if (ev.type === "done" || ev.type === "error") sawDone = true;
+      onEvent(ev);
+      return;
+    }
+    if (seq < nextSeq) return; // duplicate, drop
+    pending.set(seq, ev);
+    flushPending();
+  };
+
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -98,16 +129,23 @@ export async function streamAI(
         const json = line.slice(6).trim();
         if (!json) continue;
         try {
-          const event = JSON.parse(json) as StreamEvent;
-          sawAnyEvent = true;
-          if (event.type === "done" || event.type === "error") sawDone = true;
-          onEvent(event);
+          dispatch(JSON.parse(json));
         } catch {
           // partial JSON — put back
           buffer = line + "\n" + buffer;
           break;
         }
       }
+    }
+    // Stream closed cleanly. If pending events remain past a small grace window,
+    // flush them in seq order anyway so the UI doesn't hang on a missed seq.
+    if (pending.size > 0) {
+      const sorted = [...pending.entries()].sort((a, b) => a[0] - b[0]);
+      for (const [, ev] of sorted) {
+        if (ev.type === "done" || ev.type === "error") sawDone = true;
+        onEvent(ev);
+      }
+      pending.clear();
     }
   } catch (err: any) {
     // Network drop mid-stream. If we already received "done"/"error" this is
