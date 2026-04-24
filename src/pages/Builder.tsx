@@ -184,10 +184,31 @@ const Builder = () => {
   };
 
   // ─── Auto-heal preview crashes (separate hook) ───
+  // Layer-2 healed callback: Claude rewrote a file directly via the
+  // `heal-claude` edge function. Splice the new content into local state so
+  // the preview reloads without a full re-generation.
+  const handleClaudeHealed = useCallback((path: string, content: string) => {
+    setProject((prev) => {
+      if (!prev) return prev;
+      const idx = prev.files.findIndex((f) => f.path === path);
+      const updatedFile: ProjectFile = {
+        path,
+        content,
+        updatedAt: Date.now(),
+      };
+      const files =
+        idx === -1
+          ? [...prev.files, updatedFile]
+          : prev.files.map((f, i) => (i === idx ? updatedFile : f));
+      return { ...prev, files, updatedAt: Date.now() };
+    });
+  }, []);
+
   const { resetHeal } = useBuilderHeal({
     project,
     loading,
     onHealPrompt: (prompt) => handleSend(prompt),
+    onClaudeHealed: handleClaudeHealed,
   });
 
   // ─── Chat mode (no file edits) ───
