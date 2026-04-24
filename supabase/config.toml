@@ -2,3 +2,6 @@ project_id = "iezlqsacshgxlgptqwhe"
 
 [functions.supabase-oauth-callback]
 verify_jwt = false
+
+[functions.visual-review]
+verify_jwt = false
