@@ -56,6 +56,43 @@ export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
   const [pickerLoading, setPickerLoading] = useState(false);
   const [linking, setLinking] = useState<string | null>(null);
 
+  // SQL runner state
+  const [sql, setSql] = useState("SELECT now() AS server_time;");
+  const [running, setRunning] = useState(false);
+  const [sqlResult, setSqlResult] = useState<SqlResult | null>(null);
+
+  const runSql = async () => {
+    if (!link) return;
+    const trimmed = sql.trim();
+    if (!trimmed) return;
+    setRunning(true);
+    setSqlResult(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("supabase-run-sql", {
+        body: { project_id: projectId, sql: trimmed },
+      });
+      if (error) throw error;
+      if (data?.blocked) {
+        setSqlResult({ kind: "blocked", reason: data.reason || "Query blocked by safety guard" });
+        toast.warning("Query blocked by safety guard");
+      } else if (data?.ok) {
+        setSqlResult({ kind: "success", rows: data.result, ranAt: Date.now() });
+        toast.success("Query executed");
+        if (/\b(create|alter|drop)\b/i.test(trimmed)) {
+          setTimeout(() => handleRefreshSchema(), 800);
+        }
+      } else {
+        setSqlResult({ kind: "error", message: data?.error || "Query failed" });
+        toast.error(data?.error || "Query failed");
+      }
+    } catch (e: any) {
+      setSqlResult({ kind: "error", message: e?.message || "Network error" });
+      toast.error(e?.message || "Network error");
+    } finally {
+      setRunning(false);
+    }
+  };
+
   const handleConnect = async () => {
     setConnecting(true);
     try {
