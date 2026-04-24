@@ -103,6 +103,8 @@ const listBlueprintNames = () => (RAW_MODE ? "" : listBlueprintNames_real());
 const GENERIC_BLUEPRINT = RAW_MODE ? "" : GENERIC_BLUEPRINT_real;
 const validateCode = (...args: Parameters<typeof validateCode_real>): ValidationError | null =>
   RAW_MODE ? null : validateCode_real(...args);
+const validateImports = (...args: Parameters<typeof validateImports_real>): ValidationError | null =>
+  RAW_MODE ? null : validateImports_real(...args);
 const autoFix = (path: string, content: string) =>
   RAW_MODE ? { content, fixes: [] as string[] } : autoFix_real(path, content);
 const localSyntaxFix = (path: string, content: string) =>
