@@ -1178,10 +1178,13 @@ RULES:
             // If we've patched the same line 2+ times with no progress, the
             // model is stuck — force a full rewrite instead of burning more
             // patch attempts on a fix that clearly isn't working.
-            if (stuckOnSameLineCount >= 2 && patchAttempts < MAX_PATCH) {
+            // If we've patched the same line ONCE with no progress, the model
+            // is stuck — force a full rewrite immediately. Previously waited
+            // for 2+ identical failures which wasted attempts.
+            if (stuckOnSameLineCount >= 1 && patchAttempts < MAX_PATCH) {
               send({
                 type: "status",
-                message: `⚠️ Stuck on line ${currentErrLine ?? "?"} of ${f.path.split("/").pop()} after ${stuckOnSameLineCount} patches — escalating to full rewrite.`,
+                message: `⚠️ Stuck on line ${currentErrLine ?? "?"} of ${f.path.split("/").pop()} — escalating to full rewrite.`,
               });
               patchAttempts = MAX_PATCH; // force-skip patch path → go to rewrite
               stuckOnSameLineCount = 0;
