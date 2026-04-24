@@ -74,3 +74,44 @@ export const generateProjectName = (raw: string): string => {
   const name = `${top.map(titleCase).join(" ")} ${suffix}`;
   return name.slice(0, 40);
 };
+
+/**
+ * Final sanitization for an AI-suggested name.
+ * Ensures we never end up with stubs like "BU", "I", "TE".
+ */
+export const sanitizeAiName = (raw: string): string | null => {
+  if (!raw) return null;
+  let n = raw
+    .replace(/^[\s"'`*_#>\-–—]+|[\s"'`*_#>\-–—.!?]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!n) return null;
+  // Reject too-short / single-token / all-caps acronym stubs.
+  const tokens = n.split(" ").filter(Boolean);
+  if (n.length < 4) return null;
+  if (tokens.length < 2 && n.length < 8) return null;
+  return titleCase(n).slice(0, 40);
+};
+
+/**
+ * Ask the backend (Lovable AI via edge function) for a concise project name.
+ * Falls back to the local heuristic if anything goes wrong.
+ */
+export const generateProjectNameAI = async (raw: string): Promise<string> => {
+  const fallback = generateProjectName(raw);
+  const input = (raw ?? "").trim();
+  if (!input) return fallback;
+
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data, error } = await supabase.functions.invoke("name-project", {
+      body: { prompt: input },
+    });
+    if (error) return fallback;
+    const cleaned = sanitizeAiName(String((data as any)?.name ?? ""));
+    return cleaned ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
