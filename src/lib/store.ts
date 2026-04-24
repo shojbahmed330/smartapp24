@@ -124,19 +124,26 @@ export const loadProject = async (id: string): Promise<Project | null> => {
     supabase.from("project_plans").select("*").eq("project_id", id).maybeSingle(),
   ]);
   if (!p) return null;
+  // Lazy-import to avoid a circular dep with hooks/useBuilderResume.
+  const { isBuildLogMessage } = await import("@/hooks/useBuilderResume");
   return {
     id: p.id,
     name: p.name,
     description: p.description || "",
     createdAt: new Date(p.created_at).getTime(),
     updatedAt: new Date(p.updated_at).getTime(),
-    messages: (msgs || []).map((m: any) => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-      mode: m.mode,
-      createdAt: new Date(m.created_at).getTime(),
-    })),
+    messages: (msgs || [])
+      // Filter legacy build-log rows ("Will create…", "Writing…", "Chunk 2/4 done", etc.)
+      // saved by older versions of the builder. Keeps chat history clean and prevents
+      // context bloat on auto-resume — see useBuilderResume.isBuildLogMessage.
+      .filter((m: any) => !isBuildLogMessage({ role: m.role, content: m.content }))
+      .map((m: any) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        mode: m.mode,
+        createdAt: new Date(m.created_at).getTime(),
+      })),
     files: (files || []).map((f: any) => ({
       path: f.path,
       content: f.content,
