@@ -1,0 +1,326 @@
+// Agent-mode runtime: drives the multi-step ai-agent loop, renders timeline
+// updates, persists session for reload safety, and handles ask_user resumes.
+//
+// Returns the imperative `handleAgent` + `submitAgentAnswer` plus the
+// reactive state needed by the page (timeline, pending question, retry banner).
+
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { runAgent, type AgentMessage } from "@/lib/aiAgent";
+import {
+  saveAgentSession,
+  loadAgentSession,
+  clearAgentSession,
+  purgeExpiredAgentSessions,
+} from "@/lib/agentSession";
+import { addMessage, createProject, loadProject, type Project } from "@/lib/store";
+import type { TimelineStep } from "@/components/builder/AgentTimeline";
+import { mergeProjectSnapshot } from "./useBuilderResume";
+
+type AgentQuestion = {
+  id: string;
+  question: string;
+  options: string[];
+  allowOther?: boolean;
+} | null;
+
+type Deps = {
+  project: Project | null;
+  setProject: React.Dispatch<React.SetStateAction<Project | null>>;
+  projectRef: React.MutableRefObject<Project | null>;
+  navigate: (path: string, opts?: { replace?: boolean }) => void;
+  setActivePath: (p: string) => void;
+  setRightView: (v: "code" | "preview" | "cloud") => void;
+  setMobileView: (v: "chat" | "code" | "preview") => void;
+  isMobile: boolean;
+  online: boolean;
+  setLoading: (b: boolean) => void;
+  abortRef: React.MutableRefObject<AbortController | null>;
+  // Build-mode resume hook — when the pending question came from build mode,
+  // the page calls handleSend with a wrapped answer instead of handleAgent.
+  onBuildResume: (wrapped: string) => Promise<void>;
+};
+
+export function useBuilderAgent(deps: Deps) {
+  const {
+    project,
+    setProject,
+    projectRef,
+    navigate,
+    setActivePath,
+    setRightView,
+    setMobileView,
+    isMobile,
+    online,
+    setLoading,
+    abortRef,
+    onBuildResume,
+  } = deps;
+
+  const [agentSteps, setAgentSteps] = useState<TimelineStep[]>([]);
+  const [agentQuestion, setAgentQuestion] = useState<AgentQuestion>(null);
+  const [agentAnswerError, setAgentAnswerError] = useState<{ answer: string; message: string } | null>(null);
+
+  const agentHistoryRef = useRef<AgentMessage[]>([]);
+  const agentResumedHistoryRef = useRef<any[]>([]);
+  const agentOriginalMessageRef = useRef<string>("");
+  const agentPendingQuestionRef = useRef<string>("");
+  const pendingQuestionModeRef = useRef<"agent" | "build">("agent");
+  const agentRunningRef = useRef(false);
+  const lastAgentAnswerRef = useRef<{ answer: string; question: AgentQuestion } | null>(null);
+
+  // Sweep stale sessions once on mount.
+  useEffect(() => {
+    purgeExpiredAgentSessions();
+  }, []);
+
+  // Persist while a question is pending or timeline has rows.
+  useEffect(() => {
+    const projectId = project?.id;
+    if (!projectId) return;
+    if (!agentQuestion && agentSteps.length === 0) return;
+    saveAgentSession(projectId, {
+      pendingQuestion: agentQuestion,
+      agentSteps,
+      conversationHistory: agentResumedHistoryRef.current,
+      originalMessage: agentOriginalMessageRef.current,
+      pendingQuestionText: agentPendingQuestionRef.current,
+    });
+  }, [project?.id, agentQuestion, agentSteps]);
+
+  // Restore a session when a project is freshly loaded.
+  const restoreAgentSession = (projectId: string) => {
+    const session = loadAgentSession(projectId);
+    if (!session) return;
+    if (session.agentSteps.length) setAgentSteps(session.agentSteps);
+    if (session.pendingQuestion) setAgentQuestion(session.pendingQuestion);
+    agentResumedHistoryRef.current = session.conversationHistory ?? [];
+    agentPendingQuestionRef.current = session.pendingQuestionText ?? "";
+    agentOriginalMessageRef.current = session.originalMessage ?? "";
+    if (session.pendingQuestion) toast.info("Restored your pending agent question.");
+  };
+
+  const handleAgent = async (text: string, isResumeAnswer = false) => {
+    const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
+    if (!latestProject) return;
+    if (!online) {
+      toast.warning("Offline — agent needs an internet connection.");
+      return;
+    }
+
+    let workingProject = latestProject;
+    if (!workingProject.id) {
+      try {
+        const derivedName = text.trim().split("\n")[0].slice(0, 60) || "Agent run";
+        const created = await createProject(derivedName, "");
+        workingProject = { ...created, messages: [], files: [], plan: null };
+        setProject(workingProject);
+        navigate(`/dashboard/${created.id}`, { replace: true });
+      } catch (err: any) {
+        toast.error(err?.message ?? "Could not create project");
+        return;
+      }
+    }
+
+    let agentMessage = text;
+    let resumedHistory: any[] = [];
+
+    if (!isResumeAnswer) {
+      agentOriginalMessageRef.current = text;
+      agentPendingQuestionRef.current = "";
+      agentResumedHistoryRef.current = [];
+      agentHistoryRef.current = [];
+      setAgentSteps([]);
+      try {
+        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
+        setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+      } catch {
+        /* persistence failure shouldn't block the agent */
+      }
+    } else {
+      const q = agentPendingQuestionRef.current || "previous question";
+      agentMessage = `[Answer to "${q}"]: ${text}`;
+      resumedHistory = agentResumedHistoryRef.current;
+      try {
+        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
+        setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+      } catch {
+        /* ignore */
+      }
+    }
+
+    setAgentQuestion(null);
+    setLoading(true);
+    agentRunningRef.current = true;
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const toolIndex = new Map<string, number>();
+    const filesTouched = new Set<string>();
+
+    try {
+      await runAgent(
+        {
+          projectId: workingProject.id,
+          message: agentMessage,
+          history: agentHistoryRef.current,
+          resumedHistory,
+        },
+        (event) => {
+          if (event.type === "thinking" && event.text) {
+            setAgentSteps((prev) => [...prev, { kind: "thinking", id: `t-${prev.length}`, text: event.text }]);
+          } else if (event.type === "tool_call") {
+            setAgentSteps((prev) => {
+              toolIndex.set(event.id, prev.length);
+              return [
+                ...prev,
+                { kind: "tool", id: event.id, name: event.name, args: event.args, status: "running" },
+              ];
+            });
+          } else if (event.type === "tool_result") {
+            const idx = toolIndex.get(event.id);
+            if (idx === undefined) return;
+            const ok = !(event.result && event.result.error);
+            setAgentSteps((prev) => {
+              const next = [...prev];
+              const step = next[idx];
+              if (step?.kind === "tool") {
+                next[idx] = { ...step, status: ok ? "ok" : "error", result: event.result };
+              }
+              return next;
+            });
+          } else if (event.type === "file_changed") {
+            filesTouched.add(event.path);
+            loadProject(workingProject.id).then((p) => {
+              if (!p) return;
+              setProject(p);
+              setActivePath(event.path);
+              setRightView("code");
+              if (isMobile) setMobileView("code");
+            });
+          } else if (event.type === "ask_user") {
+            agentPendingQuestionRef.current = event.question;
+            pendingQuestionModeRef.current = "agent";
+            setAgentQuestion({
+              id: event.id,
+              question: event.question,
+              options: event.options,
+              allowOther: event.allow_other,
+            });
+          } else if (event.type === "paused") {
+            agentResumedHistoryRef.current = event.history ?? [];
+          } else if (event.type === "done") {
+            const summary = event.summary || "Done.";
+            addMessage(workingProject.id, { role: "assistant", content: summary, mode: "chat" })
+              .then((saved) => {
+                setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
+              })
+              .catch(() => {
+                /* ignore */
+              });
+            if (filesTouched.size > 0) {
+              loadProject(workingProject.id).then((p) => {
+                if (p) setProject(p);
+              });
+              setRightView("preview");
+              if (isMobile) setMobileView("preview");
+            }
+            setAgentSteps([]);
+            agentHistoryRef.current = [];
+            agentResumedHistoryRef.current = [];
+            agentPendingQuestionRef.current = "";
+            agentOriginalMessageRef.current = "";
+            clearAgentSession(workingProject.id);
+          } else if (event.type === "error") {
+            toast.error(event.message);
+            setAgentSteps((prev) => [
+              ...prev,
+              { kind: "thinking", id: `err-${prev.length}`, text: `❌ ${event.message}` },
+            ]);
+          }
+        },
+        controller.signal,
+      );
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        toast.error(err?.message ?? "Agent run failed");
+      }
+    } finally {
+      abortRef.current = null;
+      agentRunningRef.current = false;
+      setLoading(false);
+    }
+  };
+
+  const submitAgentAnswer = async (answer: string, question: AgentQuestion) => {
+    setAgentAnswerError(null);
+    const questionText = question?.question || agentPendingQuestionRef.current || "previous question";
+    setAgentSteps((prev) => {
+      const last = prev[prev.length - 1];
+      if (last?.kind === "answered_question" && last.question === questionText && last.answer === answer) {
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          kind: "answered_question",
+          id: `answered-${Date.now()}`,
+          question: questionText,
+          answer,
+        },
+      ];
+    });
+    setAgentQuestion(null);
+    try {
+      if (pendingQuestionModeRef.current === "build") {
+        const original = agentOriginalMessageRef.current || "";
+        const wrapped = original
+          ? `${original}\n\n[Answer to '${questionText}']: ${answer}`
+          : `[Answer to '${questionText}']: ${answer}`;
+        await onBuildResume(wrapped);
+      } else {
+        await handleAgent(answer, true);
+      }
+    } catch (err: any) {
+      const message = err?.message || "Network error — please retry.";
+      setAgentAnswerError({ answer, message });
+      setAgentQuestion(question);
+    }
+  };
+
+  const handleAgentAnswer = (answer: string) => {
+    lastAgentAnswerRef.current = { answer, question: agentQuestion };
+    submitAgentAnswer(answer, agentQuestion);
+  };
+
+  const handleRetryAgentAnswer = () => {
+    const last = lastAgentAnswerRef.current;
+    if (!last) return;
+    submitAgentAnswer(last.answer, last.question);
+  };
+
+  // Expose setters needed by build mode to surface its own ask_user questions
+  // through the same QuestionCard UI.
+  const setBuildModeQuestion = (q: AgentQuestion, originalText: string) => {
+    if (q) {
+      agentPendingQuestionRef.current = q.question;
+      agentOriginalMessageRef.current = originalText;
+      pendingQuestionModeRef.current = "build";
+    }
+    setAgentQuestion(q);
+  };
+
+  return {
+    // state
+    agentSteps,
+    agentQuestion,
+    agentAnswerError,
+    // commands
+    handleAgent,
+    handleAgentAnswer,
+    handleRetryAgentAnswer,
+    setBuildModeQuestion,
+    restoreAgentSession,
+  };
+}
