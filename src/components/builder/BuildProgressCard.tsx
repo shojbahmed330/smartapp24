@@ -74,6 +74,8 @@ function EventIcon({ kind }: { kind: BuildEvent["kind"] }) {
       return <Wrench className={cn(cls, "text-sky-400")} aria-hidden />;
     case "milestone":
       return <Sparkles className={cn(cls, "text-primary")} aria-hidden />;
+    case "debug":
+      return <Wrench className={cn(cls, "text-foreground/40")} aria-hidden />;
     default:
       return <span className={cn(cls, "rounded-full bg-foreground/30")} aria-hidden />;
   }
