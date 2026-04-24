@@ -1323,6 +1323,23 @@ RULES:
                   safeClose();
                   return;
                 }
+                if (e.message === "STALL") {
+                  // Model hung mid-rewrite. Save checkpoint, swap to fallback
+                  // model immediately, and let the loop try again. This avoids
+                  // burning the rest of the function's time budget waiting for
+                  // a response that may never arrive.
+                  const nm = nextModel(currentModel);
+                  send({
+                    type: "status",
+                    message: nm
+                      ? `⏱️ ${currentModel.split("/").pop()} stalled on ${f.path.split("/").pop()} — switching to ${nm.split("/").pop()}.`
+                      : `⏱️ Model stalled on ${f.path.split("/").pop()} — no faster fallback available, skipping file.`,
+                  });
+                  if (nm) currentModel = nm;
+                  // Fall through — outer while loop will try again with the
+                  // new model (or break if no more rewrite attempts).
+                  continue;
+                }
               }
             }
             break;
