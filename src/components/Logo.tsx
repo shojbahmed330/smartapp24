@@ -1,11 +1,11 @@
 import { motion } from "framer-motion";
-import { Sparkles } from "lucide-react";
+import logoMark from "@/assets/oneclick-logo.png";
 
 export const Logo = ({ size = "md" }: { size?: "sm" | "md" | "lg" }) => {
   const sizes = {
-    sm: { icon: 18, text: "text-base" },
-    md: { icon: 22, text: "text-xl" },
-    lg: { icon: 32, text: "text-3xl" },
+    sm: { box: 24, text: "text-base" },
+    md: { box: 32, text: "text-xl" },
+    lg: { box: 44, text: "text-3xl" },
   };
   const s = sizes[size];
 
@@ -15,15 +15,19 @@ export const Logo = ({ size = "md" }: { size?: "sm" | "md" | "lg" }) => {
       animate={{ opacity: 1, scale: 1 }}
       className="flex items-center gap-2"
     >
-      <div className="relative">
-        <div className="absolute inset-0 bg-gradient-hero blur-md opacity-60 rounded-lg" />
-        <div className="relative bg-gradient-hero p-1.5 rounded-lg">
-          <Sparkles size={s.icon} className="text-background" strokeWidth={2.5} />
-        </div>
+      <div className="relative" style={{ width: s.box, height: s.box }}>
+        <div className="absolute inset-0 bg-gradient-hero blur-lg opacity-50 rounded-xl" />
+        <img
+          src={logoMark}
+          alt="OneClick Studio logo"
+          width={s.box}
+          height={s.box}
+          className="relative object-contain drop-shadow-md"
+        />
       </div>
       <span className={`${s.text} font-bold tracking-tight`}>
-        <span className="text-gradient">Forge</span>
-        <span className="text-foreground">AI</span>
+        <span className="text-gradient">OneClick</span>
+        <span className="text-foreground"> Studio</span>
       </span>
     </motion.div>
   );
