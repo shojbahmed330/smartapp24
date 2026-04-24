@@ -195,7 +195,11 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
               {status === "error"
                 ? "Build interrupted"
                 : status === "done"
-                ? `Built ${stats.files} file${stats.files === 1 ? "" : "s"}`
+                ? totalFiles > 0
+                  ? `Built ${doneFiles}/${totalFiles} files`
+                  : `Built ${stats.files} file${stats.files === 1 ? "" : "s"}`
+                : totalFiles > 0
+                ? `Building ${doneFiles}/${totalFiles} files…`
                 : "Building your app…"}
             </span>
             <span className="text-[11px] font-mono font-normal text-[hsl(var(--foreground-muted))]">
