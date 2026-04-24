@@ -393,6 +393,24 @@ export async function planFileList(opts: {
   for (const f of fileList) deduped.set(f.path, f);
   fileList = Array.from(deduped.values());
 
+  // Extension-aware dedup: if both /foo/bar.ts and /foo/bar.tsx are planned,
+  // keep only one (prefer .tsx when the location implies JSX, else .ts).
+  const byBase = new Map<string, PlannedFile>();
+  for (const f of fileList) {
+    const base = f.path.replace(/\.(tsx?|jsx?)$/, "");
+    const existing = byBase.get(base);
+    if (!existing) {
+      byBase.set(base, f);
+      continue;
+    }
+    const wantsTsx = /\/(components|screens|pages)\//i.test(f.path) || /\/App\.[jt]sx?$/.test(f.path);
+    const winner = wantsTsx
+      ? (f.path.endsWith(".tsx") ? f : existing)
+      : (f.path.endsWith(".ts") && !f.path.endsWith(".tsx") ? f : existing);
+    byBase.set(base, winner);
+  }
+  fileList = Array.from(byBase.values());
+
   if (fileList.length === 0) {
     send({
       type: "done",
