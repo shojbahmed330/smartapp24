@@ -574,6 +574,61 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
           <pre className="whitespace-pre-wrap break-all opacity-80">{errorMsg}</pre>
         </div>
       )}
+
+      {showVisual && (visualLoading || visualIssues !== null) && (
+        <div className="border-t border-[hsl(0_0%_100%/0.08)] bg-[hsl(var(--bg-muted))] max-h-48 overflow-auto animate-fade-in">
+          <div className="flex items-center justify-between px-3 py-1.5 border-b border-[hsl(0_0%_100%/0.06)] sticky top-0 bg-[hsl(var(--bg-muted))]">
+            <div className="flex items-center gap-2">
+              <Eye className="h-3 w-3 text-primary" />
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--foreground-subtle))]">
+                Visual Review
+              </span>
+              {visualIssues && (
+                <span className="text-[10px] font-mono text-[hsl(var(--foreground-muted))]">
+                  {visualIssues.length} issue{visualIssues.length === 1 ? "" : "s"}
+                </span>
+              )}
+            </div>
+            <button
+              onClick={() => setShowVisual(false)}
+              className="p-0.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
+              aria-label="Close visual review"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+          <div className="px-3 py-2 space-y-2">
+            {visualLoading && (
+              <div className="flex items-center gap-2 text-xs text-[hsl(var(--foreground-muted))]">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Capturing & analyzing preview…
+              </div>
+            )}
+            {!visualLoading && visualSummary && (
+              <div className="text-xs text-[hsl(var(--foreground-muted))] italic">{visualSummary}</div>
+            )}
+            {!visualLoading && visualIssues && visualIssues.length > 0 && (
+              <ul className="space-y-1.5">
+                {visualIssues.map((issue, i) => (
+                  <li
+                    key={i}
+                    className={`text-xs rounded-md px-2 py-1.5 border ${
+                      issue.severity === "error"
+                        ? "border-destructive/30 bg-destructive/5 text-destructive"
+                        : "border-warning/30 bg-warning/5 text-warning"
+                    }`}
+                  >
+                    <div className="font-semibold">{issue.message}</div>
+                    {issue.suggestion && (
+                      <div className="opacity-80 mt-0.5">→ {issue.suggestion}</div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
