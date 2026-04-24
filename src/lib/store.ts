@@ -180,6 +180,36 @@ export const updateFileContent = async (projectId: string, path: string, content
   if (error) throw error;
 };
 
+export const renameFile = async (projectId: string, oldPath: string, newPath: string) => {
+  const { error } = await supabase
+    .from("project_files")
+    .update({ path: newPath })
+    .eq("project_id", projectId)
+    .eq("path", oldPath);
+  if (error) throw error;
+};
+
+export const deleteFile = async (projectId: string, path: string) => {
+  const { error } = await supabase
+    .from("project_files")
+    .delete()
+    .eq("project_id", projectId)
+    .eq("path", path);
+  if (error) throw error;
+};
+
+export const createFile = async (projectId: string, path: string, content = "") => {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Not authenticated");
+  const { error } = await supabase.from("project_files").insert({
+    project_id: projectId,
+    user_id: auth.user.id,
+    path,
+    content,
+  });
+  if (error) throw error;
+};
+
 export const upsertPlan = async (projectId: string, plan: ProjectPlan) => {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error("Not authenticated");
