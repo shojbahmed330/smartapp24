@@ -463,6 +463,29 @@ const Builder = () => {
         (event) => {
           if (event.type === "status") {
             pushEvent(event.message);
+          } else if (event.type === "debug") {
+            // Internal noise (auto-fix details, semantic patches). Stored as
+            // a "debug" build event — hidden by default in the UI behind a
+            // "Show details" toggle inside BuildProgressCard.
+            const ev: BuildEvent = {
+              id: `dbg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              kind: "debug",
+              path: event.path,
+              message: event.message,
+              at: Date.now(),
+            };
+            setProject((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    messages: prev.messages.map((msg) =>
+                      msg.id === statusMsgId
+                        ? { ...msg, buildEvents: [...(msg.buildEvents ?? []), ev] }
+                        : msg,
+                    ),
+                  }
+                : prev,
+            );
           } else if (event.type === "stub") {
             const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
             setProject((prev) => {
