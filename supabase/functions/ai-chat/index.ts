@@ -9,6 +9,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { detectBlueprint as detectBlueprint_real, listBlueprintNames as listBlueprintNames_real, GENERIC_BLUEPRINT as GENERIC_BLUEPRINT_real } from "./blueprints.ts";
 import { validateCode as validateCode_real, validateImports as validateImports_real, type ValidationError } from "./validator.ts";
 import { autoFix as autoFix_real } from "./autofix.ts";
+import { preflightStructural } from "./structural.ts";
 import { localSyntaxFix as localSyntaxFix_real } from "./localfix.ts";
 import { lightTypeCheck as lightTypeCheck_real } from "./typecheck.ts";
 import { renderSummaries, buildStateSnapshot, type RecentError } from "./summarize.ts";
@@ -839,7 +840,8 @@ RULES:
           err: ValidationError,
           previousAttempts: string[] = [],
           model: string = REPAIR_MODEL,
-        ) => fixWithPatch_real(genDeps, path, brokenContent, err, previousAttempts, model);
+          extraGuidance: string = "",
+        ) => fixWithPatch_real(genDeps, path, brokenContent, err, previousAttempts, model, extraGuidance);
         const writeDiffPatch = (path: string, existing: string, purpose: string) =>
           writeDiffPatch_real(genDeps, path, existing, purpose);
 
@@ -1204,23 +1206,31 @@ RULES:
           const MAX_PATCH = 3;
           const MAX_REWRITE = 3;
           const FAST_FALLBACK_AFTER_PATCH = 1; // swap model after 1 failed patch
-          // Track which lines we've already tried to patch — if we keep landing
-          // on the SAME line after a "fix", the patch isn't making progress and
-          // we should jump to a rewrite instead of burning more patch attempts.
+          // Set-based line failure tracking. Tracks every line Babel has
+          // already complained about — if a NEW error lands on a line we've
+          // seen before (even after intermediate fixes on other lines), the
+          // model is shuffling between the same broken spots ([75,78] →
+          // [78,75]) instead of making progress. Escalate to a full rewrite.
+          const seenErrLines = new Set<number>();
           let lastErrLine: number | null = null;
           let stuckOnSameLineCount = 0;
+          let shuffleCount = 0;
           let errorIndex = 0;
 
           while (err && (patchAttempts < MAX_PATCH || rewriteAttempts < MAX_REWRITE)) {
-            // Track whether this is a NEW error (different line) or the SAME
-            // line we just tried to fix. Same-line repeats mean no progress.
             const currentErrLine = err.line ?? null;
+            // Same line as previous iteration → strict "no progress".
             if (currentErrLine !== null && currentErrLine === lastErrLine) {
               stuckOnSameLineCount++;
             } else {
               stuckOnSameLineCount = 0;
               errorIndex++;
+              // Different line, but one we've ALREADY seen earlier → shuffle.
+              if (currentErrLine !== null && seenErrLines.has(currentErrLine)) {
+                shuffleCount++;
+              }
             }
+            if (currentErrLine !== null) seenErrLines.add(currentErrLine);
             lastErrLine = currentErrLine;
 
             // (Layer 1) Before burning AI tokens on a retry, try local repair again.
@@ -1232,7 +1242,7 @@ RULES:
                 if (!errAfterLocal) {
                   send({
                     type: "status",
-                    message: `🛠️ Local fix recovered ${f.path.split("/").pop()} (${lfx2.fixes.join("; ")}) — no AI call needed.`,
+                    message: `🛠️ Local fix recovered ${f.path.split("/").pop()} — no AI call needed.`,
                   });
                   err = null;
                   break;
@@ -1243,31 +1253,44 @@ RULES:
               }
             }
 
+            // ── Pre-Babel structural scan ────────────────────────────────
+            // Runs in <5ms, no AI call. Detects unbalanced brackets/JSX,
+            // unterminated strings/templates, and missing semicolons in one
+            // pass — so the AI sees ALL structural problems up front instead
+            // of fixing them one Babel-error at a time. Cascade results
+            // short-circuit straight to a full rewrite.
+            const preflight = preflightStructural(f.path, content);
+
             // (cascade) Skip targeted patches when the error looks like a cascade
             // (unclosed JSX, unbalanced braces, error near EOF). Patching a
             // symptom won't fix the root cause — go straight to full rewrite.
-            const cascade = isCascadeError(err, content);
+            const cascade = preflight.isCascade || isCascadeError(err, content);
             if (cascade && patchAttempts === 0) {
               send({
                 type: "status",
-                message: `⚡ Cascade error detected in ${f.path.split("/").pop()} — skipping patch, full rewrite (model: ${currentModel.split("/").pop()}).`,
+                message: `⚡ Cascade detected in ${f.path.split("/").pop()} — full rewrite (model: ${currentModel.split("/").pop()}).`,
               });
               patchAttempts = MAX_PATCH; // force-skip patch path
             }
 
-            // If we've patched the same line 2+ times with no progress, the
-            // model is stuck — force a full rewrite instead of burning more
-            // patch attempts on a fix that clearly isn't working.
-            // If we've patched the same line ONCE with no progress, the model
-            // is stuck — force a full rewrite immediately. Previously waited
-            // for 2+ identical failures which wasted attempts.
-            if (stuckOnSameLineCount >= 1 && patchAttempts < MAX_PATCH) {
+            // Same-line stuck OR shuffle pattern (2+ revisits to old lines)
+            // → escalate to full rewrite. Both signals mean patches aren't
+            // converging.
+            if (
+              (stuckOnSameLineCount >= 1 || shuffleCount >= 2) &&
+              patchAttempts < MAX_PATCH
+            ) {
+              const reason =
+                shuffleCount >= 2
+                  ? `Shuffling between lines [${[...seenErrLines].slice(-4).join(", ")}]`
+                  : `Stuck on line ${currentErrLine ?? "?"}`;
               send({
                 type: "status",
-                message: `⚠️ Stuck on line ${currentErrLine ?? "?"} of ${f.path.split("/").pop()} — escalating to full rewrite.`,
+                message: `⚠️ ${reason} of ${f.path.split("/").pop()} — escalating to full rewrite.`,
               });
               patchAttempts = MAX_PATCH; // force-skip patch path → go to rewrite
               stuckOnSameLineCount = 0;
+              shuffleCount = 0;
             }
 
             // (l) Targeted patch with rich error context. Skip for import errors
@@ -1279,7 +1302,14 @@ RULES:
                 message: `🔧 Error #${errorIndex} in ${f.path.split("/").pop()} at line ${err.line ?? "?"} — fix attempt ${patchAttempts}/${MAX_PATCH} (model: ${currentModel.split("/").pop()})...`,
               });
               const beforePatch = content;
-              const patched = await fixWithPatch(f.path, content, err, previousPatchAttempts, currentModel);
+              const patched = await fixWithPatch(
+                f.path,
+                content,
+                err,
+                previousPatchAttempts,
+                currentModel,
+                preflight.hint, // ← inject ALL structural issues into prompt
+              );
               if (patched && patched !== beforePatch) {
                 previousPatchAttempts.push(
                   patched.split("\n").slice(
@@ -1329,9 +1359,13 @@ RULES:
                   : `♻️ Patch failed — full rewrite of ${f.path.split("/").pop()} (model: ${currentModel.split("/").pop()})...`,
               });
               try {
+                const rewritePreflight = preflightStructural(f.path, content);
+                const structuralBlock = rewritePreflight.hint
+                  ? `\n\n${rewritePreflight.hint}`
+                  : "";
                 const guidance = isImport
                   ? `\nPREVIOUS ATTEMPT FAILED IMPORT RESOLUTION:\n  ${err.message}\n  at line ${err.line}\n\nFIX RULES:\n- Only import from these packages: react, react-dom, lucide-react, framer-motion.\n- Local imports MUST point at one of these existing/planned project files (use relative paths like './foo' or '../bar/baz'):\n${allPathsArr().map((p) => `  - ${p}`).join("\n")}\n- Do NOT invent file paths. If you need a helper, inline it in this file.`
-                  : `\nPREVIOUS ATTEMPT FAILED with this Babel parse error — DO NOT repeat it:\n  ${err.message}\n  at line ${err.line}, column ${err.column}\nWrite a fresh, simpler implementation that compiles cleanly.`;
+                  : `\nPREVIOUS ATTEMPT FAILED with this Babel parse error — DO NOT repeat it:\n  ${err.message}\n  at line ${err.line}, column ${err.column}\nWrite a fresh, simpler implementation that compiles cleanly.${structuralBlock}`;
                 const fresh = await writeFullFile(f, guidance, currentModel, stateSnapshot);
                 if (fresh) {
                   content = fresh;
