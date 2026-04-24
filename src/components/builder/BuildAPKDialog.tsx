@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useBuildLive } from "@/hooks/useAppBuilds";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { celebrate } from "@/lib/celebrate";
 
 type Props = {
   open: boolean;
@@ -47,6 +48,16 @@ export function BuildAPKDialog({ open, onOpenChange, projectId }: Props) {
 
   const isFailed = build?.status === "failed" || build?.status === "cancelled";
   const isReady = build?.status === "ready" && !!build.download_url;
+
+  // Confetti on first transition to ready state
+  const celebratedRef = useRef(false);
+  useEffect(() => {
+    if (isReady && !celebratedRef.current) {
+      celebratedRef.current = true;
+      celebrate("build");
+    }
+    if (!open) celebratedRef.current = false;
+  }, [isReady, open]);
   const overallProgress = useMemo(() => {
     if (!steps.length) return 0;
     const done = steps.filter((s) => s.status === "done").length;

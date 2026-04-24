@@ -1,9 +1,11 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Loader2 } from "lucide-react";
+import { Loader2, Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+
+type Ripple = { id: number; x: number; y: number; size: number };
 
 /**
  * Button — refined to 4 core variants.
@@ -79,6 +81,10 @@ export interface ButtonProps
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   loading?: boolean;
+  /** Briefly swap content for a checkmark to confirm an action succeeded. */
+  success?: boolean;
+  /** Disable the click ripple effect. */
+  noRipple?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
 }
@@ -91,22 +97,43 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       size,
       asChild = false,
       loading = false,
+      success = false,
+      noRipple = false,
       disabled,
       leftIcon,
       rightIcon,
       children,
+      onClick,
       ...props
     },
     ref,
   ) => {
     const Comp = asChild ? Slot : "button";
     const isDisabled = disabled || loading;
+    const [ripples, setRipples] = React.useState<Ripple[]>([]);
+
+    const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (!noRipple && !isDisabled) {
+        const target = e.currentTarget;
+        const rect = target.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height) * 1.4;
+        const x = e.clientX - rect.left - size / 2;
+        const y = e.clientY - rect.top - size / 2;
+        const id = Date.now() + Math.random();
+        setRipples((r) => [...r, { id, x, y, size }]);
+        window.setTimeout(() => {
+          setRipples((r) => r.filter((rp) => rp.id !== id));
+        }, 600);
+      }
+      onClick?.(e);
+    };
 
     if (asChild) {
       return (
         <Comp
           className={cn(buttonVariants({ variant, size, className }))}
           ref={ref as React.Ref<HTMLButtonElement>}
+          onClick={onClick}
           {...props}
         >
           {children}
@@ -116,10 +143,11 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(buttonVariants({ variant, size, className }), "overflow-hidden")}
         ref={ref}
         disabled={isDisabled}
         aria-busy={loading || undefined}
+        onClick={handleClick}
         {...props}
       >
         {loading ? (
@@ -127,6 +155,11 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             <Loader2 className="animate-spin" aria-hidden />
             <span className="sr-only">Loading…</span>
           </>
+        ) : success ? (
+          <span className="inline-flex items-center gap-1.5 animate-in zoom-in-50 fade-in duration-200">
+            <Check aria-hidden className="size-4" />
+            <span className="sr-only">Done</span>
+          </span>
         ) : (
           <>
             {leftIcon}
@@ -134,6 +167,16 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             {rightIcon}
           </>
         )}
+        {/* Ripples */}
+        <span aria-hidden className="pointer-events-none absolute inset-0">
+          {ripples.map((r) => (
+            <span
+              key={r.id}
+              className="absolute rounded-full bg-current opacity-25 animate-[ripple_600ms_ease-out_forwards]"
+              style={{ left: r.x, top: r.y, width: r.size, height: r.size }}
+            />
+          ))}
+        </span>
       </Comp>
     );
   },
