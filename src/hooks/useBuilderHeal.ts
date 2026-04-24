@@ -147,6 +147,15 @@ export function useBuilderHeal({
             toast.success(
               `Layer-2 healed ${culpritFile.path.split("/").pop()} (${data.bytesBefore}→${data.bytesAfter} bytes).`,
             );
+            // Persist to error history so future AI runs see this fix.
+            void recordErrorHistory({
+              projectId: project.id,
+              filePath: culpritFile.path,
+              errorMessage: message,
+              errorStack: stack,
+              fixSummary: `Claude L2 rewrote file (${data.bytesBefore}→${data.bytesAfter} bytes).`,
+              fixKind: "claude-l2",
+            });
           } else {
             throw new Error("Claude returned no content");
           }
@@ -187,6 +196,18 @@ export function useBuilderHeal({
       const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- Add optional chaining / default values to fix the runtime crash.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
 
       await onHealPrompt(prompt);
+
+      // Record this attempt so future AI generations learn from it. We log
+      // even if the fix turns out to be insufficient — repeated entries with
+      // the same file are a strong signal to the next AI run.
+      void recordErrorHistory({
+        projectId: project.id,
+        filePath: culprit.path ?? "",
+        errorMessage: message,
+        errorStack: stack,
+        fixSummary: `Surgical AI edit attempt ${attempt}/${MAX_HEAL_ATTEMPTS}${culprit.path ? ` on ${culprit.path}` : ""}.`,
+        fixKind: `auto-heal-${attempt}`,
+      });
     };
 
     window.addEventListener("preview-error", handler as EventListener);
