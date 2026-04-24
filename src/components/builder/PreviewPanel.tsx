@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2 } from "lucide-react";
+import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2, Eye, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   SandpackProvider,
@@ -9,6 +9,7 @@ import {
 } from "@codesandbox/sandpack-react";
 import { haptic } from "@/lib/haptics";
 import type { ProjectFile } from "@/lib/store";
+import { runVisualReview, type VisualIssue } from "@/lib/visualReview";
 
 // Simplified Sandpack-powered preview. Sandpack handles the bundler,
 // JSX/TS transform, module resolution, and runtime — so we don't have to
