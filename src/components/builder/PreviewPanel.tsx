@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2, Eye, X } from "lucide-react";
+import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2, Eye, X, RotateCw, Sun, Moon, Tablet } from "lucide-react";
 import { toast } from "sonner";
 import {
   SandpackProvider,
@@ -10,6 +10,7 @@ import {
 import { haptic } from "@/lib/haptics";
 import type { ProjectFile } from "@/lib/store";
 import { runVisualReview, type VisualIssue } from "@/lib/visualReview";
+import { DeviceFrame, DEVICE_SPECS, type DeviceId, type Orientation, type ColorScheme } from "./DeviceFrame";
 
 // Simplified Sandpack-powered preview. Sandpack handles the bundler,
 // JSX/TS transform, module resolution, and runtime — so we don't have to
@@ -244,7 +245,9 @@ SandpackErrorBridge.displayName = "SandpackErrorBridge";
 const MAX_AUTO_RETRIES = 2;
 
 export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; appDescription?: string }) => {
-  const [view, setView] = useState<View>("phone");
+  const [device, setDevice] = useState<DeviceId>("iphone15");
+  const [orientation, setOrientation] = useState<Orientation>("portrait");
+  const [scheme, setScheme] = useState<ColorScheme>("dark");
   const [reloadKey, setReloadKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showConsole, setShowConsole] = useState(false);
@@ -448,32 +451,49 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
         </div>
 
         <div className="flex items-center gap-1">
+          {/* Device picker — iPhone / Pixel / iPad / Desktop */}
           <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)]">
-            <button
-              onClick={() => setView("phone")}
-              title="Mobile preview"
-              aria-label="Mobile preview"
-              className={`p-1.5 rounded transition-colors duration-150 ${
-                view === "phone"
-                  ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
-                  : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => setView("desktop")}
-              title="Desktop preview"
-              aria-label="Desktop preview"
-              className={`p-1.5 rounded transition-colors duration-150 ${
-                view === "desktop"
-                  ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
-                  : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
-              }`}
-            >
-              <Monitor className="h-3.5 w-3.5" />
-            </button>
+            {(["iphone15", "pixel", "ipad", "desktop"] as DeviceId[]).map((id) => {
+              const Icon = id === "desktop" ? Monitor : id === "ipad" ? Tablet : Smartphone;
+              return (
+                <button
+                  key={id}
+                  onClick={() => { haptic("light"); setDevice(id); }}
+                  title={DEVICE_SPECS[id].label}
+                  aria-label={DEVICE_SPECS[id].label}
+                  className={`p-1.5 rounded transition-colors duration-150 ${
+                    device === id
+                      ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
+                      : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </button>
+              );
+            })}
           </div>
+
+          {/* Rotate (mobile devices only) */}
+          {device !== "desktop" && (
+            <button
+              onClick={() => { haptic("light"); setOrientation((o) => o === "portrait" ? "landscape" : "portrait"); }}
+              title={`Rotate (${orientation})`}
+              aria-label="Rotate"
+              className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
+            >
+              <RotateCw className={`h-3.5 w-3.5 transition-transform duration-300 ${orientation === "landscape" ? "rotate-90" : ""}`} />
+            </button>
+          )}
+
+          {/* Light/Dark scheme toggle for the preview backdrop */}
+          <button
+            onClick={() => { haptic("light"); setScheme((s) => s === "dark" ? "light" : "dark"); }}
+            title={`Preview theme: ${scheme}`}
+            aria-label="Toggle preview theme"
+            className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
+          >
+            {scheme === "dark" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+          </button>
 
           <div className="w-px h-5 bg-[hsl(0_0%_100%/0.06)] mx-0.5" />
 
@@ -536,36 +556,9 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
       </div>
 
       <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
-        {view === "phone" ? (
-          <div
-            className="relative"
-            style={{
-              width: 320,
-              height: 680,
-              borderRadius: 40,
-              padding: 10,
-              background: "linear-gradient(135deg,#1a1a1a,#0a0a0a)",
-              boxShadow:
-                "0 25px 60px -15px hsl(var(--primary) / 0.35), 0 0 0 1.5px hsl(0 0% 100% / 0.06), inset 0 0 0 1px rgba(255,255,255,0.04)",
-            }}
-          >
-            <div className="relative h-full w-full overflow-hidden rounded-[32px] bg-black" style={{ boxShadow: "inset 0 0 0 1.5px #000" }}>
-              <div
-                className="absolute left-1/2 top-1.5 z-50 -translate-x-1/2 rounded-full bg-black"
-                style={{ width: 80, height: 22, pointerEvents: "none" }}
-              />
-              {previewArea}
-              <div
-                className="absolute bottom-1 left-1/2 z-50 -translate-x-1/2 rounded-full bg-white/70"
-                style={{ width: 90, height: 3, pointerEvents: "none" }}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="relative h-full w-full max-w-5xl overflow-hidden rounded-lg border border-[hsl(0_0%_100%/0.08)] shadow-2xl">
-            {previewArea}
-          </div>
-        )}
+        <DeviceFrame device={device} orientation={orientation} scheme={scheme}>
+          {previewArea}
+        </DeviceFrame>
       </div>
 
       {showConsole && errorMsg && (

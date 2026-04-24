@@ -38,11 +38,12 @@ export const CodeBlock = ({
   language,
   filename,
   className,
-  showLineNumbers = false,
+  showLineNumbers = true,
   maxHeight,
 }: CodeBlockProps) => {
   const [copied, setCopied] = useState(false);
   const lang = langFor(filename, language);
+  const lineCount = code.split("\n").length;
 
   const handleCopy = async () => {
     try {
@@ -66,6 +67,9 @@ export const CodeBlock = ({
         <div className="flex items-center gap-2 text-xs font-mono text-[hsl(var(--foreground-muted))]">
           <FileCode className="size-3.5 text-primary/80" aria-hidden />
           <span className="truncate">{filename || lang}</span>
+          <span className="text-[10px] uppercase tracking-wider opacity-60 hidden sm:inline">
+            · {lineCount} {lineCount === 1 ? "line" : "lines"}
+          </span>
         </div>
         <button
           type="button"

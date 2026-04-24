@@ -141,6 +141,13 @@ export const ChatMessage = ({
   const [expanded, setExpanded] = useState(false);
   const headline = collapsible ? extractHeadline(rawContent) : "";
 
+  // Friendly hover-only timestamp (e.g. "14:32" or "Yesterday 14:32").
+  const ts = new Date(message.createdAt ?? Date.now());
+  const isToday = ts.toDateString() === new Date().toDateString();
+  const timeLabel = isToday
+    ? ts.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : ts.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
   return (
     <motion.div
       layout="position"
@@ -151,16 +158,20 @@ export const ChatMessage = ({
     >
       <div
         className={cn(
-          "shrink-0 size-7 rounded-md flex items-center justify-center border",
+          "shrink-0 size-7 rounded-md flex items-center justify-center border relative",
           isUser
             ? "bg-[hsl(var(--bg-elevated))] border-[hsl(0_0%_100%/0.08)]"
             : "bg-gradient-primary border-primary/30 shadow-[0_0_12px_hsl(var(--primary)/0.3)]",
         )}
       >
+        {/* Soft pulsing halo behind the assistant avatar while streaming */}
+        {!isUser && isStreaming && (
+          <span className="absolute inset-0 rounded-md bg-primary/40 animate-ping opacity-60" aria-hidden />
+        )}
         {isUser ? (
           <User size={13} className="text-[hsl(var(--foreground-muted))]" />
         ) : (
-          <Bot size={13} className="text-background" />
+          <Bot size={13} className="text-background relative" />
         )}
       </div>
       <div
@@ -177,6 +188,17 @@ export const ChatMessage = ({
             aria-hidden
           />
         )}
+
+        {/* Hover-only timestamp — floats above the bubble on the appropriate side */}
+        <span
+          className={cn(
+            "pointer-events-none absolute -top-4 text-[10px] font-mono text-[hsl(var(--foreground-subtle))] opacity-0 group-hover:opacity-100 transition-opacity duration-150",
+            isUser ? "right-1" : "left-2",
+          )}
+          aria-hidden
+        >
+          {timeLabel}
+        </span>
 
         {/* Collapsed: headline + "Show details" toggle */}
         {collapsible && !expanded && rawContent && (

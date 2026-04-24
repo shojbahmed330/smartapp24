@@ -1,6 +1,6 @@
-import { forwardRef } from "react";
-import { motion } from "framer-motion";
-import { FilePlus2, FilePen } from "lucide-react";
+import { forwardRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { FilePlus2, FilePen, ChevronDown, FileStack } from "lucide-react";
 import { getFileIcon } from "./file-icons";
 import { cn } from "@/lib/utils";
 
@@ -16,29 +16,102 @@ type Props = {
   existingPaths: Set<string>;
   activePath?: string;
   onOpen: (path: string) => void;
+  /** Collapse the list when there are more than this many files. Default: 3. */
+  collapseThreshold?: number;
 };
 
+/**
+ * Renders a tidy list of file-change cards with aggregate +/- counts and a
+ * collapsible header when there are many files. Tapping a card opens that
+ * file in the editor; tapping the header expands/collapses the group.
+ */
 export const FileDiffList = forwardRef<HTMLDivElement, Props>(
-  ({ changes, existingPaths, activePath, onOpen }, ref) => {
-    if (changes.length === 0) return null;
-
-    // Dedupe by path (keep last occurrence)
+  ({ changes, existingPaths, activePath, onOpen, collapseThreshold = 3 }, ref) => {
+    // Dedupe by path (keep last occurrence) — done before any hooks so length is stable.
     const seen = new Map<string, FileChange>();
     for (const c of changes) seen.set(c.path, c);
     const list = Array.from(seen.values());
 
+    const startsCollapsed = list.length > collapseThreshold;
+    const [collapsed, setCollapsed] = useState(startsCollapsed);
+
+    if (list.length === 0) return null;
+
+    const totals = list.reduce(
+      (acc, c) => ({
+        adds: acc.adds + (c.additions ?? 0),
+        dels: acc.dels + (c.deletions ?? 0),
+        created: acc.created + (c.kind === "created" || !existingPaths.has(c.path) ? 1 : 0),
+      }),
+      { adds: 0, dels: 0, created: 0 },
+    );
+    const modified = list.length - totals.created;
+
     return (
-      <div ref={ref} className="mt-2.5 space-y-1 not-prose">
-        {list.map((c, i) => (
-          <FileDiffCard
-            key={c.path}
-            change={c}
-            isNew={!existingPaths.has(c.path) || c.kind === "created"}
-            isActive={activePath === c.path}
-            onOpen={() => onOpen(c.path)}
-            delay={i * 0.04}
-          />
-        ))}
+      <div ref={ref} className="mt-2.5 not-prose">
+        {/* Group header — always rendered, doubles as collapse/expand toggle */}
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          className={cn(
+            "w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg",
+            "bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)]",
+            "hover:bg-[hsl(var(--bg-elevated))] hover:border-primary/30 transition-all",
+            "text-[11.5px] font-mono text-[hsl(var(--foreground-muted))]",
+            !collapsed && "rounded-b-none border-b-0",
+          )}
+          aria-expanded={!collapsed}
+        >
+          <FileStack size={12} className="text-primary/80 shrink-0" />
+          <span className="font-semibold text-foreground">
+            {list.length} {list.length === 1 ? "file" : "files"}
+          </span>
+          <span className="opacity-70 truncate">
+            {totals.created > 0 && `${totals.created} new`}
+            {totals.created > 0 && modified > 0 && " · "}
+            {modified > 0 && `${modified} edit${modified === 1 ? "" : "s"}`}
+          </span>
+          <span className="ml-auto flex items-center gap-1.5 shrink-0">
+            {totals.adds > 0 && <span className="text-emerald-400">+{totals.adds}</span>}
+            {totals.dels > 0 && <span className="text-rose-400">−{totals.dels}</span>}
+            <ChevronDown
+              size={13}
+              className={cn(
+                "text-[hsl(var(--foreground-subtle))] transition-transform duration-200",
+                collapsed && "-rotate-90",
+              )}
+            />
+          </span>
+        </button>
+
+        <AnimatePresence initial={false}>
+          {!collapsed && (
+            <motion.div
+              key="diff-list"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+              className={cn(
+                "overflow-hidden",
+                "rounded-b-lg border-x border-b border-[hsl(0_0%_100%/0.06)] bg-[hsl(var(--bg-subtle))]/40",
+              )}
+            >
+              <div className="p-1 space-y-1">
+                {list.map((c, i) => (
+                  <FileDiffCard
+                    key={c.path}
+                    change={c}
+                    isNew={!existingPaths.has(c.path) || c.kind === "created"}
+                    isActive={activePath === c.path}
+                    onOpen={() => onOpen(c.path)}
+                    delay={i * 0.03}
+                  />
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     );
   },
@@ -70,11 +143,10 @@ const FileDiffCard = ({
       transition={{ duration: 0.18, delay, ease: [0.4, 0, 0.2, 1] }}
       onClick={onOpen}
       className={cn(
-        "group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg",
-        "bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)]",
-        "hover:bg-[hsl(var(--bg-elevated))] hover:border-primary/30",
+        "group w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md",
+        "hover:bg-[hsl(var(--bg-elevated))]",
         "transition-all duration-150 text-left",
-        isActive && "border-primary/40 bg-primary/5",
+        isActive && "bg-primary/10 ring-1 ring-primary/30",
       )}
     >
       <div
