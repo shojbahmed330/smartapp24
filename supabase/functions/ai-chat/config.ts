@@ -24,14 +24,14 @@ export const FREEDOM_MODE = true;
 
 export const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 
-// Primary (build/generate/edit): Claude Sonnet 4.6 — best quality code gen.
-export const MODEL = "anthropic/claude-sonnet-4.6";
+// Primary (build/generate/edit): GPT-4o mini — cheap & fast code gen.
+export const MODEL = "openai/gpt-4o-mini";
 // CHAT_MODEL — used for plain chat replies (cheap + fast Gemini Flash via OpenRouter).
 export const CHAT_MODEL = "google/gemini-2.5-flash-lite";
 // REPAIR_MODEL — used for ALL patches, rewrites, and Layer 2 reviews.
-export const REPAIR_MODEL = "anthropic/claude-sonnet-4.6";
+export const REPAIR_MODEL = "openai/gpt-4o-mini";
 export const FALLBACK_MODELS = [
-  "anthropic/claude-sonnet-4.6",
+  "openai/gpt-4o-mini",
 ];
 
 // Low temperature for code generation. Plan/chat overrides to ~0.5.
