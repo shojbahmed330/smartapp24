@@ -176,10 +176,7 @@ async function handlePlanOrChat(
     ? buildPlanSystemPrompt({ dashboardBlock })
     : buildChatSystemPrompt({ supabaseCtx, dashboardBlock });
 
-  // Chat mode is conversational only (no code writes) — use Gemini's fastest/cheapest
-  // model for snappy replies. Plan mode keeps the heavier default model since it must
-  // produce a structured app blueprint via tool calling.
-  const CHAT_MODEL = "google/gemini-2.5-flash-lite";
+  // Chat mode → cheap Gemini Flash via OpenRouter. Plan mode → main MODEL (Claude).
   const selectedModel = mode === "chat" ? CHAT_MODEL : MODEL;
 
   const body: any = {
