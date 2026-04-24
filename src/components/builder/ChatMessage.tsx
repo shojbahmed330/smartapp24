@@ -138,6 +138,9 @@ export const ChatMessage = ({
   // Resume marker (e.g. "▶︎RESUME:2/5:Build a chat app") → render compact
   // animated badge instead of leaking the giant structured prompt into chat.
   const resume = isUser ? parseResumeMarker(message.content) : null;
+  // Auto-heal prompt → render compact "Auto-fixing preview error" badge
+  // instead of the wall-of-text crash report that gets sent to the AI.
+  const heal = isUser && !resume ? parseHealMarker(message.content) : null;
 
   const rawContent =
     changes.length > 0
@@ -145,7 +148,7 @@ export const ChatMessage = ({
       : message.content;
 
   // Collapsible behavior: long assistant messages (when not streaming) start collapsed.
-  const collapsible = !isUser && !isStreaming && !resume && isLongContent(rawContent);
+  const collapsible = !isUser && !isStreaming && !resume && !heal && isLongContent(rawContent);
   const [expanded, setExpanded] = useState(false);
   const headline = collapsible ? extractHeadline(rawContent) : "";
 
