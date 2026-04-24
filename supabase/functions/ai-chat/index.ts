@@ -44,22 +44,46 @@ import {
   renderSemanticIssuesForPrompt,
 } from "./semanticGuard.ts";
 import { buildDesignContext } from "./designContext.ts";
-
-// ═══ RAW MODE (NUCLEAR) ═══
-// When true, EVERYTHING extra is bypassed: blueprints, validators
-// (Babel/import/typecheck), autofix, localfix, contract checks, interaction
-// checks, smoke trace, fallback retries. Whatever the AI returns is streamed
-// straight to the preview as-is. Only thing kept: extracting the code block
-// from the AI response (so we don't write markdown fences to disk).
-// Flip back to false to re-enable all guard rails.
-// ═══ TWO-LAYER MODE ═══
-// Layer 1 = validator + autofix + localfix + lightTypeCheck (fast, free).
-// Layer 2 = Claude (via OpenRouter) deep semantic review — only invoked
-// when Layer 1 + retries fail. Toggled below in the patch/rewrite loop.
-const RAW_MODE = false;
-// FREEDOM_MODE keeps strict contract/interaction/smoke checks OFF so the AI
-// has creative freedom, but syntax + import + autofix still run.
-const ENABLE_CLAUDE_LAYER_2 = true;
+import {
+  RAW_MODE,
+  ENABLE_CLAUDE_LAYER_2,
+  FREEDOM_MODE,
+  GATEWAY,
+  MODEL,
+  REPAIR_MODEL,
+  FALLBACK_MODELS,
+  CODE_TEMPERATURE,
+  PROSE_TEMPERATURE,
+  nextModel,
+  isCascadeError,
+} from "./config.ts";
+import { corsHeaders, callGateway, sha1, jsonError } from "./gateway.ts";
+import { FILE_LIST_TOOL, CLARIFY_TOOL, PLAN_TOOL } from "./tools.ts";
+import {
+  stripPatchMarkerComments,
+  extractCodeBlock,
+  extractPatch,
+  extractMultiPatches,
+  applyPatches,
+} from "./patches.ts";
+import {
+  RESUME_REPAIR_BATCH_SIZE,
+  ENABLE_BASELINE_STUBS,
+  ENABLE_SMART_FALLBACK,
+  escapeForDoubleQuotedString,
+  toPascalCase,
+  toCamelCase,
+  buildDeterministicFallback,
+  isGeneratedFallbackContent,
+} from "./fallback.ts";
+import {
+  extractMentionedPaths,
+  looksLikeTargetedFix,
+  looksLikeResume,
+  inferPathFromResumeName,
+  extractResumePlannedPaths,
+  orderResumeRepairPaths,
+} from "./intent.ts";
 
 // ═══ RAW_MODE wrappers ═══
 // When RAW_MODE is true, every guard-rail helper becomes a no-op so whatever
@@ -88,64 +112,6 @@ const smokeTraceFlow = (...args: Parameters<typeof smokeTraceFlow_real>) =>
   RAW_MODE ? [] : smokeTraceFlow_real(...args);
 const validateApiContracts = (...args: Parameters<typeof validateApiContracts_real>) =>
   RAW_MODE ? [] : validateApiContracts_real(...args);
-
-
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
-// (m) Multi-model fallback chain. Different models make different mistakes —
-// when the primary keeps producing broken output, the next model in the chain takes over.
-// Order: cheap+fast strong coder → cheap diverse fallback → mid-tier safety net.
-// Primary: Grok 4 Fast (fast + cheap). Fallback/retry: Claude Sonnet 4.6 (high quality).
-const MODEL = "x-ai/grok-4-fast";
-// (m) REPAIR_MODEL — used for ALL patches, rewrites, and Layer 2 reviews.
-// Grok is fast for initial drafts but inconsistent with strict patch formats and
-// cascade errors. Claude Sonnet 4.6 is far more reliable for surgical fixes and
-// understanding "why" code is broken (unclosed brackets, missing JSX tags, etc.).
-const REPAIR_MODEL = "anthropic/claude-sonnet-4.6";
-const FALLBACK_MODELS = [
-  "anthropic/claude-sonnet-4.6",
-  "anthropic/claude-sonnet-4.6",
-];
-// Pick the next model in the chain; returns null when exhausted.
-function nextModel(current: string): string | null {
-  if (current === MODEL) return FALLBACK_MODELS[0] ?? null;
-  const idx = FALLBACK_MODELS.indexOf(current);
-  if (idx === -1) return null;
-  return FALLBACK_MODELS[idx + 1] ?? null;
-}
-
-// (cascade) Detect errors that almost never recover via a small targeted patch.
-// Examples: unclosed JSX tags, unbalanced braces, "Unexpected end of file".
-// For these, jumping STRAIGHT to a full rewrite (with REPAIR_MODEL) saves
-// 2+ wasted patch attempts and gets cleaner code faster.
-function isCascadeError(err: { message: string; line?: number } | null, content: string): boolean {
-  if (!err) return false;
-  const m = err.message.toLowerCase();
-  if (/unexpected end|unterminated|expected corresponding jsx|unclosed|missing closing|expected `<\/`/i.test(m)) return true;
-  // Imbalanced brackets/braces beyond a small delta → cascade.
-  const opens = (content.match(/[{(\[]/g) || []).length;
-  const closes = (content.match(/[})\]]/g) || []).length;
-  if (Math.abs(opens - closes) >= 3) return true;
-  // Error line is in the last 10% of the file → likely a cascade from earlier.
-  const totalLines = content.split("\n").length;
-  if (err.line && totalLines > 30 && err.line >= totalLines - Math.max(5, totalLines * 0.1)) return true;
-  return false;
-}
-
-// ═══ FREEDOM MODE ═══
-// When true, the AI is given creative freedom: NO data contract, NO interaction
-// validator, NO smoke-test, NO feature-coverage / screen-completeness rules.
-// We only keep what prevents crashes: TSX syntax check, import resolution,
-// auto-fix, and light type check. Flip back to false to re-enable all the
-// guard rails (contract.ts / interactions.ts / flowtrace.ts and the strict
-// MOBILE_RULES below). All the call sites read this single flag, so nothing
-// else needs to be touched to toggle.
-const FREEDOM_MODE = true;
 
 const MOBILE_RULES = RAW_MODE
   ? `
