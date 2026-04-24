@@ -543,6 +543,15 @@ const Builder = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastFailed]);
 
+  // One-click resume after an interrupted build. Sends a structured prompt
+  // that triggers the server-side checkpoint resume path (pending_paths in
+  // project_plans) instead of re-planning from scratch.
+  const handleResumeBuild = useCallback(() => {
+    if (loading) return;
+    handleSend("continue from where you stopped");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+
   // File CRUD handlers live in `useBuilderFileOps` (see hook init above).
 
   if (!project) {
