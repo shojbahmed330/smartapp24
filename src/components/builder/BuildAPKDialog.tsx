@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -50,7 +50,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId }: Props) {
   const isReady = build?.status === "ready" && !!build.download_url;
 
   // Confetti on first transition to ready state
-  const celebratedRef = React.useRef(false);
+  const celebratedRef = useRef(false);
   useEffect(() => {
     if (isReady && !celebratedRef.current) {
       celebratedRef.current = true;
