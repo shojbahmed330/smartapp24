@@ -698,6 +698,50 @@ export type Database = {
         }
         Relationships: []
       }
+      project_error_history: {
+        Row: {
+          created_at: string
+          error_message: string
+          error_stack: string
+          file_path: string
+          fix_kind: string
+          fix_summary: string
+          id: string
+          project_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string
+          error_stack?: string
+          file_path?: string
+          fix_kind?: string
+          fix_summary?: string
+          id?: string
+          project_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          error_message?: string
+          error_stack?: string
+          file_path?: string
+          fix_kind?: string
+          fix_summary?: string
+          id?: string
+          project_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_error_history_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_files: {
         Row: {
           content: string
@@ -1460,6 +1504,17 @@ export type Database = {
       mark_ticket_read: { Args: { _ticket_id: string }; Returns: undefined }
       post_support_message: {
         Args: { _body: string; _ticket_id: string }
+        Returns: string
+      }
+      record_project_error: {
+        Args: {
+          _error_message: string
+          _error_stack: string
+          _file_path: string
+          _fix_kind: string
+          _fix_summary: string
+          _project_id: string
+        }
         Returns: string
       }
       redeem_promo_for_order: {
