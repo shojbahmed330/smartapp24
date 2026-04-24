@@ -78,6 +78,7 @@ export const ChatPanel = ({
   projectFiles = [],
   lastFailed,
   onRetry,
+  onResumeBuild,
   agentSteps = [],
   agentQuestion = null,
   onAgentAnswer,
