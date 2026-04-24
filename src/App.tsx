@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 // Landing + Auth load eagerly — they're tiny and the first thing users see.
 import Index from "./pages/Index.tsx";
 import Auth from "./pages/Auth.tsx";
-import { AuthProvider } from "./hooks/useAuth";
+import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { PageTransition } from "./components/motion/PageTransition";
 import { useViewportHeight } from "./hooks/useViewportHeight";
 import { BuilderSkeleton } from "./components/builder/Skeletons";
@@ -15,16 +15,33 @@ import { MaintenanceGate } from "./components/MaintenanceGate";
 import { Logo } from "./components/Logo";
 import { CommandPalette } from "./components/CommandPalette";
 import { ThemeProvider } from "./components/ThemeProvider";
+import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
 
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
-const Projects = lazy(() => import("./pages/Dashboard.tsx")); // formerly /dashboard, now /projects
-const Builder = lazy(() => import("./pages/Builder.tsx")); // mounted at /dashboard
-const Profile = lazy(() => import("./pages/Profile.tsx"));
-const Shop = lazy(() => import("./pages/Shop.tsx"));
-const Admin = lazy(() => import("./pages/AdminShop.tsx")); // mounted at /admin
-const AdminActivity = lazy(() => import("./pages/AdminActivity.tsx"));
-const Support = lazy(() => import("./pages/Support.tsx"));
+// We share importers with src/lib/prefetch.ts so a hover-prefetched chunk and
+// the actual navigation hit the same in-flight promise (no double download).
+const Projects = lazy(routeImporters.projects); // formerly /dashboard, now /projects
+const Builder = lazy(routeImporters.builder); // mounted at /dashboard
+const Profile = lazy(routeImporters.profile);
+const Shop = lazy(routeImporters.shop);
+const Admin = lazy(routeImporters.admin); // mounted at /admin
+const AdminActivity = lazy(routeImporters.adminActivity);
+const Support = lazy(routeImporters.support);
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+
+/**
+ * Once auth resolves, idle-prefetch the heavy signed-in pages so subsequent
+ * navigation feels instant. Runs once per session.
+ */
+const RoutePrefetcher = () => {
+  const { loading, user } = useAuth();
+  useEffect(() => {
+    if (loading) return;
+    if (!user) return;
+    prefetchLikelyRoutes();
+  }, [loading, user]);
+  return null;
+};
 
 const queryClient = new QueryClient();
 
