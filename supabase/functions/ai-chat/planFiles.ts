@@ -96,7 +96,7 @@ export async function planFileList(opts: {
   const existingPathsList = (files || []).map((ef: any) => ef.path);
   const mentionedPaths = extractMentionedPaths(userMessage, existingPathsList);
   const targetedFix =
-    mode === "edit" && existingPathsList.length > 0 && looksLikeTargetedFix(userMessage);
+    mode === "edit" && existingPathsList.length > 0 && looksLikeTargetedFix(userMessage, existingPathsList);
 
   const blueprint = FREEDOM_MODE ? null : detectBlueprint(userMessage, plan);
   const blueprintCtx = FREEDOM_MODE
