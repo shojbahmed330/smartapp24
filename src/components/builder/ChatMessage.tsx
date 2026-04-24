@@ -201,6 +201,21 @@ export const ChatMessage = ({
           {timeLabel}
         </span>
 
+        {/* Live build progress card — shown ONLY while a generation is running
+            or just finished. Contains the streaming status events that used to
+            be appended to message.content as plain text. Auto-collapses on
+            "done" so chat history stays clean. */}
+        {!isUser && message.buildEvents && message.buildEvents.length > 0 && (
+          <div className={cn(rawContent ? "mb-2.5" : "")}>
+            <BuildProgressCard
+              events={message.buildEvents}
+              status={message.buildStatus ?? (isStreaming ? "running" : "done")}
+              startedAt={message.buildStartedAt}
+              endedAt={message.buildEndedAt}
+            />
+          </div>
+        )}
+
         {/* Collapsed: headline + "Show details" toggle */}
         {collapsible && !expanded && rawContent && (
           <button
