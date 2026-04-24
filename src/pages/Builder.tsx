@@ -91,8 +91,6 @@ const Builder = () => {
   const [lastFailed, setLastFailed] = useState<string | null>(null);
   const [queue, setQueue] = useState<string[]>([]);
   const [buildDialogOpen, setBuildDialogOpen] = useState(false);
-    | null
-  >(null);
 
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
