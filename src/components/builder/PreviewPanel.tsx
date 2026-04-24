@@ -270,6 +270,26 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
     setStartupFailed(false);
   }, [files, reloadKey]);
 
+  // Sync the preview iframe's color scheme so apps using Tailwind `dark:` or
+  // `prefers-color-scheme` actually flip when the user toggles the Sun/Moon button.
+  useEffect(() => {
+    if (!previewWrapRef.current) return;
+    const apply = () => {
+      const iframe = previewWrapRef.current?.querySelector("iframe") as HTMLIFrameElement | null;
+      const doc = iframe?.contentDocument;
+      if (!doc?.documentElement) return false;
+      const root = doc.documentElement;
+      root.classList.toggle("dark", scheme === "dark");
+      root.style.colorScheme = scheme;
+      return true;
+    };
+    if (apply()) return;
+    // Iframe may not be ready yet — retry briefly.
+    const id = window.setInterval(() => { if (apply()) window.clearInterval(id); }, 200);
+    const stop = window.setTimeout(() => window.clearInterval(id), 5000);
+    return () => { window.clearInterval(id); window.clearTimeout(stop); };
+  }, [scheme, reloadKey, isReady]);
+
   useEffect(() => {
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
