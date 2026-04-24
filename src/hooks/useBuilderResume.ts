@@ -70,7 +70,9 @@ export function normalizeResumePrompt(
       .find(
         (message) =>
           message.role === "assistant" &&
-          /(Will create|Will patch|Writing|Patching|Chunk|Syntax error|Skipped|Generated)/i.test(
+          // Only consider clean "real" assistant turns — never legacy build-log rows.
+          !isBuildLogMessage(message) &&
+          /(Will create|Will patch|Writing|Patching|Chunk|Syntax error|Skipped|Generated|Built\s+\d+)/i.test(
             message.content,
           ),
       )
