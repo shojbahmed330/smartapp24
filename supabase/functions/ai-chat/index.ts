@@ -115,11 +115,12 @@ const validateApiContracts = (...args: Parameters<typeof validateApiContracts_re
 
 // (System prompt strings + per-mode prompt builders moved to ./prompts.ts.
 //  Per-request Supabase context + SQL auto-run helpers moved to ./supabaseContext.ts.
+//  Pre-flight schema check moved to ./preflightSql.ts.
+//  File-list planner (Step 1) moved to ./planFiles.ts.
+//  AI generation primitives (writeFullFile/fixWithPatch/writeDiffPatch) moved to ./generators.ts.
 //  Tool schemas, gateway/cache, patch helpers, fallback, and intent helpers
 //  live in ./tools.ts, ./gateway.ts, ./patches.ts, ./fallback.ts, ./intent.ts.)
 import {
-  MOBILE_RULES,
-  DATABASE_RULES,
   DASHBOARD_RULES,
   needsDashboardRules,
   buildChatSystemPrompt,
@@ -131,6 +132,15 @@ import {
   extractSqlBlocks,
   autoRunSqlBlocks,
 } from "./supabaseContext.ts";
+import { runPreflightSql } from "./preflightSql.ts";
+import { planFileList } from "./planFiles.ts";
+import {
+  buildReferenceBlockFactory,
+  writeFullFile as writeFullFile_real,
+  fixWithPatch as fixWithPatch_real,
+  writeDiffPatch as writeDiffPatch_real,
+  type GeneratorDeps,
+} from "./generators.ts";
 
 // ---------------- PLAN / CHAT (non-streaming) ----------------
 async function handlePlanOrChat(
