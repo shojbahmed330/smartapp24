@@ -28,6 +28,7 @@ export const Navbar = () => {
           <a href="#features" className="hover:text-foreground transition-colors">Features</a>
           <a href="#how" className="hover:text-foreground transition-colors">How it works</a>
           <a href="#pricing" className="hover:text-foreground transition-colors">Pricing</a>
+          <a href="#faq" className="hover:text-foreground transition-colors">FAQ</a>
         </nav>
 
         {/* Desktop actions */}
@@ -101,6 +102,13 @@ export const Navbar = () => {
                 className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
               >
                 Pricing
+              </a>
+              <a
+                href="#faq"
+                onClick={close}
+                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors"
+              >
+                FAQ
               </a>
               <div className="h-px bg-border/50 my-2" />
               {onLanding ? (

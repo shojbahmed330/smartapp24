@@ -4,6 +4,13 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Navbar } from "@/components/Navbar";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { AuroraBackground } from "@/components/landing/AuroraBackground";
+import { HeroReveal } from "@/components/landing/HeroReveal";
+import { MiniBuilderDemo } from "@/components/landing/MiniBuilderDemo";
+import { ShowcaseGallery } from "@/components/landing/ShowcaseGallery";
+import { SocialProof } from "@/components/landing/SocialProof";
+import { PricingSection } from "@/components/landing/PricingSection";
+import { FaqSection } from "@/components/landing/FaqSection";
 
 const features = [
   { icon: Bot, title: "Plan Mode", desc: "AI architects your app with screens, features and data models before writing a single line.", color: "from-cyan-400 to-blue-500" },
@@ -21,49 +28,35 @@ const steps = [
 
 const Index = () => {
   const reduce = useReducedMotion();
-  // When motion is reduced (low-end device, save-data, OS preference), drop
-  // the in/out transitions entirely so we don't waste CPU/GPU.
-  const fade = (delay = 0) =>
-    reduce
-      ? { initial: false, animate: { opacity: 1, y: 0 } }
-      : { initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 }, transition: { delay } };
 
   return (
     <div className="min-h-[100dvh] bg-background overflow-x-hidden">
       <Navbar />
 
-      {/* Hero */}
-      <section className="relative pt-24 sm:pt-32 pb-16 sm:pb-24 px-4 sm:px-6">
-        <div className="absolute inset-0 grid-bg opacity-20 pointer-events-none" />
-        {/* Heavy blur orbs are GPU-expensive — skip the pulse animation on low-end */}
-        <div className={`absolute top-1/4 left-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-primary/20 rounded-full blur-3xl ${reduce ? "" : "animate-pulse-glow"}`} />
-        <div className="absolute top-1/3 right-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-accent/20 rounded-full blur-3xl" />
+      {/* ─── Hero ─── */}
+      <section className="relative pt-28 sm:pt-36 pb-20 sm:pb-28 px-4 sm:px-6">
+        <AuroraBackground />
 
         <div className="relative max-w-5xl mx-auto text-center">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full glass border-primary/30 text-xs sm:text-sm mb-6 sm:mb-8"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass border-primary/30 text-xs sm:text-sm mb-6 sm:mb-8 shadow-glow"
           >
             <Zap size={14} className="text-primary" />
-            <span className="text-muted-foreground">AI-powered app engineering</span>
+            <span className="text-foreground/80">AI-powered app engineering</span>
           </motion.div>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
+          <HeroReveal
+            text="Build apps with an"
+            accent="AI software engineer"
             className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight mb-5 sm:mb-6 leading-[1.1] sm:leading-[1.05]"
-          >
-            Build apps with an
-            <br className="hidden sm:block" />{" "}
-            <span className="text-gradient">AI software engineer</span>
-          </motion.h1>
+          />
 
           <motion.p
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
+            transition={{ delay: 0.6 }}
             className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-8 sm:mb-10 px-2"
           >
             Plan, generate and edit production-grade applications through conversation.
@@ -71,9 +64,9 @@ const Index = () => {
           </motion.p>
 
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
+            transition={{ delay: 0.75 }}
             className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center px-4 sm:px-0"
           >
             <Link to="/dashboard" className="w-full sm:w-auto">
@@ -89,58 +82,23 @@ const Index = () => {
             </Link>
           </motion.div>
 
-          {/* Mock preview — hidden on small mobile to keep hero clean */}
+          {/* Live mini-builder demo */}
           <motion.div
-            initial={{ opacity: 0, y: 40 }}
+            initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5, duration: 0.8 }}
-            className="hidden sm:block mt-16 sm:mt-20 relative"
+            transition={{ delay: 1, duration: 0.7 }}
+            className="hidden sm:block mt-16 sm:mt-20 relative text-left"
           >
-            <div className="absolute inset-x-0 -top-10 h-40 bg-gradient-hero opacity-20 blur-3xl" />
-            <div className="relative glass-strong rounded-2xl p-2 shadow-elegant border border-primary/20">
-              <div className="rounded-xl overflow-hidden bg-background/80">
-                <div className="flex items-center gap-2 px-4 py-3 border-b border-border/50">
-                  <div className="flex gap-1.5">
-                    <div className="w-3 h-3 rounded-full bg-destructive/60" />
-                    <div className="w-3 h-3 rounded-full bg-yellow-500/60" />
-                    <div className="w-3 h-3 rounded-full bg-green-500/60" />
-                  </div>
-                  <div className="flex-1 text-center text-xs text-muted-foreground font-mono">forge.ai/builder/notes-app</div>
-                </div>
-                <div className="grid grid-cols-12 gap-px bg-border/50 min-h-[400px]">
-                  <div className="col-span-3 bg-card p-4 space-y-2">
-                    <div className="text-xs text-muted-foreground mb-3 font-semibold">FILES</div>
-                    {["src/App.tsx", "src/pages/Notes.tsx", "src/components/NoteCard.tsx", "src/lib/store.ts"].map((f, i) => (
-                      <div key={f} className={`text-xs px-2 py-1.5 rounded font-mono ${i === 1 ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}>
-                        {f}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="col-span-5 bg-background p-4 font-mono text-xs space-y-1 text-left">
-                    <div className="text-muted-foreground">{"// Notes.tsx"}</div>
-                    <div><span className="text-accent">export default</span> <span className="text-primary">function</span> Notes() {`{`}</div>
-                    <div className="pl-4"><span className="text-accent">return</span> (</div>
-                    <div className="pl-8 text-secondary">{"<NoteCard />"}</div>
-                    <div className="pl-4">)</div>
-                    <div>{`}`}</div>
-                  </div>
-                  <div className="col-span-4 bg-card p-4">
-                    <div className="text-xs text-muted-foreground mb-3 font-semibold">AI CHAT</div>
-                    <div className="space-y-3">
-                      <div className="text-xs p-3 rounded-lg bg-background/50">Build a notes app with tags</div>
-                      <div className="text-xs p-3 rounded-lg bg-primary/10 border border-primary/20">
-                        <span className="text-primary font-semibold">PLAN</span> · 4 screens, tag system, local storage ✓
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <div className="absolute inset-x-0 -top-10 h-40 bg-gradient-hero opacity-20 blur-3xl pointer-events-none" />
+            <MiniBuilderDemo />
           </motion.div>
         </div>
       </section>
 
-      {/* Features */}
+      {/* ─── Social proof ─── */}
+      <SocialProof />
+
+      {/* ─── Features ─── */}
       <section id="features" className="py-16 sm:py-24 px-4 sm:px-6 relative">
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-10 sm:mb-16">
@@ -168,7 +126,10 @@ const Index = () => {
         </div>
       </section>
 
-      {/* How it works */}
+      {/* ─── Showcase gallery ─── */}
+      <ShowcaseGallery />
+
+      {/* ─── How it works ─── */}
       <section id="how" className="py-16 sm:py-24 px-4 sm:px-6 relative">
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-10 sm:mb-16">
@@ -197,12 +158,18 @@ const Index = () => {
         </div>
       </section>
 
-      {/* CTA */}
-      <section id="pricing" className="py-16 sm:py-24 px-4 sm:px-6">
+      {/* ─── Pricing ─── */}
+      <PricingSection />
+
+      {/* ─── FAQ ─── */}
+      <FaqSection />
+
+      {/* ─── Final CTA ─── */}
+      <section className="py-16 sm:py-24 px-4 sm:px-6">
         <div className="max-w-4xl mx-auto">
           <div className="relative glass-strong rounded-2xl sm:rounded-3xl p-6 sm:p-12 text-center overflow-hidden">
             <div className="absolute inset-0 bg-gradient-hero opacity-10" />
-            <div className="absolute -top-20 -right-20 w-60 h-60 bg-primary/30 rounded-full blur-3xl" />
+            <div className={`absolute -top-20 -right-20 w-60 h-60 bg-primary/30 rounded-full blur-3xl ${reduce ? "" : "animate-pulse-glow"}`} />
             <div className="absolute -bottom-20 -left-20 w-60 h-60 bg-accent/30 rounded-full blur-3xl" />
             <div className="relative">
               <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-3 sm:mb-4">Ready to ship faster?</h2>
@@ -221,7 +188,7 @@ const Index = () => {
       </section>
 
       <footer className="border-t border-border/50 py-6 sm:py-8 px-4 sm:px-6 text-center text-xs sm:text-sm text-muted-foreground">
-        Built with <Eye size={14} className="inline mx-1" /> by ForgeAI · An AI app builder MVP
+        Built with <Eye size={14} className="inline mx-1" /> by OneClick Studio
       </footer>
     </div>
   );
