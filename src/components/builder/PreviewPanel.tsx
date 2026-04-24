@@ -451,32 +451,49 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
         </div>
 
         <div className="flex items-center gap-1">
+          {/* Device picker — iPhone / Pixel / iPad / Desktop */}
           <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)]">
-            <button
-              onClick={() => setView("phone")}
-              title="Mobile preview"
-              aria-label="Mobile preview"
-              className={`p-1.5 rounded transition-colors duration-150 ${
-                view === "phone"
-                  ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
-                  : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => setView("desktop")}
-              title="Desktop preview"
-              aria-label="Desktop preview"
-              className={`p-1.5 rounded transition-colors duration-150 ${
-                view === "desktop"
-                  ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
-                  : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
-              }`}
-            >
-              <Monitor className="h-3.5 w-3.5" />
-            </button>
+            {(["iphone15", "pixel", "ipad", "desktop"] as DeviceId[]).map((id) => {
+              const Icon = id === "desktop" ? Monitor : id === "ipad" ? Tablet : Smartphone;
+              return (
+                <button
+                  key={id}
+                  onClick={() => { haptic("light"); setDevice(id); }}
+                  title={DEVICE_SPECS[id].label}
+                  aria-label={DEVICE_SPECS[id].label}
+                  className={`p-1.5 rounded transition-colors duration-150 ${
+                    device === id
+                      ? "bg-[hsl(var(--bg-elevated))] text-foreground shadow-xs"
+                      : "text-[hsl(var(--foreground-muted))] hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </button>
+              );
+            })}
           </div>
+
+          {/* Rotate (mobile devices only) */}
+          {device !== "desktop" && (
+            <button
+              onClick={() => { haptic("light"); setOrientation((o) => o === "portrait" ? "landscape" : "portrait"); }}
+              title={`Rotate (${orientation})`}
+              aria-label="Rotate"
+              className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
+            >
+              <RotateCw className={`h-3.5 w-3.5 transition-transform duration-300 ${orientation === "landscape" ? "rotate-90" : ""}`} />
+            </button>
+          )}
+
+          {/* Light/Dark scheme toggle for the preview backdrop */}
+          <button
+            onClick={() => { haptic("light"); setScheme((s) => s === "dark" ? "light" : "dark"); }}
+            title={`Preview theme: ${scheme}`}
+            aria-label="Toggle preview theme"
+            className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
+          >
+            {scheme === "dark" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+          </button>
 
           <div className="w-px h-5 bg-[hsl(0_0%_100%/0.06)] mx-0.5" />
 
