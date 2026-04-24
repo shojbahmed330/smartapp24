@@ -508,6 +508,7 @@ function FileCard({
                       "flex-1 min-w-0 break-words text-foreground/80",
                       e.kind === "error" && "text-rose-300",
                       e.kind === "warn" && "text-amber-200/90",
+                      e.kind === "debug" && "text-foreground/50 italic",
                     )}
                   >
                     {e.message}
