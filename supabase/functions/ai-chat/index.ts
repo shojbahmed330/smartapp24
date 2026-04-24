@@ -1,6 +1,7 @@
 // Lovable AI edge function — STREAMING file-by-file mobile app generation.
 // PLAN/CHAT modes return JSON. GENERATE/EDIT modes stream SSE events:
-//   { type: "status", message }  — progress updates
+//   { type: "status", message }  — user-facing progress (always visible)
+//   { type: "debug", message, path? }  — internal noise (auto-fix details, hidden by default)
 //   { type: "stub", path, content }  — pre-generated baseline (Layer 2.5)
 //   { type: "file", path, content }  — a finished file
 //   { type: "done", summary }  — final summary
@@ -992,8 +993,10 @@ RULES:
           const fix = autoFix(f.path, content);
           if (fix.fixes.length > 0) {
             content = fix.content;
+            // Internal noise — keep available for "Show details" but hidden by default.
             send({
-              type: "status",
+              type: "debug",
+              path: f.path,
               message: `🧹 Auto-fixed ${f.path.split("/").pop()}: ${fix.fixes.join("; ")}.`,
             });
           }
@@ -1006,7 +1009,8 @@ RULES:
           if (lfx.fixes.length > 0) {
             content = lfx.content;
             send({
-              type: "status",
+              type: "debug",
+              path: f.path,
               message: `🛠️ Local fix ${f.path.split("/").pop()}: ${lfx.fixes.join("; ")}.`,
             });
           }
@@ -1019,7 +1023,8 @@ RULES:
           if (semFix.fixes.length > 0) {
             content = semFix.content;
             send({
-              type: "status",
+              type: "debug",
+              path: f.path,
               message: `🛡️ Semantic fix ${f.path.split("/").pop()}: ${semFix.fixes.slice(0, 3).join("; ")}${semFix.fixes.length > 3 ? ` (+${semFix.fixes.length - 3} more)` : ""}.`,
             });
           }

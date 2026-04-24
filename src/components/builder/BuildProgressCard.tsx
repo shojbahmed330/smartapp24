@@ -74,6 +74,8 @@ function EventIcon({ kind }: { kind: BuildEvent["kind"] }) {
       return <Wrench className={cn(cls, "text-sky-400")} aria-hidden />;
     case "milestone":
       return <Sparkles className={cn(cls, "text-primary")} aria-hidden />;
+    case "debug":
+      return <Wrench className={cn(cls, "text-foreground/40")} aria-hidden />;
     default:
       return <span className={cn(cls, "rounded-full bg-foreground/30")} aria-hidden />;
   }
@@ -100,16 +102,24 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
     return { files: filesWritten.size, fixes, warnings, errors };
   }, [events]);
 
-  const { groups, orphans } = useMemo(() => groupByFile(events), [events]);
+  // Debug events (auto-fix internals) are noise — hidden behind a toggle.
+  const [showDebug, setShowDebug] = useState(false);
+  const debugCount = useMemo(() => events.filter((e) => e.kind === "debug").length, [events]);
+  const visibleEvents = useMemo(
+    () => (showDebug ? events : events.filter((e) => e.kind !== "debug")),
+    [events, showDebug],
+  );
+
+  const { groups, orphans } = useMemo(() => groupByFile(visibleEvents), [visibleEvents]);
   // While running, the most recently touched file is treated as "in-flight"
   // so its spinner stays alive even between its file/fix events.
   const inFlightPath = useMemo(() => {
     if (!isRunning) return null;
-    for (let i = events.length - 1; i >= 0; i--) {
-      if (events[i].path) return events[i].path!;
+    for (let i = visibleEvents.length - 1; i >= 0; i--) {
+      if (visibleEvents[i].path) return visibleEvents[i].path!;
     }
     return null;
-  }, [events, isRunning]);
+  }, [visibleEvents, isRunning]);
 
   const totalFiles = groups.length;
   const doneFiles = groups.filter((g) => g.status === "ok").length;
@@ -260,6 +270,53 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
                 </div>
               )}
 
+              {/* "Show details" toggle — only renders when there are hidden
+                  internal/auto-fix events. Animated chevron + tabular count. */}
+              {debugCount > 0 && (
+                <motion.button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowDebug((v) => !v);
+                  }}
+                  layout
+                  initial={{ opacity: 0, y: -2 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileHover={{ scale: 1.005 }}
+                  whileTap={{ scale: 0.995 }}
+                  transition={{ duration: 0.15 }}
+                  className={cn(
+                    "group flex w-full items-center gap-2 rounded-md border px-2.5 py-1 text-left",
+                    "border-[hsl(0_0%_100%/0.06)] bg-[hsl(0_0%_100%/0.02)]",
+                    "hover:bg-[hsl(0_0%_100%/0.04)] transition-colors",
+                  )}
+                  aria-pressed={showDebug}
+                >
+                  <Wrench className="size-3 text-[hsl(var(--foreground-muted))]" aria-hidden />
+                  <span className="text-[11px] text-[hsl(var(--foreground-muted))]">
+                    {showDebug ? "Hide" : "Show"} {debugCount} internal{" "}
+                    {debugCount === 1 ? "fix" : "fixes"}
+                  </span>
+                  <span
+                    className={cn(
+                      "ml-auto inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide",
+                      showDebug
+                        ? "bg-primary/15 text-primary"
+                        : "bg-foreground/5 text-[hsl(var(--foreground-muted))]",
+                    )}
+                  >
+                    {showDebug ? "Visible" : "Hidden"}
+                  </span>
+                  <motion.span
+                    animate={{ rotate: showDebug ? 90 : 0 }}
+                    transition={{ duration: 0.18 }}
+                    className="text-[hsl(var(--foreground-muted))]"
+                  >
+                    <ChevronRight className="size-3" aria-hidden />
+                  </motion.span>
+                </motion.button>
+              )}
+
               {/* All-files-complete summary banner */}
               {allDone && (
                 <motion.div
@@ -315,6 +372,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: Props)
                           e.kind === "error" && "text-rose-300",
                           e.kind === "warn" && "text-amber-200/90",
                           e.kind === "milestone" && "text-foreground/95 font-medium",
+                          e.kind === "debug" && "text-foreground/55 italic",
                         )}
                       >
                         {e.message}
@@ -450,6 +508,7 @@ function FileCard({
                       "flex-1 min-w-0 break-words text-foreground/80",
                       e.kind === "error" && "text-rose-300",
                       e.kind === "warn" && "text-amber-200/90",
+                      e.kind === "debug" && "text-foreground/50 italic",
                     )}
                   >
                     {e.message}

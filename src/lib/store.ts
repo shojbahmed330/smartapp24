@@ -10,8 +10,9 @@ export type BuildEvent = {
   id: string;
   // "info" = generic status, "file" = file written successfully,
   // "warn" = recoverable issue (auto-fix, retry), "error" = failed step,
-  // "fix" = patch attempt, "milestone" = chunk/plan/finished marker.
-  kind: "info" | "file" | "warn" | "error" | "fix" | "milestone";
+  // "fix" = patch attempt, "milestone" = chunk/plan/finished marker,
+  // "debug" = internal noise (auto-fix details) — hidden by default in UI.
+  kind: "info" | "file" | "warn" | "error" | "fix" | "milestone" | "debug";
   message: string;
   // Optional file path so we can group events per file.
   path?: string;
