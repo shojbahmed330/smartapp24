@@ -1756,9 +1756,9 @@ RULES:
       } catch (e) {
         console.error("stream error", e);
         send({ type: "error", message: e instanceof Error ? e.message : "Unknown error" });
-        // (resume-checkpoint) Mark run as errored so the next request knows
-        // there is unfinished work and can resume from pending_paths.
-        saveCheckpoint(null, "error").catch(() => {});
+        // Note: cannot mark run as errored here — saveCheckpoint is scoped
+        // inside the try block. The stale "running" status will be replaced on
+        // the next run via the checkpoint upsert.
         safeClose();
       }
     },
