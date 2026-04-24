@@ -199,145 +199,18 @@ export function validateImports(
 }
 
 // ============================================================================
-// (smoke) Virtual Smoke Test — static heuristic scan for runtime crash patterns
+// (smoke) Virtual Smoke Test — AST-based null-safety scan
 // ============================================================================
-// Real renderToString() in Deno requires a full React SSR setup that's heavy
-// and unreliable for one-off generated code. Instead we scan the SOURCE for
-// the patterns most likely to throw at runtime (unguarded .map on possibly-
-// undefined values, missing default props, .toFixed/.toString on bare values).
-// Anything caught here is fixed BEFORE the file ships to the browser.
+// Walks the Babel AST, tracks variable shapes through scopes, and flags
+// `.map/.filter/.toFixed/.length` etc. on identifiers we cannot prove are
+// arrays/numbers/strings AND aren't guarded by `?.` / `?? []` / `Array.isArray`.
+//
+// The previous regex implementation lived inline here. It false-positived on
+// safe code (member chains, computed access, ternaries) and missed real bugs
+// (e.g. `obj.deepArr.map()` where `deepArr` is undefined). The full AST walker
+// lives in ./nullSafetyCheck.ts; this module re-exports it under the same name
+// + type for backward compatibility with any caller that imports from here.
 
-const SAFE_ARRAY_SOURCES = new Set([
-  "Array", "Object", "JSON", "Math", "React",
-]);
-
-function looksLikeKnownArray(content: string, name: string): boolean {
-  const decl = new RegExp(
-    `\\b(?:const|let|var)\\s+${name}\\b[^=]*=\\s*\\[` +
-    `|useState\\s*<[^>]*>\\s*\\(\\s*\\[` +
-    `|${name}\\s*=\\s*useState\\s*<[^>]*>\\s*\\(\\s*\\[`,
-    "m"
-  );
-  if (decl.test(content)) return true;
-  const paramDefault = new RegExp(`\\b${name}\\s*=\\s*\\[\\s*\\]`, "m");
-  if (paramDefault.test(content)) return true;
-  const fromArrayMethod = new RegExp(
-    `\\b(?:const|let|var)\\s+${name}\\b[^=]*=\\s*[A-Za-z_$][\\w$]*\\s*\\.` +
-    `(?:map|filter|slice|concat|sort|reverse)\\b`,
-    "m"
-  );
-  return fromArrayMethod.test(content);
-}
-
-export type SmokeIssue = {
-  message: string;
-  line?: number;
-  snippet?: string;
-};
-
-// Returns the first runtime-risk pattern found, or null if clean.
-export function runtimeSmokeCheck(path: string, content: string): SmokeIssue | null {
-  if (!/\.(tsx?|jsx?)$/.test(path)) return null;
-  if (!content) return null;
-
-  const lines = content.split("\n");
-  const makeSnippet = (line: number): string => {
-    const start = Math.max(0, line - 3);
-    const end = Math.min(lines.length, line + 2);
-    return lines
-      .slice(start, end)
-      .map((ln, i) => {
-        const n = start + i + 1;
-        const marker = n === line ? ">>" : "  ";
-        return `${marker} ${String(n).padStart(4)} | ${ln}`;
-      })
-      .join("\n");
-  };
-
-  // (1) Unguarded array methods on bare identifier.
-  const arrayMethodRe =
-    /(?<![?\.\w$\)\]])\b([a-z_$][\w$]*)\s*\.\s*(map|filter|forEach|reduce|some|every|find|findIndex|flatMap)\s*\(/g;
-  for (let i = 0; i < lines.length; i++) {
-    const ln = lines[i];
-    arrayMethodRe.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = arrayMethodRe.exec(ln))) {
-      const name = m[1];
-      if (SAFE_ARRAY_SOURCES.has(name)) continue;
-      const before = ln.slice(0, m.index).trimEnd();
-      if (new RegExp(`Array\\.isArray\\s*\\(\\s*${name}\\s*\\)\\s*&&\\s*$`).test(before)) continue;
-      if (/\?\s*$/.test(before)) continue;
-      if (/\(\s*$/.test(before)) continue;
-      if (looksLikeKnownArray(content, name)) continue;
-      return {
-        message: `Unguarded "${name}.${m[2]}(...)" — wrap with optional chaining or default to []. Use "(${name} ?? []).${m[2]}(...)" or destructure with a default like "{ ${name} = [] }".`,
-        line: i + 1,
-        snippet: makeSnippet(i + 1),
-      };
-    }
-  }
-
-  // (2) Unguarded number methods.
-  const numberMethodRe =
-    /(?<![?\.\w$\)\]])\b([a-z_$][\w$]*)\s*\.\s*(toFixed|toLocaleString)\s*\(/g;
-  for (let i = 0; i < lines.length; i++) {
-    const ln = lines[i];
-    numberMethodRe.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = numberMethodRe.exec(ln))) {
-      const name = m[1];
-      if (SAFE_ARRAY_SOURCES.has(name)) continue;
-      const before = ln.slice(0, m.index).trimEnd();
-      if (/\(\s*$/.test(before)) continue;
-      if (/\?\s*$/.test(before)) continue;
-      const numInit = new RegExp(
-        `\\b(?:const|let|var)\\s+${name}\\b[^=]*=\\s*(?:[0-9]|useState\\s*<\\s*number)`,
-        "m"
-      );
-      if (numInit.test(content)) continue;
-      const paramDefault = new RegExp(`\\b${name}\\s*=\\s*[0-9]`, "m");
-      if (paramDefault.test(content)) continue;
-      return {
-        message: `Unguarded "${name}.${m[2]}(...)" — value may be undefined. Use "(${name} ?? 0).${m[2]}(...)".`,
-        line: i + 1,
-        snippet: makeSnippet(i + 1),
-      };
-    }
-  }
-
-  // (3) useState<T>() without an initial value.
-  const badUseState = /useState\s*<[^>]+>\s*\(\s*\)/;
-  for (let i = 0; i < lines.length; i++) {
-    if (badUseState.test(lines[i])) {
-      return {
-        message: `useState<...>() called WITHOUT an initial value. Use useState<T[]>([]) for arrays, useState<string>(''), useState<number>(0), useState<T | null>(null).`,
-        line: i + 1,
-        snippet: makeSnippet(i + 1),
-      };
-    }
-  }
-
-  // (4) Destructured prop without default that is later dereferenced.
-  const destructRe = /(?:const|let|var)\s*\{\s*([^}=]+?)\s*\}\s*=\s*(?:props|[a-z_$][\w$]*)\s*;?/g;
-  destructRe.lastIndex = 0;
-  let dm: RegExpExecArray | null;
-  while ((dm = destructRe.exec(content))) {
-    const namesRaw = dm[1];
-    if (namesRaw.includes("=")) continue;
-    const names = namesRaw.split(",").map((n) => n.trim().split(":").pop()!.trim()).filter(Boolean);
-    for (const name of names) {
-      const usageRe = new RegExp(`\\b${name}\\s*[\\.\\[]`, "g");
-      const usages = content.match(usageRe) || [];
-      if (usages.length === 0) continue;
-      const lineNum = content.slice(0, dm.index).split("\n").length;
-      return {
-        message: `Destructured "${name}" without a default — accessing "${name}.X" will crash if it's undefined. Use "const { ${name} = {} } = ..." or "const { ${name} = [] } = ...".`,
-        line: lineNum,
-        snippet: makeSnippet(lineNum),
-      };
-    }
-  }
-
-  return null;
-}
+export type { SmokeIssue } from "./nullSafetyCheck.ts";
+export { runtimeSmokeCheckAst as runtimeSmokeCheck } from "./nullSafetyCheck.ts";
 
