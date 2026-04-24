@@ -84,6 +84,7 @@ const App = () => (
         <Sonner />
         <BrowserRouter>
         <AuthProvider>
+          <RoutePrefetcher />
           <ViewportSetup>
           <PageTransition>
             <MaintenanceGate>
