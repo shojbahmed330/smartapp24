@@ -1750,10 +1750,15 @@ RULES:
             return `${header}${tip}\n\n${fileList2}\n\nCheck the live preview to see your app running.${sqlReport || ""}`;
           })(),
         });
+        // (resume-checkpoint) Mark run as fully completed.
+        saveCheckpoint(null, "done").catch(() => {});
         safeClose();
       } catch (e) {
         console.error("stream error", e);
         send({ type: "error", message: e instanceof Error ? e.message : "Unknown error" });
+        // (resume-checkpoint) Mark run as errored so the next request knows
+        // there is unfinished work and can resume from pending_paths.
+        saveCheckpoint(null, "error").catch(() => {});
         safeClose();
       }
     },
