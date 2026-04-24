@@ -6,6 +6,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { FileDiffList, type FileChange } from "./FileDiffCard";
 import { BuildProgressCard } from "./BuildProgressCard";
 import { ResumeBadge, parseResumeMarker } from "./ResumeBadge";
+import { HealBadge, parseHealMarker } from "./HealBadge";
 import type { ChatMessage as ChatMessageType } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -137,6 +138,9 @@ export const ChatMessage = ({
   // Resume marker (e.g. "▶︎RESUME:2/5:Build a chat app") → render compact
   // animated badge instead of leaking the giant structured prompt into chat.
   const resume = isUser ? parseResumeMarker(message.content) : null;
+  // Auto-heal prompt → render compact "Auto-fixing preview error" badge
+  // instead of the wall-of-text crash report that gets sent to the AI.
+  const heal = isUser && !resume ? parseHealMarker(message.content) : null;
 
   const rawContent =
     changes.length > 0
@@ -144,7 +148,7 @@ export const ChatMessage = ({
       : message.content;
 
   // Collapsible behavior: long assistant messages (when not streaming) start collapsed.
-  const collapsible = !isUser && !isStreaming && !resume && isLongContent(rawContent);
+  const collapsible = !isUser && !isStreaming && !resume && !heal && isLongContent(rawContent);
   const [expanded, setExpanded] = useState(false);
   const headline = collapsible ? extractHeadline(rawContent) : "";
 
@@ -184,7 +188,7 @@ export const ChatMessage = ({
       <div
         className={cn(
           "relative flex-1 max-w-[85%] rounded-lg text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
-          resume
+          resume || heal
             ? "bg-transparent border-0 px-0 py-0.5"
             : isUser
               ? "bg-primary/10 border border-primary/20 text-foreground px-4 py-3 md:px-3.5 md:py-2.5"
@@ -213,6 +217,10 @@ export const ChatMessage = ({
             giant structured prompt that gets sent to the AI. */}
         {resume && <ResumeBadge parsed={resume} />}
 
+        {/* Auto-heal prompt — render compact "Auto-fixing preview error"
+            badge instead of the giant crash report sent to the AI. */}
+        {heal && <HealBadge parsed={heal} />}
+
         {/* Live build progress card — shown ONLY while a generation is running
             or just finished. Contains the streaming status events that used to
             be appended to message.content as plain text. Auto-collapses on
@@ -229,7 +237,7 @@ export const ChatMessage = ({
         )}
 
         {/* Collapsed: headline + "Show details" toggle */}
-        {!resume && collapsible && !expanded && rawContent && (
+        {!resume && !heal && collapsible && !expanded && rawContent && (
           <button
             onClick={() => setExpanded(true)}
             className="w-full flex items-start gap-2 text-left group/toggle"
@@ -251,7 +259,7 @@ export const ChatMessage = ({
 
         {/* Expanded or short: full markdown */}
         <AnimatePresence initial={false}>
-          {!resume && (!collapsible || expanded) && rawContent && (
+          {!resume && !heal && (!collapsible || expanded) && rawContent && (
             <motion.div
               key="body"
               initial={collapsible ? { opacity: 0, height: 0 } : false}
