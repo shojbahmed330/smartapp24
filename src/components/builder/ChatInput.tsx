@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import type { ProjectFile } from "@/lib/store";
 
-export type ChatMode = "agent" | "chat";
+export type ChatMode = "agent";
 
 export type Attachment = {
   id: string;
@@ -67,7 +67,7 @@ const SpeechRecognition: any =
   ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
 export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props) => {
-  const [mode, setMode] = useState<ChatMode>("agent");
+  const mode: ChatMode = "agent";
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -580,22 +580,6 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
 
             {/* Right: mode + send */}
             <div className="flex items-center gap-2">
-            <div
-                className="flex items-center rounded-md bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)] p-0.5"
-                title={
-                  mode === "agent"
-                    ? "Agent: thinks, calls tools, verifies — best for building"
-                    : "Chat: discuss without code changes"
-                }
-              >
-                <ModePill active={mode === "agent"} onClick={() => setMode("agent")}>
-                  Agent
-                </ModePill>
-                <ModePill active={mode === "chat"} onClick={() => setMode("chat")}>
-                  Chat
-                </ModePill>
-              </div>
-
               <button
                 onClick={loading ? onStop : submit}
                 disabled={loading ? !onStop : !value.trim() && attachments.length === 0}
