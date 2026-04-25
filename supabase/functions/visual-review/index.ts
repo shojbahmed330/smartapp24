@@ -71,7 +71,6 @@ For EACH issue return: severity (error|warn), message (what's wrong, where), sug
 Output ONLY a JSON object: { "summary": "...", "issues": [...] }. No markdown fences.`;
 
     const userText = `App description: ${desc}
-Files in project: ${fileList}
 
 Review the screenshot and report concrete visual problems. If the app looks fine, return { "summary": "Looks good — no visual issues detected.", "issues": [] }.`;
 
