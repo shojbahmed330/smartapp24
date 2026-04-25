@@ -89,6 +89,7 @@ import {
 import {
   extractMentionedPaths,
   looksLikeTargetedFix,
+  looksLikeTrivialEdit,
   looksLikeResume,
   inferPathFromResumeName,
   extractResumePlannedPaths,
@@ -345,6 +346,18 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
         const existingPathsList = (files || []).map((ef: any) => ef.path);
         const mentionedPaths = extractMentionedPaths(userMessage, existingPathsList);
         const targetedFix = mode === "edit" && existingPathsList.length > 0 && looksLikeTargetedFix(userMessage);
+        // ─── TRIVIAL EDIT fast-path ───
+        // For surface-only tweaks (color/text/padding) we skip discovery,
+        // domain blueprint, smoke test, API/prop contract validators, semantic
+        // Claude-fix, and background memory extraction. Keeps only the bare
+        // minimum: autoFix → localSyntaxFix → syntax/import validation.
+        const trivialEdit = targetedFix && looksLikeTrivialEdit(userMessage);
+        if (trivialEdit) {
+          send({
+            type: "status",
+            message: `⚡ Trivial edit detected — using fast-path (skip discovery, smoke test, contract validators) to save credits.`,
+          });
+        }
 
         // ─── Agentic DISCOVERY (NEW) ───
         // Before planning files, give the AI tool access (read_file / list_files /
@@ -354,7 +367,7 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
         // from a summary whether X already existed and what shape it had.
         // Skipped for fresh creates and resume runs (they don't need it).
         const discoveryIsResume = looksLikeResume(userMessage);
-        if (shouldRunDiscovery({
+        if (!trivialEdit && shouldRunDiscovery({
           mode,
           userMessage,
           existingPaths: existingPathsList,
@@ -1073,7 +1086,7 @@ RULES:
           const semIssues = analyzeSemanticRisks(f.path, content);
           const semErrors = semIssues.filter((i) => i.severity === "error");
 
-          if (semErrors.length > 0) {
+          if (semErrors.length > 0 && !trivialEdit) {
             send({
               type: "status",
               message: `🧠 ${semErrors.length} semantic runtime risk${semErrors.length === 1 ? "" : "s"} in ${f.path.split("/").pop()} — asking Claude to fix...`,
@@ -1125,7 +1138,7 @@ RULES:
           // ── Contract validation for the mock data file ──
           // If this is the mock file and it doesn't match the agreed shape,
           // give the AI ONE chance to rewrite it with the contract enforced.
-          if (dataContract && f.path === dataContract.filePath) {
+          if (dataContract && f.path === dataContract.filePath && !trivialEdit) {
             const issues = validateMockAgainstContract(content, dataContract);
             const errors = issues.filter((i) => i.severity === "error");
             if (errors.length > 0) {
@@ -1449,7 +1462,7 @@ RULES:
           // ═══ LAYER 2: Claude (via OpenRouter) deep review fallback ═══
           // Layer 1 (validator + autofix + localfix + patch + rewrite) couldn't fix it.
           // Last resort: send broken file + error to Claude 3.5 Sonnet for a semantic rewrite.
-          if (err && ENABLE_CLAUDE_LAYER_2) {
+          if (err && ENABLE_CLAUDE_LAYER_2 && !trivialEdit) {
             send({
               type: "status",
               message: `🧠 Layer 2: Claude reviewing ${f.path.split("/").pop()} (${err.message.slice(0, 60)}...)`,
@@ -1530,7 +1543,7 @@ RULES:
           // For tab bars + App.tsx errors are blocking — try ONE rewrite to fix.
           // For other files we only emit a warning status (don't block shipping).
           // FREEDOM_MODE: skip the interaction validator entirely.
-          if (!FREEDOM_MODE && !usedFallback) {
+          if (!FREEDOM_MODE && !usedFallback && !trivialEdit) {
             const ix = validateInteractions(f.path, content);
             const ixErrs = ix.filter((i) => i.severity === "error");
             const ixWarns = ix.filter((i) => i.severity === "warn");
@@ -1931,7 +1944,9 @@ serve(async (req) => {
 
     // Fire-and-forget memory extraction. Runs in background after response
     // starts streaming; never blocks the user.
-    if (projectId && mode !== "chat") {
+    // Skip memory extraction entirely for trivial surface-only edits — they
+    // never carry user preferences worth persisting and the LLM call wastes credits.
+    if (projectId && mode !== "chat" && !(mode === "edit" && looksLikeTrivialEdit(userMessage))) {
       // EdgeRuntime.waitUntil keeps the worker alive past response close.
       const bg = extractAndSaveLessons(projectId, userMessage, authHeader, OPENROUTER_API_KEY);
       // @ts-ignore - EdgeRuntime is provided by Supabase Functions
