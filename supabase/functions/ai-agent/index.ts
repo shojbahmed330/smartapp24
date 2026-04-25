@@ -1843,6 +1843,11 @@ serve(async (req) => {
       // Tracks how many times we've auto-injected a "fix these errors" prompt
       // this run. Reset per request (i.e., per top-level user message).
       let autoHealAttempts = 0;
+      // Per-file heal counter — if the same file keeps failing validation,
+      // suppress the validator for that file (likely a heuristic false positive)
+      // instead of looping forever. Cap matches MAX_AUTO_HEAL.
+      const perFileHealCount = new Map<string, number>();
+      const suppressedFiles = new Set<string>();
 
       // Conversation history we feed back to the LLM each turn.
       // Two paths:
