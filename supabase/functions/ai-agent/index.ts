@@ -1929,6 +1929,22 @@ serve(async (req) => {
 
           const toolsForIter = selectTools(intent, iter, ctx, forcedCategories);
 
+          // Per-iter system prompt (Priority 2): full guidance only on iter 0;
+          // middle iters carry just CORE+MEMORY; once the agent has touched
+          // files and we're ≥iter 2 (or near loop end), re-add FINAL_FORMAT
+          // so it knows how to wrap up. Saves ~600-900 tokens per mid-iter.
+          const finalLikely =
+            (ctx.filesChanged.length > 0 && iter >= 2) ||
+            iter >= MAX_LOOP_ITERATIONS - 2;
+          conversation[0] = {
+            role: "system",
+            content: buildSystemPrompt({
+              iter,
+              isEmpty: isEmptyProject,
+              finalLikely,
+            }),
+          };
+
           // Stream this iteration so token-level deltas reach the UI as the
           // model thinks. We still aggregate the full message at the end so
           // the rest of the loop (tool execution, history bookkeeping) sees
