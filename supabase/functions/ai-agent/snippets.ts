@@ -2125,3 +2125,60 @@ ${s.code}
     `5. NEVER ship a screen that's just "<div>{title}</div>" when one of these patterns fits — the user will notice.`,
   ].join("\n");
 }
+
+/**
+ * Lazy-load variant: render ONLY snippet names + why + uses for the matched
+ * domain. The full code is fetched on demand via the `get_snippet` tool.
+ * Cuts iter-0 system prompt by ~10-25K tokens vs renderDomainSnippets().
+ */
+export function renderDomainSnippetIndex(domainId: string): string {
+  const list = DOMAIN_SNIPPETS[domainId] ?? SHARED.slice(0, 3);
+  if (list.length === 0) return "";
+
+  const rows = list.map((s, i) => {
+    const usesLine = s.uses?.length ? ` _(uses: ${s.uses.join(", ")})_` : "";
+    return `${i + 1}. **${s.name}** — ${s.why}${usesLine}`;
+  });
+
+  return [
+    ``,
+    `---`,
+    ``,
+    `## Premium component references available (${list.length} snippets)`,
+    ``,
+    `Production-quality reference patterns curated for this domain. The full code is NOT inlined to save tokens — call the \`get_snippet\` tool with the exact name to fetch any snippet's TSX when you're ready to adapt it.`,
+    ``,
+    ...rows,
+    ``,
+    `**Workflow:**`,
+    `1. Pick the snippet(s) that map to a "must-have element" from the domain hint above.`,
+    `2. Call \`get_snippet({ name: "<exact name>" })\` — returns the TSX + required imports.`,
+    `3. Adapt: rename identifiers, swap colors to your palette, wire to real props. Never copy verbatim.`,
+    `4. NEVER ship a screen that's just "<div>{title}</div>" when one of these patterns fits.`,
+  ].join("\n");
+}
+
+/**
+ * Look up a snippet by exact name across ALL snippets (domain + shared).
+ * Used by the `get_snippet` tool handler.
+ */
+export function getSnippetByName(name: string): Snippet | null {
+  const seen = new Set<Snippet>();
+  for (const list of Object.values(DOMAIN_SNIPPETS)) {
+    for (const s of list) seen.add(s);
+  }
+  for (const s of SHARED) seen.add(s);
+  for (const s of seen) {
+    if (s.name === name) return s;
+  }
+  return null;
+}
+
+/**
+ * Return all snippet names available for a domain — used by the tool handler
+ * when the agent passes an unknown name (we suggest valid options).
+ */
+export function listSnippetNamesForDomain(domainId: string): string[] {
+  const list = DOMAIN_SNIPPETS[domainId] ?? SHARED;
+  return list.map((s) => s.name);
+}
