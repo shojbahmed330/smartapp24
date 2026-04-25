@@ -164,6 +164,20 @@ async function callExtractor(apiKey: string, userMessage: string): Promise<any[]
   }
 }
 
+// (cost) Pre-filter: only call the extractor LLM when the user message
+// actually contains preference-signal vocabulary. Plain bug reports / "add a
+// button" / "fix this" requests almost never carry durable preferences and
+// were paying for an LLM call per turn for nothing.
+const PREFERENCE_SIGNALS = /\b(always|never|prefer|don'?t|stop|again|told you|must|should|use only|only use|dark|light|theme|color|colour|font|language|bangla|bengali|english|minimal|brand|tailwind|react-query|supabase|no auth|require auth|require login|forbid|forbidden|disable|enable|in (bn|bengali|bangla|english))\b/i;
+
+function shouldRunExtractor(msg: string): boolean {
+  if (msg.trim().length < 8) return false;
+  // Definitely run if the user is correcting / repeating themselves
+  if (/\b(again|told you|i said|i asked|repeat(ed)?ly)\b/i.test(msg)) return true;
+  // Otherwise require at least one preference signal word
+  return PREFERENCE_SIGNALS.test(msg);
+}
+
 export async function extractAndSaveLessons(
   projectId: string | null,
   userMessage: string,
@@ -171,7 +185,7 @@ export async function extractAndSaveLessons(
   apiKey: string,
 ): Promise<void> {
   if (!projectId || !apiKey) return;
-  if (userMessage.trim().length < 8) return;
+  if (!shouldRunExtractor(userMessage)) return;
   const userId = userIdFromJwt(authHeader);
   if (!userId) return;
   const sb = getServiceClient();

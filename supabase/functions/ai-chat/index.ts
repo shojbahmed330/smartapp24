@@ -52,7 +52,7 @@ import {
 } from "./semanticGuard.ts";
 import { buildDesignContext } from "./designContext.ts";
 import { detectDomainHybrid } from "./domainClassifier.ts";
-import { extractDesignTokens, renderDesignTokensForPrompt } from "./designTokens.ts";
+import { extractDesignTokensCached, renderDesignTokensForPrompt } from "./designTokens.ts";
 import {
   RAW_MODE,
   ENABLE_CLAUDE_LAYER_2,
@@ -323,11 +323,11 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
       const planCtx = plan ? `Approved plan:\n${JSON.stringify(plan, null, 2)}` : "";
       // Hybrid domain detect: regex first, LLM fallback for ambiguous queries
       // ("food delivery for doctors" → LLM picks food_delivery as primary UX).
-      const domainPick = await detectDomainHybrid(userMessage, apiKey);
+      const domainPick = await detectDomainHybrid(userMessage, apiKey, projectId);
       const designCtx = buildDesignContext(userMessage);
       // Pull project's existing CSS tokens (index.css :root vars) so AI uses
       // semantic classes (bg-primary) instead of hardcoded colors.
-      const tokenSet = extractDesignTokens(files || []);
+      const tokenSet = await extractDesignTokensCached(files || [], projectId);
       const tokensCtx = renderDesignTokensForPrompt(tokenSet);
       const designCtxFull = tokensCtx ? `${tokensCtx}\n\n${designCtx}` : designCtx;
       // (r) File summaries instead of full content. Dumping every file's full source
