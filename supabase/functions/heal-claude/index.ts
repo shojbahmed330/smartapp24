@@ -312,6 +312,12 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
 
     while (pass < MAX_PASSES) {
       pass += 1;
+      // Pass 2+ swap: model already has the full rules in context from
+      // pass 1's system message. Replace with a brief stub for subsequent
+      // passes — saves ~350 tokens per pass.
+      if (pass >= 2) {
+        messages[0] = { role: "system", content: SYSTEM_PROMPT_BRIEF };
+      }
       const result = await callClaude(OPENROUTER_API_KEY, messages);
       if (!result.ok) {
         console.error(`[heal-claude] gateway pass ${pass} ${result.status}: ${result.error}`);
