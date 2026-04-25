@@ -84,7 +84,7 @@ Use clear dotted keys. Read existing memory in the context block BEFORE overwrit
 const PROMPT_WORKFLOW = `## Your Workflow
 
 1. **Understand the goal.** If a request is genuinely ambiguous AND blocks meaningful work, call \`ask_user\` with 2-4 options. Otherwise just proceed.
-2. **Survey before changing.** A compact file tree and project memory are pre-injected into your first user message — read them first. Call \`read_file\` BEFORE editing existing files.
+2. **Survey before changing.** A compact file tree and project memory are pre-injected into your first user message — read them first. Call \`read_file\` BEFORE editing existing files. **NEVER read the same file twice in one turn** — its content is already in your context. Re-reading wastes iterations and will be blocked after 3 attempts.
 3. **Verify when it matters.** After substantial changes (3+ files, or any scratch build), call \`run_typecheck\` or \`validate_files\`. The system also auto-validates after writes; if it injects an "[Auto-verify failed ...]" message, fix EVERY listed issue before doing anything else.
 4. **Self-heal proactively.** Re-read the affected file(s) if uncertain of state. Address EVERY listed issue in one pass. Common fixes: replace forbidden imports with allowed equivalents; convert "@/foo" to relative paths; create missing imported files; balance brackets; close unterminated strings.
 5. **Communicate concisely.** Between tool calls, write 1-2 sentence status text. Save the detailed summary for the end.
@@ -957,6 +957,10 @@ interface ToolContext {
   pendingAsk: { id: string; question: string; options: string[]; allow_other: boolean } | null;
   filesChanged: { path: string; action: "created" | "updated" }[];
   memoryDirty: boolean;
+  // Per-run read cache: tracks how many times each path has been read this turn.
+  // Prevents infinite read-loop bugs where the model keeps re-reading the same file.
+  // Also caches the latest known content so a 2nd read returns cheap stale-or-fresh hint.
+  readCache: Map<string, { content: string; reads: number }>;
 }
 
 async function execTool(
@@ -969,15 +973,39 @@ async function execTool(
     switch (name) {
       case "read_file": {
         if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
+        const path = args.path;
+        const cached = ctx.readCache.get(path);
+        if (cached) {
+          cached.reads++;
+          // 2nd read → soft warning. 3rd+ read → hard block (return cached, no DB hit).
+          if (cached.reads >= 3) {
+            return {
+              result: {
+                path,
+                content: cached.content,
+                _warning:
+                  `You have read this file ${cached.reads} times this turn. Content is unchanged since your first read. STOP re-reading — use the content you already have and proceed with edits.`,
+              },
+            };
+          }
+          return {
+            result: {
+              path,
+              content: cached.content,
+              _note: "Cached from earlier read this turn (no changes since). Avoid re-reading.",
+            },
+          };
+        }
         const { data, error } = await ctx.supabase
           .from("project_files")
           .select("content")
           .eq("project_id", ctx.projectId)
-          .eq("path", args.path)
+          .eq("path", path)
           .maybeSingle();
         if (error) return { result: { error: error.message } };
-        if (!data) return { result: { error: `File not found: ${args.path}` } };
-        return { result: { path: args.path, content: data.content } };
+        if (!data) return { result: { error: `File not found: ${path}` } };
+        ctx.readCache.set(path, { content: data.content as string, reads: 1 });
+        return { result: { path, content: data.content } };
       }
 
       case "write_file": {
@@ -1003,6 +1031,8 @@ async function execTool(
         );
         if (error) return { result: { error: error.message } };
         ctx.filesChanged.push({ path: args.path, action });
+        // Refresh read cache so subsequent reads see new content (and reset counter).
+        ctx.readCache.set(args.path, { content: args.content, reads: 0 });
         return {
           result: { success: true, path: args.path, action, bytes: args.content.length },
         };
@@ -1249,6 +1279,7 @@ async function execTool(
         );
         if (writeErr) return { result: { error: writeErr.message } };
         ctx.filesChanged.push({ path: args.path, action: "updated" });
+        ctx.readCache.set(args.path, { content: updated, reads: 0 });
         return {
           result: {
             success: true,
@@ -1268,6 +1299,7 @@ async function execTool(
           .eq("path", args.path);
         if (error) return { result: { error: error.message } };
         ctx.filesChanged.push({ path: args.path, action: "updated" });
+        ctx.readCache.delete(args.path);
         return { result: { success: true, path: args.path, deleted: true } };
       }
 
@@ -1838,6 +1870,7 @@ serve(async (req) => {
         pendingAsk: null,
         filesChanged: [],
         memoryDirty: false,
+        readCache: new Map(),
       };
 
       // Tracks how many times we've auto-injected a "fix these errors" prompt
