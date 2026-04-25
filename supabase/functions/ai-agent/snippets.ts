@@ -116,13 +116,7 @@ const BOTTOM_NAV: Snippet = {
 }`,
 };
 
-// SHARED is referenced by `renderDomainSnippets` AFTER all snippets are
-// declared (KOKO_* constants live further down). Keep this as a getter so the
-// reference is resolved at call time, not module-init time.
-function getShared(): Snippet[] {
-  return [HERO_GRADIENT, SECTION_HEADER, STAT_PILL, BOTTOM_NAV];
-}
-const SHARED: Snippet[] = []; // populated lazily — see getShared() below
+const SHARED: Snippet[] = [HERO_GRADIENT, SECTION_HEADER, STAT_PILL, BOTTOM_NAV];
 
 // ─── Domain-specific snippet libraries ──────────────────────────────────
 
