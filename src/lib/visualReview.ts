@@ -21,7 +21,7 @@ export function registerPreviewElement(el: HTMLElement | null) {
   previewRegistry.element = el;
 }
 export function setPreviewReady(ready: boolean) {
-  previewRegistry.isReady = ready && !!previewRegistry.element && isPreviewCaptureReady(previewRegistry.element);
+  previewRegistry.isReady = ready;
 }
 export function getPreviewElement(): HTMLElement | null {
   return previewRegistry.isReady && previewRegistry.element && isPreviewCaptureReady(previewRegistry.element)
