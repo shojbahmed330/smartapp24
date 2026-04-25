@@ -278,6 +278,17 @@ export const PreviewPanel = ({
     setStartupFailed(false);
   }, [files, reloadKey]);
 
+  // Register the preview wrapper + readiness with the visual-review module so
+  // the auto-polish loop in useBuilderAgent can find the live iframe without
+  // prop drilling. Cleanup on unmount.
+  useEffect(() => {
+    registerPreviewElement(previewWrapRef.current);
+    return () => registerPreviewElement(null);
+  }, []);
+  useEffect(() => {
+    setPreviewReady(isReady);
+  }, [isReady]);
+
   // Sync the preview iframe's color scheme so apps using Tailwind `dark:` or
   // `prefers-color-scheme` actually flip when the user toggles the Sun/Moon button.
   useEffect(() => {
