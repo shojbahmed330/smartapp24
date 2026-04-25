@@ -121,6 +121,8 @@ const Builder = () => {
   const abortRef = useRef<AbortController | null>(null);
   const projectRef = useRef<Project | null>(null);
   const lastBuildIntentRef = useRef("");
+  const createProjectPromiseRef = useRef<Promise<Project> | null>(null);
+  const sendInFlightKeyRef = useRef<string | null>(null);
 
   // Sync ref synchronously during render so the very first send (before any
   // useEffect has flushed) sees the latest project. Using useEffect here caused
@@ -281,11 +283,12 @@ const Builder = () => {
     if (!workingProject.id) {
       try {
         const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
-        const created = await createProject(derivedName, "");
+        const created = await (createProjectPromiseRef.current ??= createProject(derivedName, ""));
+        createProjectPromiseRef.current = null;
         workingProject = { ...created, messages: [], files: [], plan: null };
         setProject(workingProject);
-        navigate(`/dashboard/${created.id}`, { replace: true });
       } catch (err: any) {
+        createProjectPromiseRef.current = null;
         toast.error(err?.message ?? "Could not create project");
         return;
       }
@@ -334,11 +337,16 @@ const Builder = () => {
     text: string,
     opts: { serverPrompt?: string; displayText?: string } = {},
   ) => {
+    const sendKey = `${opts.serverPrompt ?? text}::${opts.displayText ?? ""}`;
+    if (sendInFlightKeyRef.current === sendKey) return;
+    sendInFlightKeyRef.current = sendKey;
+
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) {
       // Project not ready yet — keep the user's text so they don't have to retype,
       // and let them know it'll go through once loading completes.
       toast.info("Workspace still loading — try again in a moment.");
+      sendInFlightKeyRef.current = null;
       return;
     }
     if (!text.startsWith("The live preview crashed")) resetHeal();
@@ -367,6 +375,7 @@ const Builder = () => {
       toast.warning("Offline — message queued", {
         description: "It'll send automatically when your connection returns.",
       });
+      sendInFlightKeyRef.current = null;
       return;
     }
 
@@ -374,12 +383,14 @@ const Builder = () => {
     if (!workingProject.id) {
       try {
         const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
-        const created = await createProject(derivedName, "");
+        const created = await (createProjectPromiseRef.current ??= createProject(derivedName, ""));
+        createProjectPromiseRef.current = null;
         workingProject = { ...created, messages: [], files: [], plan: null };
         setProject(workingProject);
-        navigate(`/dashboard/${created.id}`, { replace: true });
       } catch (err: any) {
+        createProjectPromiseRef.current = null;
         toast.error(err?.message ?? "Could not create project");
+        sendInFlightKeyRef.current = null;
         return;
       }
     }
@@ -678,6 +689,7 @@ const Builder = () => {
     } finally {
       abortRef.current = null;
       setLoading(false);
+      sendInFlightKeyRef.current = null;
     }
   };
 
