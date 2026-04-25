@@ -973,15 +973,39 @@ async function execTool(
     switch (name) {
       case "read_file": {
         if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
+        const path = args.path;
+        const cached = ctx.readCache.get(path);
+        if (cached) {
+          cached.reads++;
+          // 2nd read → soft warning. 3rd+ read → hard block (return cached, no DB hit).
+          if (cached.reads >= 3) {
+            return {
+              result: {
+                path,
+                content: cached.content,
+                _warning:
+                  `You have read this file ${cached.reads} times this turn. Content is unchanged since your first read. STOP re-reading — use the content you already have and proceed with edits.`,
+              },
+            };
+          }
+          return {
+            result: {
+              path,
+              content: cached.content,
+              _note: "Cached from earlier read this turn (no changes since). Avoid re-reading.",
+            },
+          };
+        }
         const { data, error } = await ctx.supabase
           .from("project_files")
           .select("content")
           .eq("project_id", ctx.projectId)
-          .eq("path", args.path)
+          .eq("path", path)
           .maybeSingle();
         if (error) return { result: { error: error.message } };
-        if (!data) return { result: { error: `File not found: ${args.path}` } };
-        return { result: { path: args.path, content: data.content } };
+        if (!data) return { result: { error: `File not found: ${path}` } };
+        ctx.readCache.set(path, { content: data.content as string, reads: 1 });
+        return { result: { path, content: data.content } };
       }
 
       case "write_file": {
