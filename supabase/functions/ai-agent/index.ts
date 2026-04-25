@@ -27,7 +27,11 @@ import {
   DOMAINS,
   type DomainTemplate,
 } from "./domains.ts";
-import { renderDomainSnippets } from "./snippets.ts";
+import {
+  renderDomainSnippetIndex,
+  getSnippetByName,
+  listSnippetNamesForDomain,
+} from "./snippets.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -504,6 +508,25 @@ const TOOLS = [
           verify_jwt: { type: "boolean", description: "Require Supabase JWT to invoke (default true). Set false for public webhooks." },
         },
         required: ["name", "code"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_snippet",
+      description:
+        "Fetch the FULL TSX code of one premium reference snippet by exact name. The iter-0 system prompt only lists snippet names + why (to save tokens) — call this when you're ready to adapt a specific snippet into a component. Returns code + required imports (framer-motion, lucide icons). Adapt: rename, swap palette, wire to real props. Never copy verbatim.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description: "Exact snippet name from the references list (e.g. 'Sticky mini-player with scrub bar')",
+          },
+        },
+        required: ["name"],
         additionalProperties: false,
       },
     },
@@ -2277,7 +2300,7 @@ serve(async (req) => {
               },
             );
           }
-          domainHint = renderDomainHint(chosen) + renderDomainSnippets(chosen.id);
+          domainHint = renderDomainHint(chosen) + renderDomainSnippetIndex(chosen.id);
           console.log(
             `[ai-agent] domain matched: ${chosen.id} (kw_conf=${kw.confidence.toFixed(2)}, ambiguous=${kw.ambiguous})`,
           );
