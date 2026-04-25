@@ -8,6 +8,37 @@
 import html2canvas from "html2canvas";
 import { supabase } from "@/integrations/supabase/client";
 
+// ─── Module-level registry so the agent hook can find the live preview ───
+// PreviewPanel registers its wrapper + ready state; consumers (auto-polish loop)
+// read it without needing prop drilling through the page.
+type PreviewRegistration = {
+  element: HTMLElement | null;
+  isReady: boolean;
+};
+const previewRegistry: PreviewRegistration = { element: null, isReady: false };
+
+export function registerPreviewElement(el: HTMLElement | null) {
+  previewRegistry.element = el;
+}
+export function setPreviewReady(ready: boolean) {
+  previewRegistry.isReady = ready;
+}
+export function getPreviewElement(): HTMLElement | null {
+  return previewRegistry.isReady ? previewRegistry.element : null;
+}
+
+// Wait up to `timeoutMs` for the preview to be both registered AND ready.
+// Sandpack typically takes 1-3s after files are written before the iframe paints.
+export async function waitForPreviewReady(timeoutMs = 8000): Promise<HTMLElement | null> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const el = getPreviewElement();
+    if (el) return el;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return null;
+}
+
 export type VisualIssue = {
   severity: "error" | "warn";
   message: string;
