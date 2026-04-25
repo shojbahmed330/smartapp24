@@ -310,6 +310,110 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "edit_file",
+      description:
+        "Make a small, targeted edit to an existing file using literal search-and-replace. MUCH cheaper than write_file when changing only a few lines — use this for small tweaks (rename a variable, change a string, add an import). The `search` text must appear EXACTLY ONCE in the file (use enough surrounding context to make it unique). For large rewrites or new files, use write_file instead.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "Project-relative file path, e.g. '/src/App.tsx'" },
+          search: { type: "string", description: "Exact existing text to replace (must match once)" },
+          replace: { type: "string", description: "New text to put in its place" },
+        },
+        required: ["path", "search", "replace"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "delete_file",
+      description:
+        "Permanently remove a file from the project. Use when a file is no longer needed (e.g., refactored away, replaced by another). Cannot be undone in this turn — be sure first.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "Project-relative file path to delete" },
+        },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_console_logs",
+      description:
+        "Read recent runtime errors and console messages captured from the user's live preview. Use when the user reports a bug, blank screen, or unexpected behavior — this shows real browser-side errors (stack traces, failed network calls, React render errors) so you can diagnose without guessing.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "number", description: "Max entries to return (default 20, max 50)" },
+          search: { type: "string", description: "Optional substring filter on the error message" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "add_dependency",
+      description:
+        "Add an npm package to package.json so it becomes available to import. Use ONLY for packages NOT already in the allowed default set (react, react-dom, lucide-react, framer-motion, @supabase/supabase-js are pre-installed). Never add forbidden packages (next, react-router, react-native, axios). Reads, edits, and re-writes package.json in one step.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "npm package name, e.g. 'date-fns'" },
+          version: { type: "string", description: "Semver range, default '^latest'. Optional." },
+          dev: { type: "boolean", description: "Add as devDependency. Default false." },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "db_migration",
+      description:
+        "Create a Supabase SQL migration file (CREATE TABLE, ALTER TABLE, RLS policies, triggers, functions). The migration is saved as a timestamped file under supabase/migrations/ and applied by the build pipeline. ALWAYS include RLS policies for user-scoped tables. Never use this for data SELECT/INSERT — only for schema changes.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Short snake_case name, e.g. 'create_notes_table'" },
+          sql: { type: "string", description: "Full SQL statements (CREATE TABLE / ALTER / policies / triggers)" },
+          description: { type: "string", description: "Plain-English summary of what this migration does (1-2 sentences)" },
+        },
+        required: ["name", "sql"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "deploy_edge_function",
+      description:
+        "Create or replace a Supabase Edge Function (Deno). Saves the file at supabase/functions/<name>/index.ts where the build pipeline picks it up for deployment. Use for backend logic: AI gateway calls, webhooks, third-party API integration, server-side validation. The function receives HTTP requests; always include CORS headers.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Function name (kebab-case), e.g. 'send-email'" },
+          code: { type: "string", description: "Complete Deno TypeScript source for the function (full file contents)" },
+          verify_jwt: { type: "boolean", description: "Require Supabase JWT to invoke (default true). Set false for public webhooks." },
+        },
+        required: ["name", "code"],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 // ── Validation helpers ────────────────────────────────────────────────────
