@@ -1031,6 +1031,8 @@ async function execTool(
         );
         if (error) return { result: { error: error.message } };
         ctx.filesChanged.push({ path: args.path, action });
+        // Refresh read cache so subsequent reads see new content (and reset counter).
+        ctx.readCache.set(args.path, { content: args.content, reads: 0 });
         return {
           result: { success: true, path: args.path, action, bytes: args.content.length },
         };
