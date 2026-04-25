@@ -185,6 +185,67 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "grep_files",
+      description:
+        "Regex search across project files. More powerful than search_files (literal). Use to find usages of a hook, component, import path. Returns matches with line context.",
+      parameters: {
+        type: "object",
+        properties: {
+          pattern: { type: "string", description: "JavaScript regex source (no /.../)" },
+          flags: { type: "string", description: "Regex flags, e.g. 'i'. Default 'g'." },
+          path_filter: {
+            type: "string",
+            description: "Optional substring to filter file paths (e.g. '.tsx', '/components/').",
+          },
+        },
+        required: ["pattern"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_memory",
+      description:
+        "Read a persistent project memory entry by key. Memory survives across chat sessions. Common keys: 'design.theme', 'design.colors', 'design.fonts', 'user.preferences', 'project.purpose'. Returns the stored value or null if not set.",
+      parameters: {
+        type: "object",
+        properties: { key: { type: "string", description: "Memory key, e.g. 'design.colors'" } },
+        required: ["key"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "write_memory",
+      description:
+        "Save a persistent note about this project that future sessions can read. Use for: confirmed design decisions (palette, fonts), explicit user preferences ('always Bangla', 'no animations'), project domain ('fitness app for trainers'), or anything the user said once and shouldn't have to repeat. Overwrites existing value.",
+      parameters: {
+        type: "object",
+        properties: {
+          key: { type: "string", description: "Memory key, e.g. 'design.theme'" },
+          value: { type: "string", description: "The note to remember (1-3 sentences)" },
+        },
+        required: ["key", "value"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_memory",
+      description:
+        "List all stored memory keys for this project (with short value previews). Useful at session start to see what's already known.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "ask_user",
       description:
         "Ask the user a clarifying multiple-choice question when their request is genuinely ambiguous and blocks meaningful work. The agent loop pauses, the user picks an option, and execution resumes with their answer. Do NOT use for questions you can answer yourself — only when user input is truly required.",
