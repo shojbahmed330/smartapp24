@@ -101,7 +101,13 @@ const TOOL_META: Record<
 
 function describeArgs(name: string, args: any): string {
   if (!args || typeof args !== "object") return "";
-  if (name === "read_file" || name === "write_file") return String(args.path ?? "");
+  if (
+    name === "read_file" ||
+    name === "write_file" ||
+    name === "edit_file" ||
+    name === "delete_file"
+  )
+    return String(args.path ?? "");
   if (name === "search_files") return `"${args.query ?? ""}"`;
   if (name === "grep_files") return `/${args.pattern ?? ""}/${args.flags ?? ""}`;
   if (name === "validate_files") {
@@ -110,6 +116,12 @@ function describeArgs(name: string, args: any): string {
   }
   if (name === "read_memory" || name === "write_memory") return String(args.key ?? "");
   if (name === "list_files") return args.dir ?? "/";
+  if (name === "add_dependency") return String(args.name ?? "");
+  if (name === "db_migration") return String(args.name ?? "");
+  if (name === "deploy_edge_function") return String(args.name ?? "");
+  if (name === "read_console_logs") {
+    return args.search ? `"${args.search}"` : `last ${args.limit ?? 20}`;
+  }
   return "";
 }
 
