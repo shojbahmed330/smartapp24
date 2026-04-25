@@ -23,7 +23,7 @@ import { TemplateGallery } from "@/components/dashboard/TemplateGallery";
 import { EmptyProjectsState } from "@/components/dashboard/EmptyProjectsState";
 import { RecentActivityTimeline } from "@/components/dashboard/RecentActivityTimeline";
 import { celebrate } from "@/lib/celebrate";
-import { generateProjectName, generateProjectNameAI } from "@/lib/projectNaming";
+import { generateProjectName } from "@/lib/projectNaming";
 
 const Dashboard = () => {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -112,8 +112,8 @@ const Dashboard = () => {
     if (!name.trim()) return;
     setBusy(true);
     try {
-      // Prefer an AI-suggested short name; fall back to local heuristic on any failure.
-      const cleanName = await generateProjectNameAI(name.trim());
+      // Local heuristic only — AI naming removed.
+      const cleanName = generateProjectName(name.trim());
       const p = await createProject(cleanName, desc.trim());
       celebrate("project");
       setOpen(false);
