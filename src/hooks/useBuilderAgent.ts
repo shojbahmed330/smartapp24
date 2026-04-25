@@ -16,6 +16,13 @@ import {
 import { addMessage, createProject, loadProject, type Project } from "@/lib/store";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
 import { mergeProjectSnapshot } from "./useBuilderResume";
+import { scoreVisualReview, waitForPreviewReady } from "@/lib/visualReview";
+
+// Phase 2 — Visual Review Auto-loop config.
+// Runs ONLY after a scratch build (empty project at start) — not on edits.
+// Caps at 2 polish iterations to prevent runaway cost/loops.
+const POLISH_THRESHOLD = 35;          // 35/50 — anything below triggers a polish pass
+const MAX_POLISH_ITERATIONS = 2;
 
 type AgentQuestion = {
   id: string;
