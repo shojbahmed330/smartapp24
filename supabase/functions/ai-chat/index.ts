@@ -68,7 +68,7 @@ import {
   isCascadeError,
 } from "./config.ts";
 import { corsHeaders, callGateway, sha1, jsonError } from "./gateway.ts";
-import { FILE_LIST_TOOL, CLARIFY_TOOL, PLAN_TOOL } from "./tools.ts";
+import { FILE_LIST_TOOL, FILE_LIST_AND_CONTRACT_TOOL, CLARIFY_TOOL, PLAN_TOOL } from "./tools.ts";
 import {
   stripPatchMarkerComments,
   extractCodeBlock,
