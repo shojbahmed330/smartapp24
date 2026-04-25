@@ -1299,6 +1299,7 @@ async function execTool(
           .eq("path", args.path);
         if (error) return { result: { error: error.message } };
         ctx.filesChanged.push({ path: args.path, action: "updated" });
+        ctx.readCache.delete(args.path);
         return { result: { success: true, path: args.path, deleted: true } };
       }
 
