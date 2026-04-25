@@ -183,10 +183,16 @@ Reply with ONLY the domain key (e.g. "food_delivery"). No explanation.`;
 }
 
 // Public: hybrid detect with optional LLM escalation.
+// When a `projectId` is supplied, the (relatively expensive) LLM escalation
+// result is cached per-project so subsequent turns on the same/similar prompt
+// don't re-pay the round-trip.
+import { buildCacheKey, readCache, writeCache } from "./cache.ts";
+
 export async function detectDomainHybrid(
   msg: string,
   apiKey: string,
-): Promise<{ domain: Domain; method: "keyword" | "llm" | "fallback" }> {
+  projectId: string | null = null,
+): Promise<{ domain: Domain; method: "keyword" | "llm" | "fallback" | "cache" }> {
   const scores = scoreAllDomains(msg);
   const topRegex = detectDomain(msg);
 
@@ -197,12 +203,26 @@ export async function detectDomainHybrid(
     }
   }
 
-  // Ambiguous → escalate to LLM with top 4-5 candidates
+  // Ambiguous → try cache first, then escalate to LLM with top 4-5 candidates
   const candidates = scores.slice(0, 5).map((s) => s.domain);
   if (candidates.length === 0) return { domain: "generic", method: "fallback" };
 
+  // Cache lookup (project-scoped). Hash a normalised slice of the message so
+  // similar wording on the same project hits the same key.
+  let cacheKey: string | null = null;
+  if (projectId) {
+    cacheKey = await buildCacheKey("domain", projectId, msg.trim().toLowerCase().slice(0, 500));
+    const cached = await readCache<{ domain: Domain }>(cacheKey);
+    if (cached?.domain && candidates.includes(cached.domain)) {
+      return { domain: cached.domain, method: "cache" };
+    }
+  }
+
   const llmPick = await llmClassify(apiKey, msg, candidates);
-  if (llmPick) return { domain: llmPick, method: "llm" };
+  if (llmPick) {
+    if (cacheKey) writeCache(cacheKey, { domain: llmPick }, { model: MODEL, ttlDays: 30 }).catch(() => {});
+    return { domain: llmPick, method: "llm" };
+  }
 
   // LLM unavailable / failed → trust the regex top hit
   return { domain: topRegex, method: "keyword" };
