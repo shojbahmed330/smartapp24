@@ -109,7 +109,7 @@ export async function planFileList(opts: {
       : `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
     : targetedFix
     ? "\n\n═══ TARGETED FIX DOMAIN HINT ═══\nNo new blueprint is needed. Infer the existing app from the current file summaries and patch only the bug."
-    : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`;
+    : `\n\n═══ GENERIC BLUEPRINT ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══`;
   const minFiles = FREEDOM_MODE ? 0 : (blueprint?.minFiles ?? 5);
 
   send({

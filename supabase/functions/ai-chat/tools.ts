@@ -26,7 +26,69 @@ export const FILE_LIST_TOOL = {
   },
 };
 
-// Step 0: Optional clarifying question before file planning. The AI can pick
+// Combined tool: file list + optional data contract in ONE tool call.
+// Used for fresh "generate" runs to save 1 LLM round-trip vs. calling
+// plan_files and define_data_contract separately.
+export const FILE_LIST_AND_CONTRACT_TOOL = {
+  type: "function",
+  function: {
+    name: "plan_files_and_contract",
+    description:
+      "List the files to generate AND define the mock-data contract in ONE step. Include 'contract' only if there is a mock data file in the plan (e.g. /src/data/mock.ts). Otherwise omit 'contract'.",
+    parameters: {
+      type: "object",
+      properties: {
+        files: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              path: { type: "string", description: "Absolute path starting with /src/ or /index.html" },
+              purpose: { type: "string", description: "What this file does" },
+            },
+            required: ["path", "purpose"],
+          },
+        },
+        contract: {
+          type: "object",
+          description:
+            "OPTIONAL data contract for the mock file. Include only the keys this app actually needs.",
+          properties: {
+            filePath: { type: "string", description: "Absolute path to the mock file (e.g. /src/data/mock.ts)" },
+            exportType: { type: "string", enum: ["default", "named"] },
+            exportName: { type: "string", description: "Required only when exportType is 'named'." },
+            keys: {
+              type: "array",
+              minItems: 1,
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  shape: { type: "string", enum: ["array", "object", "scalar"] },
+                  fields: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        name: { type: "string" },
+                        type: { type: "string", description: "Free-form type hint, e.g. 'string', 'number', 'string[]'." },
+                      },
+                      required: ["name", "type"],
+                    },
+                  },
+                  minItems: { type: "number" },
+                },
+                required: ["name", "shape", "fields"],
+              },
+            },
+          },
+          required: ["filePath", "exportType", "keys"],
+        },
+      },
+      required: ["files"],
+    },
+  },
+};
 // this tool when the user's request is ambiguous on a SINGLE high-impact
 // decision (theme, auth needed?, target platform variant, etc). Use sparingly —
 // most requests should skip straight to plan_files. Question is streamed to

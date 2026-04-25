@@ -68,7 +68,7 @@ import {
   isCascadeError,
 } from "./config.ts";
 import { corsHeaders, callGateway, sha1, jsonError } from "./gateway.ts";
-import { FILE_LIST_TOOL, CLARIFY_TOOL, PLAN_TOOL } from "./tools.ts";
+import { FILE_LIST_TOOL, FILE_LIST_AND_CONTRACT_TOOL, CLARIFY_TOOL, PLAN_TOOL } from "./tools.ts";
 import {
   stripPatchMarkerComments,
   extractCodeBlock,
@@ -399,7 +399,7 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
                 : `\n\n═══ DOMAIN BLUEPRINT: ${blueprint.name} ═══\n${blueprint.description}\n═══ END BLUEPRINT ═══\n\nYou MUST follow this blueprint. Build EVERY listed screen and component. Do NOT skip any.`
               : targetedFix
                 ? "\n\n═══ TARGETED FIX DOMAIN HINT ═══\nNo new blueprint is needed. Infer the existing app from the current file summaries and patch only the bug."
-                : `\n\n═══ GENERIC BLUEPRINT (no domain matched) ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══\n\n(For reference, available domain blueprints are: ${listBlueprintNames()}.)`);
+                : `\n\n═══ GENERIC BLUEPRINT ═══\n${GENERIC_BLUEPRINT}\n═══ END BLUEPRINT ═══`);
         const minFiles = FREEDOM_MODE ? 0 : (blueprint?.minFiles ?? 5);
 
         // ---- Step 1: ask AI for the file list ----
@@ -476,12 +476,26 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
           // already answered — don't ask again, just plan.
           !/\[Answer to [^\]]+\]:/i.test(userMessage);
 
+        // (cost) Use the combined plan_files+contract tool for fresh "generate"
+        // runs so we save one full LLM round-trip vs. calling plan_files and
+        // define_data_contract separately. Combined tool requires no clarify
+        // detour (clarify only fires before any planning anyway).
+        const useCombined =
+          !FREEDOM_MODE &&
+          mode === "generate" &&
+          !targetedFix &&
+          !isResume &&
+          existingPathsList.length === 0;
+
+        const primaryPlanTool = useCombined ? FILE_LIST_AND_CONTRACT_TOOL : FILE_LIST_TOOL;
+        const primaryToolName = useCombined ? "plan_files_and_contract" : "plan_files";
+
         const planTools = clarifyAllowed
-          ? [FILE_LIST_TOOL, CLARIFY_TOOL]
-          : [FILE_LIST_TOOL];
+          ? [primaryPlanTool, CLARIFY_TOOL]
+          : [primaryPlanTool];
         const planToolChoice = clarifyAllowed
           ? "auto"
-          : { type: "function", function: { name: "plan_files" } };
+          : { type: "function", function: { name: primaryToolName } };
 
         const listRes = await callGateway(apiKey, {
           model: MODEL,
@@ -544,8 +558,13 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
         }
 
         let fileList: { path: string; purpose: string }[] = [];
+        // Pre-parsed contract from the combined tool (if used). This is later
+        // promoted into `dataContract` so the legacy contract call can be skipped.
+        let combinedContractRaw: any = null;
         try {
-          fileList = JSON.parse(listCall?.function?.arguments || "{}").files || [];
+          const parsedArgs = JSON.parse(listCall?.function?.arguments || "{}");
+          fileList = parsedArgs.files || [];
+          if (useCombined && parsedArgs.contract) combinedContractRaw = parsedArgs.contract;
         } catch (e) {
           console.error("file list parse error", e);
         }
@@ -676,9 +695,41 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
           : null;
 
         if (mockFileInPlan) {
-          send({ type: "status", message: "📐 Defining data contract for this app..." });
-          try {
-            const contractSys = `You are a senior mobile-app data architect. Based on the user request and plan, define the EXACT data shape the app's mock file must export.
+          // Helper: normalise a raw contract args object into a DataContract.
+          const normaliseContract = (args: any): DataContract | null => {
+            if (!args || !Array.isArray(args.keys) || args.keys.length === 0) return null;
+            return {
+              filePath: args.filePath || mockFileInPlan,
+              exportType: args.exportType === "named" ? "named" : "default",
+              exportName: args.exportName,
+              keys: args.keys.map((k: any) => ({
+                name: String(k.name),
+                shape: k.shape === "object" || k.shape === "scalar" ? k.shape : "array",
+                fields: Array.isArray(k.fields)
+                  ? k.fields.map((f: any) => ({ name: String(f.name), type: String(f.type) }))
+                  : [],
+                minItems: typeof k.minItems === "number" ? k.minItems : undefined,
+              })),
+            };
+          };
+
+          // (cost) If the combined plan tool already produced a contract, use it
+          // directly — saves one full LLM call.
+          if (combinedContractRaw) {
+            dataContract = normaliseContract(combinedContractRaw);
+            if (dataContract) {
+              const keyNames = dataContract.keys.map((k) => k.name).join(", ");
+              send({
+                type: "status",
+                message: `📐 Contract (merged): ${dataContract.exportType} export with keys { ${keyNames} }`,
+              });
+            }
+          }
+
+          if (!dataContract) {
+            send({ type: "status", message: "📐 Defining data contract for this app..." });
+            try {
+              const contractSys = `You are a senior mobile-app data architect. Based on the user request and plan, define the EXACT data shape the app's mock file must export.
 
 ${planCtx}
 
@@ -694,49 +745,39 @@ RULES:
 - Field types should be simple TypeScript hints: "string", "number", "boolean", "string[]", "object {label, url}".
 - Return via the define_data_contract tool.`;
 
-            const cRes = await callGateway(apiKey, {
-              model: MODEL,
-              messages: [
-                { role: "system", content: contractSys },
-                { role: "user", content: userMessage },
-              ],
-              tools: [CONTRACT_TOOL],
-              tool_choice: { type: "function", function: { name: "define_data_contract" } },
-            });
-            if (cRes.ok) {
-              const cData = await cRes.json();
-              const cCall = cData.choices?.[0]?.message?.tool_calls?.[0];
-              if (cCall?.function?.name === "define_data_contract") {
-                try {
-                  const args = JSON.parse(cCall.function.arguments);
-                  if (args && Array.isArray(args.keys) && args.keys.length > 0) {
-                    dataContract = {
-                      filePath: args.filePath || mockFileInPlan,
-                      exportType: args.exportType === "named" ? "named" : "default",
-                      exportName: args.exportName,
-                      keys: args.keys.map((k: any) => ({
-                        name: String(k.name),
-                        shape: k.shape === "object" || k.shape === "scalar" ? k.shape : "array",
-                        fields: Array.isArray(k.fields)
-                          ? k.fields.map((f: any) => ({ name: String(f.name), type: String(f.type) }))
-                          : [],
-                        minItems: typeof k.minItems === "number" ? k.minItems : undefined,
-                      })),
-                    };
-                    const keyNames = dataContract.keys.map((k) => k.name).join(", ");
-                    send({
-                      type: "status",
-                      message: `📐 Contract: ${dataContract.exportType} export with keys { ${keyNames} } → mock + screens locked to this shape.`,
-                    });
+              const cRes = await callGateway(apiKey, {
+                model: MODEL,
+                messages: [
+                  { role: "system", content: contractSys },
+                  { role: "user", content: userMessage },
+                ],
+                tools: [CONTRACT_TOOL],
+                tool_choice: { type: "function", function: { name: "define_data_contract" } },
+              });
+              if (cRes.ok) {
+                const cData = await cRes.json();
+                const cCall = cData.choices?.[0]?.message?.tool_calls?.[0];
+                if (cCall?.function?.name === "define_data_contract") {
+                  try {
+                    const args = JSON.parse(cCall.function.arguments);
+                    dataContract = normaliseContract(args);
+                    if (dataContract) {
+                      const keyNames = dataContract.keys.map((k) => k.name).join(", ");
+                      send({
+                        type: "status",
+                        message: `📐 Contract: ${dataContract.exportType} export with keys { ${keyNames} } → mock + screens locked to this shape.`,
+                      });
+                    }
+                  } catch (e) {
+                    console.error("contract parse error", e);
                   }
-                } catch (e) {
-                  console.error("contract parse error", e);
                 }
               }
+            } catch (e) {
+              console.error("contract call error", e);
             }
-          } catch (e) {
-            console.error("contract call error", e);
           }
+
           if (!dataContract) {
             send({
               type: "status",
