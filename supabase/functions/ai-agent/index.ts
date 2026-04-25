@@ -902,6 +902,7 @@ serve(async (req) => {
         projectId,
         pendingAsk: null,
         filesChanged: [],
+        memoryDirty: false,
       };
 
       // Tracks how many times we've auto-injected a "fix these errors" prompt
