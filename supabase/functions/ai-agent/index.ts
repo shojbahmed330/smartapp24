@@ -2195,7 +2195,7 @@ serve(async (req) => {
               },
             );
           }
-          domainHint = renderDomainHint(chosen);
+          domainHint = renderDomainHint(chosen) + renderDomainSnippets(chosen.id);
           console.log(
             `[ai-agent] domain matched: ${chosen.id} (kw_conf=${kw.confidence.toFixed(2)}, ambiguous=${kw.ambiguous})`,
           );
