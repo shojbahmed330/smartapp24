@@ -24,6 +24,14 @@ export type AgentEvent =
       // resume with perfect tool_call continuity.
       history?: any[];
     }
+  | {
+      type: "auto_verify";
+      ok: boolean;
+      checked: number;
+      issue_count: number;
+      attempt?: number;
+      final?: boolean;
+    }
   | { type: "done"; summary: string; files_changed?: string[] }
   | { type: "error"; message: string };
 

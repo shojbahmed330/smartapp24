@@ -233,6 +233,14 @@ export function useBuilderAgent(deps: Deps) {
               options: event.options,
               allowOther: event.allow_other,
             });
+          } else if (event.type === "auto_verify") {
+            const text = event.ok
+              ? `✅ Auto-verified ${event.checked} file(s) — no issues.`
+              : `⚠️ Auto-verify found ${event.issue_count} issue(s)${event.final ? " (final check)" : ""} — fixing (attempt ${event.attempt}/3)…`;
+            setAgentSteps((prev) => [
+              ...prev,
+              { kind: "thinking", id: `av-${prev.length}`, text },
+            ]);
           } else if (event.type === "paused") {
             agentResumedHistoryRef.current = event.history ?? [];
           } else if (event.type === "done") {

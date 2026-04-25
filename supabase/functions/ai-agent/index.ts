@@ -35,6 +35,11 @@ const DEFAULT_MODEL = "openai/gpt-4.1-mini";
 // preventing runaway loops or infinite tool-calling.
 const MAX_LOOP_ITERATIONS = 40;
 
+// Self-heal cap — if validation keeps failing after this many auto-fix turns,
+// stop injecting fix prompts and let the agent finish (avoids runaway loops
+// when the model can't resolve a particular issue).
+const MAX_AUTO_HEAL = 3;
+
 // ═══════════════════════════════════════════════════════════════════════════
 // SYSTEM PROMPT — Lovable-style senior engineer + agent rules
 // ═══════════════════════════════════════════════════════════════════════════
@@ -57,11 +62,16 @@ const AGENT_SYSTEM_PROMPT = `You are an expert senior full-stack mobile app engi
 
 4. **Edit existing projects.** Use \`write_file\` to replace files. Each call overwrites the ENTIRE file — produce complete, correct contents every time. There is no partial-edit tool.
 
-5. **Verify when it matters.** After substantial changes (3+ files written, or any scratch build), call \`run_typecheck\` to catch obvious errors. Fix issues before declaring done.
+5. **Verify when it matters.** After substantial changes (3+ files written, or any scratch build), call \`run_typecheck\` (whole project) or \`validate_files\` (just the files you touched — faster). The system ALSO auto-validates after every batch of writes; if it injects a "[Auto-verify failed ...]" message, you MUST fix every listed issue before doing anything else. Do not write a final summary while issues remain.
 
-6. **Communicate concisely.** Between tool calls, write brief status text (1-2 sentences max) so the user can follow your thinking. Save the detailed summary for the end.
+6. **Self-heal proactively.** When a fix message arrives:
+   - Re-read the affected file(s) if you're not certain of current state.
+   - Address EVERY listed issue in one pass — don't fix only the first one.
+   - Common fixes: replace forbidden imports (next/*, react-router*, axios, @/) with allowed equivalents; convert "@/foo" to relative paths; create missing imported files; balance brackets; close unterminated strings.
 
-7. **Finish cleanly.** When done, write a final summary message describing what you changed and any next steps. Then stop calling tools.
+7. **Communicate concisely.** Between tool calls, write brief status text (1-2 sentences max) so the user can follow your thinking. Save the detailed summary for the end.
+
+8. **Finish cleanly.** When done, write a final summary message describing what you changed and any next steps. Then stop calling tools.
 
 ## Communication Style
 - **Match the user's language** (Bangla → Bangla, English → English).
@@ -208,7 +218,7 @@ const TOOLS = [
     function: {
       name: "run_typecheck",
       description:
-        "Run a lightweight syntax + import check across all project files. Returns any errors found. Use after substantial changes to catch obvious bugs before finishing.",
+        "Run lightweight syntax + import + forbidden-import checks across ALL project files. Returns issues found. Use as a final sanity gate before declaring done.",
       parameters: {
         type: "object",
         properties: {},
@@ -216,7 +226,157 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "validate_files",
+      description:
+        "Validate ONLY the listed files (faster than run_typecheck). Checks balanced brackets, unterminated strings, forbidden imports (next/*, react-router*, @/ aliases, axios), and that relative imports resolve to existing project files. Use after a batch of write_file calls to catch errors quickly.",
+      parameters: {
+        type: "object",
+        properties: {
+          paths: {
+            type: "array",
+            description: "File paths to validate",
+            items: { type: "string" },
+            minItems: 1,
+          },
+        },
+        required: ["paths"],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
+
+// ── Validation helpers ────────────────────────────────────────────────────
+const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string }[] = [
+  { pattern: /^next(\/|$)/, reason: "next/* not allowed (Vite project, not Next.js)" },
+  { pattern: /^react-router/, reason: "react-router* not allowed in this stack" },
+  { pattern: /^react-native/, reason: "react-native not allowed (web project)" },
+  { pattern: /^axios$/, reason: "axios not allowed — use fetch()" },
+  { pattern: /^@\//, reason: "@/ path alias not configured — use relative imports" },
+];
+
+function extractImports(src: string): string[] {
+  const out: string[] = [];
+  const re = /(?:^|\n)\s*(?:import\s[^'"`]*from\s*|import\s*)['"]([^'"]+)['"]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src)) !== null) out.push(m[1]);
+  return out;
+}
+
+function normalizePath(p: string): string {
+  return p.startsWith("/") ? p : "/" + p;
+}
+
+function resolveRelativeImport(
+  fromPath: string,
+  spec: string,
+  allPaths: Set<string>,
+): { ok: boolean; tried: string[] } {
+  const fromDir = fromPath.replace(/\/[^/]*$/, "");
+  const segs = (fromDir + "/" + spec).split("/");
+  const stack: string[] = [];
+  for (const s of segs) {
+    if (s === "" || s === ".") continue;
+    if (s === "..") stack.pop();
+    else stack.push(s);
+  }
+  const base = "/" + stack.join("/");
+  const candidates = [
+    base,
+    base + ".ts",
+    base + ".tsx",
+    base + ".js",
+    base + ".jsx",
+    base + "/index.ts",
+    base + "/index.tsx",
+    base + "/index.js",
+    base + "/index.jsx",
+  ];
+  for (const c of candidates) if (allPaths.has(c)) return { ok: true, tried: candidates };
+  return { ok: false, tried: candidates };
+}
+
+interface ValidationIssue {
+  path: string;
+  problem: string;
+}
+
+function validateFile(
+  path: string,
+  content: string,
+  allPaths: Set<string>,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (!/\.(tsx?|jsx?)$/.test(path)) return issues;
+
+  // Balanced brackets
+  const opens = (content.match(/[{(\[]/g) || []).length;
+  const closes = (content.match(/[})\]]/g) || []).length;
+  if (opens !== closes) {
+    issues.push({
+      path,
+      problem: `Unbalanced brackets (${opens} open vs ${closes} close)`,
+    });
+  }
+
+  // Unterminated long string heuristic
+  if (/['"`][^'"`\n]{160,}$/m.test(content)) {
+    issues.push({ path, problem: "Possible unterminated string" });
+  }
+
+  // Imports
+  const imports = extractImports(content);
+  for (const spec of imports) {
+    // Forbidden
+    for (const f of FORBIDDEN_IMPORT_PATTERNS) {
+      if (f.pattern.test(spec)) {
+        issues.push({ path, problem: `Forbidden import "${spec}" — ${f.reason}` });
+      }
+    }
+    // Relative import resolution
+    if (spec.startsWith(".")) {
+      const r = resolveRelativeImport(normalizePath(path), spec, allPaths);
+      if (!r.ok) {
+        issues.push({
+          path,
+          problem: `Unresolved import "${spec}" — no matching file in project`,
+        });
+      }
+    }
+  }
+
+  return issues;
+}
+
+async function validateProject(
+  ctx: ToolContext,
+  filterPaths?: string[],
+): Promise<{ ok: boolean; issues: ValidationIssue[]; checked: number }> {
+  const { data, error } = await ctx.supabase
+    .from("project_files")
+    .select("path, content")
+    .eq("project_id", ctx.projectId);
+  if (error) return { ok: false, issues: [{ path: "*", problem: error.message }], checked: 0 };
+
+  const rows = (data ?? []) as { path: string; content: string }[];
+  const allPaths = new Set(rows.map((r) => normalizePath(r.path)));
+  const filterSet = filterPaths
+    ? new Set(filterPaths.map((p) => normalizePath(p)))
+    : null;
+
+  const issues: ValidationIssue[] = [];
+  let checked = 0;
+  for (const row of rows) {
+    const norm = normalizePath(row.path);
+    if (filterSet && !filterSet.has(norm)) continue;
+    checked++;
+    issues.push(...validateFile(row.path, row.content, allPaths));
+  }
+  return { ok: issues.length === 0, issues, checked };
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TOOL EXECUTORS — server-side handlers for each tool
@@ -344,36 +504,29 @@ async function execTool(
       }
 
       case "run_typecheck": {
-        // Lightweight: balanced brackets + JSX-tag sanity check across project files.
-        const { data, error } = await ctx.supabase
-          .from("project_files")
-          .select("path, content")
-          .eq("project_id", ctx.projectId);
-        if (error) return { result: { error: error.message } };
-
-        const issues: { path: string; problem: string }[] = [];
-        for (const row of data ?? []) {
-          const c = row.content as string;
-          if (!/\.(tsx?|jsx?)$/.test(row.path)) continue;
-          const opens = (c.match(/[{(\[]/g) || []).length;
-          const closes = (c.match(/[})\]]/g) || []).length;
-          if (Math.abs(opens - closes) > 0) {
-            issues.push({
-              path: row.path,
-              problem: `Unbalanced brackets (${opens} open vs ${closes} close)`,
-            });
-          }
-          // Quick JSX self-closing & string check
-          const unterm = c.match(/['"`][^'"`\n]{120,}$/m);
-          if (unterm) {
-            issues.push({ path: row.path, problem: "Possible unterminated string" });
-          }
-        }
+        const v = await validateProject(ctx);
         return {
           result: {
-            ok: issues.length === 0,
-            issue_count: issues.length,
-            issues: issues.slice(0, 20),
+            ok: v.ok,
+            checked: v.checked,
+            issue_count: v.issues.length,
+            issues: v.issues.slice(0, 30),
+          },
+        };
+      }
+
+      case "validate_files": {
+        if (!Array.isArray(args.paths) || args.paths.length === 0) {
+          return { result: { error: "paths[] required" } };
+        }
+        const paths = args.paths.filter((p: any) => typeof p === "string");
+        const v = await validateProject(ctx, paths);
+        return {
+          result: {
+            ok: v.ok,
+            checked: v.checked,
+            issue_count: v.issues.length,
+            issues: v.issues.slice(0, 30),
           },
         };
       }
@@ -598,6 +751,10 @@ serve(async (req) => {
         filesChanged: [],
       };
 
+      // Tracks how many times we've auto-injected a "fix these errors" prompt
+      // this run. Reset per request (i.e., per top-level user message).
+      let autoHealAttempts = 0;
+
       // Conversation history we feed back to the LLM each turn.
       // Two paths:
       //   1) RESUME after ask_user — client sends `resumedHistory` (full
@@ -712,9 +869,37 @@ serve(async (req) => {
             break;
           }
 
-          // No tool calls → loop is done.
+          // No tool calls → agent thinks it's done. Run ONE final full-project
+          // validation as a safety net. If issues remain and we still have
+          // self-heal budget, force one more iteration.
           if (toolCalls.length === 0) {
-            // Push assistant message into conversation for completeness
+            if (ctx.filesChanged.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+              const finalCheck = await validateProject(ctx);
+              if (!finalCheck.ok) {
+                autoHealAttempts++;
+                const issueText = finalCheck.issues
+                  .slice(0, 12)
+                  .map((i) => `• ${i.path}: ${i.problem}`)
+                  .join("\n");
+                send({
+                  type: "auto_verify",
+                  ok: false,
+                  checked: finalCheck.checked,
+                  issue_count: finalCheck.issues.length,
+                  attempt: autoHealAttempts,
+                  final: true,
+                });
+                conversation.push({ role: "assistant", content: textContent });
+                conversation.push({
+                  role: "user",
+                  content:
+                    `[Final validation failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
+                    `${finalCheck.issues.length} issue(s) across the project:\n\n${issueText}\n\n` +
+                    `Fix these now with write_file before finishing. Do NOT write a final summary yet.]`,
+                });
+                continue;
+              }
+            }
             conversation.push({ role: "assistant", content: textContent });
             send({
               type: "done",
@@ -833,8 +1018,46 @@ serve(async (req) => {
             break;
           }
 
-          // Loop continues: next iteration will send the updated conversation
-          // (with tool results) back to the LLM.
+          // ── Auto-verify written files (silent self-heal) ───────────────
+          const writtenThisTurn = prepared
+            .filter((p) => p.fnName === "write_file")
+            .map((p) => p.args?.path)
+            .filter((x): x is string => typeof x === "string");
+
+          if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+            const v = await validateProject(ctx, writtenThisTurn);
+            if (!v.ok) {
+              autoHealAttempts++;
+              const issueText = v.issues
+                .slice(0, 12)
+                .map((i) => `• ${i.path}: ${i.problem}`)
+                .join("\n");
+              send({
+                type: "auto_verify",
+                ok: false,
+                checked: v.checked,
+                issue_count: v.issues.length,
+                attempt: autoHealAttempts,
+              });
+              conversation.push({
+                role: "user",
+                content:
+                  `[Auto-verify failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
+                  `${v.issues.length} issue(s) in files you just wrote:\n\n${issueText}\n\n` +
+                  `Read the affected file(s) if needed, then fix all issues with write_file. ` +
+                  `Do NOT write a final summary until validation passes.]`,
+              });
+              continue;
+            } else {
+              send({
+                type: "auto_verify",
+                ok: true,
+                checked: v.checked,
+                issue_count: 0,
+              });
+            }
+          }
+
           if (iter === MAX_LOOP_ITERATIONS - 1) {
             send({
               type: "error",
