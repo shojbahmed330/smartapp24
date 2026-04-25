@@ -98,7 +98,21 @@ When no \`/src/App.tsx\` exists, you are building a real, shippable mobile app �
 - \`/src/App.tsx\` (default-exported entry) + feature components via relative paths (\`./components/Header\`).
 - Create files in dependency order: leaf components first, then App.tsx.
 - Each \`write_file\` must be COMPLETE and runnable (no placeholders).
-- Minimum 5–8 component files for any non-trivial app (don't cram everything into App.tsx).
+- **Component count: aim for 15–25 focused component files** (and more if the app genuinely needs them — never fewer for a non-trivial app). Split aggressively: header, nav, each card type, each list, each modal/sheet, each form, each empty state, each player/widget, etc. gets its own file. Never cram multiple features into one big file.
+- **Every component must be FUNCTIONAL, not vague scaffolding.** Each file must:
+  - Render real, domain-appropriate content (not "TODO" or "Coming soon" placeholders).
+  - Accept proper typed props and use them (no unused props, no \`any\`).
+  - Handle its own interactions: clicks wired to real handlers, hover/active states styled, animations applied.
+  - Include realistic seed data or accept it via props from a parent that provides it.
+  - Be visually complete — icons, spacing, colors, motion — not a bare \`<div>{title}</div>\`.
+- A component file under ~25 lines of meaningful JSX is a red flag — either it's too vague (add real content + interactions) or it should be inlined into its parent.
+- Recommended folder layout for a non-trivial app:
+  - \`/src/components/layout/\` — Header, BottomNav, Shell, Sidebar
+  - \`/src/components/<feature>/\` — feature-grouped components (e.g. \`player/\`, \`feed/\`, \`cart/\`, \`dashboard/\`)
+  - \`/src/components/ui/\` — small reusable primitives (Badge, IconButton, Avatar, Chip, ProgressBar)
+  - \`/src/data/\` — typed seed data files (\`shows.ts\`, \`products.ts\`, \`workouts.ts\`)
+  - \`/src/hooks/\` — custom hooks (\`usePlayer\`, \`useCart\`, \`useTimer\`)
+  - \`/src/types.ts\` — shared TypeScript types
 
 ### Step 0 — Identify the domain & pick a direction (MANDATORY before writing any file)
 Before creating files, internally decide:
