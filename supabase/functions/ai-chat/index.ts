@@ -1138,7 +1138,7 @@ RULES:
           // ── Contract validation for the mock data file ──
           // If this is the mock file and it doesn't match the agreed shape,
           // give the AI ONE chance to rewrite it with the contract enforced.
-          if (dataContract && f.path === dataContract.filePath) {
+          if (dataContract && f.path === dataContract.filePath && !trivialEdit) {
             const issues = validateMockAgainstContract(content, dataContract);
             const errors = issues.filter((i) => i.severity === "error");
             if (errors.length > 0) {
