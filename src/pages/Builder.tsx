@@ -113,6 +113,17 @@ const Builder = () => {
   const [activeBuildId, setActiveBuildId] = useState<string | null>(null);
   const [badgeDismissed, setBadgeDismissed] = useState(false);
 
+  // Seed activeBuildId from DB so a page reload mid-build still shows the
+  // floating progress badge without requiring the user to reopen the dialog.
+  const { activeBuild } = useActiveBuild(project?.id ?? null);
+  useEffect(() => {
+    if (activeBuild?.id && !activeBuildId) {
+      setActiveBuildId(activeBuild.id);
+      setBadgeDismissed(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBuild?.id]);
+
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const projectRef = useRef<Project | null>(null);
