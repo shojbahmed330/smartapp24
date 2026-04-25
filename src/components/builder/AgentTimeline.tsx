@@ -1,9 +1,9 @@
 // AgentTimeline — renders the live "thought stream" of the agent inside a
 // chat message bubble. Shows each tool call as a compact row with status,
-// streams thinking text inline, collapses long tool results, and inlines
-// answered-question history + the active pending question card so the whole
-// conversation flows naturally in one column.
-import { memo, type ReactNode } from "react";
+// streams thinking text inline (with markdown), collapses long tool results,
+// and inlines answered-question history + the active pending question card
+// so the whole conversation flows naturally in one column.
+import { memo, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FileText,
@@ -17,8 +17,13 @@ import {
   Loader2,
   AlertCircle,
   MessageCircleQuestion,
+  Brain,
+  Database,
+  Regex,
+  ChevronRight,
   type LucideIcon,
 } from "lucide-react";
+import ReactMarkdown from "react-markdown";
 import { cn } from "@/lib/utils";
 
 export type TimelineStep =
@@ -42,24 +47,44 @@ export type TimelineStep =
       options: string[];
       answered?: string;
     }
-  // A previously-asked question that the user has answered. Rendered as a
-  // compact "Q → A" history pill inside the timeline.
   | {
       kind: "answered_question";
       id: string;
       question: string;
       answer: string;
+    }
+  // Auto-verification row — shows pass / fail with collapsible issue list.
+  | {
+      kind: "verify";
+      id: string;
+      ok: boolean;
+      checked: number;
+      issueCount: number;
+      attempt?: number;
+      final?: boolean;
+      issues?: { path: string; problem: string }[];
+    }
+  // Memory write row — distinct visual from "thinking".
+  | {
+      kind: "memory";
+      id: string;
+      key: string;
     };
 
 const TOOL_META: Record<
   string,
-  { label: string; icon: LucideIcon; tone: "neutral" | "write" }
+  { label: string; icon: LucideIcon; tone: "neutral" | "write" | "memory" }
 > = {
   read_file: { label: "Reading", icon: FileSearch, tone: "neutral" },
   write_file: { label: "Writing", icon: FilePlus, tone: "write" },
   list_files: { label: "Listing files", icon: ListTree, tone: "neutral" },
   search_files: { label: "Searching", icon: Search, tone: "neutral" },
+  grep_files: { label: "Regex search", icon: Regex, tone: "neutral" },
   run_typecheck: { label: "Type-checking", icon: ShieldCheck, tone: "neutral" },
+  validate_files: { label: "Validating", icon: ShieldCheck, tone: "neutral" },
+  read_memory: { label: "Recalling", icon: Brain, tone: "memory" },
+  write_memory: { label: "Remembering", icon: Brain, tone: "memory" },
+  list_memory: { label: "Memory index", icon: Database, tone: "memory" },
   ask_user: { label: "Asking", icon: HelpCircle, tone: "neutral" },
 };
 
@@ -67,12 +92,16 @@ function describeArgs(name: string, args: any): string {
   if (!args || typeof args !== "object") return "";
   if (name === "read_file" || name === "write_file") return String(args.path ?? "");
   if (name === "search_files") return `"${args.query ?? ""}"`;
+  if (name === "grep_files") return `/${args.pattern ?? ""}/${args.flags ?? ""}`;
+  if (name === "validate_files") {
+    const n = Array.isArray(args.paths) ? args.paths.length : 0;
+    return `${n} file${n === 1 ? "" : "s"}`;
+  }
+  if (name === "read_memory" || name === "write_memory") return String(args.key ?? "");
   if (name === "list_files") return args.dir ?? "/";
   return "";
 }
 
-// Show only the file name + parent folder so long paths don't get truncated
-// into uselessness. Full path stays in the title attribute for hover.
 function shortenPath(path: string): string {
   if (!path) return "";
   const parts = path.split("/").filter(Boolean);
@@ -93,6 +122,7 @@ const ToolRow = memo(function ToolRow({
   const Icon = meta.icon;
   const detail = describeArgs(step.name, step.args);
   const isWrite = meta.tone === "write";
+  const isMemory = meta.tone === "memory";
   const isFilePath = step.name === "read_file" || step.name === "write_file";
   const displayDetail = isFilePath ? shortenPath(detail) : detail;
   const writtenBadge = isWrite && step.status === "ok";
@@ -105,19 +135,26 @@ const ToolRow = memo(function ToolRow({
       title={detail || undefined}
       className={cn(
         "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[12px] transition-colors",
-        isWrite
-          ? "border-primary/30 bg-primary/[0.06]"
-          : "border-[hsl(0_0%_100%/0.06)] bg-[hsl(0_0%_100%/0.02)]",
+        isWrite && "border-primary/30 bg-primary/[0.06]",
+        isMemory && "border-violet-500/30 bg-violet-500/[0.06]",
+        !isWrite && !isMemory && "border-[hsl(0_0%_100%/0.06)] bg-[hsl(0_0%_100%/0.02)]",
       )}
     >
       <Icon
         size={13}
-        className={cn("shrink-0", isWrite ? "text-primary" : "text-primary/80")}
+        className={cn(
+          "shrink-0",
+          isWrite && "text-primary",
+          isMemory && "text-violet-400",
+          !isWrite && !isMemory && "text-primary/80",
+        )}
       />
       <span
         className={cn(
           "shrink-0",
-          isWrite ? "text-primary font-medium" : "text-[hsl(var(--foreground-muted))]",
+          isWrite && "text-primary font-medium",
+          isMemory && "text-violet-300 font-medium",
+          !isWrite && !isMemory && "text-[hsl(var(--foreground-muted))]",
         )}
       >
         {meta.label}
@@ -126,7 +163,7 @@ const ToolRow = memo(function ToolRow({
         <code
           className={cn(
             "font-mono text-[11.5px] truncate min-w-0",
-            isWrite ? "text-foreground font-medium" : "text-foreground",
+            isWrite || isMemory ? "text-foreground font-medium" : "text-foreground",
           )}
         >
           {displayDetail}
@@ -140,7 +177,10 @@ const ToolRow = memo(function ToolRow({
       <span className="ml-auto shrink-0">
         {step.status === "running" && <Loader2 size={12} className="animate-spin text-primary" />}
         {step.status === "ok" && !writtenBadge && (
-          <CheckCircle2 size={12} className="text-primary" />
+          <CheckCircle2
+            size={12}
+            className={isMemory ? "text-violet-400" : "text-primary"}
+          />
         )}
         {step.status === "error" && <AlertCircle size={12} className="text-destructive" />}
       </span>
@@ -148,7 +188,6 @@ const ToolRow = memo(function ToolRow({
   );
 });
 
-// Compact "Q → A" history pill for previously-answered questions.
 const AnsweredQuestionRow = memo(function AnsweredQuestionRow({
   step,
 }: {
@@ -176,10 +215,116 @@ const AnsweredQuestionRow = memo(function AnsweredQuestionRow({
   );
 });
 
+// Auto-verify result row. Issues collapse behind a chevron so the timeline
+// stays scannable but the user can drill in when a fix is happening.
+const VerifyRow = memo(function VerifyRow({
+  step,
+}: {
+  step: Extract<TimelineStep, { kind: "verify" }>;
+}) {
+  const [open, setOpen] = useState(false);
+  const hasIssues = !step.ok && step.issueCount > 0;
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -4 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: 0.18 }}
+      className={cn(
+        "rounded-md border text-[12px]",
+        step.ok
+          ? "border-emerald-500/25 bg-emerald-500/[0.05]"
+          : "border-amber-500/30 bg-amber-500/[0.06]",
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => hasIssues && setOpen((v) => !v)}
+        className={cn(
+          "flex w-full items-center gap-2 px-2.5 py-1.5",
+          hasIssues && "cursor-pointer",
+        )}
+      >
+        <ShieldCheck
+          size={13}
+          className={cn("shrink-0", step.ok ? "text-emerald-400" : "text-amber-400")}
+        />
+        <span
+          className={cn(
+            "shrink-0 font-medium",
+            step.ok ? "text-emerald-300" : "text-amber-300",
+          )}
+        >
+          {step.ok ? "Verified" : step.final ? "Final check" : "Auto-verify"}
+        </span>
+        <span className="text-[hsl(var(--foreground-muted))]">
+          {step.ok
+            ? `${step.checked} file${step.checked === 1 ? "" : "s"} clean`
+            : `${step.issueCount} issue${step.issueCount === 1 ? "" : "s"} in ${step.checked} file${step.checked === 1 ? "" : "s"}`}
+        </span>
+        {!step.ok && step.attempt && (
+          <span className="shrink-0 rounded-sm bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+            attempt {step.attempt}/3
+          </span>
+        )}
+        {hasIssues && (
+          <ChevronRight
+            size={12}
+            className={cn(
+              "ml-auto shrink-0 text-amber-400 transition-transform",
+              open && "rotate-90",
+            )}
+          />
+        )}
+      </button>
+      {hasIssues && open && step.issues && (
+        <ul className="space-y-1 border-t border-amber-500/20 px-2.5 py-1.5">
+          {step.issues.slice(0, 8).map((iss, i) => (
+            <li key={i} className="text-[11.5px] leading-snug">
+              <code className="font-mono text-amber-200">{shortenPath(iss.path)}</code>
+              <span className="text-foreground/80"> — {iss.problem}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </motion.div>
+  );
+});
+
+const MemoryRow = memo(function MemoryRow({
+  step,
+}: {
+  step: Extract<TimelineStep, { kind: "memory" }>;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -4 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: 0.18 }}
+      className="flex items-center gap-2 rounded-md border border-violet-500/30 bg-violet-500/[0.06] px-2.5 py-1.5 text-[12px]"
+      title={`Saved to project memory: ${step.key}`}
+    >
+      <Brain size={13} className="shrink-0 text-violet-400" />
+      <span className="shrink-0 font-medium text-violet-300">Remembered</span>
+      <code className="font-mono text-[11.5px] truncate min-w-0 text-foreground">
+        {step.key}
+      </code>
+      <CheckCircle2 size={12} className="ml-auto shrink-0 text-violet-400" />
+    </motion.div>
+  );
+});
+
+// Markdown renderer tuned for inline thinking text — small spacing, no huge
+// headings, code styled like the rest of the chat.
+function ThinkingMarkdown({ text }: { text: string }) {
+  return (
+    <div className="prose prose-sm prose-invert max-w-none text-[13px] leading-relaxed text-foreground/90 prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-li:my-0 prose-headings:my-1 prose-headings:text-[14px] prose-code:bg-white/5 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:before:content-none prose-code:after:content-none prose-pre:my-1 prose-pre:bg-black/40 prose-strong:text-foreground">
+      <ReactMarkdown>{text}</ReactMarkdown>
+    </div>
+  );
+}
+
 type Props = {
   steps: TimelineStep[];
-  // Optional active question card injected at the end of the timeline so the
-  // pending prompt sits naturally inline with the rest of the agent's flow.
   activeQuestion?: ReactNode;
 };
 
@@ -191,29 +336,25 @@ export const AgentTimeline = ({ steps, activeQuestion }: Props) => {
         {steps.map((step) => {
           if (step.kind === "thinking") {
             return (
-              <motion.p
+              <motion.div
                 key={step.id}
                 initial={{ opacity: 0, y: 2 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="text-[13px] leading-relaxed text-foreground/90 whitespace-pre-wrap"
               >
-                {step.text}
-              </motion.p>
+                <ThinkingMarkdown text={step.text} />
+              </motion.div>
             );
           }
-          if (step.kind === "tool") {
-            return <ToolRow key={step.id} step={step} />;
-          }
+          if (step.kind === "tool") return <ToolRow key={step.id} step={step} />;
+          if (step.kind === "verify") return <VerifyRow key={step.id} step={step} />;
+          if (step.kind === "memory") return <MemoryRow key={step.id} step={step} />;
           if (step.kind === "answered_question") {
             return <AnsweredQuestionRow key={step.id} step={step} />;
           }
-          // `ask` is rendered via the activeQuestion slot below.
           return null;
         })}
       </AnimatePresence>
 
-      {/* Active pending question — wrapped in a pulsing primary ring so it
-          stands out as the one thing waiting on the user. */}
       {activeQuestion && (
         <motion.div
           layout
@@ -222,8 +363,6 @@ export const AgentTimeline = ({ steps, activeQuestion }: Props) => {
           transition={{ duration: 0.2 }}
           className={cn(
             "relative rounded-xl",
-            // Outer pulsing ring uses the primary token via box-shadow so it
-            // doesn't shift layout. Animation defined in tailwind config.
             "before:absolute before:inset-0 before:rounded-xl before:pointer-events-none",
             "before:ring-2 before:ring-primary/40 before:animate-pulse",
           )}
