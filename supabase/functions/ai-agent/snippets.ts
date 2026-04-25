@@ -2047,7 +2047,7 @@ const DOMAIN_SNIPPETS: Record<string, Snippet[]> = {
   quiz:         [KOKO_QUIZ_CARD, KOKO_LEADERBOARD, KOKO_BADGE_GRID],
 
   // Tools & utilities
-  "ai-chat":    [AICHAT_MESSAGE, KOKO_EMPTY_STATE],
+  // "ai-chat" defined below with Aceternity/Magic additions
   password:     [KOKO_PASSWORD_ENTRY, KOKO_OTP_INPUT, KOKO_SEARCH_BAR],
   realestate:   [TRAVEL_DESTINATION, KOKO_REVIEW_CARD, KOKO_SEARCH_BAR],
   jobs:         [EVENTS_TICKET, SECTION_HEADER, KOKO_SEARCH_BAR],
