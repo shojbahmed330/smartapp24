@@ -1754,7 +1754,7 @@ function trimResumedHistory(history: any[]): any[] {
 function selectTools(
   intent: Intent,
   iter: number,
-  ctx: { filesChanged: { path: string; action: string }[] },
+  ctx: { filesChanged: { path: string; action: string }[]; matchedDomainId?: string | null },
   forced: Set<string>,
 ): typeof TOOLS {
   const allow = new Set<string>(["core"]);
@@ -1777,6 +1777,11 @@ function selectTools(
 
   // ask_user only when request is genuinely ambiguous.
   if (intent.ambiguous) allow.add("interactive");
+
+  // Snippet lazy-loading: only useful when the iter-0 system prompt actually
+  // listed snippet names (i.e. domain matched). Without that index, the
+  // model has nothing to look up.
+  if (ctx.matchedDomainId) allow.add("snippet");
 
   // Escalation: if a previous iteration the model tried to call a tool we
   // didn't expose, the loop adds that category to `forced` so the next call
