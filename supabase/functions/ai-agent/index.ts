@@ -35,6 +35,11 @@ const DEFAULT_MODEL = "openai/gpt-4.1-mini";
 // preventing runaway loops or infinite tool-calling.
 const MAX_LOOP_ITERATIONS = 40;
 
+// Self-heal cap — if validation keeps failing after this many auto-fix turns,
+// stop injecting fix prompts and let the agent finish (avoids runaway loops
+// when the model can't resolve a particular issue).
+const MAX_AUTO_HEAL = 3;
+
 // ═══════════════════════════════════════════════════════════════════════════
 // SYSTEM PROMPT — Lovable-style senior engineer + agent rules
 // ═══════════════════════════════════════════════════════════════════════════
