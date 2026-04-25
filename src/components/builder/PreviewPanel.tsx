@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2, Eye, X, RotateCw, Sun, Moon, Tablet } from "lucide-react";
+import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2, Eye, X, RotateCw, Sun, Moon, Tablet, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   SandpackProvider,
@@ -244,7 +244,15 @@ SandpackErrorBridge.displayName = "SandpackErrorBridge";
 
 const MAX_AUTO_RETRIES = 2;
 
-export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; appDescription?: string }) => {
+export const PreviewPanel = ({
+  files,
+  appDescription,
+  onAutoFix,
+}: {
+  files: ProjectFile[];
+  appDescription?: string;
+  onAutoFix?: (prompt: string) => void;
+}) => {
   const [device, setDevice] = useState<DeviceId>("iphone15");
   const [orientation, setOrientation] = useState<Orientation>("portrait");
   const [scheme, setScheme] = useState<ColorScheme>("dark");
@@ -589,7 +597,7 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
       )}
 
       {showVisual && (visualLoading || visualIssues !== null) && (
-        <div className="border-t border-[hsl(0_0%_100%/0.08)] bg-[hsl(var(--bg-muted))] max-h-48 overflow-auto animate-fade-in">
+        <div className="border-t border-[hsl(0_0%_100%/0.08)] bg-[hsl(var(--bg-muted))] max-h-56 overflow-auto animate-fade-in">
           <div className="flex items-center justify-between px-3 py-1.5 border-b border-[hsl(0_0%_100%/0.06)] sticky top-0 bg-[hsl(var(--bg-muted))]">
             <div className="flex items-center gap-2">
               <Eye className="h-3 w-3 text-primary" />
@@ -602,13 +610,42 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
                 </span>
               )}
             </div>
-            <button
-              onClick={() => setShowVisual(false)}
-              className="p-0.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
-              aria-label="Close visual review"
-            >
-              <X className="h-3 w-3" />
-            </button>
+            <div className="flex items-center gap-1">
+              {!visualLoading && visualIssues && visualIssues.length > 0 && onAutoFix && (
+                <button
+                  onClick={() => {
+                    haptic("medium");
+                    const lines = visualIssues.map((iss, i) => {
+                      const tag = iss.severity === "error" ? "🔴" : "🟡";
+                      const sug = iss.suggestion ? ` — Suggested fix: ${iss.suggestion}` : "";
+                      return `${i + 1}. ${tag} ${iss.message}${sug}`;
+                    });
+                    const prompt =
+                      `Auto-fix the following ${visualIssues.length} visual issue(s) detected in the live preview.\n\n` +
+                      `Summary: ${visualSummary || "(no summary)"}\n\n` +
+                      `Issues:\n${lines.join("\n")}\n\n` +
+                      `Read the relevant file(s) first, then apply targeted fixes (prefer edit_file over write_file). ` +
+                      `Address every issue in one pass and verify with run_typecheck or validate_files when done.`;
+                    onAutoFix(prompt);
+                    setShowVisual(false);
+                    setVisualIssues(null);
+                    setVisualSummary("");
+                  }}
+                  className="text-[10px] font-medium px-2 py-1 rounded bg-primary/15 text-primary hover:bg-primary/25 transition-colors flex items-center gap-1"
+                  aria-label="Auto-fix all issues with AI"
+                >
+                  <Wand2 className="h-3 w-3" />
+                  Auto-fix all
+                </button>
+              )}
+              <button
+                onClick={() => setShowVisual(false)}
+                className="p-0.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
+                aria-label="Close visual review"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
           </div>
           <div className="px-3 py-2 space-y-2">
             {visualLoading && (
@@ -638,6 +675,11 @@ export const PreviewPanel = ({ files, appDescription }: { files: ProjectFile[]; 
                   </li>
                 ))}
               </ul>
+            )}
+            {!visualLoading && visualIssues && visualIssues.length === 0 && (
+              <div className="text-xs text-[hsl(var(--foreground-muted))]">
+                ✨ No visual issues detected — looks good!
+              </div>
             )}
           </div>
         </div>

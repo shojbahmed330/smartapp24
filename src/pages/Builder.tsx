@@ -361,7 +361,13 @@ const Builder = () => {
   const hasProjectFiles = project.files.length > 0;
   const previewNode = hasProjectFiles ? (
     <Suspense fallback={<PreviewFallback filesReady />}>
-      <LazyPreviewPanel files={project.files} />
+      <LazyPreviewPanel
+        files={project.files}
+        appDescription={project.description || project.name}
+        onAutoFix={(prompt) => {
+          void handleSend(prompt);
+        }}
+      />
     </Suspense>
   ) : (
     <PreviewFallback />
