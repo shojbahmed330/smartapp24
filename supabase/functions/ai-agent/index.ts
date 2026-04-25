@@ -928,35 +928,81 @@ serve(async (req) => {
           { role: "user", content: userMessage },
         ];
       } else {
-        // Quick project-state probe so the agent knows up-front whether it's
-        // scaffolding from scratch or editing an existing app. This saves a
-        // round-trip vs. the agent calling list_files first thing every time.
+        // ── Fetch full file list (path-only is cheap) so we can build a
+        // compact structure tree AND project-state hint in one query.
         const { data: filesProbe } = await supabase
           .from("project_files")
           .select("path")
-          .eq("project_id", projectId)
-          .limit(50);
-        const fileCount = filesProbe?.length ?? 0;
-        const hasAppEntry = (filesProbe ?? []).some((f: any) =>
-          ["/src/App.tsx", "src/App.tsx", "/App.tsx", "App.tsx"].includes(f.path),
+          .eq("project_id", projectId);
+        const allPaths: string[] = (filesProbe ?? []).map((f: any) => f.path);
+        const fileCount = allPaths.length;
+        const hasAppEntry = allPaths.some((p) =>
+          ["/src/App.tsx", "src/App.tsx", "/App.tsx", "App.tsx"].includes(p),
         );
+
+        // ── Build compact structure summary (max ~80 paths shown). For
+        // large projects we group by top-level dir and show counts so the
+        // model still gets shape awareness without 500-line tree dumps.
+        const structureSummary = (() => {
+          if (fileCount === 0) return "";
+          const sorted = [...allPaths].sort();
+          if (sorted.length <= 80) {
+            return "Project files:\n" + sorted.map((p) => `  ${p}`).join("\n");
+          }
+          const byDir = new Map<string, string[]>();
+          for (const p of sorted) {
+            const seg = p.replace(/^\//, "").split("/")[0] || "/";
+            if (!byDir.has(seg)) byDir.set(seg, []);
+            byDir.get(seg)!.push(p);
+          }
+          const lines: string[] = ["Project files (grouped, large project):"];
+          for (const [dir, paths] of byDir) {
+            lines.push(`  ${dir}/  (${paths.length} files)`);
+            for (const p of paths.slice(0, 8)) lines.push(`    ${p}`);
+            if (paths.length > 8) lines.push(`    … +${paths.length - 8} more`);
+          }
+          return lines.join("\n");
+        })();
+
+        // ── Load persistent memory so the agent remembers prior decisions
+        // (design tokens, user preferences, project purpose) without the
+        // user having to repeat them.
+        let memorySummary = "";
+        try {
+          const { data: mem } = await supabase
+            .from("agent_memory")
+            .select("key, value")
+            .eq("project_id", projectId)
+            .order("updated_at", { ascending: false })
+            .limit(20);
+          if (mem && mem.length > 0) {
+            memorySummary =
+              "Persistent project memory (from previous sessions):\n" +
+              mem
+                .map((m: any) => `  • ${m.key}: ${(m.value as string).slice(0, 200)}`)
+                .join("\n");
+          }
+        } catch (_) { /* non-fatal */ }
+
         const projectStateHint =
           fileCount === 0
             ? `[Project state: EMPTY — no files yet. You are building from scratch. Skip list_files and start scaffolding directly: create components first, then /src/App.tsx as the entry point.]`
             : !hasAppEntry
             ? `[Project state: ${fileCount} file(s) exist but NO /src/App.tsx entry point. Treat this as a scratch build and create the full scaffold.]`
-            : `[Project state: ${fileCount} existing file(s) including /src/App.tsx. This is an EDIT — call list_files / read_file before changing things.]`;
+            : `[Project state: ${fileCount} existing file(s) including /src/App.tsx. This is an EDIT — read_file BEFORE changing things. The file tree below is already provided, so you do NOT need to call list_files unless you suspect it's stale.]`;
 
-        // (cost) Cap the conversation history we feed back. The model rarely
-        // needs more than the last few turns to stay coherent, and dragging
-        // 30+ messages around blows up input tokens on every iteration.
+        const contextBlock = [
+          projectStateHint,
+          structureSummary,
+          memorySummary,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+
         const HISTORY_KEEP = 6; // ~3 user/assistant pairs
         const filteredPrior = priorMessages
           .filter(
-            (m) =>
-              m &&
-              typeof m.role === "string" &&
-              typeof m.content === "string",
+            (m) => m && typeof m.role === "string" && typeof m.content === "string",
           )
           .map((m) => ({ role: m.role, content: m.content }));
         const truncatedPrior =
@@ -964,12 +1010,12 @@ serve(async (req) => {
             ? filteredPrior.slice(-HISTORY_KEEP)
             : filteredPrior;
         console.log(
-          `[ai-agent] FRESH turn, files=${fileCount}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, message="${userMessage.slice(0, 80)}"`,
+          `[ai-agent] FRESH turn, files=${fileCount}, mem=${memorySummary ? "yes" : "no"}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, msg="${userMessage.slice(0, 80)}"`,
         );
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...truncatedPrior,
-          { role: "user", content: `${projectStateHint}\n\n${userMessage}` },
+          { role: "user", content: `${contextBlock}\n\n${userMessage}` },
         ];
       }
 
