@@ -33,9 +33,11 @@ import {
 import { buildDesignContext } from "./designContext.ts";
 import {
   MOBILE_RULES,
-  DATABASE_RULES,
+  DATABASE_CORE,
+  DATABASE_DEEP,
   DASHBOARD_RULES,
   needsDashboardRules,
+  needsDatabaseDeep,
 } from "./prompts.ts";
 import { RAW_MODE } from "./config.ts";
 
