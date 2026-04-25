@@ -1208,8 +1208,8 @@ RULES:
           //   - After 1 patch fail with no progress → swap to fallback model
           //     (gpt-4.1-mini) immediately instead of waiting for chain end
           // This gets us to recovery in <30s instead of 60s+.
-          const MAX_PATCH = 3;
-          const MAX_REWRITE = 3;
+          const MAX_PATCH = 1;
+          const MAX_REWRITE = 1;
           const FAST_FALLBACK_AFTER_PATCH = 1; // swap model after 1 failed patch
           // Set-based line failure tracking. Tracks every line Babel has
           // already complained about — if a NEW error lands on a line we've
