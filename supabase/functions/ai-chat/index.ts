@@ -367,7 +367,7 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
         // from a summary whether X already existed and what shape it had.
         // Skipped for fresh creates and resume runs (they don't need it).
         const discoveryIsResume = looksLikeResume(userMessage);
-        if (shouldRunDiscovery({
+        if (!trivialEdit && shouldRunDiscovery({
           mode,
           userMessage,
           existingPaths: existingPathsList,
