@@ -286,7 +286,7 @@ const TOOLS = [
     function: {
       name: "run_typecheck",
       description:
-        "Run lightweight syntax + import + forbidden-import checks across ALL project files. Returns issues found. Use as a final sanity gate before declaring done.",
+        "Run a deep static check across ALL project files. Detects: unbalanced brackets/JSX, forbidden imports (next/*, react-router*, axios, @/), unknown bare packages, unresolved relative imports, missing default exports on App/screens/pages, broken named/default cross-file imports, and runtime-safety patterns (`.map()`/`.length`/`.toFixed()` on potentially-undefined values). Returns issues with severity ('error' | 'warn') and a fix hint per issue. Use as a final sanity gate before declaring done.",
       parameters: {
         type: "object",
         properties: {},
@@ -299,7 +299,7 @@ const TOOLS = [
     function: {
       name: "validate_files",
       description:
-        "Validate ONLY the listed files (faster than run_typecheck). Checks balanced brackets, unterminated strings, forbidden imports (next/*, react-router*, @/ aliases, axios), and that relative imports resolve to existing project files. Use after a batch of write_file calls to catch errors quickly.",
+        "Validate ONLY the listed files (faster than run_typecheck) using the same checks: bracket/JSX balance, forbidden + unknown imports, unresolved relative imports, default-export requirement, cross-file named/default export resolution, and runtime-safety patterns. Returns issues with severity and a fix hint. Use after a batch of write_file calls to catch errors quickly.",
       parameters: {
         type: "object",
         properties: {
