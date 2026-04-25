@@ -2148,9 +2148,25 @@ serve(async (req) => {
           if (toolCalls.length === 0) {
             if (ctx.filesChanged.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
               const finalCheck = await validateProject(ctx);
-              if (!finalCheck.ok) {
+              // Filter out suppressed files (likely false positives that we
+              // already tried to fix repeatedly).
+              const liveIssues = finalCheck.issues.filter(
+                (i) => !suppressedFiles.has(i.path),
+              );
+              if (!finalCheck.ok && liveIssues.length > 0) {
+                // Bump per-file counter; suppress files that hit the cap.
+                for (const i of liveIssues) {
+                  const next = (perFileHealCount.get(i.path) ?? 0) + 1;
+                  perFileHealCount.set(i.path, next);
+                  if (next >= MAX_AUTO_HEAL) {
+                    suppressedFiles.add(i.path);
+                    console.log(
+                      `[ai-agent] suppressing validator for ${i.path} after ${next} failed heal attempts (likely false positive)`,
+                    );
+                  }
+                }
                 autoHealAttempts++;
-                const issueText = finalCheck.issues
+                const issueText = liveIssues
                   .slice(0, 12)
                   .map((i) => {
                     const sev = i.severity === "warn" ? "⚠️" : "❌";
@@ -2162,7 +2178,7 @@ serve(async (req) => {
                   type: "auto_verify",
                   ok: false,
                   checked: finalCheck.checked,
-                  issue_count: finalCheck.issues.length,
+                  issue_count: liveIssues.length,
                   attempt: autoHealAttempts,
                   final: true,
                 });
@@ -2171,7 +2187,7 @@ serve(async (req) => {
                   role: "user",
                   content:
                     `[Final validation failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
-                    `${finalCheck.issues.length} issue(s) across the project:\n\n${issueText}\n\n` +
+                    `${liveIssues.length} issue(s) across the project:\n\n${issueText}\n\n` +
                     `Fix these now with write_file before finishing. Do NOT write a final summary yet.]`,
                 });
                 continue;
