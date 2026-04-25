@@ -1891,6 +1891,16 @@ async function consumeLLMStream(
       } catch {
         continue;
       }
+
+      // Log Anthropic cache stats when present (final SSE chunk usually carries `usage`).
+      // Helps verify caching is actually working — look for `cache_read_input_tokens > 0`.
+      const u = json.usage;
+      if (u && (u.cache_read_input_tokens != null || u.cache_creation_input_tokens != null)) {
+        console.log(
+          `[cache] read=${u.cache_read_input_tokens ?? 0} created=${u.cache_creation_input_tokens ?? 0} input=${u.prompt_tokens ?? u.input_tokens ?? 0} output=${u.completion_tokens ?? u.output_tokens ?? 0}`,
+        );
+      }
+
       const delta = json.choices?.[0]?.delta;
       if (!delta) continue;
 
