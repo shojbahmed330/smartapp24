@@ -117,6 +117,7 @@ export function useBuilderAgent(deps: Deps) {
         createProjectPromiseRef.current = null;
         workingProject = { ...created, messages: [], files: [], plan: null };
         setProject(workingProject);
+        window.history.replaceState(window.history.state, "", `/dashboard/${created.id}`);
       } catch (err: any) {
         createProjectPromiseRef.current = null;
         toast.error(err?.message ?? "Could not create project");
