@@ -1870,6 +1870,7 @@ serve(async (req) => {
         pendingAsk: null,
         filesChanged: [],
         memoryDirty: false,
+        readCache: new Map(),
       };
 
       // Tracks how many times we've auto-injected a "fix these errors" prompt
