@@ -346,6 +346,18 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
         const existingPathsList = (files || []).map((ef: any) => ef.path);
         const mentionedPaths = extractMentionedPaths(userMessage, existingPathsList);
         const targetedFix = mode === "edit" && existingPathsList.length > 0 && looksLikeTargetedFix(userMessage);
+        // ─── TRIVIAL EDIT fast-path ───
+        // For surface-only tweaks (color/text/padding) we skip discovery,
+        // domain blueprint, smoke test, API/prop contract validators, semantic
+        // Claude-fix, and background memory extraction. Keeps only the bare
+        // minimum: autoFix → localSyntaxFix → syntax/import validation.
+        const trivialEdit = targetedFix && looksLikeTrivialEdit(userMessage);
+        if (trivialEdit) {
+          send({
+            type: "status",
+            message: `⚡ Trivial edit detected — using fast-path (skip discovery, smoke test, contract validators) to save credits.`,
+          });
+        }
 
         // ─── Agentic DISCOVERY (NEW) ───
         // Before planning files, give the AI tool access (read_file / list_files /
