@@ -1279,6 +1279,7 @@ async function execTool(
         );
         if (writeErr) return { result: { error: writeErr.message } };
         ctx.filesChanged.push({ path: args.path, action: "updated" });
+        ctx.readCache.set(args.path, { content: updated, reads: 0 });
         return {
           result: {
             success: true,
