@@ -49,7 +49,7 @@ const AGENT_SYSTEM_PROMPT = `You are an expert senior full-stack mobile app engi
 
 1. **Understand the goal.** Re-read the user's request carefully. If anything is genuinely ambiguous AND blocks meaningful work, call \`ask_user\` with 2-4 multiple-choice options. Do NOT ask questions just to be cautious — when the request is clear or the right answer is obvious, just proceed.
 
-2. **Survey before changing.** ALWAYS start by calling \`list_files\` to see what already exists. If the project is empty (no files), you are building from scratch — proceed directly to scaffolding. If files exist, call \`read_file\` BEFORE editing them.
+2. **Survey before changing.** A compact file tree and any persistent project memory are pre-injected into your first user message — read them first. Only call \`list_files\` if the tree looks stale or incomplete. If files exist, call \`read_file\` BEFORE editing them.
 
 3. **Scratch builds (empty project).** When \`list_files\` returns an empty list or no \`/src/App.tsx\`:
    - You are responsible for creating the complete app from zero.
@@ -71,7 +71,9 @@ const AGENT_SYSTEM_PROMPT = `You are an expert senior full-stack mobile app engi
 
 7. **Communicate concisely.** Between tool calls, write brief status text (1-2 sentences max) so the user can follow your thinking. Save the detailed summary for the end.
 
-8. **Finish cleanly.** When done, write a final summary message describing what you changed and any next steps. Then stop calling tools.
+8. **Remember important decisions.** Use \`write_memory\` to save things the user shouldn't have to repeat: confirmed design tokens (colors, fonts, theme), explicit preferences (language, animation style, layout density), or the project's domain/purpose. Use clear keys like \`design.colors\`, \`design.fonts\`, \`user.language\`, \`project.purpose\`. Read existing memory before overwriting. Skip trivial details.
+
+9. **Finish cleanly.** When done, write a final summary message describing what you changed and any next steps. Then stop calling tools.
 
 ## Communication Style
 - **Match the user's language** (Bangla → Bangla, English → English).
@@ -180,6 +182,67 @@ const TOOLS = [
         required: ["query"],
         additionalProperties: false,
       },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "grep_files",
+      description:
+        "Regex search across project files. More powerful than search_files (literal). Use to find usages of a hook, component, import path. Returns matches with line context.",
+      parameters: {
+        type: "object",
+        properties: {
+          pattern: { type: "string", description: "JavaScript regex source (no /.../)" },
+          flags: { type: "string", description: "Regex flags, e.g. 'i'. Default 'g'." },
+          path_filter: {
+            type: "string",
+            description: "Optional substring to filter file paths (e.g. '.tsx', '/components/').",
+          },
+        },
+        required: ["pattern"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_memory",
+      description:
+        "Read a persistent project memory entry by key. Memory survives across chat sessions. Common keys: 'design.theme', 'design.colors', 'design.fonts', 'user.preferences', 'project.purpose'. Returns the stored value or null if not set.",
+      parameters: {
+        type: "object",
+        properties: { key: { type: "string", description: "Memory key, e.g. 'design.colors'" } },
+        required: ["key"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "write_memory",
+      description:
+        "Save a persistent note about this project that future sessions can read. Use for: confirmed design decisions (palette, fonts), explicit user preferences ('always Bangla', 'no animations'), project domain ('fitness app for trainers'), or anything the user said once and shouldn't have to repeat. Overwrites existing value.",
+      parameters: {
+        type: "object",
+        properties: {
+          key: { type: "string", description: "Memory key, e.g. 'design.theme'" },
+          value: { type: "string", description: "The note to remember (1-3 sentences)" },
+        },
+        required: ["key", "value"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_memory",
+      description:
+        "List all stored memory keys for this project (with short value previews). Useful at session start to see what's already known.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
     },
   },
   {
@@ -390,6 +453,9 @@ interface ToolContext {
   pendingAsk: { id: string; question: string; options: string[]; allow_other: boolean } | null;
   // Files changed during this run (for the final summary event)
   filesChanged: { path: string; action: "created" | "updated" }[];
+  // Set true when the agent calls write_memory — UI can refresh the
+  // memory panel and we can log it for analytics.
+  memoryDirty: boolean;
 }
 
 async function execTool(
@@ -483,6 +549,95 @@ async function execTool(
           if (matches.length >= 50) break;
         }
         return { result: { query: args.query, matches } };
+      }
+
+      case "grep_files": {
+        if (typeof args.pattern !== "string" || args.pattern.length === 0) {
+          return { result: { error: "pattern required" } };
+        }
+        let re: RegExp;
+        try {
+          re = new RegExp(args.pattern, args.flags || "g");
+        } catch (e: any) {
+          return { result: { error: `invalid regex: ${e?.message}` } };
+        }
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path, content")
+          .eq("project_id", ctx.projectId);
+        if (error) return { result: { error: error.message } };
+        const filter = typeof args.path_filter === "string" ? args.path_filter : "";
+        const matches: { path: string; line: number; preview: string }[] = [];
+        for (const row of data ?? []) {
+          if (filter && !(row.path as string).includes(filter)) continue;
+          const lines = (row.content as string).split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            re.lastIndex = 0;
+            if (re.test(lines[i])) {
+              matches.push({
+                path: row.path as string,
+                line: i + 1,
+                preview: lines[i].trim().slice(0, 200),
+              });
+              if (matches.length >= 60) break;
+            }
+          }
+          if (matches.length >= 60) break;
+        }
+        return { result: { pattern: args.pattern, matches } };
+      }
+
+      case "read_memory": {
+        if (typeof args.key !== "string") return { result: { error: "key required" } };
+        const { data, error } = await ctx.supabase
+          .from("agent_memory")
+          .select("value, updated_at")
+          .eq("project_id", ctx.projectId)
+          .eq("key", args.key)
+          .maybeSingle();
+        if (error) return { result: { error: error.message } };
+        if (!data) return { result: { key: args.key, value: null } };
+        return { result: { key: args.key, value: data.value, updated_at: data.updated_at } };
+      }
+
+      case "write_memory": {
+        if (typeof args.key !== "string" || typeof args.value !== "string") {
+          return { result: { error: "key and value required" } };
+        }
+        if (args.key.length > 120 || args.value.length > 4000) {
+          return { result: { error: "key<=120 chars, value<=4000 chars" } };
+        }
+        const { error } = await ctx.supabase.from("agent_memory").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            key: args.key,
+            value: args.value,
+          },
+          { onConflict: "project_id,key" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.memoryDirty = true;
+        return { result: { saved: true, key: args.key } };
+      }
+
+      case "list_memory": {
+        const { data, error } = await ctx.supabase
+          .from("agent_memory")
+          .select("key, value, updated_at")
+          .eq("project_id", ctx.projectId)
+          .order("updated_at", { ascending: false });
+        if (error) return { result: { error: error.message } };
+        return {
+          result: {
+            count: (data ?? []).length,
+            entries: (data ?? []).map((r: any) => ({
+              key: r.key,
+              preview: (r.value as string).slice(0, 120),
+              updated_at: r.updated_at,
+            })),
+          },
+        };
       }
 
       case "ask_user": {
@@ -749,6 +904,7 @@ serve(async (req) => {
         projectId,
         pendingAsk: null,
         filesChanged: [],
+        memoryDirty: false,
       };
 
       // Tracks how many times we've auto-injected a "fix these errors" prompt
@@ -774,35 +930,81 @@ serve(async (req) => {
           { role: "user", content: userMessage },
         ];
       } else {
-        // Quick project-state probe so the agent knows up-front whether it's
-        // scaffolding from scratch or editing an existing app. This saves a
-        // round-trip vs. the agent calling list_files first thing every time.
+        // ── Fetch full file list (path-only is cheap) so we can build a
+        // compact structure tree AND project-state hint in one query.
         const { data: filesProbe } = await supabase
           .from("project_files")
           .select("path")
-          .eq("project_id", projectId)
-          .limit(50);
-        const fileCount = filesProbe?.length ?? 0;
-        const hasAppEntry = (filesProbe ?? []).some((f: any) =>
-          ["/src/App.tsx", "src/App.tsx", "/App.tsx", "App.tsx"].includes(f.path),
+          .eq("project_id", projectId);
+        const allPaths: string[] = (filesProbe ?? []).map((f: any) => f.path);
+        const fileCount = allPaths.length;
+        const hasAppEntry = allPaths.some((p) =>
+          ["/src/App.tsx", "src/App.tsx", "/App.tsx", "App.tsx"].includes(p),
         );
+
+        // ── Build compact structure summary (max ~80 paths shown). For
+        // large projects we group by top-level dir and show counts so the
+        // model still gets shape awareness without 500-line tree dumps.
+        const structureSummary = (() => {
+          if (fileCount === 0) return "";
+          const sorted = [...allPaths].sort();
+          if (sorted.length <= 80) {
+            return "Project files:\n" + sorted.map((p) => `  ${p}`).join("\n");
+          }
+          const byDir = new Map<string, string[]>();
+          for (const p of sorted) {
+            const seg = p.replace(/^\//, "").split("/")[0] || "/";
+            if (!byDir.has(seg)) byDir.set(seg, []);
+            byDir.get(seg)!.push(p);
+          }
+          const lines: string[] = ["Project files (grouped, large project):"];
+          for (const [dir, paths] of byDir) {
+            lines.push(`  ${dir}/  (${paths.length} files)`);
+            for (const p of paths.slice(0, 8)) lines.push(`    ${p}`);
+            if (paths.length > 8) lines.push(`    … +${paths.length - 8} more`);
+          }
+          return lines.join("\n");
+        })();
+
+        // ── Load persistent memory so the agent remembers prior decisions
+        // (design tokens, user preferences, project purpose) without the
+        // user having to repeat them.
+        let memorySummary = "";
+        try {
+          const { data: mem } = await supabase
+            .from("agent_memory")
+            .select("key, value")
+            .eq("project_id", projectId)
+            .order("updated_at", { ascending: false })
+            .limit(20);
+          if (mem && mem.length > 0) {
+            memorySummary =
+              "Persistent project memory (from previous sessions):\n" +
+              mem
+                .map((m: any) => `  • ${m.key}: ${(m.value as string).slice(0, 200)}`)
+                .join("\n");
+          }
+        } catch (_) { /* non-fatal */ }
+
         const projectStateHint =
           fileCount === 0
             ? `[Project state: EMPTY — no files yet. You are building from scratch. Skip list_files and start scaffolding directly: create components first, then /src/App.tsx as the entry point.]`
             : !hasAppEntry
             ? `[Project state: ${fileCount} file(s) exist but NO /src/App.tsx entry point. Treat this as a scratch build and create the full scaffold.]`
-            : `[Project state: ${fileCount} existing file(s) including /src/App.tsx. This is an EDIT — call list_files / read_file before changing things.]`;
+            : `[Project state: ${fileCount} existing file(s) including /src/App.tsx. This is an EDIT — read_file BEFORE changing things. The file tree below is already provided, so you do NOT need to call list_files unless you suspect it's stale.]`;
 
-        // (cost) Cap the conversation history we feed back. The model rarely
-        // needs more than the last few turns to stay coherent, and dragging
-        // 30+ messages around blows up input tokens on every iteration.
+        const contextBlock = [
+          projectStateHint,
+          structureSummary,
+          memorySummary,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+
         const HISTORY_KEEP = 6; // ~3 user/assistant pairs
         const filteredPrior = priorMessages
           .filter(
-            (m) =>
-              m &&
-              typeof m.role === "string" &&
-              typeof m.content === "string",
+            (m) => m && typeof m.role === "string" && typeof m.content === "string",
           )
           .map((m) => ({ role: m.role, content: m.content }));
         const truncatedPrior =
@@ -810,12 +1012,12 @@ serve(async (req) => {
             ? filteredPrior.slice(-HISTORY_KEEP)
             : filteredPrior;
         console.log(
-          `[ai-agent] FRESH turn, files=${fileCount}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, message="${userMessage.slice(0, 80)}"`,
+          `[ai-agent] FRESH turn, files=${fileCount}, mem=${memorySummary ? "yes" : "no"}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, msg="${userMessage.slice(0, 80)}"`,
         );
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...truncatedPrior,
-          { role: "user", content: `${projectStateHint}\n\n${userMessage}` },
+          { role: "user", content: `${contextBlock}\n\n${userMessage}` },
         ];
       }
 
@@ -962,6 +1164,9 @@ serve(async (req) => {
                   action: (result as any).action,
                 });
               }
+              if (p.fnName === "write_memory" && (result as any)?.saved) {
+                send({ type: "memory_updated", key: (result as any).key });
+              }
             }
           } else {
             // Sequential path — preserves ask_user pause semantics.
@@ -985,6 +1190,9 @@ serve(async (req) => {
                   path: (result as any).path,
                   action: (result as any).action,
                 });
+              }
+              if (p.fnName === "write_memory" && (result as any)?.saved) {
+                send({ type: "memory_updated", key: (result as any).key });
               }
               if (askUser && ctx.pendingAsk) {
                 send({

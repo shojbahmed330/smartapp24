@@ -16,6 +16,7 @@ export type AgentEvent =
   | { type: "tool_result"; id: string; name: string; result: any }
   | { type: "ask_user"; id: string; question: string; options: string[]; allow_other?: boolean }
   | { type: "file_changed"; path: string; action: "created" | "updated" }
+  | { type: "memory_updated"; key: string }
   | {
       type: "paused";
       reason: string;
