@@ -1562,6 +1562,8 @@ function trimResumedHistory(history: any[]): any[] {
   }
   return out;
 }
+
+function selectTools(
   intent: Intent,
   iter: number,
   ctx: { filesChanged: { path: string; action: string }[] },
