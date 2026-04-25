@@ -233,6 +233,11 @@ export function useBuilderAgent(deps: Deps) {
               options: event.options,
               allowOther: event.allow_other,
             });
+          } else if (event.type === "memory_updated") {
+            setAgentSteps((prev) => [
+              ...prev,
+              { kind: "thinking", id: `mem-${prev.length}`, text: `🧠 Saved memory: \`${event.key}\`` },
+            ]);
           } else if (event.type === "auto_verify") {
             const text = event.ok
               ? `✅ Auto-verified ${event.checked} file(s) — no issues.`
