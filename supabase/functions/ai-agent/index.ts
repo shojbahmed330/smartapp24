@@ -1423,7 +1423,7 @@ serve(async (req) => {
             ? filteredPrior.slice(-HISTORY_KEEP)
             : filteredPrior;
         console.log(
-          `[ai-agent] FRESH turn, files=${fileCount}, mem=${memorySummary ? "yes" : "no"}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, msg="${userMessage.slice(0, 80)}"`,
+          `[ai-agent] FRESH turn, files=${fileCount}, mem=${memorySummary ? "yes" : "no"}, errHist=${errorHistorySummary ? "yes" : "no"}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, msg="${userMessage.slice(0, 80)}"`,
         );
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
