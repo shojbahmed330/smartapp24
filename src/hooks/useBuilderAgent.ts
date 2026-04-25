@@ -186,6 +186,9 @@ export function useBuilderAgent(deps: Deps) {
 
     const toolIndex = new Map<string, number>();
     const filesTouched = new Set<string>();
+    // Track whether this run completed naturally (done) vs was interrupted
+    // (paused on ask_user, errored, aborted). Polish loop only runs after `done`.
+    let runCompletedNaturally = false;
 
     try {
       await runAgent(
