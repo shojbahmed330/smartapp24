@@ -21,10 +21,12 @@ export function registerPreviewElement(el: HTMLElement | null) {
   previewRegistry.element = el;
 }
 export function setPreviewReady(ready: boolean) {
-  previewRegistry.isReady = ready;
+  previewRegistry.isReady = ready && !!previewRegistry.element && isPreviewCaptureReady(previewRegistry.element);
 }
 export function getPreviewElement(): HTMLElement | null {
-  return previewRegistry.isReady ? previewRegistry.element : null;
+  return previewRegistry.isReady && previewRegistry.element && isPreviewCaptureReady(previewRegistry.element)
+    ? previewRegistry.element
+    : null;
 }
 
 // Wait up to `timeoutMs` for the preview to be both registered AND ready.
