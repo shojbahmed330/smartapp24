@@ -1586,6 +1586,409 @@ const KOKO_QUIZ_CARD: Snippet = {
 }`,
 };
 
+// ═══════════════════════════════════════════════════════════════════════
+// ACETERNITY-STYLE: Hero + wow-effect snippets
+// Big visual moments — landing heroes, glow CTAs, parallax cards, spotlight,
+// aurora bg, bento grids, 3D tilt, animated borders.
+// ═══════════════════════════════════════════════════════════════════════
+
+const ACE_AURORA_HERO: Snippet = {
+  name: "Aurora gradient hero with animated blobs",
+  why: "Landing pages need an immediate 'wow' — soft animated aurora gradient is the modern Stripe/Linear signature.",
+  uses: ["framer-motion", "lucide-react: ArrowRight, Sparkles"],
+  code: `function AuroraHero({ eyebrow = "New", title, subtitle, cta = "Start free" }) {
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-background p-8 sm:p-14 text-center">
+      <motion.div aria-hidden
+        animate={{ x: [0, 40, -20, 0], y: [0, -30, 20, 0] }}
+        transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute -top-32 left-1/4 h-96 w-96 rounded-full bg-primary/40 blur-[120px]" />
+      <motion.div aria-hidden
+        animate={{ x: [0, -50, 30, 0], y: [0, 40, -10, 0] }}
+        transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute -bottom-32 right-1/4 h-96 w-96 rounded-full bg-accent/40 blur-[120px]" />
+      <div className="relative">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/60 px-3 py-1 text-xs font-medium backdrop-blur">
+          <Sparkles className="h-3 w-3 text-primary" /> {eyebrow}
+        </span>
+        <h1 className="mx-auto mt-5 max-w-3xl bg-gradient-to-br from-foreground via-foreground to-foreground/60 bg-clip-text text-4xl font-bold leading-[1.05] text-transparent sm:text-6xl">
+          {title}
+        </h1>
+        <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground sm:text-lg">{subtitle}</p>
+        <button className="mt-7 inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-[0_10px_40px_-10px_hsl(var(--foreground)/0.6)] transition hover:scale-[1.02]">
+          {cta} <ArrowRight className="h-4 w-4" />
+        </button>
+      </div>
+    </section>
+  );
+}`,
+};
+
+const ACE_GLOW_CTA: Snippet = {
+  name: "Glowing border CTA button (animated gradient ring)",
+  why: "Premium products mark the primary action with an animated glowing border — drives conversion.",
+  uses: ["framer-motion"],
+  code: `function GlowCTA({ children = "Get started", onClick }) {
+  return (
+    <button onClick={onClick} className="group relative inline-flex overflow-hidden rounded-full p-[1.5px] focus:outline-none">
+      <span className="absolute inset-[-1000%] animate-[spin_3s_linear_infinite] bg-[conic-gradient(from_90deg_at_50%_50%,hsl(var(--primary))_0%,hsl(var(--accent))_50%,hsl(var(--primary))_100%)]" />
+      <span className="relative inline-flex h-full w-full items-center justify-center rounded-full bg-background px-6 py-2.5 text-sm font-semibold text-foreground backdrop-blur transition group-hover:bg-background/80">
+        {children}
+      </span>
+    </button>
+  );
+}`,
+};
+
+const ACE_SPOTLIGHT_CARD: Snippet = {
+  name: "Spotlight card with cursor-tracking glow",
+  why: "Mouse-following spotlight on feature cards is the Linear/Vercel signature — feels alive without being noisy.",
+  uses: ["lucide-react: any feature icon"],
+  code: `function SpotlightCard({ icon: Icon, title, body }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const onMove = (e: React.MouseEvent) => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    ref.current!.style.setProperty("--x", \`\${e.clientX - r.left}px\`);
+    ref.current!.style.setProperty("--y", \`\${e.clientY - r.top}px\`);
+  };
+  return (
+    <div ref={ref} onMouseMove={onMove}
+      className="group relative overflow-hidden rounded-2xl border border-border bg-card p-6 transition hover:border-primary/40">
+      <div aria-hidden
+        className="pointer-events-none absolute -inset-px opacity-0 transition duration-300 group-hover:opacity-100"
+        style={{ background: "radial-gradient(400px circle at var(--x) var(--y), hsl(var(--primary)/0.12), transparent 40%)" }} />
+      <div className="relative">
+        {Icon && <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5" /></div>}
+        <h3 className="mt-4 text-base font-semibold">{title}</h3>
+        <p className="mt-1.5 text-sm text-muted-foreground">{body}</p>
+      </div>
+    </div>
+  );
+}`,
+};
+
+const ACE_BENTO_GRID: Snippet = {
+  name: "Bento-style asymmetric feature grid",
+  why: "Apple/Linear-style bento grids communicate multiple features without feeling listy — the modern landing page standard.",
+  uses: [],
+  code: `function BentoGrid({ items }) {
+  // items: [{ title, body, span?: 'lg' | 'md' | 'sm', accent?: boolean }]
+  const spanClass = (s) => s === "lg" ? "md:col-span-2 md:row-span-2" : s === "md" ? "md:col-span-2" : "";
+  return (
+    <div className="grid auto-rows-[180px] grid-cols-1 gap-3 md:grid-cols-3">
+      {items.map((it, i) => (
+        <div key={i}
+          className={\`group relative overflow-hidden rounded-2xl border border-border p-5 transition hover:-translate-y-0.5 \${spanClass(it.span)} \${it.accent ? "bg-gradient-to-br from-primary/15 via-card to-card" : "bg-card"}\`}>
+          <div className="absolute -right-12 -top-12 h-32 w-32 rounded-full bg-primary/10 blur-2xl opacity-0 transition group-hover:opacity-100" />
+          <h3 className="relative text-base font-semibold">{it.title}</h3>
+          <p className="relative mt-1.5 text-sm text-muted-foreground">{it.body}</p>
+        </div>
+      ))}
+    </div>
+  );
+}`,
+};
+
+const ACE_PARALLAX_PHONE: Snippet = {
+  name: "Parallax phone mockup card",
+  why: "Mobile-app landings need a phone showcase — subtle scroll/tilt parallax sells 'real product' without a screenshot.",
+  uses: ["framer-motion"],
+  code: `function ParallaxPhone({ children }) {
+  const [t, setT] = React.useState({ x: 0, y: 0 });
+  const onMove = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setT({ x: ((e.clientX - r.left) / r.width - 0.5) * 14, y: ((e.clientY - r.top) / r.height - 0.5) * -14 });
+  };
+  return (
+    <div onMouseMove={onMove} onMouseLeave={() => setT({ x: 0, y: 0 })}
+      className="relative mx-auto w-[280px]" style={{ perspective: 1200 }}>
+      <motion.div animate={{ rotateY: t.x, rotateX: t.y }} transition={{ type: "spring", stiffness: 120, damping: 14 }}
+        className="rounded-[2.5rem] border-[10px] border-foreground/90 bg-background p-2 shadow-[0_40px_80px_-20px_hsl(var(--primary)/0.4)]"
+        style={{ transformStyle: "preserve-3d" }}>
+        <div className="h-1 w-16 mx-auto rounded-full bg-foreground/40 mb-2" />
+        <div className="h-[480px] overflow-hidden rounded-[1.8rem] bg-card">{children}</div>
+      </motion.div>
+    </div>
+  );
+}`,
+};
+
+const ACE_FEATURE_LIST: Snippet = {
+  name: "Animated feature list with check icons",
+  why: "Marketing pages need a 'why us' section — staggered entrance + check icons = instant trust.",
+  uses: ["framer-motion", "lucide-react: Check"],
+  code: `function FeatureList({ title, items }) {
+  return (
+    <section className="rounded-3xl border border-border bg-card p-6 sm:p-8">
+      <h2 className="text-2xl font-bold">{title}</h2>
+      <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+        {items.map((it, i) => (
+          <motion.li key={i}
+            initial={{ opacity: 0, x: -8 }} whileInView={{ opacity: 1, x: 0 }}
+            transition={{ delay: i * 0.05 }} viewport={{ once: true }}
+            className="flex items-start gap-3 rounded-xl border border-border/60 bg-background p-3.5">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+              <Check className="h-3.5 w-3.5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold">{it.title}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{it.body}</p>
+            </div>
+          </motion.li>
+        ))}
+      </ul>
+    </section>
+  );
+}`,
+};
+
+const ACE_TESTIMONIAL_GLOW: Snippet = {
+  name: "Glowing testimonial card with avatar stack",
+  why: "Social proof block with subtle glow + avatar stack reads as 'real people use this' — landing-page essential.",
+  uses: ["lucide-react: Star, Quote"],
+  code: `function TestimonialGlow({ quote, name, role, avatars = [] }) {
+  return (
+    <figure className="relative overflow-hidden rounded-3xl border border-border bg-card p-7">
+      <div aria-hidden className="absolute -top-20 left-1/2 h-60 w-[120%] -translate-x-1/2 rounded-full bg-primary/15 blur-3xl" />
+      <Quote className="relative h-8 w-8 text-primary/60" />
+      <blockquote className="relative mt-3 text-lg font-medium leading-snug">"{quote}"</blockquote>
+      <div className="relative mt-5 flex items-center justify-between">
+        <figcaption>
+          <p className="text-sm font-semibold">{name}</p>
+          <p className="text-xs text-muted-foreground">{role}</p>
+        </figcaption>
+        <div className="flex -space-x-2">
+          {avatars.slice(0, 4).map((a, i) => (
+            <div key={i} className="h-8 w-8 rounded-full border-2 border-card bg-gradient-to-br from-primary to-accent" style={{ backgroundImage: a ? \`url(\${a})\` : undefined, backgroundSize: "cover" }} />
+          ))}
+        </div>
+      </div>
+      <div className="relative mt-3 flex gap-0.5">
+        {[...Array(5)].map((_, i) => <Star key={i} className="h-3.5 w-3.5 fill-primary text-primary" />)}
+      </div>
+    </figure>
+  );
+}`,
+};
+
+const ACE_INFINITE_LOGOS: Snippet = {
+  name: "Infinite scrolling logo strip ('trusted by')",
+  why: "Auto-scrolling brand strip at top of landing = instant credibility, used by every YC/SaaS site.",
+  uses: [],
+  code: `function InfiniteLogos({ logos }) {
+  // logos: array of strings (brand names or img URLs)
+  const row = [...logos, ...logos];
+  return (
+    <div className="relative overflow-hidden py-6 [mask-image:linear-gradient(to_right,transparent,black_15%,black_85%,transparent)]">
+      <div className="flex w-max animate-[marquee_28s_linear_infinite] gap-12 px-6">
+        {row.map((l, i) => (
+          <span key={i} className="text-lg font-bold tracking-tight text-muted-foreground/70 grayscale transition hover:text-foreground hover:grayscale-0">
+            {l}
+          </span>
+        ))}
+      </div>
+      <style>{\`@keyframes marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }\`}</style>
+    </div>
+  );
+}`,
+};
+
+// ═══════════════════════════════════════════════════════════════════════
+// MAGIC UI-STYLE: Micro-animation snippets
+// Number tickers, marquees, animated beams, shimmer text, particle bg,
+// gradient text, blur fade, ripple buttons.
+// ═══════════════════════════════════════════════════════════════════════
+
+const MAGIC_NUMBER_TICKER: Snippet = {
+  name: "Animated number ticker (counts up on view)",
+  why: "Stat sections need numbers to count up when scrolled into view — instant 'premium' feel for metrics.",
+  uses: ["framer-motion"],
+  code: `function NumberTicker({ value = 0, duration = 1.4, prefix = "", suffix = "" }) {
+  const [n, setN] = React.useState(0);
+  const ref = React.useRef<HTMLSpanElement>(null);
+  React.useEffect(() => {
+    const obs = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      const start = performance.now();
+      const tick = (t: number) => {
+        const p = Math.min(1, (t - start) / (duration * 1000));
+        setN(Math.floor(value * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      obs.disconnect();
+    }, { threshold: 0.4 });
+    if (ref.current) obs.observe(ref.current);
+    return () => obs.disconnect();
+  }, [value, duration]);
+  return <span ref={ref} className="tabular-nums">{prefix}{n.toLocaleString()}{suffix}</span>;
+}`,
+};
+
+const MAGIC_GRADIENT_TEXT: Snippet = {
+  name: "Animated gradient headline text",
+  why: "Hero headlines pop 10× harder with a slow-shifting gradient — used by Vercel, Stripe, OpenAI.",
+  uses: [],
+  code: `function GradientText({ children, className = "" }) {
+  return (
+    <span className={\`inline-block bg-[linear-gradient(110deg,hsl(var(--primary)),45%,hsl(var(--accent)),55%,hsl(var(--primary)))] bg-[length:200%_100%] bg-clip-text text-transparent animate-[shine_5s_linear_infinite] \${className}\`}>
+      {children}
+      <style>{\`@keyframes shine { from { background-position: 200% 0 } to { background-position: -200% 0 } }\`}</style>
+    </span>
+  );
+}`,
+};
+
+const MAGIC_MARQUEE: Snippet = {
+  name: "Marquee row (tweet/review carousel)",
+  why: "Horizontal infinite marquee of testimonials/reviews — fills space, conveys volume, requires zero JS scroll logic.",
+  uses: [],
+  code: `function Marquee({ children, reverse = false, speed = 30 }) {
+  const items = React.Children.toArray(children);
+  return (
+    <div className="group relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
+      <div className="flex w-max gap-4 group-hover:[animation-play-state:paused]"
+        style={{ animation: \`marqueeX \${speed}s linear infinite\${reverse ? " reverse" : ""}\` }}>
+        {[...items, ...items].map((c, i) => <div key={i} className="shrink-0">{c}</div>)}
+      </div>
+      <style>{\`@keyframes marqueeX { from { transform: translateX(0) } to { transform: translateX(-50%) } }\`}</style>
+    </div>
+  );
+}`,
+};
+
+const MAGIC_PARTICLES_BG: Snippet = {
+  name: "Particle background (canvas dots)",
+  why: "Subtle floating particles on dark hero = 'AI/tech product' signature without heavy 3D libs.",
+  uses: [],
+  code: `function ParticlesBg({ count = 60, color = "hsl(var(--primary))" }) {
+  const ref = React.useRef<HTMLCanvasElement>(null);
+  React.useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const ctx = c.getContext("2d")!;
+    const resize = () => { c.width = c.offsetWidth; c.height = c.offsetHeight; };
+    resize(); window.addEventListener("resize", resize);
+    const ps = Array.from({ length: count }, () => ({
+      x: Math.random() * c.width, y: Math.random() * c.height,
+      vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.3,
+      r: Math.random() * 1.6 + 0.4,
+    }));
+    let raf: number;
+    const loop = () => {
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.fillStyle = color;
+      ps.forEach(p => {
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0 || p.x > c.width) p.vx *= -1;
+        if (p.y < 0 || p.y > c.height) p.vy *= -1;
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      });
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
+  }, [count, color]);
+  return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden />;
+}`,
+};
+
+const MAGIC_SHIMMER_BUTTON: Snippet = {
+  name: "Shimmer button (sweep highlight on hover)",
+  why: "Premium primary CTA with a light-sweep on hover — micro-delight that signals 'tap me'.",
+  uses: [],
+  code: `function ShimmerButton({ children = "Continue", onClick }) {
+  return (
+    <button onClick={onClick}
+      className="group relative inline-flex items-center justify-center overflow-hidden rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-md transition hover:shadow-lg">
+      <span className="relative z-10">{children}</span>
+      <span aria-hidden
+        className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+    </button>
+  );
+}`,
+};
+
+const MAGIC_BLUR_FADE: Snippet = {
+  name: "Blur-fade reveal (staggered list entrance)",
+  why: "Items blur-fade in as they appear — Apple's signature scroll reveal, drop-in replacement for plain lists.",
+  uses: ["framer-motion"],
+  code: `function BlurFadeList({ items, render }) {
+  return (
+    <div className="space-y-3">
+      {items.map((it, i) => (
+        <motion.div key={i}
+          initial={{ opacity: 0, y: 14, filter: "blur(8px)" }}
+          whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          viewport={{ once: true, margin: "-40px" }}
+          transition={{ duration: 0.5, delay: i * 0.06, ease: [0.21, 0.47, 0.32, 0.98] }}>
+          {render(it, i)}
+        </motion.div>
+      ))}
+    </div>
+  );
+}`,
+};
+
+const MAGIC_ANIMATED_BEAM: Snippet = {
+  name: "Animated connection beam (integrations diagram)",
+  why: "SaaS landing pages show 'connects with X' via a node + animated dotted beam — visual storytelling.",
+  uses: ["framer-motion"],
+  code: `function AnimatedBeam({ left, center, right }) {
+  // left/center/right: { icon, label }
+  const Node = ({ icon: Icon, label }) => (
+    <div className="flex flex-col items-center gap-1.5">
+      <div className="grid h-14 w-14 place-items-center rounded-2xl border border-border bg-card shadow-md">
+        {Icon && <Icon className="h-6 w-6 text-foreground" />}
+      </div>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+    </div>
+  );
+  return (
+    <div className="relative flex items-center justify-between gap-4 rounded-3xl border border-border bg-card p-8">
+      <Node {...left} />
+      <Node {...center} />
+      <Node {...right} />
+      <svg aria-hidden className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 30">
+        <line x1="15" y1="15" x2="50" y2="15" stroke="hsl(var(--primary))" strokeWidth="0.4" strokeDasharray="1.5 1.5">
+          <animate attributeName="stroke-dashoffset" from="0" to="-12" dur="1.5s" repeatCount="indefinite" />
+        </line>
+        <line x1="50" y1="15" x2="85" y2="15" stroke="hsl(var(--primary))" strokeWidth="0.4" strokeDasharray="1.5 1.5">
+          <animate attributeName="stroke-dashoffset" from="0" to="-12" dur="1.5s" repeatCount="indefinite" />
+        </line>
+      </svg>
+    </div>
+  );
+}`,
+};
+
+const MAGIC_DOCK: Snippet = {
+  name: "macOS-style magnifying dock",
+  why: "Bottom dock with hover-magnify icons — playful, tactile, perfect for app launchers / portfolio nav.",
+  uses: [],
+  code: `function MagnifyDock({ items }) {
+  // items: [{ icon: Icon, label }]
+  const [hover, setHover] = React.useState<number | null>(null);
+  const scale = (i: number) => hover == null ? 1 : Math.max(1, 1.6 - Math.abs(hover - i) * 0.25);
+  return (
+    <div className="mx-auto inline-flex items-end gap-2 rounded-2xl border border-border bg-card/80 px-3 py-2 backdrop-blur-md shadow-lg"
+      onMouseLeave={() => setHover(null)}>
+      {items.map((it, i) => {
+        const Icon = it.icon;
+        return (
+          <button key={i} onMouseEnter={() => setHover(i)}
+            style={{ transform: \`scale(\${scale(i)})\` }}
+            className="grid h-10 w-10 origin-bottom place-items-center rounded-xl bg-muted text-foreground transition-transform duration-200">
+            {Icon && <Icon className="h-5 w-5" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}`,
+};
+
 // ─── Domain → snippets mapping ──────────────────────────────────────────
 // Domains not listed here fall through to SHARED only.
 const DOMAIN_SNIPPETS: Record<string, Snippet[]> = {
