@@ -195,12 +195,17 @@ function buildSystemPrompt(opts: {
   iter: number;
   isEmpty: boolean;
   finalLikely: boolean;
+  domainHint?: string;
 }): string {
   const parts: string[] = [PROMPT_CORE, PROMPT_MEMORY_RULES];
   if (opts.iter === 0) {
     // First iteration: full guidance.
     parts.push(PROMPT_WORKFLOW);
     parts.push(opts.isEmpty ? PROMPT_SCRATCH_BUILD : PROMPT_EDIT_EXISTING);
+    // Domain-specific blueprint — only on iter 0 of a scratch build.
+    if (opts.isEmpty && opts.domainHint) {
+      parts.push(opts.domainHint);
+    }
   }
   if (opts.finalLikely) {
     parts.push(PROMPT_FINAL_FORMAT);
