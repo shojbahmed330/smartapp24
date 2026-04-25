@@ -529,19 +529,28 @@ serve(async (req) => {
           { role: "user", content: userMessage },
         ];
       } else {
+        // (cost) Cap the conversation history we feed back. The model rarely
+        // needs more than the last few turns to stay coherent, and dragging
+        // 30+ messages around blows up input tokens on every iteration.
+        const HISTORY_KEEP = 6; // ~3 user/assistant pairs
+        const filteredPrior = priorMessages
+          .filter(
+            (m) =>
+              m &&
+              typeof m.role === "string" &&
+              typeof m.content === "string",
+          )
+          .map((m) => ({ role: m.role, content: m.content }));
+        const truncatedPrior =
+          filteredPrior.length > HISTORY_KEEP
+            ? filteredPrior.slice(-HISTORY_KEEP)
+            : filteredPrior;
         console.log(
-          `[ai-agent] FRESH turn, ${priorMessages.length} prior text msgs, message="${userMessage.slice(0, 80)}"`,
+          `[ai-agent] FRESH turn, ${truncatedPrior.length}/${filteredPrior.length} prior msgs (history capped at ${HISTORY_KEEP}), message="${userMessage.slice(0, 80)}"`,
         );
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
-          ...priorMessages
-            .filter(
-              (m) =>
-                m &&
-                typeof m.role === "string" &&
-                typeof m.content === "string",
-            )
-            .map((m) => ({ role: m.role, content: m.content })),
+          ...truncatedPrior,
           { role: "user", content: userMessage },
         ];
       }
