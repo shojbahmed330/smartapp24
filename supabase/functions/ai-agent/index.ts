@@ -33,7 +33,7 @@ const DEFAULT_MODEL = "openai/gpt-4.1-mini";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
-const MAX_LOOP_ITERATIONS = 20;
+const MAX_LOOP_ITERATIONS = 40;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SYSTEM PROMPT — Lovable-style senior engineer + agent rules
