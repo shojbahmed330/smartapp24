@@ -2384,6 +2384,11 @@ serve(async (req) => {
                   issue_count: liveIssues.length,
                   attempt: autoHealAttempts,
                   final: true,
+                  issues: liveIssues.slice(0, 12).map((i) => ({
+                    path: i.path,
+                    problem: i.problem,
+                    severity: i.severity,
+                  })),
                 });
                 conversation.push({ role: "assistant", content: textContent });
                 conversation.push({
