@@ -247,6 +247,7 @@ const VerifyRow = memo(function VerifyRow({
 }) {
   const [open, setOpen] = useState(false);
   const hasIssues = !step.ok && step.issueCount > 0;
+  const visibleIssues = step.issues ?? [];
   return (
     <motion.div
       initial={{ opacity: 0, x: -4 }}
@@ -282,7 +283,7 @@ const VerifyRow = memo(function VerifyRow({
         <span className="text-[hsl(var(--foreground-muted))]">
           {step.ok
             ? `${step.checked} file${step.checked === 1 ? "" : "s"} clean`
-            : `${step.issueCount} issue${step.issueCount === 1 ? "" : "s"} in ${step.checked} file${step.checked === 1 ? "" : "s"}`}
+            : `${step.issueCount} issue${step.issueCount === 1 ? "" : "s"} found · ${step.checked} file${step.checked === 1 ? "" : "s"} checked`}
         </span>
         {!step.ok && step.attempt && (
           <span className="shrink-0 rounded-sm bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
@@ -299,9 +300,14 @@ const VerifyRow = memo(function VerifyRow({
           />
         )}
       </button>
-      {hasIssues && open && step.issues && (
+      {hasIssues && open && (
         <ul className="space-y-1 border-t border-amber-500/20 px-2.5 py-1.5">
-          {step.issues.slice(0, 8).map((iss, i) => (
+          {visibleIssues.length === 0 && (
+            <li className="text-[11.5px] leading-snug text-foreground/70">
+              Issue details were not included for this older run. Start a new fix/build run to see exact file paths and messages here.
+            </li>
+          )}
+          {visibleIssues.slice(0, 8).map((iss, i) => (
             <li key={i} className="text-[11.5px] leading-snug">
               <code className="font-mono text-amber-200">{shortenPath(iss.path)}</code>
               <span className="text-foreground/80"> — {iss.problem}</span>
