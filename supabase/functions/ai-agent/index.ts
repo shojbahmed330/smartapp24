@@ -1003,7 +1003,8 @@ async function execTool(
           .in("path", pathVariants)
           .limit(1);
         if (error) return { result: { error: error.message } };
-        const row = Array.isArray(data) ? data[0] : null;
+        const rows = (data ?? []) as { path: string; content: string }[];
+        const row = rows[0] ?? null;
         if (!row) {
           const basename = path.split("/").pop() || path;
           const { data: allPaths } = await ctx.supabase
