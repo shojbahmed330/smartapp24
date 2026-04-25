@@ -118,7 +118,7 @@ export function useBuilderAgent(deps: Deps) {
     if (session.pendingQuestion) toast.info("Restored your pending agent question.");
   };
 
-  const handleAgent = async (text: string, isResumeAnswer = false) => {
+  const handleAgent = async (text: string, isResumeAnswer = false, isPolishPass = false) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
     if (!online) {
