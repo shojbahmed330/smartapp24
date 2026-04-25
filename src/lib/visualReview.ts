@@ -24,7 +24,9 @@ export function setPreviewReady(ready: boolean) {
   previewRegistry.isReady = ready;
 }
 export function getPreviewElement(): HTMLElement | null {
-  return previewRegistry.isReady ? previewRegistry.element : null;
+  return previewRegistry.isReady && previewRegistry.element && isPreviewCaptureReady(previewRegistry.element)
+    ? previewRegistry.element
+    : null;
 }
 
 // Wait up to `timeoutMs` for the preview to be both registered AND ready.
@@ -33,7 +35,7 @@ export async function waitForPreviewReady(timeoutMs = 8000): Promise<HTMLElement
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     const el = getPreviewElement();
-    if (el) return el;
+    if (el && isPreviewCaptureReady(el)) return el;
     await new Promise((r) => setTimeout(r, 250));
   }
   return null;
@@ -73,8 +75,44 @@ export type VisualScoreResult = {
   error?: string;
 };
 
+function getPreviewIframe(el: HTMLElement): HTMLIFrameElement | null {
+  return el.querySelector("iframe");
+}
+
+function getIframeDocument(iframe: HTMLIFrameElement): Document | null {
+  try {
+    return iframe.contentDocument ?? iframe.contentWindow?.document ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isPreviewCaptureReady(el: HTMLElement): boolean {
+  if (/starting live preview|retry \d+\/\d+|preview couldn't start/i.test(el.innerText || "")) return false;
+  const iframe = getPreviewIframe(el);
+  if (!iframe) return true;
+  const doc = getIframeDocument(iframe);
+  const root = doc?.getElementById("root");
+  if (!doc?.body || !root) return false;
+  const text = (root.innerText || doc.body.innerText || "").trim();
+  return root.children.length > 0 && !/^loading|starting live preview/i.test(text);
+}
+
+function getCaptureTarget(el: HTMLElement): HTMLElement {
+  const iframe = getPreviewIframe(el);
+  if (!iframe) return el;
+  const doc = getIframeDocument(iframe);
+  const root = doc?.getElementById("root") as HTMLElement | null;
+  if (!doc?.body || !root || !isPreviewCaptureReady(el)) {
+    throw new Error("Preview content is not ready or cannot be captured yet.");
+  }
+  return root;
+}
+
 export async function captureElementToDataUrl(el: HTMLElement): Promise<string> {
-  const canvas = await html2canvas(el, {
+  const target = getCaptureTarget(el);
+  await target.ownerDocument.fonts?.ready?.catch(() => undefined);
+  const canvas = await html2canvas(target, {
     backgroundColor: "#ffffff",
     scale: 1,
     logging: false,
@@ -89,7 +127,7 @@ export async function runVisualReview(opts: {
   filePaths?: string[];
 }): Promise<VisualReviewResult> {
   const dataUrl = await captureElementToDataUrl(opts.element);
-  const rect = opts.element.getBoundingClientRect();
+  const rect = getCaptureTarget(opts.element).getBoundingClientRect();
   const { data, error } = await supabase.functions.invoke("visual-review", {
     body: {
       screenshot: dataUrl,
@@ -110,7 +148,7 @@ export async function scoreVisualReview(opts: {
   domainHint?: string;
 }): Promise<VisualScoreResult> {
   const dataUrl = await captureElementToDataUrl(opts.element);
-  const rect = opts.element.getBoundingClientRect();
+  const rect = getCaptureTarget(opts.element).getBoundingClientRect();
   const { data, error } = await supabase.functions.invoke("visual-review", {
     body: {
       screenshot: dataUrl,

@@ -408,6 +408,17 @@ export const DOMAINS: DomainTemplate[] = [
 
   // ── Education ─────────────────────────────────────────────────────────
   {
+    id: "study-planner",
+    label: "Study planner / AI tutor",
+    keywords: ["study planner", "ai tutor", "exam date", "study plan", "subjects", "topics", "homework", "student planner", "school planner"],
+    archetype: "education-productivity",
+    dna: "Android-first, clean Linear/Notion minimalism with warm focus accents, dense but calm cards, tutor chat as a signature surface",
+    palette: "bg-slate-50 + white cards + from-blue-600 to-emerald-500 accent, dark mode in slate-950",
+    signature: "Today dashboard with progress and upcoming exams + subject planner + per-subject AI tutor chat composer",
+    mustHave: ["Onboarding with clear CTA", "Today dashboard tasks with progress", "Subject cards with exam date and weak-topic priority", "Study plan generator with daily/weekly plan", "AI tutor chat with Bangla+English answer bubbles", "Bottom tab navigation", "Profile/settings screen"],
+    components: ["AppShell", "BottomNav", "OnboardingScreen", "DashboardScreen", "SubjectListScreen", "SubjectDetailScreen", "StudyPlanGenerator", "TutorChatScreen", "ProfileSettingsScreen", "SubjectCard", "TaskCard", "ExamCountdown", "ChatBubble", "ProgressBar"],
+  },
+  {
     id: "courses",
     label: "Online courses / e-learning",
     keywords: ["course app", "online course", "udemy", "coursera", "learning platform"],
