@@ -2011,6 +2011,22 @@ serve(async (req) => {
             return { tc, callId, fnName, args };
           });
 
+          // Escalation: if the model invoked any tool whose category was NOT
+          // exposed this iteration, add that category to `forcedCategories`
+          // so subsequent iterations include it. Belt-and-braces — should
+          // rarely fire because we filter the tools list, but covers
+          // edge-cases where the model hallucinates an aliased tool name.
+          for (const p of prepared) {
+            const cat = TOOL_CATEGORY[p.fnName];
+            if (cat && !forcedCategories.has(cat)) {
+              const exposed = toolsForIter.some((t) => t.function.name === p.fnName);
+              if (!exposed) {
+                forcedCategories.add(cat);
+                console.log(`[ai-agent] escalating tool category "${cat}" (model called ${p.fnName})`);
+              }
+            }
+          }
+
           const hasAskUser = prepared.some((p) => p.fnName === "ask_user");
           let pausedForUser = false;
 
