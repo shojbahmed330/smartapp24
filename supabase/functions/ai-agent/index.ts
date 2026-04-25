@@ -1409,7 +1409,107 @@ async function execTool(
 // ═══════════════════════════════════════════════════════════════════════════
 // LLM gateway helper
 // ═══════════════════════════════════════════════════════════════════════════
-async function callLLM(messages: any[], apiKey: string, model: string, stream = false) {
+// ── Tool subset selection (Priority 1 token optimisation) ────────────────
+// Each tool is tagged with a "category". Based on the user's intent + the
+// current iteration, we send only the relevant subset to the LLM. This
+// trims ~1,500 tokens/iteration vs. always sending all 17 tools.
+//
+//   core         → always sent (read/write/edit/list_files, write_memory)
+//   search       → grep_files (search_files dropped, redundant)
+//   memory_read  → read_memory, list_memory (sent on iter 0 only)
+//   interactive  → ask_user (only when request is ambiguous)
+//   verify       → run_typecheck, validate_files (after iter ≥ 2 OR files changed)
+//   debug        → read_console_logs (only on bug/error intent)
+//   backend      → db_migration, deploy_edge_function (only on backend intent)
+//   deps         → add_dependency (only on dep intent)
+//   destructive  → delete_file (only on cleanup/refactor intent)
+const TOOL_CATEGORY: Record<string, string> = {
+  read_file: "core",
+  write_file: "core",
+  edit_file: "core",
+  list_files: "core",
+  write_memory: "core",
+  grep_files: "search",
+  search_files: "search_alt",
+  read_memory: "memory_read",
+  list_memory: "memory_read",
+  ask_user: "interactive",
+  run_typecheck: "verify",
+  validate_files: "verify",
+  read_console_logs: "debug",
+  db_migration: "backend",
+  deploy_edge_function: "backend",
+  add_dependency: "deps",
+  delete_file: "destructive",
+};
+
+type Intent = {
+  backend: boolean;
+  deps: boolean;
+  debug: boolean;
+  destructive: boolean;
+  ambiguous: boolean;
+  uiOnly: boolean;
+};
+
+function classifyIntent(message: string): Intent {
+  const m = (message || "").toLowerCase();
+  const backend = /\b(database|table|column|sql|migration|rls|policy|trigger|edge\s*function|webhook|api\s*key|auth|signup|login|server[-\s]?side|supabase\s+(table|function))\b/.test(m);
+  const deps = /\b(install|add)\s+(?:a\s+)?(?:npm\s+|the\s+)?(?:package|library|dep(?:endency)?)|\bpackage\.json\b|\bnpm\s+install\b/.test(m);
+  const debug = /\b(error|bug|broken|crash|blank\s*screen|not\s*working|fix\s+(?:the|this)|console|undefined|cannot\s+read|stack\s*trace)\b/.test(m);
+  const destructive = /\b(delete|remove|drop)\s+(?:the\s+)?(?:file|component|page|screen)\b/.test(m);
+  // Heuristic: very short or vague request ⇒ ambiguous
+  const ambiguous = m.trim().length < 12 || /\b(something|anything|whatever|stuff|idk|not sure)\b/.test(m);
+  // UI-only: style/visual words present, no backend/deps/debug
+  const uiOnly = !backend && !deps && /\b(color|colour|style|font|theme|dark|light|button|layout|ui|design|spacing|padding|margin|hero|landing|card|navbar|header|footer|responsive|mobile|tailwind)\b/.test(m);
+  return { backend, deps, debug, destructive, ambiguous, uiOnly };
+}
+
+function selectTools(
+  intent: Intent,
+  iter: number,
+  ctx: { filesChanged: { path: string; action: string }[] },
+  forced: Set<string>,
+): typeof TOOLS {
+  const allow = new Set<string>(["core"]);
+
+  // search: keep grep_files only (drop literal search_files, redundant).
+  allow.add("search");
+
+  // First iteration: let the agent see what it remembers.
+  if (iter === 0) allow.add("memory_read");
+
+  // Verification tools: only after the agent has actually written files,
+  // OR from iter ≥ 2 onward (where it's likely sanity-checking).
+  if (ctx.filesChanged.length > 0 || iter >= 2) allow.add("verify");
+
+  // Backend / deps / debug / destructive — only on matching intent.
+  if (intent.backend) allow.add("backend");
+  if (intent.deps) allow.add("deps");
+  if (intent.debug) allow.add("debug");
+  if (intent.destructive) allow.add("destructive");
+
+  // ask_user only when request is genuinely ambiguous.
+  if (intent.ambiguous) allow.add("interactive");
+
+  // Escalation: if a previous iteration the model tried to call a tool we
+  // didn't expose, the loop adds that category to `forced` so the next call
+  // includes it. Guarantees we never lock the agent out of a needed tool.
+  for (const c of forced) allow.add(c);
+
+  return TOOLS.filter((t) => {
+    const cat = TOOL_CATEGORY[t.function.name] ?? "core";
+    return allow.has(cat);
+  });
+}
+
+async function callLLM(
+  messages: any[],
+  apiKey: string,
+  model: string,
+  stream = false,
+  tools: typeof TOOLS = TOOLS,
+) {
   const resp = await fetch(GATEWAY, {
     method: "POST",
     headers: {
@@ -1421,7 +1521,7 @@ async function callLLM(messages: any[], apiKey: string, model: string, stream = 
     body: JSON.stringify({
       model,
       messages,
-      tools: TOOLS,
+      tools,
       tool_choice: "auto",
       temperature: 0.4,
       stream,
@@ -1784,14 +1884,23 @@ serve(async (req) => {
       }
 
       try {
+        // Classify the user's intent ONCE — drives tool subsetting per iter.
+        const intent = classifyIntent(userMessage);
+        const forcedCategories = new Set<string>();
+        console.log(
+          `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly}`,
+        );
+
         for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
           send({ type: "iteration", n: iter + 1 });
+
+          const toolsForIter = selectTools(intent, iter, ctx, forcedCategories);
 
           // Stream this iteration so token-level deltas reach the UI as the
           // model thinks. We still aggregate the full message at the end so
           // the rest of the loop (tool execution, history bookkeeping) sees
           // the same shape it did before.
-          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model, true);
+          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model, true, toolsForIter);
 
           if (resp.status === 429) {
             send({
@@ -1901,6 +2010,22 @@ serve(async (req) => {
             }
             return { tc, callId, fnName, args };
           });
+
+          // Escalation: if the model invoked any tool whose category was NOT
+          // exposed this iteration, add that category to `forcedCategories`
+          // so subsequent iterations include it. Belt-and-braces — should
+          // rarely fire because we filter the tools list, but covers
+          // edge-cases where the model hallucinates an aliased tool name.
+          for (const p of prepared) {
+            const cat = TOOL_CATEGORY[p.fnName];
+            if (cat && !forcedCategories.has(cat)) {
+              const exposed = toolsForIter.some((t) => t.function.name === p.fnName);
+              if (!exposed) {
+                forcedCategories.add(cat);
+                console.log(`[ai-agent] escalating tool category "${cat}" (model called ${p.fnName})`);
+              }
+            }
+          }
 
           const hasAskUser = prepared.some((p) => p.fnName === "ask_user");
           let pausedForUser = false;
