@@ -538,6 +538,25 @@ serve(async (req) => {
           { role: "user", content: userMessage },
         ];
       } else {
+        // Quick project-state probe so the agent knows up-front whether it's
+        // scaffolding from scratch or editing an existing app. This saves a
+        // round-trip vs. the agent calling list_files first thing every time.
+        const { data: filesProbe } = await supabase
+          .from("project_files")
+          .select("path")
+          .eq("project_id", projectId)
+          .limit(50);
+        const fileCount = filesProbe?.length ?? 0;
+        const hasAppEntry = (filesProbe ?? []).some((f: any) =>
+          ["/src/App.tsx", "src/App.tsx", "/App.tsx", "App.tsx"].includes(f.path),
+        );
+        const projectStateHint =
+          fileCount === 0
+            ? `[Project state: EMPTY — no files yet. You are building from scratch. Skip list_files and start scaffolding directly: create components first, then /src/App.tsx as the entry point.]`
+            : !hasAppEntry
+            ? `[Project state: ${fileCount} file(s) exist but NO /src/App.tsx entry point. Treat this as a scratch build and create the full scaffold.]`
+            : `[Project state: ${fileCount} existing file(s) including /src/App.tsx. This is an EDIT — call list_files / read_file before changing things.]`;
+
         // (cost) Cap the conversation history we feed back. The model rarely
         // needs more than the last few turns to stay coherent, and dragging
         // 30+ messages around blows up input tokens on every iteration.
@@ -555,12 +574,12 @@ serve(async (req) => {
             ? filteredPrior.slice(-HISTORY_KEEP)
             : filteredPrior;
         console.log(
-          `[ai-agent] FRESH turn, ${truncatedPrior.length}/${filteredPrior.length} prior msgs (history capped at ${HISTORY_KEEP}), message="${userMessage.slice(0, 80)}"`,
+          `[ai-agent] FRESH turn, files=${fileCount}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, message="${userMessage.slice(0, 80)}"`,
         );
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...truncatedPrior,
-          { role: "user", content: userMessage },
+          { role: "user", content: `${projectStateHint}\n\n${userMessage}` },
         ];
       }
 
