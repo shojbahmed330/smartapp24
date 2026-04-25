@@ -621,10 +621,28 @@ function bracketDelta(scrubbed: string): { round: number; curly: number; square:
 
 // Heuristic JSX tag balance check. Counts opening tags vs closing tags vs
 // self-closing on a scrubbed source. Fragments (<> </>) are counted too.
+//
+// IMPORTANT: TypeScript generics in .tsx files look like `<Foo>` too
+// (e.g. `useState<Show | null>(...)`, `Array<T>`, `Map<K, V>`). Those are
+// NOT JSX and must not be counted. Heuristic: a real JSX opener is preceded
+// by start-of-file, whitespace, `(`, `{`, `,`, `>`, `=`, `&&`, `||`, `?`,
+// `:`, `;`, or `return` — i.e. an *expression* position. A TS generic is
+// preceded by an identifier or `)` (function call / type ref position).
 function jsxTagDelta(scrubbed: string): number {
-  const opens = (scrubbed.match(/<[A-Za-z][\w.-]*(?=[\s/>])/g) || []).length;
+  // Match `<Tag` with the preceding character captured so we can filter
+  // out TypeScript generics. We allow "no preceding char" (start of input).
+  const openRe = /(^|[\s(){}\[\],;=+\-*/%!&|?:<>~])<([A-Za-z][\w.-]*)(?=[\s/>])/g;
+  let opens = 0;
+  let m: RegExpExecArray | null;
+  while ((m = openRe.exec(scrubbed)) !== null) {
+    // The lookahead doesn't consume, so manually advance to avoid infinite loop on zero-width.
+    if (m.index === openRe.lastIndex) openRe.lastIndex++;
+    opens++;
+  }
   const closes = (scrubbed.match(/<\/[A-Za-z][\w.-]*\s*>/g) || []).length;
-  const selfClose = (scrubbed.match(/\/>/g) || []).length;
+  // `/>` for self-closing JSX. Exclude `</` (closing tag) and regex literals
+  // are already stripped by stripStringsAndComments.
+  const selfClose = (scrubbed.match(/(?<!<)\/>/g) || []).length;
   const fragOpen = (scrubbed.match(/<>/g) || []).length;
   const fragClose = (scrubbed.match(/<\/>/g) || []).length;
   return (opens + fragOpen) - (closes + selfClose + fragClose);
