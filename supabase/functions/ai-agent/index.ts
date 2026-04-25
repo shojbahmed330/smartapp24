@@ -2142,6 +2142,67 @@ serve(async (req) => {
         ];
       }
 
+      // ── Domain blueprint injection (Phase 1: hybrid keyword + LLM tiebreak)
+      // Only for fresh empty-project turns (scratch builds). Selects the best-
+      // matching app archetype from the registry and injects a compact
+      // blueprint into the iter-0 system prompt so the agent builds on top of
+      // a real, opinionated foundation instead of inventing a generic shell.
+      let domainHint: string | undefined;
+      if (isEmptyProject && resumedHistory.length === 0) {
+        try {
+          const kw = matchDomainByKeyword(userMessage);
+          let chosen: DomainTemplate = kw.domain;
+          if (kw.ambiguous) {
+            // Pick the top 4 keyword candidates and ask flash-lite to disambiguate.
+            const text = " " + userMessage.toLowerCase() + " ";
+            const candidates = DOMAINS
+              .map((d) => ({
+                d,
+                s: d.keywords.reduce(
+                  (n, k) => n + (text.includes(k.toLowerCase()) ? 1 : 0),
+                  0,
+                ),
+              }))
+              .filter((x) => x.s > 0)
+              .sort((a, b) => b.s - a.s)
+              .slice(0, 4)
+              .map((x) => x.d);
+            chosen = await classifyDomainWithLLM(
+              userMessage,
+              candidates.length > 0 ? candidates : DOMAINS.slice(0, 8),
+              async (sys, usr) => {
+                const r = await fetch(GATEWAY, {
+                  method: "POST",
+                  headers: {
+                    Authorization: `Bearer ${Deno.env.get("OPENROUTER_API_KEY")}`,
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": "https://lovable.dev",
+                    "X-Title": "Lovable Agent",
+                  },
+                  body: JSON.stringify({
+                    model: "google/gemini-2.5-flash-lite",
+                    messages: [
+                      { role: "system", content: sys },
+                      { role: "user", content: usr },
+                    ],
+                    temperature: 0,
+                    max_tokens: 16,
+                  }),
+                });
+                const j = await r.json();
+                return j?.choices?.[0]?.message?.content ?? "";
+              },
+            );
+          }
+          domainHint = renderDomainHint(chosen);
+          console.log(
+            `[ai-agent] domain matched: ${chosen.id} (kw_conf=${kw.confidence.toFixed(2)}, ambiguous=${kw.ambiguous})`,
+          );
+        } catch (e) {
+          console.warn("[ai-agent] domain match failed, falling back:", e);
+        }
+      }
+
       try {
         // Classify the user's intent ONCE — drives tool subsetting per iter.
         const intent = classifyIntent(userMessage);
