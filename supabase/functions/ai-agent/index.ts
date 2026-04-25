@@ -693,15 +693,20 @@ async function execTool(
 
       case "read_memory": {
         if (typeof args.key !== "string") return { result: { error: "key required" } };
+        // Agent entries live in project_memory with category='agent:<key>'
+        // and source='agent', isolated from the freeform journal entries.
         const { data, error } = await ctx.supabase
-          .from("agent_memory")
-          .select("value, updated_at")
+          .from("project_memory")
+          .select("content, updated_at")
           .eq("project_id", ctx.projectId)
-          .eq("key", args.key)
+          .eq("category", `agent:${args.key}`)
+          .eq("source", "agent")
+          .order("updated_at", { ascending: false })
+          .limit(1)
           .maybeSingle();
         if (error) return { result: { error: error.message } };
         if (!data) return { result: { key: args.key, value: null } };
-        return { result: { key: args.key, value: data.value, updated_at: data.updated_at } };
+        return { result: { key: args.key, value: data.content, updated_at: data.updated_at } };
       }
 
       case "write_memory": {
@@ -711,15 +716,24 @@ async function execTool(
         if (args.key.length > 120 || args.value.length > 4000) {
           return { result: { error: "key<=120 chars, value<=4000 chars" } };
         }
-        const { error } = await ctx.supabase.from("agent_memory").upsert(
-          {
-            project_id: ctx.projectId,
-            user_id: ctx.userId,
-            key: args.key,
-            value: args.value,
-          },
-          { onConflict: "project_id,key" },
-        );
+        const category = `agent:${args.key}`;
+        // No unique constraint on (project_id, category), so delete prior
+        // agent entries for this key then insert the new one. The partial
+        // index idx_project_memory_agent_lookup keeps both ops O(log n).
+        await ctx.supabase
+          .from("project_memory")
+          .delete()
+          .eq("project_id", ctx.projectId)
+          .eq("category", category)
+          .eq("source", "agent");
+        const { error } = await ctx.supabase.from("project_memory").insert({
+          project_id: ctx.projectId,
+          user_id: ctx.userId,
+          category,
+          content: args.value,
+          source: "agent",
+          weight: 1,
+        });
         if (error) return { result: { error: error.message } };
         ctx.memoryDirty = true;
         return { result: { saved: true, key: args.key } };
@@ -727,22 +741,24 @@ async function execTool(
 
       case "list_memory": {
         const { data, error } = await ctx.supabase
-          .from("agent_memory")
-          .select("key, value, updated_at")
+          .from("project_memory")
+          .select("category, content, updated_at")
           .eq("project_id", ctx.projectId)
+          .eq("source", "agent")
           .order("updated_at", { ascending: false });
         if (error) return { result: { error: error.message } };
         return {
           result: {
             count: (data ?? []).length,
             entries: (data ?? []).map((r: any) => ({
-              key: r.key,
-              preview: (r.value as string).slice(0, 120),
+              key: (r.category as string).replace(/^agent:/, ""),
+              preview: (r.content as string).slice(0, 120),
               updated_at: r.updated_at,
             })),
           },
         };
       }
+
 
       case "ask_user": {
         if (typeof args.question !== "string" || !Array.isArray(args.options)) {
