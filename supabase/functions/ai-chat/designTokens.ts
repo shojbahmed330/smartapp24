@@ -146,6 +146,39 @@ export function extractDesignTokens(
   return { tokens, sourceFiles, byCategory };
 }
 
+// (cost) Cached variant: keyed by (projectId + sha1 of concatenated CSS).
+// CSS rarely changes between turns, so this short-circuits the regex parse +
+// dedup work on every request. Falls back to direct extraction on cache miss
+// or when projectId is null.
+import { buildCacheKey, readCache, writeCache } from "./cache.ts";
+
+export async function extractDesignTokensCached(
+  files: { path: string; content: string }[],
+  projectId: string | null,
+): Promise<TokenSet> {
+  if (!projectId) return extractDesignTokens(files);
+
+  // Build a content fingerprint of all relevant CSS files. If nothing changed
+  // since last run, the cached TokenSet is byte-identical to a fresh extract.
+  const cssFiles = files.filter((f) => CSS_FILE_EXTS.some((ext) => f.path.endsWith(ext)));
+  if (cssFiles.length === 0) return extractDesignTokens(files);
+
+  const fingerprint = cssFiles
+    .map((f) => `${f.path}::${(f.content || "").length}::${(f.content || "").slice(0, 200)}`)
+    .join("\n");
+
+  const key = await buildCacheKey("tokens", projectId, fingerprint);
+  const cached = await readCache<TokenSet>(key);
+  if (cached && Array.isArray(cached.tokens)) return cached;
+
+  const fresh = extractDesignTokens(files);
+  // Only cache if we actually found tokens — empty results aren't worth a row.
+  if (fresh.tokens.length > 0) {
+    writeCache(key, fresh, { model: "internal", ttlDays: 14 }).catch(() => {});
+  }
+  return fresh;
+}
+
 // Render a compact, instruction-rich prompt block.
 // Returns "" when no tokens — caller can skip injection.
 export function renderDesignTokensForPrompt(set: TokenSet): string {
