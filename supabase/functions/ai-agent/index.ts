@@ -790,6 +790,242 @@ async function execTool(
         };
       }
 
+      case "edit_file": {
+        if (
+          typeof args.path !== "string" ||
+          typeof args.search !== "string" ||
+          typeof args.replace !== "string"
+        ) {
+          return { result: { error: "path, search, replace must be strings" } };
+        }
+        if (args.search.length === 0) {
+          return { result: { error: "search must not be empty" } };
+        }
+        const { data: row, error: readErr } = await ctx.supabase
+          .from("project_files")
+          .select("content")
+          .eq("project_id", ctx.projectId)
+          .eq("path", args.path)
+          .maybeSingle();
+        if (readErr) return { result: { error: readErr.message } };
+        if (!row) return { result: { error: `File not found: ${args.path}` } };
+        const original = row.content as string;
+        const idx = original.indexOf(args.search);
+        if (idx === -1) {
+          return { result: { error: "search text not found in file — read_file and retry with exact context" } };
+        }
+        if (original.indexOf(args.search, idx + 1) !== -1) {
+          return { result: { error: "search text appears multiple times — add more surrounding context to make it unique" } };
+        }
+        const updated = original.slice(0, idx) + args.replace + original.slice(idx + args.search.length);
+        const { error: writeErr } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path: args.path,
+            content: updated,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (writeErr) return { result: { error: writeErr.message } };
+        ctx.filesChanged.push({ path: args.path, action: "updated" });
+        return {
+          result: {
+            success: true,
+            path: args.path,
+            action: "updated",
+            bytes_delta: args.replace.length - args.search.length,
+          },
+        };
+      }
+
+      case "delete_file": {
+        if (typeof args.path !== "string") return { result: { error: "path required" } };
+        const { error } = await ctx.supabase
+          .from("project_files")
+          .delete()
+          .eq("project_id", ctx.projectId)
+          .eq("path", args.path);
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path: args.path, action: "updated" });
+        return { result: { success: true, path: args.path, deleted: true } };
+      }
+
+      case "read_console_logs": {
+        const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 50);
+        let q = ctx.supabase
+          .from("project_error_history")
+          .select("file_path, error_message, error_stack, fix_kind, created_at")
+          .eq("project_id", ctx.projectId)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        const { data, error } = await q;
+        if (error) return { result: { error: error.message } };
+        let rows = (data ?? []) as any[];
+        if (typeof args.search === "string" && args.search.length > 0) {
+          const needle = args.search.toLowerCase();
+          rows = rows.filter((r) =>
+            (r.error_message || "").toLowerCase().includes(needle),
+          );
+        }
+        return {
+          result: {
+            count: rows.length,
+            entries: rows.map((r) => ({
+              file: r.file_path,
+              kind: r.fix_kind,
+              message: r.error_message,
+              stack: r.error_stack ? String(r.error_stack).slice(0, 500) : null,
+              at: r.created_at,
+            })),
+          },
+        };
+      }
+
+      case "add_dependency": {
+        if (typeof args.name !== "string" || args.name.length === 0) {
+          return { result: { error: "name required" } };
+        }
+        const forbidden = ["next", "react-router", "react-router-dom", "react-native", "axios"];
+        if (forbidden.some((f) => args.name === f || args.name.startsWith(f + "/"))) {
+          return { result: { error: `Forbidden package: ${args.name}` } };
+        }
+        const version = typeof args.version === "string" && args.version.length > 0
+          ? args.version
+          : "latest";
+        const dev = args.dev === true;
+        const { data: pkgRow } = await ctx.supabase
+          .from("project_files")
+          .select("content")
+          .eq("project_id", ctx.projectId)
+          .eq("path", "/package.json")
+          .maybeSingle();
+        let pkg: any;
+        if (pkgRow) {
+          try {
+            pkg = JSON.parse(pkgRow.content as string);
+          } catch {
+            return { result: { error: "package.json is not valid JSON" } };
+          }
+        } else {
+          pkg = { name: "app", version: "0.0.0", dependencies: {}, devDependencies: {} };
+        }
+        const bucket = dev ? "devDependencies" : "dependencies";
+        pkg[bucket] = pkg[bucket] || {};
+        pkg[bucket][args.name] = version.startsWith("^") || version.startsWith("~") || version === "latest"
+          ? version
+          : `^${version}`;
+        const newContent = JSON.stringify(pkg, null, 2) + "\n";
+        const { error } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path: "/package.json",
+            content: newContent,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path: "/package.json", action: "updated" });
+        return { result: { success: true, package: args.name, version, bucket } };
+      }
+
+      case "db_migration": {
+        if (typeof args.name !== "string" || typeof args.sql !== "string") {
+          return { result: { error: "name and sql required" } };
+        }
+        if (!/^[a-z0-9_]+$/i.test(args.name)) {
+          return { result: { error: "name must be snake_case alphanumeric" } };
+        }
+        const ts = new Date().toISOString().replace(/[-:T.]/g, "").slice(0, 14);
+        const path = `/supabase/migrations/${ts}_${args.name}.sql`;
+        const header = args.description
+          ? `-- ${args.description}\n\n`
+          : "";
+        const { error } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path,
+            content: header + args.sql + "\n",
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path, action: "created" });
+        return {
+          result: {
+            success: true,
+            path,
+            note: "Migration saved. The build pipeline will apply it on next deploy.",
+          },
+        };
+      }
+
+      case "deploy_edge_function": {
+        if (typeof args.name !== "string" || typeof args.code !== "string") {
+          return { result: { error: "name and code required" } };
+        }
+        if (!/^[a-z0-9-]+$/.test(args.name)) {
+          return { result: { error: "name must be kebab-case (a-z, 0-9, -)" } };
+        }
+        const path = `/supabase/functions/${args.name}/index.ts`;
+        const { data: existing } = await ctx.supabase
+          .from("project_files")
+          .select("id")
+          .eq("project_id", ctx.projectId)
+          .eq("path", path)
+          .maybeSingle();
+        const action = existing ? "updated" : "created";
+        const { error } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path,
+            content: args.code,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path, action });
+        // Also patch supabase/config.toml if verify_jwt explicitly false.
+        let configNote = "";
+        if (args.verify_jwt === false) {
+          const { data: cfgRow } = await ctx.supabase
+            .from("project_files")
+            .select("content")
+            .eq("project_id", ctx.projectId)
+            .eq("path", "/supabase/config.toml")
+            .maybeSingle();
+          const block = `\n[functions.${args.name}]\nverify_jwt = false\n`;
+          const newCfg = (cfgRow?.content as string ?? "") + block;
+          await ctx.supabase.from("project_files").upsert(
+            {
+              project_id: ctx.projectId,
+              user_id: ctx.userId,
+              path: "/supabase/config.toml",
+              content: newCfg,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "project_id,path" },
+          );
+          ctx.filesChanged.push({ path: "/supabase/config.toml", action: "updated" });
+          configNote = " config.toml updated (verify_jwt=false).";
+        }
+        return {
+          result: {
+            success: true,
+            path,
+            action,
+            note: `Edge function ${action}. The build pipeline will deploy it.${configNote}`,
+          },
+        };
+      }
+
       default:
         return { result: { error: `Unknown tool: ${name}` } };
     }
