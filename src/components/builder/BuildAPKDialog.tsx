@@ -14,20 +14,41 @@ type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   projectId: string;
+  // Optional: if provided, dialog binds to this existing build instead of
+  // showing the "Start build" screen. Used when reopening from the live badge.
+  initialBuildId?: string | null;
+  // Notify parent of the active build id so a floating badge can track it.
+  onBuildIdChange?: (id: string | null) => void;
 };
 
-export function BuildAPKDialog({ open, onOpenChange, projectId }: Props) {
-  const [buildId, setBuildId] = useState<string | null>(null);
+export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, onBuildIdChange }: Props) {
+  const [buildId, setBuildId] = useState<string | null>(initialBuildId ?? null);
   const [starting, setStarting] = useState(false);
   const { build, steps } = useBuildLive(buildId);
 
-  // Reset when dialog closes
+  // Keep local state in sync with parent-supplied id (e.g. user reopens dialog
+  // for an in-flight build via the floating badge).
+  useEffect(() => {
+    if (initialBuildId && initialBuildId !== buildId) setBuildId(initialBuildId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBuildId]);
+
+  // Notify parent whenever our tracked id changes (start, reset, etc.)
+  useEffect(() => {
+    onBuildIdChange?.(buildId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildId]);
+
+  // Reset *only* the starting flag on close; keep buildId so the badge stays
+  // bound to the in-flight build. We only clear buildId when the build is
+  // terminal (ready/failed/cancelled) and the user closes the dialog.
   useEffect(() => {
     if (!open) {
-      setBuildId(null);
       setStarting(false);
+      const terminal = build?.status === "ready" || build?.status === "failed" || build?.status === "cancelled";
+      if (terminal) setBuildId(null);
     }
-  }, [open]);
+  }, [open, build?.status]);
 
   const startBuild = async () => {
     setStarting(true);
