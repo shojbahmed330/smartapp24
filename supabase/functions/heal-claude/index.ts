@@ -24,7 +24,8 @@ const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = "anthropic/claude-sonnet-4.6";
 const MAX_PASSES = 3;
 
-const SYSTEM_PROMPT = `You are an expert React + TypeScript + Vite mobile-app code reviewer.
+// Pass 1 — full system prompt (rules + runtime safety guidance).
+const SYSTEM_PROMPT_FULL = `You are an expert React + TypeScript + Vite mobile-app code reviewer.
 You receive a single TSX/TS file that crashed the live preview at runtime, plus the runtime error and stack.
 
 Your job: return ONLY the corrected full file content — no markdown, no fences, no explanation.
@@ -52,6 +53,12 @@ RUNTIME SAFETY (this is the whole point — apply aggressively):
     BAD: function List({ items })   GOOD: function List({ items = [] })
 
 Return the corrected file content as raw text. NOTHING ELSE.`;
+
+// Pass 2+ — brief system prompt (model has rules in context from pass 1).
+// Saves ~350 tokens per refinement pass (~700 tokens across passes 2 & 3).
+const SYSTEM_PROMPT_BRIEF = `Continue fixing the same file. Same rules as pass 1: keep original intent, allowed imports only, runtime safety guards on uncertain values. Return raw corrected file content only — no fences, no explanation.`;
+
+const SYSTEM_PROMPT = SYSTEM_PROMPT_FULL;
 
 function stripFences(raw: string): string {
   let s = raw.trim();
