@@ -145,7 +145,17 @@ export function useBuilderAgent(deps: Deps) {
     let agentMessage = text;
     let resumedHistory: any[] = [];
 
-    if (!isResumeAnswer) {
+    if (isPolishPass) {
+      // Polish pass: same project, fresh agent run. We KEEP scratch-build +
+      // polish-iteration counters (already incremented by the caller).
+      // Don't persist the polish prompt as a user message — it's auto-generated
+      // and would clutter the chat. The score message is enough context.
+      agentPendingQuestionRef.current = "";
+      agentResumedHistoryRef.current = [];
+      agentHistoryRef.current = [];
+      setAgentSteps([]);
+      setAgentIteration(0);
+    } else if (!isResumeAnswer) {
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
