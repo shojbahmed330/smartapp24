@@ -32,6 +32,7 @@ export type AgentEvent =
       issue_count: number;
       attempt?: number;
       final?: boolean;
+      issues?: { path: string; problem: string; severity?: "warn" | "error" }[];
     }
   | { type: "done"; summary: string; files_changed?: string[] }
   | { type: "error"; message: string };

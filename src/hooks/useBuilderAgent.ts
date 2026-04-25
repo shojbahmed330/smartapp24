@@ -284,6 +284,7 @@ export function useBuilderAgent(deps: Deps) {
                 issueCount: event.issue_count,
                 attempt: event.attempt,
                 final: event.final,
+                issues: event.issues,
               },
             ]);
           } else if (event.type === "paused") {
