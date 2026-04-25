@@ -2245,6 +2245,7 @@ serve(async (req) => {
               iter,
               isEmpty: isEmptyProject,
               finalLikely,
+              domainHint,
             }),
           };
 
