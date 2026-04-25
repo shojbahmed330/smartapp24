@@ -386,7 +386,7 @@ export function useBuilderAgent(deps: Deps) {
         polishIterationsRef.current += 1;
         toast.info(`Polishing design (pass ${polishIterationsRef.current}/${MAX_POLISH_ITERATIONS})…`);
         // isResumeAnswer=true keeps wasScratchBuildRef + polishIterationsRef intact.
-        await handleAgent(result.polishPrompt, true);
+        await handleAgent(result.polishPrompt, false, true);
       } catch (e: any) {
         console.log("[auto-polish] error:", e?.message);
       }
