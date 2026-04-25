@@ -587,10 +587,16 @@ export function matchDomainByKeyword(prompt: string): DomainMatch {
   for (const d of DOMAINS) {
     let score = 0;
     for (const kw of d.keywords) {
-      // Word-ish boundary match — avoids "shop" matching "workshop" once we pad.
+      // Word-ish boundary match — avoids "shop" matching "workshop".
+      // Text is padded with leading/trailing spaces, so we require BOTH sides
+      // to be a word boundary (space or punctuation we already stripped).
       const needle = kw.toLowerCase();
-      if (text.includes(" " + needle) || text.includes(needle + " ") || text.includes(needle)) {
-        // Multi-word phrases count more than single words.
+      // Multi-word phrases: substring is fine since they already contain spaces.
+      // Single words: must be surrounded by non-word chars.
+      const matched = needle.includes(" ")
+        ? text.includes(needle)
+        : new RegExp(`[^a-z0-9]${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^a-z0-9]`).test(text);
+      if (matched) {
         score += needle.includes(" ") ? 2 : 1;
       }
     }
