@@ -68,44 +68,6 @@ export type Database = {
         }
         Relationships: []
       }
-      agent_memory: {
-        Row: {
-          created_at: string
-          id: string
-          key: string
-          project_id: string
-          updated_at: string
-          user_id: string
-          value: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          key: string
-          project_id: string
-          updated_at?: string
-          user_id: string
-          value: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          key?: string
-          project_id?: string
-          updated_at?: string
-          user_id?: string
-          value?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "agent_memory_project_id_fkey"
-            columns: ["project_id"]
-            isOneToOne: false
-            referencedRelation: "projects"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       ai_response_cache: {
         Row: {
           cache_key: string
