@@ -1957,8 +1957,19 @@ serve(async (req) => {
     async start(controller) {
       const enc = new TextEncoder();
       let __seq = 0;
-      const send = (event: any) =>
-        controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
+      let __closed = false;
+      const send = (event: any) => {
+        if (__closed) return;
+        try {
+          controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
+        } catch (e) {
+          // Client disconnected (refresh / nav away). Mark closed so we stop
+          // trying to write — without this, every subsequent enqueue throws
+          // and crashes the agent loop mid-polish.
+          __closed = true;
+          console.warn("[ai-agent] stream closed by client, suppressing further writes");
+        }
+      };
 
       const ctx: ToolContext = {
         supabase,
@@ -2619,8 +2630,14 @@ serve(async (req) => {
         console.error("agent loop error:", err);
         send({ type: "error", message: err?.message ?? "Agent error" });
       } finally {
-        controller.close();
+        __closed = true;
+        try { controller.close(); } catch { /* already closed by client */ }
       }
+    },
+    cancel() {
+      // Client aborted (refresh / tab close). Flag so in-flight send() calls
+      // become no-ops instead of throwing.
+      __closed = true;
     },
   });
 
