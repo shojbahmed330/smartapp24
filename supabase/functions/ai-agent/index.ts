@@ -546,6 +546,95 @@ async function execTool(
         return { result: { query: args.query, matches } };
       }
 
+      case "grep_files": {
+        if (typeof args.pattern !== "string" || args.pattern.length === 0) {
+          return { result: { error: "pattern required" } };
+        }
+        let re: RegExp;
+        try {
+          re = new RegExp(args.pattern, args.flags || "g");
+        } catch (e: any) {
+          return { result: { error: `invalid regex: ${e?.message}` } };
+        }
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path, content")
+          .eq("project_id", ctx.projectId);
+        if (error) return { result: { error: error.message } };
+        const filter = typeof args.path_filter === "string" ? args.path_filter : "";
+        const matches: { path: string; line: number; preview: string }[] = [];
+        for (const row of data ?? []) {
+          if (filter && !(row.path as string).includes(filter)) continue;
+          const lines = (row.content as string).split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            re.lastIndex = 0;
+            if (re.test(lines[i])) {
+              matches.push({
+                path: row.path as string,
+                line: i + 1,
+                preview: lines[i].trim().slice(0, 200),
+              });
+              if (matches.length >= 60) break;
+            }
+          }
+          if (matches.length >= 60) break;
+        }
+        return { result: { pattern: args.pattern, matches } };
+      }
+
+      case "read_memory": {
+        if (typeof args.key !== "string") return { result: { error: "key required" } };
+        const { data, error } = await ctx.supabase
+          .from("agent_memory")
+          .select("value, updated_at")
+          .eq("project_id", ctx.projectId)
+          .eq("key", args.key)
+          .maybeSingle();
+        if (error) return { result: { error: error.message } };
+        if (!data) return { result: { key: args.key, value: null } };
+        return { result: { key: args.key, value: data.value, updated_at: data.updated_at } };
+      }
+
+      case "write_memory": {
+        if (typeof args.key !== "string" || typeof args.value !== "string") {
+          return { result: { error: "key and value required" } };
+        }
+        if (args.key.length > 120 || args.value.length > 4000) {
+          return { result: { error: "key<=120 chars, value<=4000 chars" } };
+        }
+        const { error } = await ctx.supabase.from("agent_memory").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            key: args.key,
+            value: args.value,
+          },
+          { onConflict: "project_id,key" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.memoryDirty = true;
+        return { result: { saved: true, key: args.key } };
+      }
+
+      case "list_memory": {
+        const { data, error } = await ctx.supabase
+          .from("agent_memory")
+          .select("key, value, updated_at")
+          .eq("project_id", ctx.projectId)
+          .order("updated_at", { ascending: false });
+        if (error) return { result: { error: error.message } };
+        return {
+          result: {
+            count: (data ?? []).length,
+            entries: (data ?? []).map((r: any) => ({
+              key: r.key,
+              preview: (r.value as string).slice(0, 120),
+              updated_at: r.updated_at,
+            })),
+          },
+        };
+      }
+
       case "ask_user": {
         if (typeof args.question !== "string" || !Array.isArray(args.options)) {
           return { result: { error: "question and options[] required" } };
