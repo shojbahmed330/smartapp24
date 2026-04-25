@@ -864,9 +864,37 @@ serve(async (req) => {
             break;
           }
 
-          // No tool calls → loop is done.
+          // No tool calls → agent thinks it's done. Run ONE final full-project
+          // validation as a safety net. If issues remain and we still have
+          // self-heal budget, force one more iteration.
           if (toolCalls.length === 0) {
-            // Push assistant message into conversation for completeness
+            if (ctx.filesChanged.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+              const finalCheck = await validateProject(ctx);
+              if (!finalCheck.ok) {
+                autoHealAttempts++;
+                const issueText = finalCheck.issues
+                  .slice(0, 12)
+                  .map((i) => `• ${i.path}: ${i.problem}`)
+                  .join("\n");
+                send({
+                  type: "auto_verify",
+                  ok: false,
+                  checked: finalCheck.checked,
+                  issue_count: finalCheck.issues.length,
+                  attempt: autoHealAttempts,
+                  final: true,
+                });
+                conversation.push({ role: "assistant", content: textContent });
+                conversation.push({
+                  role: "user",
+                  content:
+                    `[Final validation failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
+                    `${finalCheck.issues.length} issue(s) across the project:\n\n${issueText}\n\n` +
+                    `Fix these now with write_file before finishing. Do NOT write a final summary yet.]`,
+                });
+                continue;
+              }
+            }
             conversation.push({ role: "assistant", content: textContent });
             send({
               type: "done",
