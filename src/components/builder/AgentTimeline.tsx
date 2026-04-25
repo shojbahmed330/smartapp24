@@ -9,6 +9,11 @@ import {
   FileText,
   FileSearch,
   FilePlus,
+  FileEdit,
+  Trash2,
+  Terminal,
+  Package,
+  Cloud,
   ListTree,
   Search,
   ShieldCheck,
@@ -86,11 +91,23 @@ const TOOL_META: Record<
   write_memory: { label: "Remembering", icon: Brain, tone: "memory" },
   list_memory: { label: "Memory index", icon: Database, tone: "memory" },
   ask_user: { label: "Asking", icon: HelpCircle, tone: "neutral" },
+  edit_file: { label: "Editing", icon: FileEdit, tone: "write" },
+  delete_file: { label: "Deleting", icon: Trash2, tone: "write" },
+  read_console_logs: { label: "Reading logs", icon: Terminal, tone: "neutral" },
+  add_dependency: { label: "Installing", icon: Package, tone: "write" },
+  db_migration: { label: "Migration", icon: Database, tone: "write" },
+  deploy_edge_function: { label: "Edge function", icon: Cloud, tone: "write" },
 };
 
 function describeArgs(name: string, args: any): string {
   if (!args || typeof args !== "object") return "";
-  if (name === "read_file" || name === "write_file") return String(args.path ?? "");
+  if (
+    name === "read_file" ||
+    name === "write_file" ||
+    name === "edit_file" ||
+    name === "delete_file"
+  )
+    return String(args.path ?? "");
   if (name === "search_files") return `"${args.query ?? ""}"`;
   if (name === "grep_files") return `/${args.pattern ?? ""}/${args.flags ?? ""}`;
   if (name === "validate_files") {
@@ -99,6 +116,12 @@ function describeArgs(name: string, args: any): string {
   }
   if (name === "read_memory" || name === "write_memory") return String(args.key ?? "");
   if (name === "list_files") return args.dir ?? "/";
+  if (name === "add_dependency") return String(args.name ?? "");
+  if (name === "db_migration") return String(args.name ?? "");
+  if (name === "deploy_edge_function") return String(args.name ?? "");
+  if (name === "read_console_logs") {
+    return args.search ? `"${args.search}"` : `last ${args.limit ?? 20}`;
+  }
   return "";
 }
 

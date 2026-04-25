@@ -60,7 +60,7 @@ const AGENT_SYSTEM_PROMPT = `You are an expert senior full-stack mobile app engi
    - Each \`write_file\` must be a COMPLETE, runnable file (no placeholders, no "// ...rest").
    - Aim for a polished, design-forward result — distinctive typography, cohesive palette, real content (no Lorem ipsum).
 
-4. **Edit existing projects.** Use \`write_file\` to replace files. Each call overwrites the ENTIRE file — produce complete, correct contents every time. There is no partial-edit tool.
+4. **Edit existing projects.** Prefer \`edit_file\` for small, targeted changes (rename a variable, change one string, add an import) — it is much cheaper than rewriting the whole file. Use \`write_file\` only for large rewrites or new files. Use \`delete_file\` to remove files that are no longer needed. For backend work: \`db_migration\` creates a Supabase migration (always include RLS for user-scoped tables); \`deploy_edge_function\` creates/replaces an edge function; \`add_dependency\` adds an npm package (only if not already in the allowed default set). When the user reports a bug or unexpected behavior, call \`read_console_logs\` first to see real runtime errors.
 
 5. **Verify when it matters.** After substantial changes (3+ files written, or any scratch build), call \`run_typecheck\` (whole project) or \`validate_files\` (just the files you touched — faster). The system ALSO auto-validates after every batch of writes; if it injects a "[Auto-verify failed ...]" message, you MUST fix every listed issue before doing anything else. Do not write a final summary while issues remain.
 
@@ -306,6 +306,110 @@ const TOOLS = [
           },
         },
         required: ["paths"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "edit_file",
+      description:
+        "Make a small, targeted edit to an existing file using literal search-and-replace. MUCH cheaper than write_file when changing only a few lines — use this for small tweaks (rename a variable, change a string, add an import). The `search` text must appear EXACTLY ONCE in the file (use enough surrounding context to make it unique). For large rewrites or new files, use write_file instead.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "Project-relative file path, e.g. '/src/App.tsx'" },
+          search: { type: "string", description: "Exact existing text to replace (must match once)" },
+          replace: { type: "string", description: "New text to put in its place" },
+        },
+        required: ["path", "search", "replace"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "delete_file",
+      description:
+        "Permanently remove a file from the project. Use when a file is no longer needed (e.g., refactored away, replaced by another). Cannot be undone in this turn — be sure first.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "Project-relative file path to delete" },
+        },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_console_logs",
+      description:
+        "Read recent runtime errors and console messages captured from the user's live preview. Use when the user reports a bug, blank screen, or unexpected behavior — this shows real browser-side errors (stack traces, failed network calls, React render errors) so you can diagnose without guessing.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "number", description: "Max entries to return (default 20, max 50)" },
+          search: { type: "string", description: "Optional substring filter on the error message" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "add_dependency",
+      description:
+        "Add an npm package to package.json so it becomes available to import. Use ONLY for packages NOT already in the allowed default set (react, react-dom, lucide-react, framer-motion, @supabase/supabase-js are pre-installed). Never add forbidden packages (next, react-router, react-native, axios). Reads, edits, and re-writes package.json in one step.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "npm package name, e.g. 'date-fns'" },
+          version: { type: "string", description: "Semver range, default '^latest'. Optional." },
+          dev: { type: "boolean", description: "Add as devDependency. Default false." },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "db_migration",
+      description:
+        "Create a Supabase SQL migration file (CREATE TABLE, ALTER TABLE, RLS policies, triggers, functions). The migration is saved as a timestamped file under supabase/migrations/ and applied by the build pipeline. ALWAYS include RLS policies for user-scoped tables. Never use this for data SELECT/INSERT — only for schema changes.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Short snake_case name, e.g. 'create_notes_table'" },
+          sql: { type: "string", description: "Full SQL statements (CREATE TABLE / ALTER / policies / triggers)" },
+          description: { type: "string", description: "Plain-English summary of what this migration does (1-2 sentences)" },
+        },
+        required: ["name", "sql"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "deploy_edge_function",
+      description:
+        "Create or replace a Supabase Edge Function (Deno). Saves the file at supabase/functions/<name>/index.ts where the build pipeline picks it up for deployment. Use for backend logic: AI gateway calls, webhooks, third-party API integration, server-side validation. The function receives HTTP requests; always include CORS headers.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Function name (kebab-case), e.g. 'send-email'" },
+          code: { type: "string", description: "Complete Deno TypeScript source for the function (full file contents)" },
+          verify_jwt: { type: "boolean", description: "Require Supabase JWT to invoke (default true). Set false for public webhooks." },
+        },
+        required: ["name", "code"],
         additionalProperties: false,
       },
     },
@@ -682,6 +786,242 @@ async function execTool(
             checked: v.checked,
             issue_count: v.issues.length,
             issues: v.issues.slice(0, 30),
+          },
+        };
+      }
+
+      case "edit_file": {
+        if (
+          typeof args.path !== "string" ||
+          typeof args.search !== "string" ||
+          typeof args.replace !== "string"
+        ) {
+          return { result: { error: "path, search, replace must be strings" } };
+        }
+        if (args.search.length === 0) {
+          return { result: { error: "search must not be empty" } };
+        }
+        const { data: row, error: readErr } = await ctx.supabase
+          .from("project_files")
+          .select("content")
+          .eq("project_id", ctx.projectId)
+          .eq("path", args.path)
+          .maybeSingle();
+        if (readErr) return { result: { error: readErr.message } };
+        if (!row) return { result: { error: `File not found: ${args.path}` } };
+        const original = row.content as string;
+        const idx = original.indexOf(args.search);
+        if (idx === -1) {
+          return { result: { error: "search text not found in file — read_file and retry with exact context" } };
+        }
+        if (original.indexOf(args.search, idx + 1) !== -1) {
+          return { result: { error: "search text appears multiple times — add more surrounding context to make it unique" } };
+        }
+        const updated = original.slice(0, idx) + args.replace + original.slice(idx + args.search.length);
+        const { error: writeErr } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path: args.path,
+            content: updated,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (writeErr) return { result: { error: writeErr.message } };
+        ctx.filesChanged.push({ path: args.path, action: "updated" });
+        return {
+          result: {
+            success: true,
+            path: args.path,
+            action: "updated",
+            bytes_delta: args.replace.length - args.search.length,
+          },
+        };
+      }
+
+      case "delete_file": {
+        if (typeof args.path !== "string") return { result: { error: "path required" } };
+        const { error } = await ctx.supabase
+          .from("project_files")
+          .delete()
+          .eq("project_id", ctx.projectId)
+          .eq("path", args.path);
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path: args.path, action: "updated" });
+        return { result: { success: true, path: args.path, deleted: true } };
+      }
+
+      case "read_console_logs": {
+        const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 50);
+        let q = ctx.supabase
+          .from("project_error_history")
+          .select("file_path, error_message, error_stack, fix_kind, created_at")
+          .eq("project_id", ctx.projectId)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        const { data, error } = await q;
+        if (error) return { result: { error: error.message } };
+        let rows = (data ?? []) as any[];
+        if (typeof args.search === "string" && args.search.length > 0) {
+          const needle = args.search.toLowerCase();
+          rows = rows.filter((r) =>
+            (r.error_message || "").toLowerCase().includes(needle),
+          );
+        }
+        return {
+          result: {
+            count: rows.length,
+            entries: rows.map((r) => ({
+              file: r.file_path,
+              kind: r.fix_kind,
+              message: r.error_message,
+              stack: r.error_stack ? String(r.error_stack).slice(0, 500) : null,
+              at: r.created_at,
+            })),
+          },
+        };
+      }
+
+      case "add_dependency": {
+        if (typeof args.name !== "string" || args.name.length === 0) {
+          return { result: { error: "name required" } };
+        }
+        const forbidden = ["next", "react-router", "react-router-dom", "react-native", "axios"];
+        if (forbidden.some((f) => args.name === f || args.name.startsWith(f + "/"))) {
+          return { result: { error: `Forbidden package: ${args.name}` } };
+        }
+        const version = typeof args.version === "string" && args.version.length > 0
+          ? args.version
+          : "latest";
+        const dev = args.dev === true;
+        const { data: pkgRow } = await ctx.supabase
+          .from("project_files")
+          .select("content")
+          .eq("project_id", ctx.projectId)
+          .eq("path", "/package.json")
+          .maybeSingle();
+        let pkg: any;
+        if (pkgRow) {
+          try {
+            pkg = JSON.parse(pkgRow.content as string);
+          } catch {
+            return { result: { error: "package.json is not valid JSON" } };
+          }
+        } else {
+          pkg = { name: "app", version: "0.0.0", dependencies: {}, devDependencies: {} };
+        }
+        const bucket = dev ? "devDependencies" : "dependencies";
+        pkg[bucket] = pkg[bucket] || {};
+        pkg[bucket][args.name] = version.startsWith("^") || version.startsWith("~") || version === "latest"
+          ? version
+          : `^${version}`;
+        const newContent = JSON.stringify(pkg, null, 2) + "\n";
+        const { error } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path: "/package.json",
+            content: newContent,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path: "/package.json", action: "updated" });
+        return { result: { success: true, package: args.name, version, bucket } };
+      }
+
+      case "db_migration": {
+        if (typeof args.name !== "string" || typeof args.sql !== "string") {
+          return { result: { error: "name and sql required" } };
+        }
+        if (!/^[a-z0-9_]+$/i.test(args.name)) {
+          return { result: { error: "name must be snake_case alphanumeric" } };
+        }
+        const ts = new Date().toISOString().replace(/[-:T.]/g, "").slice(0, 14);
+        const path = `/supabase/migrations/${ts}_${args.name}.sql`;
+        const header = args.description
+          ? `-- ${args.description}\n\n`
+          : "";
+        const { error } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path,
+            content: header + args.sql + "\n",
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path, action: "created" });
+        return {
+          result: {
+            success: true,
+            path,
+            note: "Migration saved. The build pipeline will apply it on next deploy.",
+          },
+        };
+      }
+
+      case "deploy_edge_function": {
+        if (typeof args.name !== "string" || typeof args.code !== "string") {
+          return { result: { error: "name and code required" } };
+        }
+        if (!/^[a-z0-9-]+$/.test(args.name)) {
+          return { result: { error: "name must be kebab-case (a-z, 0-9, -)" } };
+        }
+        const path = `/supabase/functions/${args.name}/index.ts`;
+        const { data: existing } = await ctx.supabase
+          .from("project_files")
+          .select("id")
+          .eq("project_id", ctx.projectId)
+          .eq("path", path)
+          .maybeSingle();
+        const action = existing ? "updated" : "created";
+        const { error } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path,
+            content: args.code,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path, action });
+        // Also patch supabase/config.toml if verify_jwt explicitly false.
+        let configNote = "";
+        if (args.verify_jwt === false) {
+          const { data: cfgRow } = await ctx.supabase
+            .from("project_files")
+            .select("content")
+            .eq("project_id", ctx.projectId)
+            .eq("path", "/supabase/config.toml")
+            .maybeSingle();
+          const block = `\n[functions.${args.name}]\nverify_jwt = false\n`;
+          const newCfg = (cfgRow?.content as string ?? "") + block;
+          await ctx.supabase.from("project_files").upsert(
+            {
+              project_id: ctx.projectId,
+              user_id: ctx.userId,
+              path: "/supabase/config.toml",
+              content: newCfg,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "project_id,path" },
+          );
+          ctx.filesChanged.push({ path: "/supabase/config.toml", action: "updated" });
+          configNote = " config.toml updated (verify_jwt=false).";
+        }
+        return {
+          result: {
+            success: true,
+            path,
+            action,
+            note: `Edge function ${action}. The build pipeline will deploy it.${configNote}`,
           },
         };
       }

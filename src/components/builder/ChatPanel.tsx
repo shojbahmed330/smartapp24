@@ -231,6 +231,12 @@ export const ChatPanel = ({
                 write_memory: "Saving memory",
                 list_memory: "Loading memory",
                 ask_user: "Awaiting input",
+                edit_file: "Editing file",
+                delete_file: "Deleting file",
+                read_console_logs: "Reading logs",
+                add_dependency: "Installing package",
+                db_migration: "Writing migration",
+                deploy_edge_function: "Deploying function",
               };
               const activityLabel =
                 isWorking && lastTool.kind === "tool"
