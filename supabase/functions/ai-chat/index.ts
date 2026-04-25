@@ -1086,7 +1086,7 @@ RULES:
           const semIssues = analyzeSemanticRisks(f.path, content);
           const semErrors = semIssues.filter((i) => i.severity === "error");
 
-          if (semErrors.length > 0) {
+          if (semErrors.length > 0 && !trivialEdit) {
             send({
               type: "status",
               message: `🧠 ${semErrors.length} semantic runtime risk${semErrors.length === 1 ? "" : "s"} in ${f.path.split("/").pop()} — asking Claude to fix...`,
