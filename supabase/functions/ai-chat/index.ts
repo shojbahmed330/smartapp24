@@ -89,6 +89,7 @@ import {
 import {
   extractMentionedPaths,
   looksLikeTargetedFix,
+  looksLikeTrivialEdit,
   looksLikeResume,
   inferPathFromResumeName,
   extractResumePlannedPaths,
