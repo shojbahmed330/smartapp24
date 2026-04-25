@@ -1344,6 +1344,34 @@ async function execTool(
         };
       }
 
+      case "get_snippet": {
+        if (typeof args.name !== "string" || !args.name.trim()) {
+          return { result: { error: "name (string) required" } };
+        }
+        const snip = getSnippetByName(args.name);
+        if (!snip) {
+          // Suggest valid names from the matched domain (if any) for guidance.
+          const suggestions = ctx.matchedDomainId
+            ? listSnippetNamesForDomain(ctx.matchedDomainId)
+            : [];
+          return {
+            result: {
+              error: `Snippet "${args.name}" not found.`,
+              available: suggestions,
+            },
+          };
+        }
+        return {
+          result: {
+            name: snip.name,
+            why: snip.why,
+            uses: snip.uses ?? [],
+            code: snip.code,
+            note:
+              "Adapt — don't copy verbatim. Rename identifiers, swap colors to your palette, wire to real props from your data layer.",
+          },
+        };
+      }
 
       case "edit_file": {
         if (
