@@ -83,6 +83,43 @@ export function looksLikeTargetedFix(userMessage: string, existingPaths: string[
   return true;
 }
 
+// ────────────────────────────────────────────────────────────────────
+// TRIVIAL EDIT detection
+// ────────────────────────────────────────────────────────────────────
+// A "trivial edit" = surface-only tweak that can NEVER break app architecture:
+//   • color / background / text-color change
+//   • font-size / padding / margin / spacing tweak
+//   • rename a label / change button text
+//   • toggle a single boolean / icon swap
+//
+// Trivial edits skip:
+//   • Discovery (no need to read multiple files)
+//   • Domain blueprint + design-token extraction
+//   • Smoke test, API contract, prop contract, interaction validator
+//   • Claude semantic-fix escalation
+//   • Background memory extraction
+//
+// Kept: autoFix → localSyntaxFix → validateCode (syntax) → validateImports.
+// That's the minimum needed to avoid shipping a broken file.
+//
+// Heuristics are conservative — anything ambiguous returns false so the
+// full pipeline runs.
+export function looksLikeTrivialEdit(userMessage: string): boolean {
+  const msg = userMessage.trim();
+  // Long messages are almost never trivial.
+  if (msg.length > 240) return false;
+  // Multi-sentence / multi-clause requests usually touch >1 concern.
+  const sentenceCount = (msg.match(/[.!?।]\s|[\n\r]+/g) || []).length;
+  if (sentenceCount > 2) return false;
+  // Reject anything that smells like new feature / behavior change.
+  const heavySignals = /\b(add|create|implement|build|introduce|new|remove|delete|refactor|rewrite|integrate|connect|api|database|supabase|auth|login|signup|route|navigation|state|hook|context|store|fetch|query|mutation|migration|table|schema|backend|edge\s*function|notun|toiri|banao|baniye|integrate\s*kor)\b/i;
+  if (heavySignals.test(msg)) return false;
+
+  // Positive signals: pure styling / wording / tiny tweaks.
+  const trivialSignals = /\b(color|colour|background|bg|text\s*color|font(?:-?size)?|size|padding|margin|spacing|gap|border|radius|shadow|opacity|hover|rename|label|title|heading|placeholder|caption|wording|spelling|typo|copy|icon|emoji|capitali[sz]e|uppercase|lowercase|bold|italic|underline|align|center|centre|left|right|smaller|bigger|larger|wider|thinner|darker|lighter|rong|ronge|font\s*ta|color\s*ta|text\s*ta|label\s*ta|name\s*ta|chhoto|boro|halka|gaaro)\b/i;
+  return trivialSignals.test(msg);
+}
+
 export function looksLikeResume(userMessage: string): boolean {
   return /\b(resume|continue|keep going|pick up where|where you stopped|finish|complete)\b|RESUME REQUEST|continue from where|next theke|start koro|suru koro|shuru koro|theke\s+(?:suru|shuru)\s+koro|(?:jei|je|jey|jekhane|jeikhane).*?(?:ses|shesh).*?(?:korcho|korecho|hoise|hoyeche)/i.test(userMessage);
 }
