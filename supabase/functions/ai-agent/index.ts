@@ -1164,6 +1164,9 @@ serve(async (req) => {
                   action: (result as any).action,
                 });
               }
+              if (p.fnName === "write_memory" && (result as any)?.saved) {
+                send({ type: "memory_updated", key: (result as any).key });
+              }
             }
           } else {
             // Sequential path — preserves ask_user pause semantics.
