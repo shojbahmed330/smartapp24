@@ -48,7 +48,9 @@ serve(async (req) => {
     const w = body.viewportWidth ?? 390;
     const h = body.viewportHeight ?? 844;
     const desc = body.appDescription?.trim() || "(no description provided)";
-    const fileList = (body.filePaths ?? []).slice(0, 30).join(", ") || "(unknown)";
+    // Note: filePaths intentionally NOT forwarded to the vision model — it
+    // doesn't read code, only the screenshot, so file paths are pure bloat
+    // (~100 tokens/call). Kept in the request body for backward compat.
 
     const systemPrompt = `You are a senior mobile-app design reviewer. You will be shown a screenshot of an in-progress preview at viewport ${w}×${h}.
 Identify SPECIFIC, ACTIONABLE visual issues a code-only validator cannot see:
