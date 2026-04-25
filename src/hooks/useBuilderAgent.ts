@@ -236,15 +236,20 @@ export function useBuilderAgent(deps: Deps) {
           } else if (event.type === "memory_updated") {
             setAgentSteps((prev) => [
               ...prev,
-              { kind: "thinking", id: `mem-${prev.length}`, text: `🧠 Saved memory: \`${event.key}\`` },
+              { kind: "memory", id: `mem-${prev.length}`, key: event.key },
             ]);
           } else if (event.type === "auto_verify") {
-            const text = event.ok
-              ? `✅ Auto-verified ${event.checked} file(s) — no issues.`
-              : `⚠️ Auto-verify found ${event.issue_count} issue(s)${event.final ? " (final check)" : ""} — fixing (attempt ${event.attempt}/3)…`;
             setAgentSteps((prev) => [
               ...prev,
-              { kind: "thinking", id: `av-${prev.length}`, text },
+              {
+                kind: "verify",
+                id: `av-${prev.length}`,
+                ok: event.ok,
+                checked: event.checked,
+                issueCount: event.issue_count,
+                attempt: event.attempt,
+                final: event.final,
+              },
             ]);
           } else if (event.type === "paused") {
             agentResumedHistoryRef.current = event.history ?? [];
