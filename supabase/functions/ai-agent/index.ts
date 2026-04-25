@@ -746,6 +746,10 @@ serve(async (req) => {
         filesChanged: [],
       };
 
+      // Tracks how many times we've auto-injected a "fix these errors" prompt
+      // this run. Reset per request (i.e., per top-level user message).
+      let autoHealAttempts = 0;
+
       // Conversation history we feed back to the LLM each turn.
       // Two paths:
       //   1) RESUME after ask_user — client sends `resumedHistory` (full
