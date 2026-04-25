@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2, Eye, X, RotateCw, Sun, Moon, Tablet } from "lucide-react";
+import { RefreshCw, Smartphone, Monitor, ExternalLink, Terminal, Share2, Check, AlertTriangle, Loader2, Eye, X, RotateCw, Sun, Moon, Tablet, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   SandpackProvider,
