@@ -138,8 +138,11 @@ const validatePropContracts = (...args: Parameters<typeof validatePropContracts_
 import {
   MOBILE_RULES,
   DATABASE_RULES,
+  DATABASE_CORE,
+  DATABASE_DEEP,
   DASHBOARD_RULES,
   needsDashboardRules,
+  needsDatabaseDeep,
   buildChatSystemPrompt,
   buildPlanSystemPrompt,
 } from "./prompts.ts";
