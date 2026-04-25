@@ -90,13 +90,37 @@ const PROMPT_WORKFLOW = `## Your Workflow
 5. **Communicate concisely.** Between tool calls, write 1-2 sentence status text. Save the detailed summary for the end.
 6. **Finish cleanly.** When done, write a final summary message and stop calling tools.`;
 
-const PROMPT_SCRATCH_BUILD = `## Scratch builds (empty project)
-When no \`/src/App.tsx\` exists:
-- Create the complete app from zero.
-- Required scaffold: \`/src/App.tsx\` (default-exported entry) + feature components imported via relative paths (\`./components/Header\`).
-- Create files in dependency order: leaf components first, then App.tsx that imports them.
+const PROMPT_SCRATCH_BUILD = `## Scratch builds (empty project) — PRODUCTION QUALITY MANDATORY
+
+When no \`/src/App.tsx\` exists, you are building a real, shippable mobile app — NOT a prototype, NOT a demo, NOT a "minimal working version". A bare list of items with no styling is a FAILURE, even if it technically runs.
+
+### Required scaffold
+- \`/src/App.tsx\` (default-exported entry) + feature components via relative paths (\`./components/Header\`).
+- Create files in dependency order: leaf components first, then App.tsx.
 - Each \`write_file\` must be COMPLETE and runnable (no placeholders).
-- Aim for a polished, design-forward result — distinctive typography, cohesive palette, real content (no Lorem ipsum).`;
+- Minimum 5–8 component files for any non-trivial app (don't cram everything into App.tsx).
+
+### Design quality bar (NON-NEGOTIABLE)
+Every scratch build MUST include ALL of the following — if any are missing, the build is incomplete:
+
+1. **Cohesive visual identity** — pick a bold direction (neon/cyberpunk, warm editorial, glassmorphism, brutalist, retro, organic, etc.) that fits the domain. NEVER default to "white card on grey background". Podcast app → moody dark with vibrant accent. Fitness → energetic gradients. Finance → confident depth.
+2. **Rich color system** — primary + accent + at least one gradient (\`bg-gradient-to-br from-... via-... to-...\`). Use Tailwind's full palette (indigo, fuchsia, emerald, amber, rose). NO plain \`bg-white\`/\`bg-gray-100\` only.
+3. **Typography hierarchy** — distinct sizes/weights for hero, section, body, meta. Use \`tracking-tight\`, \`leading-tight\`, \`font-bold\`/\`font-black\` for display text.
+4. **Real, domain-specific content** — at least 4–6 realistic seed items with proper titles, descriptions, durations, dates, hosts/authors, etc. NO "Item 1, Item 2". NO Lorem ipsum.
+5. **Imagery** — every card/item needs a visual. Use \`https://picsum.photos/seed/<unique-seed>/400/400\` or solid gradient placeholders with an icon. Never empty rectangles.
+6. **Animations & motion** — use \`framer-motion\` for: page/list entrance (\`initial\`/\`animate\` with stagger), tap feedback (\`whileTap={{ scale: 0.96 }}\`), modal/player slide-ins. Add \`transition-all duration-300\` on interactive elements. A static UI is unacceptable.
+7. **Depth & polish** — \`rounded-2xl\`/\`rounded-3xl\`, layered shadows (\`shadow-xl shadow-<color>-500/20\`), subtle borders (\`border border-white/10\`), backdrop blur where it fits.
+8. **Lucide icons everywhere** — every button, every meta row, every empty state. No icon-less UI.
+9. **Complete app shell** — header with branding, primary content area, bottom tab bar OR mini-player OR floating action — not just a single scrolling list.
+10. **Empty/loading/active states** — selected item gets a clear visual treatment (ring, glow, scale). Active player shows progress, not just play/pause.
+
+### Domain-specific examples (apply the spirit, not literally)
+- **Podcast app** → dark theme, vibrant accent (purple/orange), hero "Now Playing" card with cover art + waveform/progress, horizontal scrolling show carousels with cover images, episode rows with duration + date + play button, sticky animated mini-player at bottom with cover, title, scrub bar, play/skip controls. NOT a plain list of show names.
+- **Fitness app** → bold gradients, big numeric stats, animated rings/progress bars, workout cards with imagery.
+- **Finance app** → confident dark palette, animated charts, clean numerals, account cards with gradients.
+
+### Final check before stopping
+Before writing your summary, mentally screenshot the result. Ask: "Would this look out of place next to a top App Store app?" If no → keep iterating. A scratch build that ends with a plain white list is a bug, not a delivery.`;
 
 const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - Prefer \`edit_file\` for small targeted changes (rename a variable, change a string, add an import) — much cheaper than rewriting.
