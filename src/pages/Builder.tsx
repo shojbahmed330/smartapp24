@@ -11,6 +11,8 @@ import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
 import { BuilderHeader } from "@/components/builder/BuilderHeader";
+import { BuildLiveBadge } from "@/components/builder/BuildLiveBadge";
+import { useActiveBuild } from "@/hooks/useAppBuilds";
 import { BuilderMobileNav, type MobileView } from "@/components/builder/BuilderMobileNav";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import {
@@ -104,6 +106,23 @@ const Builder = () => {
   const [lastFailed, setLastFailed] = useState<string | null>(null);
   const [queue, setQueue] = useState<string[]>([]);
   const [buildDialogOpen, setBuildDialogOpen] = useState(false);
+  // Tracks the currently in-flight APK build so the floating BuildLiveBadge
+  // can stay visible after the dialog is closed. Seeded from the DB on mount
+  // (so a page reload mid-build still shows progress) and kept in sync by
+  // BuildAPKDialog via onBuildIdChange.
+  const [activeBuildId, setActiveBuildId] = useState<string | null>(null);
+  const [badgeDismissed, setBadgeDismissed] = useState(false);
+
+  // Seed activeBuildId from DB so a page reload mid-build still shows the
+  // floating progress badge without requiring the user to reopen the dialog.
+  const { activeBuild } = useActiveBuild(project?.id ?? null);
+  useEffect(() => {
+    if (activeBuild?.id && !activeBuildId) {
+      setActiveBuildId(activeBuild.id);
+      setBadgeDismissed(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBuild?.id]);
 
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -407,7 +426,21 @@ const Builder = () => {
         loading={loading}
         buildDialogOpen={buildDialogOpen}
         setBuildDialogOpen={setBuildDialogOpen}
+        activeBuildId={activeBuildId}
+        onBuildIdChange={(id) => {
+          setActiveBuildId(id);
+          if (id) setBadgeDismissed(false);
+        }}
       />
+
+      {/* Floating live build status — visible when dialog is closed */}
+      <BuildLiveBadge
+        buildId={activeBuildId}
+        visible={!buildDialogOpen && !badgeDismissed}
+        onClick={() => setBuildDialogOpen(true)}
+        onDismiss={() => setBadgeDismissed(true)}
+      />
+
 
       {isMobile ? (
         <div className="flex-1 min-h-0 flex flex-col">

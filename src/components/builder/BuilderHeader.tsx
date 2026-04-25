@@ -20,6 +20,11 @@ type Props = {
   loading: boolean;
   buildDialogOpen: boolean;
   setBuildDialogOpen: (open: boolean) => void;
+  // Optional: when present, the BuildAPKDialog re-binds to this build instead
+  // of resetting on close. Lets the floating BuildLiveBadge reopen the dialog
+  // for an in-flight build.
+  activeBuildId?: string | null;
+  onBuildIdChange?: (id: string | null) => void;
 };
 
 export const BuilderHeader = ({
@@ -29,6 +34,8 @@ export const BuilderHeader = ({
   loading,
   buildDialogOpen,
   setBuildDialogOpen,
+  activeBuildId,
+  onBuildIdChange,
 }: Props) => {
   return (
     <header
@@ -166,7 +173,13 @@ export const BuilderHeader = ({
           <span className="hidden md:inline text-xs ml-1.5">Publish</span>
         </Button>
         <UserMenu variant="compact" />
-        <BuildAPKDialog open={buildDialogOpen} onOpenChange={setBuildDialogOpen} projectId={project.id} />
+        <BuildAPKDialog
+          open={buildDialogOpen}
+          onOpenChange={setBuildDialogOpen}
+          projectId={project.id}
+          initialBuildId={activeBuildId ?? null}
+          onBuildIdChange={onBuildIdChange}
+        />
       </div>
     </header>
   );

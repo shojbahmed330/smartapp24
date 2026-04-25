@@ -72,6 +72,45 @@ export function useBuildLive(buildId: string | null) {
   return { build, steps };
 }
 
+// Active (in-flight) build for a project — picks the latest non-terminal one.
+// Used by the floating live-build badge so users see progress even after
+// closing the build dialog.
+const ACTIVE_STATUSES: AppBuild["status"][] = ["queued", "preparing", "building", "uploading"];
+
+export function useActiveBuild(projectId: string | null) {
+  const [activeBuild, setActiveBuild] = useState<AppBuild | null>(null);
+
+  const refresh = async () => {
+    if (!projectId) { setActiveBuild(null); return; }
+    const { data } = await supabase
+      .from("app_builds")
+      .select("*")
+      .eq("project_id", projectId)
+      .in("status", ACTIVE_STATUSES)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    setActiveBuild((data as AppBuild) ?? null);
+  };
+
+  useEffect(() => {
+    refresh();
+    if (!projectId) return;
+    const ch = supabase
+      .channel(`active-build:${projectId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
+        () => refresh(),
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
+
+  return { activeBuild, refresh };
+}
+
 // List recent builds for a project
 export function useProjectBuilds(projectId: string | null) {
   const [builds, setBuilds] = useState<AppBuild[]>([]);
