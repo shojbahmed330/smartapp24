@@ -152,6 +152,13 @@ export function useBuilderAgent(deps: Deps) {
       agentHistoryRef.current = [];
       setAgentSteps([]);
       setAgentIteration(0);
+      // Phase 2 — only the user's first turn counts as a scratch build. Project
+      // is "empty" if it had no files at the moment they hit send. Polish loop
+      // does NOT trigger for follow-up edit prompts.
+      const fileCountAtStart = (latestProject.files?.length ?? 0);
+      wasScratchBuildRef.current = fileCountAtStart === 0;
+      polishIterationsRef.current = 0;
+      originalDescriptionRef.current = text;
       try {
         const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
