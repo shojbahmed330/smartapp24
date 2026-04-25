@@ -2104,6 +2104,7 @@ serve(async (req) => {
         filesChanged: [],
         memoryDirty: false,
         readCache: new Map(),
+        matchedDomainId: null,
       };
 
       // Tracks how many times we've auto-injected a "fix these errors" prompt
