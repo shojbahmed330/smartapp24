@@ -156,7 +156,22 @@ async function callClaude(
       model: MODEL,
       temperature: 0.1,
       max_tokens: 4000,
-      messages,
+      // Anthropic prompt caching via OpenRouter: wrap the system message
+      // content in a block array with cache_control. The system prompt
+      // (SYSTEM_PROMPT_FULL ~500 tokens) is identical across every heal
+      // call within a 5-min window, so cached reads cost ~10% of normal
+      // input tokens. Other messages stay as plain strings (they vary).
+      messages: messages.map((m, i) => {
+        if (i === 0 && m.role === "system" && typeof m.content === "string" && m.content.length > 200) {
+          return {
+            role: "system",
+            content: [
+              { type: "text", text: m.content, cache_control: { type: "ephemeral" } },
+            ],
+          };
+        }
+        return m;
+      }),
     }),
   });
   if (!resp.ok) {
