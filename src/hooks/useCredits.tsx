@@ -32,7 +32,7 @@ export const useCredits = () => {
   useEffect(() => {
     if (!user) return;
     const channel = supabase
-      .channel(`credits-${user.id}`)
+      .channel(`credits-${user.id}-${Math.random().toString(36).slice(2)}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "user_credits", filter: `user_id=eq.${user.id}` },
@@ -40,6 +40,7 @@ export const useCredits = () => {
       )
       .subscribe();
     return () => {
+      channel.unsubscribe();
       supabase.removeChannel(channel);
     };
   }, [user, refresh]);

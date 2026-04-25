@@ -37,9 +37,8 @@ export const useNotifications = () => {
   useEffect(() => {
     refresh();
     if (!user) return;
-    // realtime subscription
     const ch = supabase
-      .channel(`notif-${user.id}`)
+      .channel(`notif-${user.id}-${Math.random().toString(36).slice(2)}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
@@ -47,6 +46,7 @@ export const useNotifications = () => {
       )
       .subscribe();
     return () => {
+      ch.unsubscribe();
       supabase.removeChannel(ch);
     };
   }, [user, refresh]);
