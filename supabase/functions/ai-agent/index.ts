@@ -1924,6 +1924,22 @@ serve(async (req) => {
           `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly}`,
         );
 
+        // ── Priority 3: Context block lifecycle ─────────────────────────
+        // The big context block (file tree + memory + error history) was
+        // injected into the first user message of this turn. It can be
+        // 2-5k tokens and gets re-sent on every iteration. After the model
+        // has had a few iterations to absorb it, we replace that first user
+        // message with a slim stub and append a fresh DELTA refresh listing
+        // only what changed (new files written, new auto-heal issues seen).
+        // This keeps the model oriented without paying the full block cost
+        // on every middle iteration.
+        const isFreshTurn = resumedHistory.length === 0;
+        const firstUserIdx = conversation.length - 1; // last entry pushed
+        const originalFirstUser = isFreshTurn ? conversation[firstUserIdx] : null;
+        let contextStripped = false;
+        let lastRefreshedFileCount = 0;
+        const REFRESH_EVERY = 3;
+
         for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
           send({ type: "iteration", n: iter + 1 });
 
@@ -1944,6 +1960,44 @@ serve(async (req) => {
               finalLikely,
             }),
           };
+
+          // Priority 3: At iter==REFRESH_EVERY, strip the original context
+          // block from the first user message (model has seen it 3 times,
+          // it's in attention now). At every multiple of REFRESH_EVERY
+          // thereafter, append a small delta refresh if anything changed.
+          if (
+            isFreshTurn &&
+            originalFirstUser &&
+            iter > 0 &&
+            iter % REFRESH_EVERY === 0
+          ) {
+            if (!contextStripped) {
+              conversation[firstUserIdx] = {
+                role: "user",
+                content:
+                  `[Context block (file tree + memory + error history) shown earlier in this turn — trimmed to save tokens. The original request follows.]\n\n${userMessage}`,
+              };
+              contextStripped = true;
+              console.log(`[ai-agent] iter ${iter}: stripped context block from first user message`);
+            }
+            // Build a delta of files changed since last refresh.
+            const newChanges = ctx.filesChanged.slice(lastRefreshedFileCount);
+            if (newChanges.length > 0) {
+              const lines = newChanges
+                .slice(0, 30)
+                .map((c) => `  • ${c.action}: ${c.path}`);
+              const more = newChanges.length > 30 ? `\n  … +${newChanges.length - 30} more` : "";
+              conversation.push({
+                role: "user",
+                content:
+                  `[Context refresh — files changed since the last refresh (${newChanges.length} total):\n${lines.join("\n")}${more}]`,
+              });
+              lastRefreshedFileCount = ctx.filesChanged.length;
+              console.log(`[ai-agent] iter ${iter}: injected delta refresh (${newChanges.length} file changes)`);
+            }
+          }
+
+
 
           // Stream this iteration so token-level deltas reach the UI as the
           // model thinks. We still aggregate the full message at the end so
