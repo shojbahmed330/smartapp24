@@ -27,7 +27,11 @@ import {
   DOMAINS,
   type DomainTemplate,
 } from "./domains.ts";
-import { renderDomainSnippets } from "./snippets.ts";
+import {
+  renderDomainSnippetIndex,
+  getSnippetByName,
+  listSnippetNamesForDomain,
+} from "./snippets.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -504,6 +508,25 @@ const TOOLS = [
           verify_jwt: { type: "boolean", description: "Require Supabase JWT to invoke (default true). Set false for public webhooks." },
         },
         required: ["name", "code"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_snippet",
+      description:
+        "Fetch the FULL TSX code of one premium reference snippet by exact name. The iter-0 system prompt only lists snippet names + why (to save tokens) — call this when you're ready to adapt a specific snippet into a component. Returns code + required imports (framer-motion, lucide icons). Adapt: rename, swap palette, wire to real props. Never copy verbatim.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            description: "Exact snippet name from the references list (e.g. 'Sticky mini-player with scrub bar')",
+          },
+        },
+        required: ["name"],
         additionalProperties: false,
       },
     },
@@ -1021,6 +1044,9 @@ interface ToolContext {
   // Prevents infinite read-loop bugs where the model keeps re-reading the same file.
   // Caches both success AND not-found/error results so bad paths don't cause DB spam.
   readCache: Map<string, { result: any; reads: number }>;
+  // Matched domain id from the iter-0 keyword classifier (used by get_snippet
+  // to suggest valid snippet names when the model passes an unknown one).
+  matchedDomainId: string | null;
 }
 
 async function execTool(
@@ -1321,6 +1347,34 @@ async function execTool(
         };
       }
 
+      case "get_snippet": {
+        if (typeof args.name !== "string" || !args.name.trim()) {
+          return { result: { error: "name (string) required" } };
+        }
+        const snip = getSnippetByName(args.name);
+        if (!snip) {
+          // Suggest valid names from the matched domain (if any) for guidance.
+          const suggestions = ctx.matchedDomainId
+            ? listSnippetNamesForDomain(ctx.matchedDomainId)
+            : [];
+          return {
+            result: {
+              error: `Snippet "${args.name}" not found.`,
+              available: suggestions,
+            },
+          };
+        }
+        return {
+          result: {
+            name: snip.name,
+            why: snip.why,
+            uses: snip.uses ?? [],
+            code: snip.code,
+            note:
+              "Adapt — don't copy verbatim. Rename identifiers, swap colors to your palette, wire to real props from your data layer.",
+          },
+        };
+      }
 
       case "edit_file": {
         if (
@@ -1603,6 +1657,7 @@ const TOOL_CATEGORY: Record<string, string> = {
   deploy_edge_function: "backend",
   add_dependency: "deps",
   delete_file: "destructive",
+  get_snippet: "snippet",
 };
 
 type Intent = {
@@ -1699,7 +1754,7 @@ function trimResumedHistory(history: any[]): any[] {
 function selectTools(
   intent: Intent,
   iter: number,
-  ctx: { filesChanged: { path: string; action: string }[] },
+  ctx: { filesChanged: { path: string; action: string }[]; matchedDomainId?: string | null },
   forced: Set<string>,
 ): typeof TOOLS {
   const allow = new Set<string>(["core"]);
@@ -1722,6 +1777,11 @@ function selectTools(
 
   // ask_user only when request is genuinely ambiguous.
   if (intent.ambiguous) allow.add("interactive");
+
+  // Snippet lazy-loading: only useful when the iter-0 system prompt actually
+  // listed snippet names (i.e. domain matched). Without that index, the
+  // model has nothing to look up.
+  if (ctx.matchedDomainId) allow.add("snippet");
 
   // Escalation: if a previous iteration the model tried to call a tool we
   // didn't expose, the loop adds that category to `forced` so the next call
@@ -2050,6 +2110,7 @@ serve(async (req) => {
         filesChanged: [],
         memoryDirty: false,
         readCache: new Map(),
+        matchedDomainId: null,
       };
 
       // Tracks how many times we've auto-injected a "fix these errors" prompt
@@ -2277,7 +2338,8 @@ serve(async (req) => {
               },
             );
           }
-          domainHint = renderDomainHint(chosen) + renderDomainSnippets(chosen.id);
+          domainHint = renderDomainHint(chosen) + renderDomainSnippetIndex(chosen.id);
+          ctx.matchedDomainId = chosen.id;
           console.log(
             `[ai-agent] domain matched: ${chosen.id} (kw_conf=${kw.confidence.toFixed(2)}, ambiguous=${kw.ambiguous})`,
           );
