@@ -1657,6 +1657,7 @@ const TOOL_CATEGORY: Record<string, string> = {
   deploy_edge_function: "backend",
   add_dependency: "deps",
   delete_file: "destructive",
+  get_snippet: "snippet",
 };
 
 type Intent = {
