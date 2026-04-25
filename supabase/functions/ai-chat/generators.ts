@@ -295,10 +295,11 @@ export async function writeDiffPatch(
   const lines = existing.split("\n");
   const numbered = lines.map((ln, i) => `${String(i + 1).padStart(4)} | ${ln}`).join("\n");
 
+  const dbDeepBlock = needsDatabaseDeep({ userMessage: deps.userMessage, supabaseCtx: deps.supabaseCtx, filePath: path }) ? `\n${DATABASE_DEEP}` : "";
   const sys = `You are a senior mobile-app engineer making a SURGICAL edit to an existing file. Do NOT rewrite the whole file. Return only the smallest set of line-range patches needed.
 
 ${MOBILE_RULES}
-${DATABASE_RULES}
+${DATABASE_CORE}${dbDeepBlock}
 ${needsDashboardRules(deps.userMessage) ? DASHBOARD_RULES : ""}
 ${deps.supabaseCtx}
 
