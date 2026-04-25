@@ -335,7 +335,12 @@ const Builder = () => {
     opts: { serverPrompt?: string; displayText?: string } = {},
   ) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
-    if (!latestProject) return;
+    if (!latestProject) {
+      // Project not ready yet — keep the user's text so they don't have to retype,
+      // and let them know it'll go through once loading completes.
+      toast.info("Workspace still loading — try again in a moment.");
+      return;
+    }
     if (!text.startsWith("The live preview crashed")) resetHeal();
 
     if (!network.online) {
