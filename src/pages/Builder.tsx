@@ -206,10 +206,11 @@ const Builder = () => {
     // Ensure the ref is synced with the latest project before handleSend reads it.
     if (projectRef.current?.id !== project.id) return;
     autoPromptFiredRef.current = true;
-    // Fire the build first, THEN clear the navigation state — otherwise the
-    // re-render from navigate() can race with handleSend's project snapshot
-    // and the very first send silently no-ops.
-    handleSend(prompt).finally(() => {
+    // Fire the agent run first, THEN clear the navigation state — otherwise
+    // the re-render from navigate() can race with the project snapshot and
+    // the very first send silently no-ops. Build mode is retired; landing-page
+    // prompts now go through the Agent loop just like in-builder sends.
+    Promise.resolve(agent.handleAgent(prompt)).finally(() => {
       navigate(location.pathname, { replace: true, state: null });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
