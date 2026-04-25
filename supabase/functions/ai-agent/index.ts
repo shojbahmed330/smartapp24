@@ -976,8 +976,46 @@ serve(async (req) => {
             break;
           }
 
-          // Loop continues: next iteration will send the updated conversation
-          // (with tool results) back to the LLM.
+          // ── Auto-verify written files (silent self-heal) ───────────────
+          const writtenThisTurn = prepared
+            .filter((p) => p.fnName === "write_file")
+            .map((p) => p.args?.path)
+            .filter((x): x is string => typeof x === "string");
+
+          if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+            const v = await validateProject(ctx, writtenThisTurn);
+            if (!v.ok) {
+              autoHealAttempts++;
+              const issueText = v.issues
+                .slice(0, 12)
+                .map((i) => `• ${i.path}: ${i.problem}`)
+                .join("\n");
+              send({
+                type: "auto_verify",
+                ok: false,
+                checked: v.checked,
+                issue_count: v.issues.length,
+                attempt: autoHealAttempts,
+              });
+              conversation.push({
+                role: "user",
+                content:
+                  `[Auto-verify failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
+                  `${v.issues.length} issue(s) in files you just wrote:\n\n${issueText}\n\n` +
+                  `Read the affected file(s) if needed, then fix all issues with write_file. ` +
+                  `Do NOT write a final summary until validation passes.]`,
+              });
+              continue;
+            } else {
+              send({
+                type: "auto_verify",
+                ok: true,
+                checked: v.checked,
+                issue_count: 0,
+              });
+            }
+          }
+
           if (iter === MAX_LOOP_ITERATIONS - 1) {
             send({
               type: "error",
