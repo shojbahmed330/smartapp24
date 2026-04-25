@@ -864,6 +864,187 @@ function validateFile(
   return issues;
 }
 
+async function validateProject(
+  ctx: ToolContext,
+  filterPaths?: string[],
+): Promise<{ ok: boolean; issues: ValidationIssue[]; checked: number }> {
+  const { data, error } = await ctx.supabase
+    .from("project_files")
+    .select("path, content")
+    .eq("project_id", ctx.projectId);
+  if (error) return { ok: false, issues: [{ path: "*", problem: error.message, severity: "error" }], checked: 0 };
+
+  const rows = (data ?? []) as { path: string; content: string }[];
+  const allPaths = new Set(rows.map((r) => normalizePath(r.path)));
+  // Index for cross-file export resolution.
+  const contentByPath = new Map(rows.map((r) => [normalizePath(r.path), r.content]));
+  const filterSet = filterPaths
+    ? new Set(filterPaths.map((p) => normalizePath(p)))
+    : null;
+
+  const issues: ValidationIssue[] = [];
+  let checked = 0;
+  for (const row of rows) {
+    const norm = normalizePath(row.path);
+    if (filterSet && !filterSet.has(norm)) continue;
+    checked++;
+    issues.push(...validateFile(row.path, row.content, allPaths, contentByPath));
+  }
+  // Errors first, warns last — agent always sees the must-fix items at top.
+  issues.sort((a, b) => {
+    const sa = a.severity === "warn" ? 1 : 0;
+    const sb = b.severity === "warn" ? 1 : 0;
+    return sa - sb;
+  });
+  return { ok: issues.filter((i) => i.severity !== "warn").length === 0, issues, checked };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TOOL EXECUTORS — server-side handlers for each tool
+// ═══════════════════════════════════════════════════════════════════════════
+
+interface ToolContext {
+  supabase: ReturnType<typeof createClient>;
+  userId: string;
+  projectId: string;
+  pendingAsk: { id: string; question: string; options: string[]; allow_other: boolean } | null;
+  filesChanged: { path: string; action: "created" | "updated" }[];
+  memoryDirty: boolean;
+}
+
+async function execTool(
+  name: string,
+  args: any,
+  ctx: ToolContext,
+  callId: string,
+): Promise<{ result: any; askUser?: boolean }> {
+  try {
+    switch (name) {
+      case "read_file": {
+        if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("content")
+          .eq("project_id", ctx.projectId)
+          .eq("path", args.path)
+          .maybeSingle();
+        if (error) return { result: { error: error.message } };
+        if (!data) return { result: { error: `File not found: ${args.path}` } };
+        return { result: { path: args.path, content: data.content } };
+      }
+
+      case "write_file": {
+        if (typeof args.path !== "string" || typeof args.content !== "string") {
+          return { result: { error: "path and content must be strings" } };
+        }
+        const { data: existing } = await ctx.supabase
+          .from("project_files")
+          .select("id")
+          .eq("project_id", ctx.projectId)
+          .eq("path", args.path)
+          .maybeSingle();
+        const action = existing ? "updated" : "created";
+        const { error } = await ctx.supabase.from("project_files").upsert(
+          {
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path: args.path,
+            content: args.content,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "project_id,path" },
+        );
+        if (error) return { result: { error: error.message } };
+        ctx.filesChanged.push({ path: args.path, action });
+        return {
+          result: { success: true, path: args.path, action, bytes: args.content.length },
+        };
+      }
+
+      case "list_files": {
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path")
+          .eq("project_id", ctx.projectId)
+          .order("path");
+        if (error) return { result: { error: error.message } };
+        return { result: { files: (data ?? []).map((r: any) => r.path) } };
+      }
+
+      case "search_files": {
+        if (typeof args.query !== "string" || args.query.length === 0) {
+          return { result: { error: "query must be a non-empty string" } };
+        }
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path, content")
+          .eq("project_id", ctx.projectId);
+        if (error) return { result: { error: error.message } };
+        const matches: { path: string; line: number; preview: string }[] = [];
+        for (const row of data ?? []) {
+          const lines = (row.content as string).split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            if (lines[i].includes(args.query)) {
+              matches.push({
+                path: row.path,
+                line: i + 1,
+                preview: lines[i].trim().slice(0, 200),
+              });
+              if (matches.length >= 50) break;
+            }
+          }
+          if (matches.length >= 50) break;
+        }
+        return { result: { query: args.query, matches } };
+      }
+
+      case "grep_files": {
+        if (typeof args.pattern !== "string" || args.pattern.length === 0) {
+          return { result: { error: "pattern required" } };
+        }
+        let re: RegExp;
+        try {
+          re = new RegExp(args.pattern, args.flags || "g");
+        } catch (e: any) {
+          return { result: { error: `invalid regex: ${e?.message}` } };
+        }
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path, content")
+          .eq("project_id", ctx.projectId);
+        if (error) return { result: { error: error.message } };
+        const filter = typeof args.path_filter === "string" ? args.path_filter : "";
+        const matches: { path: string; line: number; preview: string }[] = [];
+        for (const row of data ?? []) {
+          if (filter && !(row.path as string).includes(filter)) continue;
+          const lines = (row.content as string).split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            re.lastIndex = 0;
+            if (re.test(lines[i])) {
+              matches.push({
+                path: row.path as string,
+                line: i + 1,
+                preview: lines[i].trim().slice(0, 200),
+              });
+              if (matches.length >= 60) break;
+            }
+          }
+          if (matches.length >= 60) break;
+        }
+        return { result: { pattern: args.pattern, matches } };
+      }
+
+      case "read_memory": {
+        if (typeof args.key !== "string") return { result: { error: "key required" } };
+        const { data } = await ctx.supabase
+          .from("project_memory")
+          .select("content")
+          .eq("project_id", ctx.projectId)
+          .eq("category", `agent:${args.key}`)
+          .eq("source", "agent")
+          .maybeSingle();
+        return { result: { key: args.key, value: data?.content ?? null } };
+      }
 
       case "ask_user": {
         if (typeof args.question !== "string" || !Array.isArray(args.options)) {
