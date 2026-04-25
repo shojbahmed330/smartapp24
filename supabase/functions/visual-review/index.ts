@@ -1,13 +1,17 @@
-// Visual feedback loop: client captures Sandpack iframe (html2canvas-style),
-// posts the PNG data URL + the current file list. We send to Gemini vision
-// to detect UI issues a static parser can't see — overlapping text, off-screen
-// content, missing CTAs, broken layouts.
+// Visual feedback loop with SCORING (Phase 2 of the design framework).
 //
-// Returns: { issues: [{ severity, message, suggestion }], summary }
+// Two modes:
+//   1. Legacy advisory: returns { issues, summary } — used by manual review.
+//   2. Scoring mode (mode: "score"): also returns a 0-50 rubric score across
+//      5 categories + a `polishPrompt` the client can feed back into the
+//      ai-agent to auto-fix the worst offenders. Used by the auto-polish loop.
 //
-// This is fire-and-forget from the builder UI's perspective: response is
-// purely advisory. The user can click "auto-fix" to feed issues back into
-// the next agent loop as targeted guidance.
+// Rubric (each 0-10):
+//   - hierarchy:   typography scale, spacing, visual focus
+//   - color:       palette cohesion, contrast, vibe match
+//   - layout:      grids, alignment, breathing room, no broken edges
+//   - polish:      shadows, gradients, icons, motion-readiness, no plain divs
+//   - completeness: hero/CTA present, navigation clear, content not bare list
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
@@ -18,15 +22,19 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const VISION_MODEL = "google/gemini-2.5-flash"; // strong multimodal vision via OpenRouter
+const VISION_MODEL = "google/gemini-2.5-flash";
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 
+type Mode = "advisory" | "score";
+
 interface VisualReviewBody {
-  screenshot: string;          // data URL: data:image/png;base64,...
+  screenshot: string;
   viewportWidth?: number;
   viewportHeight?: number;
-  appDescription?: string;     // optional: what the user asked for
-  filePaths?: string[];        // optional: just paths, for reference
+  appDescription?: string;
+  filePaths?: string[];
+  mode?: Mode;          // default "advisory" for back-compat
+  domainHint?: string;  // e.g. "podcast", "ecommerce" — sharpens the rubric
 }
 
 serve(async (req) => {
@@ -45,34 +53,19 @@ serve(async (req) => {
       return json({ error: "screenshot must be a data:image/...;base64 URL" }, 400);
     }
 
+    const mode: Mode = body.mode === "score" ? "score" : "advisory";
     const w = body.viewportWidth ?? 390;
     const h = body.viewportHeight ?? 844;
     const desc = body.appDescription?.trim() || "(no description provided)";
-    // Note: filePaths intentionally NOT forwarded to the vision model — it
-    // doesn't read code, only the screenshot, so file paths are pure bloat
-    // (~100 tokens/call). Kept in the request body for backward compat.
+    const domain = body.domainHint?.trim() || "";
 
-    const systemPrompt = `You are a senior mobile-app design reviewer. You will be shown a screenshot of an in-progress preview at viewport ${w}×${h}.
-Identify SPECIFIC, ACTIONABLE visual issues a code-only validator cannot see:
-- Text overlapping other text or images
-- Content extending off-screen / cut off (right/bottom edge)
-- Missing or invisible CTAs (no obvious primary button)
-- Broken alignment, weirdly large/small text, illegible contrast
-- Empty white blocks where content should be
-- Multiple tab bars, duplicated headers, broken layout grids
-- Content that clearly contradicts the app's purpose (e.g. ride-hailing app showing recipes)
+    const systemPrompt = mode === "score"
+      ? scoringSystemPrompt(w, h, domain)
+      : advisorySystemPrompt(w, h);
 
-DO NOT report:
-- Pure code/architecture concerns
-- Generic style suggestions ("could be more colorful")
-- Anything you cannot clearly see in the screenshot
-
-For EACH issue return: severity (error|warn), message (what's wrong, where), suggestion (one specific fix).
-Output ONLY a JSON object: { "summary": "...", "issues": [...] }. No markdown fences.`;
-
-    const userText = `App description: ${desc}
-
-Review the screenshot and report concrete visual problems. If the app looks fine, return { "summary": "Looks good — no visual issues detected.", "issues": [] }.`;
+    const userText = mode === "score"
+      ? `App description: ${desc}\n${domain ? `Detected domain: ${domain}\n` : ""}\nScore the screenshot honestly. Most AI-generated first drafts score 20-30. Be a strict reviewer — only score 40+ if it would convincingly pass for a published app on the App Store.`
+      : `App description: ${desc}\n\nReview the screenshot and report concrete visual problems. If the app looks fine, return { "summary": "Looks good — no visual issues detected.", "issues": [] }.`;
 
     const resp = await fetch(GATEWAY, {
       method: "POST",
@@ -99,12 +92,8 @@ Review the screenshot and report concrete visual problems. If the app looks fine
       }),
     });
 
-    if (resp.status === 429) {
-      return json({ error: "Rate limit reached on OpenRouter." }, 429);
-    }
-    if (resp.status === 402) {
-      return json({ error: "OpenRouter credits exhausted." }, 402);
-    }
+    if (resp.status === 429) return json({ error: "Rate limit reached on OpenRouter." }, 429);
+    if (resp.status === 402) return json({ error: "OpenRouter credits exhausted." }, 402);
     if (!resp.ok) {
       const t = await resp.text();
       console.error("vision gateway error", resp.status, t);
@@ -118,23 +107,38 @@ Review the screenshot and report concrete visual problems. If the app looks fine
     try {
       parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
     } catch {
-      // Sometimes models wrap in fences despite response_format
       const cleaned = String(raw).replace(/```json|```/g, "").trim();
-      try { parsed = JSON.parse(cleaned); } catch { parsed = { summary: String(raw).slice(0, 400), issues: [] }; }
+      try { parsed = JSON.parse(cleaned); } catch { parsed = {}; }
     }
 
-    const issues = Array.isArray(parsed.issues) ? parsed.issues : [];
-    const normalized = issues
-      .map((i: any) => ({
-        severity: i.severity === "error" ? "error" : "warn",
-        message: String(i.message ?? "").trim(),
-        suggestion: String(i.suggestion ?? "").trim(),
-      }))
-      .filter((i: any) => i.message.length > 0);
+    if (mode === "score") {
+      const scores = {
+        hierarchy: clamp(parsed.scores?.hierarchy),
+        color: clamp(parsed.scores?.color),
+        layout: clamp(parsed.scores?.layout),
+        polish: clamp(parsed.scores?.polish),
+        completeness: clamp(parsed.scores?.completeness),
+      };
+      const total = scores.hierarchy + scores.color + scores.layout + scores.polish + scores.completeness;
+      const issues = normalizeIssues(parsed.issues);
+      const polishPrompt = buildPolishPrompt(total, scores, issues, domain);
+      return json({
+        mode: "score",
+        scores,
+        total,
+        max: 50,
+        passed: total >= 35,
+        summary: String(parsed.summary ?? "").trim() || "Scored.",
+        issues,
+        polishPrompt,
+        model: VISION_MODEL,
+      });
+    }
 
+    // Advisory mode (legacy)
     return json({
       summary: String(parsed.summary ?? "").trim() || "Review complete.",
-      issues: normalized,
+      issues: normalizeIssues(parsed.issues),
       model: VISION_MODEL,
     });
   } catch (e) {
@@ -142,6 +146,105 @@ Review the screenshot and report concrete visual problems. If the app looks fine
     return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
   }
 });
+
+function advisorySystemPrompt(w: number, h: number) {
+  return `You are a senior mobile-app design reviewer. You will be shown a screenshot of an in-progress preview at viewport ${w}×${h}.
+Identify SPECIFIC, ACTIONABLE visual issues a code-only validator cannot see:
+- Text overlapping other text or images
+- Content extending off-screen / cut off (right/bottom edge)
+- Missing or invisible CTAs (no obvious primary button)
+- Broken alignment, weirdly large/small text, illegible contrast
+- Empty white blocks where content should be
+- Multiple tab bars, duplicated headers, broken layout grids
+- Content that clearly contradicts the app's purpose
+
+DO NOT report:
+- Pure code/architecture concerns
+- Generic style suggestions ("could be more colorful")
+- Anything you cannot clearly see in the screenshot
+
+For EACH issue return: severity (error|warn), message (what's wrong, where), suggestion (one specific fix).
+Output ONLY a JSON object: { "summary": "...", "issues": [...] }. No markdown fences.`;
+}
+
+function scoringSystemPrompt(w: number, h: number, domain: string) {
+  const domainLine = domain
+    ? `\nDOMAIN CONTEXT: This app is in the "${domain}" category. Score "completeness" against the patterns expected for that domain (e.g. podcast → mini-player + show carousels; banking → balance card + transactions; ecommerce → product grid + cart).`
+    : "";
+  return `You are a STRICT senior product designer reviewing a screenshot of a generated app at ${w}×${h}.
+
+Score the screenshot on FIVE categories, each 0-10, using this scale:
+  0-2  = broken / missing / placeholder text everywhere
+  3-4  = generic AI default (plain divs, no hierarchy, white-on-white)
+  5-6  = functional but unremarkable (basic styling, some spacing)
+  7-8  = polished, intentional design (real hierarchy, cohesive palette, signature elements)
+  9-10 = App-Store-quality, would not look out of place in a published app
+${domainLine}
+
+Categories:
+  hierarchy:    Typography scale, weight contrast, clear primary/secondary/tertiary, focal point
+  color:        Palette cohesion (≤4 main colors), contrast/legibility, vibe matches the app's purpose
+  layout:       Grid alignment, breathing room, no edge-cutoff, no overlapping elements
+  polish:       Shadows, gradients, real icons, refined buttons/cards — NOT plain bordered divs
+  completeness: Hero/feature card present, clear CTA, navigation visible, content is not just a bullet list of strings
+
+Then list up to 5 SPECIFIC issues (severity error|warn, message, suggestion) — concrete things to fix. If total is ≥40, issues can be empty.
+
+Output ONLY this JSON shape, no markdown fences:
+{
+  "scores": { "hierarchy": <0-10>, "color": <0-10>, "layout": <0-10>, "polish": <0-10>, "completeness": <0-10> },
+  "summary": "<one-sentence verdict>",
+  "issues": [{ "severity": "error|warn", "message": "...", "suggestion": "..." }]
+}`;
+}
+
+function clamp(n: any): number {
+  const v = typeof n === "number" ? n : parseInt(String(n ?? 0), 10);
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(10, Math.round(v)));
+}
+
+function normalizeIssues(raw: any) {
+  const arr = Array.isArray(raw) ? raw : [];
+  return arr
+    .map((i: any) => ({
+      severity: i.severity === "error" ? "error" : "warn",
+      message: String(i.message ?? "").trim(),
+      suggestion: String(i.suggestion ?? "").trim(),
+    }))
+    .filter((i: any) => i.message.length > 0);
+}
+
+function buildPolishPrompt(
+  total: number,
+  scores: Record<string, number>,
+  issues: { severity: string; message: string; suggestion: string }[],
+  domain: string,
+): string | null {
+  if (total >= 35) return null;
+
+  // Identify the 2 worst-scoring categories — focus the polish there.
+  const ranked = Object.entries(scores).sort((a, b) => a[1] - b[1]);
+  const weakest = ranked.slice(0, 2).map(([k, v]) => `${k} (${v}/10)`);
+
+  const issueLines = issues
+    .slice(0, 5)
+    .map((i, idx) => `${idx + 1}. ${i.message} → ${i.suggestion}`)
+    .join("\n");
+
+  return `[AUTO-POLISH PASS — visual review scored this build ${total}/50, below the 35 threshold.
+
+Weakest areas: ${weakest.join(", ")}.
+
+Concrete issues to fix:
+${issueLines || "(none specific — focus on the weakest categories above)"}
+
+Polish pass directives:
+- Do NOT rewrite the app from scratch. Edit the existing components.
+- Improve the weakest categories first. If polish is low, add real shadows / gradients / icons (lucide-react) to cards and buttons. If hierarchy is low, increase typography scale contrast (e.g. text-3xl headings, text-sm muted captions). If layout is low, add padding/gaps and fix alignment. If color is low, commit to a 3-color palette in index.css and use it consistently. If completeness is low, add the missing hero/CTA/navigation expected for ${domain || "this kind of app"}.
+- Touch only the components that need fixing. Use read_file before editing existing files.
+- After fixes, write a short summary noting what you polished.]`;
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {

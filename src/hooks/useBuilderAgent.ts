@@ -16,6 +16,13 @@ import {
 import { addMessage, createProject, loadProject, type Project } from "@/lib/store";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
 import { mergeProjectSnapshot } from "./useBuilderResume";
+import { scoreVisualReview, waitForPreviewReady } from "@/lib/visualReview";
+
+// Phase 2 — Visual Review Auto-loop config.
+// Runs ONLY after a scratch build (empty project at start) — not on edits.
+// Caps at 2 polish iterations to prevent runaway cost/loops.
+const POLISH_THRESHOLD = 35;          // 35/50 — anything below triggers a polish pass
+const MAX_POLISH_ITERATIONS = 2;
 
 type AgentQuestion = {
   id: string;
@@ -72,6 +79,14 @@ export function useBuilderAgent(deps: Deps) {
   const lastAgentAnswerRef = useRef<{ answer: string; question: AgentQuestion } | null>(null);
   const createProjectPromiseRef = useRef<Promise<Project> | null>(null);
 
+  // Phase 2 — auto-polish loop tracking.
+  // wasScratchBuildRef: was the project empty when the user kicked off this run?
+  // polishIterationsRef: how many polish passes have we already triggered for this run?
+  // originalDescriptionRef: the user's first prompt — sent to the visual reviewer for context.
+  const wasScratchBuildRef = useRef(false);
+  const polishIterationsRef = useRef(0);
+  const originalDescriptionRef = useRef("");
+
   // Sweep stale sessions once on mount.
   useEffect(() => {
     purgeExpiredAgentSessions();
@@ -103,7 +118,7 @@ export function useBuilderAgent(deps: Deps) {
     if (session.pendingQuestion) toast.info("Restored your pending agent question.");
   };
 
-  const handleAgent = async (text: string, isResumeAnswer = false) => {
+  const handleAgent = async (text: string, isResumeAnswer = false, isPolishPass = false) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
     if (!online) {
@@ -130,13 +145,30 @@ export function useBuilderAgent(deps: Deps) {
     let agentMessage = text;
     let resumedHistory: any[] = [];
 
-    if (!isResumeAnswer) {
+    if (isPolishPass) {
+      // Polish pass: same project, fresh agent run. We KEEP scratch-build +
+      // polish-iteration counters (already incremented by the caller).
+      // Don't persist the polish prompt as a user message — it's auto-generated
+      // and would clutter the chat. The score message is enough context.
+      agentPendingQuestionRef.current = "";
+      agentResumedHistoryRef.current = [];
+      agentHistoryRef.current = [];
+      setAgentSteps([]);
+      setAgentIteration(0);
+    } else if (!isResumeAnswer) {
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
       agentHistoryRef.current = [];
       setAgentSteps([]);
       setAgentIteration(0);
+      // Phase 2 — only the user's first turn counts as a scratch build. Project
+      // is "empty" if it had no files at the moment they hit send. Polish loop
+      // does NOT trigger for follow-up edit prompts.
+      const fileCountAtStart = (latestProject.files?.length ?? 0);
+      wasScratchBuildRef.current = fileCountAtStart === 0;
+      polishIterationsRef.current = 0;
+      originalDescriptionRef.current = text;
       try {
         const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
@@ -164,6 +196,9 @@ export function useBuilderAgent(deps: Deps) {
 
     const toolIndex = new Map<string, number>();
     const filesTouched = new Set<string>();
+    // Track whether this run completed naturally (done) vs was interrupted
+    // (paused on ask_user, errored, aborted). Polish loop only runs after `done`.
+    let runCompletedNaturally = false;
 
     try {
       await runAgent(
@@ -254,6 +289,7 @@ export function useBuilderAgent(deps: Deps) {
           } else if (event.type === "paused") {
             agentResumedHistoryRef.current = event.history ?? [];
           } else if (event.type === "done") {
+            runCompletedNaturally = true;
             const summary = event.summary || "Done.";
             addMessage(workingProject.id, { role: "assistant", content: summary, mode: "chat" })
               .then((saved) => {
@@ -294,6 +330,66 @@ export function useBuilderAgent(deps: Deps) {
       abortRef.current = null;
       agentRunningRef.current = false;
       setLoading(false);
+    }
+
+    // ─── Phase 2: Visual Review Auto-loop ───────────────────────────────
+    // Only fires when:
+    //   1. The run completed naturally (no abort, no pending question, no error)
+    //   2. This was a scratch build (project was empty when user kicked off)
+    //   3. We haven't exhausted the polish budget (MAX_POLISH_ITERATIONS)
+    //   4. Files were actually written this run
+    if (
+      runCompletedNaturally &&
+      wasScratchBuildRef.current &&
+      filesTouched.size > 0 &&
+      polishIterationsRef.current < MAX_POLISH_ITERATIONS
+    ) {
+      try {
+        // Wait for Sandpack to mount + paint after the file writes.
+        const previewEl = await waitForPreviewReady(10000);
+        if (!previewEl) {
+          console.log("[auto-polish] preview not ready, skipping review");
+          return;
+        }
+        // Brief settle so animations/images can render before capture.
+        await new Promise((r) => setTimeout(r, 800));
+
+        toast.info("Reviewing the design…", { duration: 2500 });
+        const result = await scoreVisualReview({
+          element: previewEl,
+          appDescription: originalDescriptionRef.current,
+        });
+
+        if (result.error) {
+          console.log("[auto-polish] review failed:", result.error);
+          return;
+        }
+
+        // Surface the score in the chat as an assistant info line so the user
+        // can see what the auto-loop decided.
+        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}`;
+        try {
+          const saved = await addMessage(workingProject.id, {
+            role: "assistant",
+            content: scoreMsg,
+            mode: "chat",
+          });
+          setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
+        } catch { /* non-fatal */ }
+
+        if (result.passed || !result.polishPrompt) {
+          // Above threshold — we're done.
+          return;
+        }
+
+        // Trigger polish iteration. Increment BEFORE recursing to bound depth.
+        polishIterationsRef.current += 1;
+        toast.info(`Polishing design (pass ${polishIterationsRef.current}/${MAX_POLISH_ITERATIONS})…`);
+        // isResumeAnswer=true keeps wasScratchBuildRef + polishIterationsRef intact.
+        await handleAgent(result.polishPrompt, false, true);
+      } catch (e: any) {
+        console.log("[auto-polish] error:", e?.message);
+      }
     }
   };
 
