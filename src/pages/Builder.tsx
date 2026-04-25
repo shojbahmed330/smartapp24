@@ -762,8 +762,7 @@ const Builder = () => {
             .join("\n");
     const fullText = (text || "(see attachments)") + attachBlock;
     if (chatMode === "chat") handleChat(fullText);
-    else if (chatMode === "agent") agent.handleAgent(fullText);
-    else handleSend(fullText);
+    else agent.handleAgent(fullText); // "agent" (default) — Build mode retired
   };
 
   return (
