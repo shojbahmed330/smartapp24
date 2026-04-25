@@ -323,7 +323,7 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
       const planCtx = plan ? `Approved plan:\n${JSON.stringify(plan, null, 2)}` : "";
       // Hybrid domain detect: regex first, LLM fallback for ambiguous queries
       // ("food delivery for doctors" → LLM picks food_delivery as primary UX).
-      const domainPick = await detectDomainHybrid(userMessage, apiKey);
+      const domainPick = await detectDomainHybrid(userMessage, apiKey, projectId);
       const designCtx = buildDesignContext(userMessage);
       // Pull project's existing CSS tokens (index.css :root vars) so AI uses
       // semantic classes (bg-primary) instead of hardcoded colors.
