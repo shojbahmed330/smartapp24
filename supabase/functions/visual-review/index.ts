@@ -7,7 +7,7 @@
 //
 // This is fire-and-forget from the builder UI's perspective: response is
 // purely advisory. The user can click "auto-fix" to feed issues back into
-// the next ai-chat /generate call as targeted guidance.
+// the next agent loop as targeted guidance.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
