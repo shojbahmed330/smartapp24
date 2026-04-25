@@ -11,6 +11,8 @@ import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
 import { BuilderHeader } from "@/components/builder/BuilderHeader";
+import { BuildLiveBadge } from "@/components/builder/BuildLiveBadge";
+import { useActiveBuild } from "@/hooks/useAppBuilds";
 import { BuilderMobileNav, type MobileView } from "@/components/builder/BuilderMobileNav";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import {
