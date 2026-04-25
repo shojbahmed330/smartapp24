@@ -27,6 +27,7 @@ import {
   DOMAINS,
   type DomainTemplate,
 } from "./domains.ts";
+import { renderDomainSnippets } from "./snippets.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -2194,7 +2195,7 @@ serve(async (req) => {
               },
             );
           }
-          domainHint = renderDomainHint(chosen);
+          domainHint = renderDomainHint(chosen) + renderDomainSnippets(chosen.id);
           console.log(
             `[ai-agent] domain matched: ${chosen.id} (kw_conf=${kw.confidence.toFixed(2)}, ambiguous=${kw.ambiguous})`,
           );
