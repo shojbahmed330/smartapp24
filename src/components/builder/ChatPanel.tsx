@@ -213,20 +213,60 @@ export const ChatPanel = ({
             transition={{ duration: 0.18 }}
             className="rounded-xl border border-primary/20 bg-[hsl(var(--bg-elevated))] p-3 space-y-2"
           >
-            <div className="flex items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-wider text-primary">
-              <div className="flex items-center gap-1.5">
-                <Sparkles size={12} />
-                Agent
-              </div>
-              {agentIteration > 0 && (
-                <span
-                  className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-primary"
-                  title={`Agent loop iteration ${agentIteration}`}
-                >
-                  Step {agentIteration}
-                </span>
-              )}
-            </div>
+            {(() => {
+              // Surface the agent's *current* activity in the header so users
+              // see what it's doing right now, not just the iteration number.
+              const lastTool = [...agentSteps].reverse().find((s) => s.kind === "tool");
+              const isWorking =
+                lastTool?.kind === "tool" && lastTool.status === "running";
+              const TOOL_LABELS: Record<string, string> = {
+                read_file: "Reading file",
+                write_file: "Writing file",
+                list_files: "Listing files",
+                search_files: "Searching",
+                grep_files: "Regex search",
+                run_typecheck: "Type-checking",
+                validate_files: "Validating",
+                read_memory: "Recalling memory",
+                write_memory: "Saving memory",
+                list_memory: "Loading memory",
+                ask_user: "Awaiting input",
+              };
+              const activityLabel =
+                isWorking && lastTool.kind === "tool"
+                  ? TOOL_LABELS[lastTool.name] ?? lastTool.name
+                  : agentIteration > 0
+                  ? "Thinking"
+                  : "";
+              return (
+                <div className="flex items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-wider text-primary">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles size={12} className={isWorking ? "animate-pulse" : ""} />
+                    Agent
+                    {activityLabel && (
+                      <span className="ml-1 normal-case tracking-normal text-primary/80">
+                        · {activityLabel}
+                        {isWorking && (
+                          <span className="ml-0.5 inline-flex">
+                            <span className="animate-[pulse_1.4s_ease-in-out_infinite] [animation-delay:0ms]">.</span>
+                            <span className="animate-[pulse_1.4s_ease-in-out_infinite] [animation-delay:200ms]">.</span>
+                            <span className="animate-[pulse_1.4s_ease-in-out_infinite] [animation-delay:400ms]">.</span>
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  {agentIteration > 0 && (
+                    <span
+                      className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-primary"
+                      title={`Agent loop iteration ${agentIteration} of 40`}
+                    >
+                      Step {agentIteration}/40
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
             <AgentTimeline
               steps={agentSteps}
               activeQuestion={
