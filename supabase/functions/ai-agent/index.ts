@@ -1116,12 +1116,22 @@ async function execTool(
 
       case "run_typecheck": {
         const v = await validateProject(ctx);
+        const errors = v.issues.filter((i) => i.severity !== "warn");
+        const warnings = v.issues.filter((i) => i.severity === "warn");
         return {
           result: {
             ok: v.ok,
             checked: v.checked,
             issue_count: v.issues.length,
-            issues: v.issues.slice(0, 30),
+            error_count: errors.length,
+            warning_count: warnings.length,
+            // errors first, full hint included
+            issues: v.issues.slice(0, 30).map((i) => ({
+              path: i.path,
+              severity: i.severity ?? "error",
+              problem: i.problem,
+              hint: i.hint,
+            })),
           },
         };
       }
@@ -1132,15 +1142,25 @@ async function execTool(
         }
         const paths = args.paths.filter((p: any) => typeof p === "string");
         const v = await validateProject(ctx, paths);
+        const errors = v.issues.filter((i) => i.severity !== "warn");
+        const warnings = v.issues.filter((i) => i.severity === "warn");
         return {
           result: {
             ok: v.ok,
             checked: v.checked,
             issue_count: v.issues.length,
-            issues: v.issues.slice(0, 30),
+            error_count: errors.length,
+            warning_count: warnings.length,
+            issues: v.issues.slice(0, 30).map((i) => ({
+              path: i.path,
+              severity: i.severity ?? "error",
+              problem: i.problem,
+              hint: i.hint,
+            })),
           },
         };
       }
+
 
       case "edit_file": {
         if (
