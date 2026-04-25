@@ -476,12 +476,26 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
           // already answered — don't ask again, just plan.
           !/\[Answer to [^\]]+\]:/i.test(userMessage);
 
+        // (cost) Use the combined plan_files+contract tool for fresh "generate"
+        // runs so we save one full LLM round-trip vs. calling plan_files and
+        // define_data_contract separately. Combined tool requires no clarify
+        // detour (clarify only fires before any planning anyway).
+        const useCombined =
+          !FREEDOM_MODE &&
+          mode === "generate" &&
+          !targetedFix &&
+          !isResume &&
+          existingPathsList.length === 0;
+
+        const primaryPlanTool = useCombined ? FILE_LIST_AND_CONTRACT_TOOL : FILE_LIST_TOOL;
+        const primaryToolName = useCombined ? "plan_files_and_contract" : "plan_files";
+
         const planTools = clarifyAllowed
-          ? [FILE_LIST_TOOL, CLARIFY_TOOL]
-          : [FILE_LIST_TOOL];
+          ? [primaryPlanTool, CLARIFY_TOOL]
+          : [primaryPlanTool];
         const planToolChoice = clarifyAllowed
           ? "auto"
-          : { type: "function", function: { name: "plan_files" } };
+          : { type: "function", function: { name: primaryToolName } };
 
         const listRes = await callGateway(apiKey, {
           model: MODEL,
@@ -544,8 +558,13 @@ Always include /src/App.tsx if missing.`)} Paths must start with / and be valid.
         }
 
         let fileList: { path: string; purpose: string }[] = [];
+        // Pre-parsed contract from the combined tool (if used). This is later
+        // promoted into `dataContract` so the legacy contract call can be skipped.
+        let combinedContractRaw: any = null;
         try {
-          fileList = JSON.parse(listCall?.function?.arguments || "{}").files || [];
+          const parsedArgs = JSON.parse(listCall?.function?.arguments || "{}");
+          fileList = parsedArgs.files || [];
+          if (useCombined && parsedArgs.contract) combinedContractRaw = parsedArgs.contract;
         } catch (e) {
           console.error("file list parse error", e);
         }
