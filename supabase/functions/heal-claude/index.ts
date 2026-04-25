@@ -2,10 +2,15 @@
 // asks Claude (via OpenRouter) to deeply review the suspected file using the
 // runtime error context and returns a corrected full-file rewrite.
 //
-// Auth: requires a Supabase JWT (verify_jwt=true by default).
-// The function verifies the user owns the project, loads the file from
-// `project_files`, calls Claude, validates the response, and upserts the
-// corrected content back. Frontend then refreshes the project to apply.
+// Phase 3 upgrades:
+//  - Inject prior failed-fix history for this project/file into the prompt
+//    so Claude does not repeat strategies that have already failed.
+//  - Iterative refinement: up to 3 passes; after each pass we run lightweight
+//    structural validation (balanced brackets, no forbidden imports, JSX
+//    sanity, default export when required). On failure we feed the validator
+//    diagnostics back to Claude and ask for another pass.
+//  - On success, write a row into `project_error_history` so future runs
+//    (both heal-claude and ai-agent) can learn from this fix.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -17,6 +22,7 @@ const corsHeaders = {
 
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = "anthropic/claude-sonnet-4.6";
+const MAX_PASSES = 3;
 
 const SYSTEM_PROMPT = `You are an expert React + TypeScript + Vite mobile-app code reviewer.
 You receive a single TSX/TS file that crashed the live preview at runtime, plus the runtime error and stack.
@@ -54,6 +60,110 @@ function stripFences(raw: string): string {
   return s.trim();
 }
 
+// ---------- structural validator ----------
+function validateFile(filePath: string, content: string): string[] {
+  const issues: string[] = [];
+  if (!content || content.length < 20) {
+    issues.push("File content is empty or too short.");
+    return issues;
+  }
+
+  // Bracket balance
+  const pairs: Array<[string, string]> = [["{", "}"], ["(", ")"], ["[", "]"]];
+  for (const [open, close] of pairs) {
+    const o = (content.match(new RegExp(`\\${open}`, "g")) || []).length;
+    const c = (content.match(new RegExp(`\\${close}`, "g")) || []).length;
+    if (o !== c) issues.push(`Unbalanced ${open}${close}: ${o} open vs ${c} close.`);
+  }
+
+  // Forbidden imports
+  const forbidden = [
+    /from\s+['"]next\//,
+    /from\s+['"]react-router/,
+    /from\s+['"]react-native/,
+    /from\s+['"]@supabase\//,
+    /from\s+['"]axios['"]/,
+    /from\s+['"]fs['"]/,
+    /from\s+['"]path['"]/,
+  ];
+  for (const re of forbidden) {
+    if (re.test(content)) issues.push(`Forbidden import detected: ${re}`);
+  }
+
+  // Allowed imports only
+  const importLines = content.match(/from\s+['"][^'"]+['"]/g) || [];
+  for (const line of importLines) {
+    const m = line.match(/from\s+['"]([^'"]+)['"]/);
+    if (!m) continue;
+    const spec = m[1];
+    const ok =
+      spec.startsWith("./") ||
+      spec.startsWith("../") ||
+      spec === "react" ||
+      spec === "react-dom" ||
+      spec === "lucide-react" ||
+      spec === "framer-motion" ||
+      spec.startsWith("react/") ||
+      spec.startsWith("react-dom/");
+    if (!ok) issues.push(`Disallowed import path: "${spec}".`);
+  }
+
+  // Default export when required
+  const requiresDefault =
+    /^\/?src\/App\.tsx$/.test(filePath) ||
+    /^\/?src\/screens\//.test(filePath) ||
+    /^\/?src\/components\//.test(filePath);
+  if (requiresDefault && !/export\s+default\s+/.test(content)) {
+    issues.push(`Missing "export default" in ${filePath}.`);
+  }
+
+  // Naive JSX tag balance check (only when JSX clearly present)
+  if (/<[A-Za-z][\w.-]*[\s/>]/.test(content)) {
+    // self-closing or void are fine; this is a soft heuristic, just flag obvious mismatch
+    const opens = (content.match(/<[A-Za-z][\w.-]*(?=[\s/>])/g) || []).length;
+    const closes = (content.match(/<\/[A-Za-z][\w.-]*\s*>/g) || []).length;
+    const selfClose = (content.match(/\/>/g) || []).length;
+    // opens should ≈ closes + selfClose (fragment <> </> ignored)
+    const diff = opens - closes - selfClose;
+    if (Math.abs(diff) > 4) {
+      issues.push(`Possible unclosed JSX tags (open=${opens}, close=${closes}, selfClose=${selfClose}).`);
+    }
+  }
+
+  return issues;
+}
+
+async function callClaude(
+  apiKey: string,
+  messages: Array<{ role: string; content: string }>,
+): Promise<{ ok: true; text: string } | { ok: false; status: number; error: string }> {
+  const resp = await fetch(GATEWAY, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": "https://lovable.dev",
+      "X-Title": "Lovable Heal Layer 2",
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      temperature: 0.1,
+      max_tokens: 4000,
+      messages,
+    }),
+  });
+  if (!resp.ok) {
+    const txt = await resp.text().catch(() => "");
+    return { ok: false, status: resp.status, error: txt.slice(0, 200) };
+  }
+  const data = await resp.json();
+  const raw: string | undefined = data?.choices?.[0]?.message?.content;
+  if (!raw || typeof raw !== "string") {
+    return { ok: false, status: 502, error: "Empty response" };
+  }
+  return { ok: true, text: stripFences(raw) };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -78,7 +188,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Auth-scoped client to verify the user
     const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       global: { headers: { Authorization: authHeader } },
     });
@@ -109,7 +218,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Service-role client for project + file access (we already verified ownership next)
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
     const { data: project, error: projErr } = await admin
@@ -151,9 +259,29 @@ Deno.serve(async (req) => {
       });
     }
 
-    const userMsg = `File: ${filePath}
+    // ---- Phase 3: prior fix history for this file ----
+    const { data: history } = await admin
+      .from("project_error_history")
+      .select("error_message, fix_summary, created_at")
+      .eq("project_id", projectId)
+      .eq("file_path", filePath)
+      .order("created_at", { ascending: false })
+      .limit(5);
 
-Runtime error: ${errorMessage || "(no message)"}${errorLine ? ` (line ${errorLine}${errorColumn ? `, col ${errorColumn}` : ""})` : ""}
+    const historyBlock =
+      Array.isArray(history) && history.length > 0
+        ? `Prior fixes attempted on this file (most recent first) — DO NOT repeat strategies that already failed:
+${history
+  .map(
+    (h, i) =>
+      `${i + 1}. err="${(h.error_message || "").slice(0, 140)}" → fix="${(h.fix_summary || "").slice(0, 200)}"`,
+  )
+  .join("\n")}\n\n`
+        : "";
+
+    const baseUserMsg = `File: ${filePath}
+
+${historyBlock}Runtime error: ${errorMessage || "(no message)"}${errorLine ? ` (line ${errorLine}${errorColumn ? `, col ${errorColumn}` : ""})` : ""}
 
 Stack trace:
 ${(errorStack || "(no stack)").slice(0, 2000)}
@@ -165,65 +293,68 @@ ${brokenContent}
 
 Return the corrected full file content as raw text. No fences, no explanation.`;
 
-    const resp = await fetch(GATEWAY, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://lovable.dev",
-        "X-Title": "Lovable Heal Layer 2",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        temperature: 0.1,
-        max_tokens: 4000,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: userMsg },
-        ],
-      }),
-    });
+    // ---- Phase 3: iterative refinement loop ----
+    const messages: Array<{ role: string; content: string }> = [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: baseUserMsg },
+    ];
 
-    if (!resp.ok) {
-      const txt = await resp.text().catch(() => "");
-      console.error(`[heal-claude] gateway ${resp.status}: ${txt.slice(0, 200)}`);
-      if (resp.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limited — try again in a moment." }), {
-          status: 429,
+    let fixed = "";
+    let lastIssues: string[] = [];
+    let pass = 0;
+
+    while (pass < MAX_PASSES) {
+      pass += 1;
+      const result = await callClaude(OPENROUTER_API_KEY, messages);
+      if (!result.ok) {
+        console.error(`[heal-claude] gateway pass ${pass} ${result.status}: ${result.error}`);
+        if (result.status === 429) {
+          return new Response(JSON.stringify({ error: "Rate limited — try again in a moment." }), {
+            status: 429,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        if (result.status === 402) {
+          return new Response(JSON.stringify({ error: "Heal credits exhausted." }), {
+            status: 402,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ error: `Gateway error (${result.status})` }), {
+          status: 502,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      if (resp.status === 402) {
-        return new Response(JSON.stringify({ error: "Heal credits exhausted." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+
+      fixed = result.text;
+      if (fixed.length < 20) {
+        lastIssues = ["Response too short."];
+      } else if (fixed === brokenContent) {
+        lastIssues = ["Returned identical content — no fix produced."];
+      } else {
+        lastIssues = validateFile(filePath, fixed);
       }
-      return new Response(JSON.stringify({ error: `Gateway error (${resp.status})` }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+
+      console.log(`[heal-claude] pass ${pass} issues=${lastIssues.length}`);
+      if (lastIssues.length === 0) break;
+
+      // feed validator diagnostics back for the next pass
+      messages.push({ role: "assistant", content: fixed });
+      messages.push({
+        role: "user",
+        content: `Your previous output failed validation. Issues:
+${lastIssues.map((i) => `- ${i}`).join("\n")}
+
+Return the corrected full file content again — fix ALL of the above plus the original runtime error. Raw text only, no fences.`,
       });
     }
 
-    const data = await resp.json();
-    const raw: string | undefined = data?.choices?.[0]?.message?.content;
-    if (!raw || typeof raw !== "string") {
-      return new Response(JSON.stringify({ error: "Empty response from Claude" }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const fixed = stripFences(raw);
-    if (fixed.length < 20) {
-      return new Response(JSON.stringify({ error: "Claude response too short" }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (fixed === brokenContent) {
+    if (lastIssues.length > 0) {
       return new Response(
-        JSON.stringify({ error: "Claude returned identical content — no fix produced" }),
+        JSON.stringify({
+          error: `Validation failed after ${pass} pass(es)`,
+          issues: lastIssues,
+        }),
         { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -242,10 +373,26 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
       });
     }
 
+    // ---- Phase 3: log to error history for future learning ----
+    try {
+      await admin.from("project_error_history").insert({
+        user_id: userId,
+        project_id: projectId,
+        file_path: filePath,
+        error_message: String(errorMessage || "").slice(0, 1000),
+        error_stack: String(errorStack || "").slice(0, 4000),
+        fix_kind: "heal-claude",
+        fix_summary: `Claude heal in ${pass} pass(es). Bytes ${brokenContent.length} → ${fixed.length}.`,
+      });
+    } catch (e) {
+      console.warn(`[heal-claude] failed to record history:`, e);
+    }
+
     return new Response(
       JSON.stringify({
         success: true,
         path: filePath,
+        passes: pass,
         bytesBefore: brokenContent.length,
         bytesAfter: fixed.length,
         content: fixed,
