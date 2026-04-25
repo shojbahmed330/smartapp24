@@ -279,6 +279,7 @@ export function useBuilderAgent(deps: Deps) {
           } else if (event.type === "paused") {
             agentResumedHistoryRef.current = event.history ?? [];
           } else if (event.type === "done") {
+            runCompletedNaturally = true;
             const summary = event.summary || "Done.";
             addMessage(workingProject.id, { role: "assistant", content: summary, mode: "chat" })
               .then((saved) => {
