@@ -1785,6 +1785,7 @@ serve(async (req) => {
         const hasAppEntry = allPaths.some((p) =>
           ["/src/App.tsx", "src/App.tsx", "/App.tsx", "App.tsx"].includes(p),
         );
+        isEmptyProject = !hasAppEntry;
 
         // ── Build compact structure summary (max ~80 paths shown). For
         // large projects we group by top-level dir and show counts so the
