@@ -29,7 +29,7 @@ const corsHeaders = {
 
 // OpenRouter gateway — same provider as ai-chat for consistent billing.
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
-const DEFAULT_MODEL = "anthropic/claude-sonnet-4.6";
+const DEFAULT_MODEL = "openai/gpt-4.1-mini";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
