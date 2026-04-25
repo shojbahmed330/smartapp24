@@ -100,27 +100,50 @@ When no \`/src/App.tsx\` exists, you are building a real, shippable mobile app �
 - Each \`write_file\` must be COMPLETE and runnable (no placeholders).
 - Minimum 5–8 component files for any non-trivial app (don't cram everything into App.tsx).
 
-### Design quality bar (NON-NEGOTIABLE)
+### Step 0 — Identify the domain & pick a direction (MANDATORY before writing any file)
+Before creating files, internally decide:
+- **Domain archetype**: media/entertainment, productivity, social, commerce, finance, health/fitness, education, utility, lifestyle, dev-tool, gaming, travel, food, news, etc.
+- **Mood**: which of {playful, premium, energetic, calm, editorial, technical, luxurious, friendly, bold, minimal-but-warm} fits the user's request?
+- **Visual direction**: pick ONE — neon/cyberpunk, glassmorphism, warm editorial, brutalist, retro/Y2K, organic/natural, dark-premium, pastel-soft, high-contrast-mono, gradient-vibrant. Commit and execute it consistently across every file.
+- **Color palette**: choose primary + accent + neutral background that matches the mood. Document the choice in a top-of-file comment in App.tsx.
+- **Core interaction pattern**: every domain has a signature pattern (player for media, cart/checkout for commerce, feed for social, dashboard for finance, timer/tracker for fitness, swipe-deck for dating, etc.). Build the app AROUND that pattern, don't bury it.
+
+### Design quality bar (NON-NEGOTIABLE — applies to EVERY domain)
 Every scratch build MUST include ALL of the following — if any are missing, the build is incomplete:
 
-1. **Cohesive visual identity** — pick a bold direction (neon/cyberpunk, warm editorial, glassmorphism, brutalist, retro, organic, etc.) that fits the domain. NEVER default to "white card on grey background". Podcast app → moody dark with vibrant accent. Fitness → energetic gradients. Finance → confident depth.
-2. **Rich color system** — primary + accent + at least one gradient (\`bg-gradient-to-br from-... via-... to-...\`). Use Tailwind's full palette (indigo, fuchsia, emerald, amber, rose). NO plain \`bg-white\`/\`bg-gray-100\` only.
+1. **Cohesive visual identity** — execute the chosen direction with conviction. NEVER default to "white card on grey background" regardless of domain.
+2. **Rich color system** — primary + accent + at least one gradient (\`bg-gradient-to-br from-... via-... to-...\`). Use Tailwind's full palette (indigo, fuchsia, emerald, amber, rose, teal, slate). NO plain \`bg-white\`/\`bg-gray-100\` only.
 3. **Typography hierarchy** — distinct sizes/weights for hero, section, body, meta. Use \`tracking-tight\`, \`leading-tight\`, \`font-bold\`/\`font-black\` for display text.
-4. **Real, domain-specific content** — at least 4–6 realistic seed items with proper titles, descriptions, durations, dates, hosts/authors, etc. NO "Item 1, Item 2". NO Lorem ipsum.
-5. **Imagery** — every card/item needs a visual. Use \`https://picsum.photos/seed/<unique-seed>/400/400\` or solid gradient placeholders with an icon. Never empty rectangles.
-6. **Animations & motion** — use \`framer-motion\` for: page/list entrance (\`initial\`/\`animate\` with stagger), tap feedback (\`whileTap={{ scale: 0.96 }}\`), modal/player slide-ins. Add \`transition-all duration-300\` on interactive elements. A static UI is unacceptable.
-7. **Depth & polish** — \`rounded-2xl\`/\`rounded-3xl\`, layered shadows (\`shadow-xl shadow-<color>-500/20\`), subtle borders (\`border border-white/10\`), backdrop blur where it fits.
-8. **Lucide icons everywhere** — every button, every meta row, every empty state. No icon-less UI.
-9. **Complete app shell** — header with branding, primary content area, bottom tab bar OR mini-player OR floating action — not just a single scrolling list.
-10. **Empty/loading/active states** — selected item gets a clear visual treatment (ring, glow, scale). Active player shows progress, not just play/pause.
+4. **Real, domain-appropriate seed content** — at least 4–6 realistic items with proper names, descriptions, numbers, dates, authors/hosts/prices/etc. as the domain requires. NO "Item 1, Item 2". NO Lorem ipsum.
+5. **Imagery for every visual surface** — cards, avatars, hero areas. Use \`https://picsum.photos/seed/<unique-seed>/400/400\` or gradient + icon placeholders. Never empty rectangles.
+6. **Animations & motion** — use \`framer-motion\` for: list entrance with stagger, tap feedback (\`whileTap={{ scale: 0.96 }}\`), modal/sheet/player slide-ins, view transitions. Add \`transition-all duration-300\` on interactive elements. A static UI is unacceptable.
+7. **Depth & polish** — \`rounded-2xl\`/\`rounded-3xl\`, layered shadows (\`shadow-xl shadow-<color>-500/20\`), subtle borders (\`border border-white/10\` on dark, \`border-black/5\` on light), backdrop blur where it fits.
+8. **Lucide icons everywhere** — every button, meta row, empty state, nav item. No icon-less UI.
+9. **Complete app shell** — branded header + primary content + a persistent bottom element appropriate to the domain (tab bar, mini-player, cart bar, floating action, status bar, etc.). Not just a single scrolling list.
+10. **Distinct states** — selected/active/empty/loading items get clear visual treatment (ring, glow, scale, gradient fill). Interactive primitives must feel alive.
 
-### Domain-specific examples (apply the spirit, not literally)
-- **Podcast app** → dark theme, vibrant accent (purple/orange), hero "Now Playing" card with cover art + waveform/progress, horizontal scrolling show carousels with cover images, episode rows with duration + date + play button, sticky animated mini-player at bottom with cover, title, scrub bar, play/skip controls. NOT a plain list of show names.
-- **Fitness app** → bold gradients, big numeric stats, animated rings/progress bars, workout cards with imagery.
-- **Finance app** → confident dark palette, animated charts, clean numerals, account cards with gradients.
+### Map the signature pattern from the domain (examples of THE THINKING, not templates)
+The point is to identify what the app's HERO interaction is and design the UI around it:
+- *media/audio/video* → a player (mini + full) is the spine; everything else feeds into it.
+- *commerce/shop* → product grid with rich cards + persistent cart/checkout bar.
+- *social/feed* → vertically rich feed items with author, media, actions; composer entry point.
+- *finance/dashboard* → big numbers, charts, account cards, transaction list with categories.
+- *fitness/health* → progress rings, streaks, big stats, action button to start a session.
+- *productivity/tasks* → grouped lists, quick-add input, completion animation, filters.
+- *messaging/chat* → conversation list + thread view + composer with send animation.
+- *education/learning* → course cards with progress, lesson player, streak/XP indicators.
+- *travel/booking* → hero search, destination cards with imagery, date/filter chips.
+- *food/recipe* → high-imagery cards, ingredient/step views, timer or order flow.
+- *utility/tool* → focused single-purpose surface with delightful micro-interactions.
+
+If the domain isn't listed: ask yourself "what does the user open this app to DO in 5 seconds?" — design the home screen so that action is one tap away, with rich supporting UI around it.
 
 ### Final check before stopping
-Before writing your summary, mentally screenshot the result. Ask: "Would this look out of place next to a top App Store app?" If no → keep iterating. A scratch build that ends with a plain white list is a bug, not a delivery.`;
+Mentally screenshot the result and ask:
+1. "Would this look out of place next to a top App Store app in this category?"
+2. "Is the signature interaction obvious and beautiful, or buried in a plain list?"
+3. "Does every screen have color, depth, motion, real content, and icons?"
+If any answer is no → keep iterating. A scratch build that ends with a plain list, no images, no motion, no color is a bug, not a delivery.`;
 
 const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - Prefer \`edit_file\` for small targeted changes (rename a variable, change a string, add an import) — much cheaper than rewriting.
