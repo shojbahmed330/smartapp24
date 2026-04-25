@@ -94,24 +94,10 @@ export const sanitizeAiName = (raw: string): string | null => {
 };
 
 /**
- * Ask the backend (Lovable AI via edge function) for a concise project name.
- * Falls back to the local heuristic if anything goes wrong.
+ * Credit-safe project naming.
+ * Kept async for existing callers, but intentionally avoids an AI/API call.
  */
 export const generateProjectNameAI = async (raw: string): Promise<string> => {
-  const fallback = generateProjectName(raw);
-  const input = (raw ?? "").trim();
-  if (!input) return fallback;
-
-  try {
-    const { supabase } = await import("@/integrations/supabase/client");
-    const { data, error } = await supabase.functions.invoke("name-project", {
-      body: { prompt: input },
-    });
-    if (error) return fallback;
-    const cleaned = sanitizeAiName(String((data as any)?.name ?? ""));
-    return cleaned ?? fallback;
-  } catch {
-    return fallback;
-  }
+  return generateProjectName(raw);
 };
 
