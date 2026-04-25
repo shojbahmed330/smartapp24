@@ -136,6 +136,7 @@ export function useBuilderAgent(deps: Deps) {
       agentResumedHistoryRef.current = [];
       agentHistoryRef.current = [];
       setAgentSteps([]);
+      setAgentIteration(0);
       try {
         const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
@@ -251,6 +252,7 @@ export function useBuilderAgent(deps: Deps) {
               if (isMobile) setMobileView("preview");
             }
             setAgentSteps([]);
+            setAgentIteration(0);
             agentHistoryRef.current = [];
             agentResumedHistoryRef.current = [];
             agentPendingQuestionRef.current = "";
@@ -340,6 +342,7 @@ export function useBuilderAgent(deps: Deps) {
     agentSteps,
     agentQuestion,
     agentAnswerError,
+    agentIteration,
     // commands
     handleAgent,
     handleAgentAnswer,
