@@ -389,7 +389,7 @@ async function execTool(
 // ═══════════════════════════════════════════════════════════════════════════
 // LLM gateway helper
 // ═══════════════════════════════════════════════════════════════════════════
-async function callLLM(messages: any[], apiKey: string, model: string) {
+async function callLLM(messages: any[], apiKey: string, model: string, stream = false) {
   const resp = await fetch(GATEWAY, {
     method: "POST",
     headers: {
@@ -404,9 +404,88 @@ async function callLLM(messages: any[], apiKey: string, model: string) {
       tools: TOOLS,
       tool_choice: "auto",
       temperature: 0.4,
+      stream,
     }),
   });
   return resp;
+}
+
+// Parses an OpenAI-compatible streaming chat-completion response, calling
+// `onTextDelta(chunk)` for every assistant content delta and accumulating
+// tool_calls into their final shape. Returns the assembled assistant message
+// (text + tool_calls) once the stream closes — same shape as a non-stream
+// response's `choices[0].message`, so the rest of the loop can stay unchanged.
+async function consumeLLMStream(
+  resp: Response,
+  onTextDelta: (delta: string) => void,
+): Promise<{ content: string; tool_calls: any[] }> {
+  const reader = resp.body!.getReader();
+  const dec = new TextDecoder();
+  let buffer = "";
+  let content = "";
+  // tool_calls arrive as deltas keyed by `index`. We assemble each one then
+  // sort by index at the end so the outgoing array matches OpenAI's order.
+  const toolCallsByIndex = new Map<
+    number,
+    { id?: string; type?: string; function: { name?: string; arguments: string } }
+  >();
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += dec.decode(value, { stream: true });
+
+    let sepIdx: number;
+    while ((sepIdx = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, sepIdx).trim();
+      buffer = buffer.slice(sepIdx + 1);
+      if (!line || !line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") continue;
+      let json: any;
+      try {
+        json = JSON.parse(payload);
+      } catch {
+        continue;
+      }
+      const delta = json.choices?.[0]?.delta;
+      if (!delta) continue;
+
+      if (typeof delta.content === "string" && delta.content.length > 0) {
+        content += delta.content;
+        onTextDelta(delta.content);
+      }
+      if (Array.isArray(delta.tool_calls)) {
+        for (const tc of delta.tool_calls) {
+          const idx = typeof tc.index === "number" ? tc.index : 0;
+          let acc = toolCallsByIndex.get(idx);
+          if (!acc) {
+            acc = { function: { arguments: "" } };
+            toolCallsByIndex.set(idx, acc);
+          }
+          if (tc.id) acc.id = tc.id;
+          if (tc.type) acc.type = tc.type;
+          if (tc.function?.name) acc.function.name = tc.function.name;
+          if (typeof tc.function?.arguments === "string") {
+            acc.function.arguments += tc.function.arguments;
+          }
+        }
+      }
+    }
+  }
+
+  const tool_calls = [...toolCallsByIndex.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, v]) => ({
+      id: v.id ?? crypto.randomUUID(),
+      type: v.type ?? "function",
+      function: {
+        name: v.function.name ?? "",
+        arguments: v.function.arguments ?? "{}",
+      },
+    }));
+
+  return { content, tool_calls };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
