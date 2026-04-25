@@ -27,6 +27,7 @@ import {
   DOMAINS,
   type DomainTemplate,
 } from "./domains.ts";
+import { renderDomainSnippets } from "./snippets.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
