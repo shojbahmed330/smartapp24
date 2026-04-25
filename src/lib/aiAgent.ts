@@ -1,10 +1,11 @@
 // Agent SSE client — talks to the `ai-agent` edge function and parses the
 // structured event stream into typed events the UI can render.
 //
-// The agent is fundamentally different from `streamAI` in src/lib/ai.ts:
-//   - It runs a multi-turn loop with tool calls (read_file, write_file, ask_user…)
-//   - It can pause and wait for the user to answer a multiple-choice question
-//   - It emits richer events (thinking, tool_call, tool_result, file_changed…)
+// The agent runs a multi-turn loop with tool calls (read_file, write_file,
+// ask_user…), can pause and wait for the user to answer a multiple-choice
+// question, and emits richer events (thinking, tool_call, tool_result,
+// file_changed…). It is the only AI build pipeline — the legacy one-shot
+// `ai-chat` flow has been retired.
 import { supabase } from "@/integrations/supabase/client";
 
 export type AgentMessage = { role: "user" | "assistant" | "system"; content: string };
