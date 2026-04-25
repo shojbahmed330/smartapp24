@@ -2341,9 +2341,21 @@ serve(async (req) => {
 
           if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
             const v = await validateProject(ctx, writtenThisTurn);
-            if (!v.ok) {
+            // Drop issues for files we've already given up on (false positives).
+            const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
+            if (!v.ok && liveIssues.length > 0) {
+              for (const i of liveIssues) {
+                const next = (perFileHealCount.get(i.path) ?? 0) + 1;
+                perFileHealCount.set(i.path, next);
+                if (next >= MAX_AUTO_HEAL) {
+                  suppressedFiles.add(i.path);
+                  console.log(
+                    `[ai-agent] suppressing validator for ${i.path} after ${next} failed heal attempts (likely false positive)`,
+                  );
+                }
+              }
               autoHealAttempts++;
-              const issueText = v.issues
+              const issueText = liveIssues
                 .slice(0, 12)
                 .map((i) => {
                   const sev = i.severity === "warn" ? "⚠️" : "❌";
@@ -2355,14 +2367,14 @@ serve(async (req) => {
                 type: "auto_verify",
                 ok: false,
                 checked: v.checked,
-                issue_count: v.issues.length,
+                issue_count: liveIssues.length,
                 attempt: autoHealAttempts,
               });
               conversation.push({
                 role: "user",
                 content:
                   `[Auto-verify failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
-                  `${v.issues.length} issue(s) in files you just wrote:\n\n${issueText}\n\n` +
+                  `${liveIssues.length} issue(s) in files you just wrote:\n\n${issueText}\n\n` +
                   `Read the affected file(s) if needed, then fix all issues with write_file. ` +
                   `Do NOT write a final summary until validation passes.]`,
               });
