@@ -494,36 +494,29 @@ async function execTool(
       }
 
       case "run_typecheck": {
-        // Lightweight: balanced brackets + JSX-tag sanity check across project files.
-        const { data, error } = await ctx.supabase
-          .from("project_files")
-          .select("path, content")
-          .eq("project_id", ctx.projectId);
-        if (error) return { result: { error: error.message } };
-
-        const issues: { path: string; problem: string }[] = [];
-        for (const row of data ?? []) {
-          const c = row.content as string;
-          if (!/\.(tsx?|jsx?)$/.test(row.path)) continue;
-          const opens = (c.match(/[{(\[]/g) || []).length;
-          const closes = (c.match(/[})\]]/g) || []).length;
-          if (Math.abs(opens - closes) > 0) {
-            issues.push({
-              path: row.path,
-              problem: `Unbalanced brackets (${opens} open vs ${closes} close)`,
-            });
-          }
-          // Quick JSX self-closing & string check
-          const unterm = c.match(/['"`][^'"`\n]{120,}$/m);
-          if (unterm) {
-            issues.push({ path: row.path, problem: "Possible unterminated string" });
-          }
-        }
+        const v = await validateProject(ctx);
         return {
           result: {
-            ok: issues.length === 0,
-            issue_count: issues.length,
-            issues: issues.slice(0, 20),
+            ok: v.ok,
+            checked: v.checked,
+            issue_count: v.issues.length,
+            issues: v.issues.slice(0, 30),
+          },
+        };
+      }
+
+      case "validate_files": {
+        if (!Array.isArray(args.paths) || args.paths.length === 0) {
+          return { result: { error: "paths[] required" } };
+        }
+        const paths = args.paths.filter((p: any) => typeof p === "string");
+        const v = await validateProject(ctx, paths);
+        return {
+          result: {
+            ok: v.ok,
+            checked: v.checked,
+            issue_count: v.issues.length,
+            issues: v.issues.slice(0, 30),
           },
         };
       }
