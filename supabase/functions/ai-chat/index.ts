@@ -1462,7 +1462,7 @@ RULES:
           // ═══ LAYER 2: Claude (via OpenRouter) deep review fallback ═══
           // Layer 1 (validator + autofix + localfix + patch + rewrite) couldn't fix it.
           // Last resort: send broken file + error to Claude 3.5 Sonnet for a semantic rewrite.
-          if (err && ENABLE_CLAUDE_LAYER_2) {
+          if (err && ENABLE_CLAUDE_LAYER_2 && !trivialEdit) {
             send({
               type: "status",
               message: `🧠 Layer 2: Claude reviewing ${f.path.split("/").pop()} (${err.message.slice(0, 60)}...)`,
