@@ -1843,7 +1843,11 @@ serve(async (req) => {
                 autoHealAttempts++;
                 const issueText = finalCheck.issues
                   .slice(0, 12)
-                  .map((i) => `• ${i.path}: ${i.problem}`)
+                  .map((i) => {
+                    const sev = i.severity === "warn" ? "⚠️" : "❌";
+                    const hint = i.hint ? `\n   → ${i.hint}` : "";
+                    return `${sev} ${i.path}: ${i.problem}${hint}`;
+                  })
                   .join("\n");
                 send({
                   type: "auto_verify",
