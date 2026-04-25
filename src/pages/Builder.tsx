@@ -15,32 +15,20 @@ import { BuilderMobileNav, type MobileView } from "@/components/builder/BuilderM
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import {
   loadProject,
-  addMessage,
-  upsertFiles,
-  createProject,
-  type ChatMode,
   type Project,
   type ChatMessage,
   type ProjectFile,
-  type BuildEvent,
 } from "@/lib/store";
 import {
   RenameFileDialog,
   DeleteFileDialog,
   NewFileDialog,
 } from "@/components/builder/FileDialogs";
-import { streamAI } from "@/lib/ai";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
 import { useBuilderHeal } from "@/hooks/useBuilderHeal";
-import {
-  normalizeResumePrompt,
-  buildAutoResumePrompt,
-  mergeProjectSnapshot,
-} from "@/hooks/useBuilderResume";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
-import { buildResumeMarker } from "@/components/builder/ResumeBadge";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 
 type RightView = "preview" | "code" | "cloud";
@@ -120,8 +108,6 @@ const Builder = () => {
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const projectRef = useRef<Project | null>(null);
-  const lastBuildIntentRef = useRef("");
-  const createProjectPromiseRef = useRef<Promise<Project> | null>(null);
   const sendInFlightKeyRef = useRef<string | null>(null);
 
   // Sync ref synchronously during render so the very first send (before any
@@ -272,372 +258,68 @@ const Builder = () => {
 
   // Chat mode removed — agent-only.
 
-  // ─── Build / Edit mode (streaming file generation) ───
-  // `text`             — what the USER originally typed (saved to chat history)
-  // `opts.serverPrompt`— optional override for what we send to the AI; lets
-  //                      auto-resume keep the original user message clean while
-  //                      still passing the heavy structured "RESUME REQUEST"
-  //                      blob to the backend.
-  // `opts.displayText` — optional override for what's saved as the user
-  //                      message (e.g. compact "▶︎RESUME:2/5:..." marker
-  //                      instead of dumping the full structured prompt).
-  const handleSend = async (
-    text: string,
-    opts: { serverPrompt?: string; displayText?: string } = {},
-  ) => {
-    const sendKey = `${opts.serverPrompt ?? text}::${opts.displayText ?? ""}`;
+  // ─── Unified send pipeline (agent-only) ───
+  // All entry points (user typed message, resume click, preview heal prompt,
+  // offline-queue drain, retry button) funnel through this wrapper. It is
+  // responsible for two things only:
+  //   1. Offline detection → enqueue for later replay
+  //   2. Routing the prompt to the agent loop (`agent.handleAgent`)
+  // The agent itself handles project creation, file persistence, retries,
+  // self-healing, and abort. The legacy `streamAI` build/edit pipeline has
+  // been retired — see `supabase/functions/ai-agent` for the new flow.
+  const handleSend = async (text: string) => {
+    const sendKey = text;
     if (sendInFlightKeyRef.current === sendKey) return;
     sendInFlightKeyRef.current = sendKey;
 
-    const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
-    if (!latestProject) {
-      // Project not ready yet — keep the user's text so they don't have to retype,
-      // and let them know it'll go through once loading completes.
-      toast.info("Workspace still loading — try again in a moment.");
-      sendInFlightKeyRef.current = null;
-      return;
-    }
-    if (!text.startsWith("The live preview crashed")) resetHeal();
-
-    if (!network.online) {
-      setQueue((q) => [...q, text]);
-      const note: ChatMessage = {
-        id: `queued-${Date.now()}`,
-        role: "assistant",
-        content: `📥 Queued — you're offline. I'll send "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}" as soon as you're back online.`,
-        mode: "chat",
-        createdAt: Date.now(),
-      };
-      setProject((prev) =>
-        prev
-          ? {
-              ...prev,
-              messages: [
-                ...prev.messages,
-                { id: `user-${Date.now()}`, role: "user", content: text, mode: "chat", createdAt: Date.now() },
-                note,
-              ],
-            }
-          : prev,
-      );
-      toast.warning("Offline — message queued", {
-        description: "It'll send automatically when your connection returns.",
-      });
-      sendInFlightKeyRef.current = null;
-      return;
-    }
-
-    let workingProject = latestProject;
-    if (!workingProject.id) {
-      try {
-        const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
-        const created = await (createProjectPromiseRef.current ??= createProject(derivedName, ""));
-        createProjectPromiseRef.current = null;
-        workingProject = { ...created, messages: [], files: [], plan: null };
-        setProject(workingProject);
-        window.history.replaceState(window.history.state, "", `/dashboard/${created.id}`);
-      } catch (err: any) {
-        createProjectPromiseRef.current = null;
-        toast.error(err?.message ?? "Could not create project");
-        sendInFlightKeyRef.current = null;
-        return;
-      }
-    }
-
-    const hasFiles = workingProject.files.length > 0;
-    const mode: ChatMode = hasFiles ? "edit" : "generate";
-    // Server prompt: caller-supplied override wins; otherwise normalize.
-    const finalText = opts.serverPrompt ?? normalizeResumePrompt(text, workingProject);
-    const isResume = finalText !== text;
-    if (!isResume && !text.startsWith("The live preview crashed")) {
-      lastBuildIntentRef.current = text;
-    }
-    // What we save in chat history: a compact resume badge marker, or the
-    // user's original text. NEVER the giant structured prompt.
-    const visibleContent = opts.displayText ?? text;
-
-    setLoading(true);
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const newFiles: ProjectFile[] = [];
-    let statusLog = "";
-
     try {
-      const userMsg = await addMessage(workingProject.id, { role: "user", content: visibleContent, mode });
-      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+      if (!text.startsWith("The live preview crashed")) resetHeal();
 
-      setRightView("code");
-      if (isMobile) setMobileView("code");
-
-      const statusMsgId = `status-${Date.now()}`;
-      const buildStartedAt = Date.now();
-      const headlineContent = hasFiles
-        ? (isResume ? "▶️ Resuming your build…" : "✏️ Updating your app…")
-        : "🚀 Building your app…";
-      const statusMsg: ChatMessage = {
-        id: statusMsgId,
-        role: "assistant",
-        // Keep content empty/short — all the noisy per-step text now lives in
-        // the BuildProgressCard rendered from `buildEvents`. The chat bubble
-        // shows just a clean summary line.
-        content: "",
-        mode,
-        createdAt: Date.now(),
-        buildEvents: [],
-        buildStatus: "running",
-        buildStartedAt,
-      };
-      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, statusMsg] } : prev));
-
-      // statusLog kept for the auto-resume prompt construction (server-side
-      // context only — never rendered to the user any more).
-      statusLog = headlineContent + "\n";
-
-      // Classify a raw status string into a typed BuildEvent. The patterns
-      // mirror the emoji prefixes the edge function uses — keep them in sync.
-      const classify = (raw: string): { kind: BuildEvent["kind"]; path?: string; message: string } => {
-        const m = raw.trim();
-        const fileMatch = m.match(/`?\/?([\w./-]+\.[a-z0-9]{1,6})`?/i);
-        const path = fileMatch?.[1];
-        if (/^(✅|✓)/.test(m)) return { kind: "file", path, message: m.replace(/^[✅✓]\s*/, "") };
-        if (/^(❌|✖|🛑)/.test(m)) return { kind: "error", path, message: m.replace(/^[❌✖🛑]\s*/, "") };
-        if (/^(⚠️|⚠|⏱️|🔁|🔄|⏸️|♻️)/.test(m)) return { kind: "warn", path, message: m.replace(/^[⚠️⚠⏱️🔁🔄⏸️♻️]\s*/, "") };
-        if (/^(🔧|🛠️|🛡️|🧹|🧠|🔍|🩹)/.test(m)) return { kind: "fix", path, message: m.replace(/^[🔧🛠️🛡️🧹🧠🔍🩹]\s*/, "") };
-        if (/^(🚀|🎯|✨|🎉|📋|📦|🧠|▶️|🏁)/.test(m)) return { kind: "milestone", path, message: m.replace(/^[🚀🎯✨🎉📋📦🧠▶️🏁]\s*/, "") };
-        if (/^(📝|📄|✏️|📂)/.test(m)) return { kind: "info", path, message: m.replace(/^[📝📄✏️📂]\s*/, "") };
-        return { kind: "info", path, message: m };
-      };
-
-      const pushEvent = (raw: string) => {
-        statusLog += raw + "\n";
-        const { kind, path, message } = classify(raw);
-        const ev: BuildEvent = {
-          id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          kind,
-          path,
-          message,
-          at: Date.now(),
+      // Offline → queue for auto-replay when the network returns.
+      if (!network.online) {
+        setQueue((q) => [...q, text]);
+        const note: ChatMessage = {
+          id: `queued-${Date.now()}`,
+          role: "assistant",
+          content: `📥 Queued — you're offline. I'll send "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}" as soon as you're back online.`,
+          mode: "chat",
+          createdAt: Date.now(),
         };
         setProject((prev) =>
           prev
             ? {
                 ...prev,
-                messages: prev.messages.map((msg) =>
-                  msg.id === statusMsgId
-                    ? { ...msg, buildEvents: [...(msg.buildEvents ?? []), ev] }
-                    : msg,
-                ),
+                messages: [
+                  ...prev.messages,
+                  { id: `user-${Date.now()}`, role: "user", content: text, mode: "chat", createdAt: Date.now() },
+                  note,
+                ],
               }
             : prev,
         );
-      };
+        toast.warning("Offline — message queued", {
+          description: "It'll send automatically when your connection returns.",
+        });
+        return;
+      }
 
-      const finalizeBuild = (
-        finalContent: string,
-        finalStatus: "done" | "error",
-      ) => {
-        const endedAt = Date.now();
-        setProject((prev) =>
-          prev
-            ? {
-                ...prev,
-                messages: prev.messages.map((msg) =>
-                  msg.id === statusMsgId
-                    ? {
-                        ...msg,
-                        content: finalContent,
-                        buildStatus: finalStatus,
-                        buildEndedAt: endedAt,
-                      }
-                    : msg,
-                ),
-              }
-            : prev,
-        );
-      };
-
-      const streamContext = mergeProjectSnapshot(projectRef.current ?? workingProject) ?? workingProject;
-
-      await streamAI(
-        mode,
-        finalText,
-        { plan: streamContext.plan, files: streamContext.files, projectId: workingProject.id },
-        (event) => {
-          if (event.type === "status") {
-            pushEvent(event.message);
-          } else if (event.type === "debug") {
-            // Internal noise (auto-fix details, semantic patches). Stored as
-            // a "debug" build event — hidden by default in the UI behind a
-            // "Show details" toggle inside BuildProgressCard.
-            const ev: BuildEvent = {
-              id: `dbg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              kind: "debug",
-              path: event.path,
-              message: event.message,
-              at: Date.now(),
-            };
-            setProject((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    messages: prev.messages.map((msg) =>
-                      msg.id === statusMsgId
-                        ? { ...msg, buildEvents: [...(msg.buildEvents ?? []), ev] }
-                        : msg,
-                    ),
-                  }
-                : prev,
-            );
-          } else if (event.type === "stub") {
-            const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
-            setProject((prev) => {
-              if (!prev) return prev;
-              if (prev.files.some((f) => f.path === file.path)) return prev;
-              return { ...prev, files: [...prev.files, file] };
-            });
-            upsertFiles(workingProject.id, [file]).catch((e) => console.error("save stub", e));
-          } else if (event.type === "file") {
-            const file: ProjectFile = { path: event.path, content: event.content, updatedAt: Date.now() };
-            newFiles.push(file);
-            pushEvent(`✅ \`${event.path}\``);
-            setProject((prev) => {
-              if (!prev) return prev;
-              const others = prev.files.filter((f) => f.path !== file.path);
-              return { ...prev, files: [...others, file] };
-            });
-            setActivePath(event.path);
-            upsertFiles(workingProject.id, [file]).catch((e) => console.error("save file", e));
-          } else if (event.type === "ask_user") {
-            pushEvent(`❓ ${event.question}`);
-            agent.setBuildModeQuestion(
-              {
-                id: event.id,
-                question: event.question,
-                options: event.options,
-                allowOther: event.allow_other,
-              },
-              text,
-            );
-          } else if (event.type === "done") {
-            (window as any).__autoContinueCount = 0;
-            // Build clean summary that gets PERSISTED to chat_messages — short,
-            // human-friendly. The full event log lives only in memory inside
-            // the BuildProgressCard and is dropped on reload.
-            statusLog = event.summary;
-            finalizeBuild(event.summary, "done");
-            // Persist the summary only (buildEvents are dropped — they are
-            // transient by design and not part of the ChatMessage DB schema).
-            addMessage(workingProject.id, { role: "assistant", content: event.summary, mode }).then((saved) => {
-              setProject((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      messages: prev.messages.map((msg) =>
-                        msg.id === statusMsgId
-                          ? { ...saved, buildEvents: msg.buildEvents, buildStatus: "done", buildStartedAt: msg.buildStartedAt, buildEndedAt: msg.buildEndedAt }
-                          : msg,
-                      ),
-                    }
-                  : prev,
-              );
-            });
-            if (newFiles.length > 0) {
-              setRightView("preview");
-              if (isMobile) setMobileView("preview");
-            }
-          } else if (event.type === "error") {
-            pushEvent(`❌ ${event.message}`);
-            const isResumable = /closed the connection|Connection dropped|Connection failed|network|timeout|fetch failed|AI request failed|rate limit|502|503|504|ECONN/i.test(event.message);
-            const latestSnapshot = mergeProjectSnapshot(projectRef.current ?? workingProject, newFiles) ?? workingProject;
-            const hasProgress = latestSnapshot.files.length > 0;
-            const autoContinueCount = (window as any).__autoContinueCount ?? 0;
-            if (isResumable && autoContinueCount < 5) {
-              const nextAttempt = autoContinueCount + 1;
-              (window as any).__autoContinueCount = nextAttempt;
-              const baseIntent = lastBuildIntentRef.current || text;
-              const serverPrompt = hasProgress
-                ? buildAutoResumePrompt(text, statusLog, latestSnapshot, newFiles, lastBuildIntentRef.current)
-                : text;
-              const displayText = hasProgress
-                ? buildResumeMarker(nextAttempt, 5, baseIntent)
-                : text;
-              pushEvent(`🔁 Auto-resuming (attempt ${nextAttempt}/5)…`);
-              setTimeout(
-                () => handleSend(text, { serverPrompt, displayText }),
-                1500,
-              );
-            } else {
-              (window as any).__autoContinueCount = 0;
-              finalizeBuild(`❌ ${event.message}`, "error");
-              toast.error(event.message);
-              setLastFailed(text);
-            }
-          }
-        },
-        controller.signal,
-      );
-      setLastFailed(null);
-    } catch (e: any) {
-      if (e?.name === "AbortError" || /aborted/i.test(e?.message ?? "")) {
-        const wasManualStop = (window as any).__manualStop === true;
-        (window as any).__manualStop = false;
-        const latestSnapshot = mergeProjectSnapshot(projectRef.current ?? workingProject, newFiles) ?? workingProject;
-        const partialNote = `⏸️ Stopped${wasManualStop ? " by user" : ""}. ${latestSnapshot.files.length > 0 ? 'Type "continue" to resume from here.' : ""}`;
-        try {
-          await addMessage(workingProject.id, { role: "assistant", content: partialNote, mode });
-          setProject((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  messages: [
-                    ...prev.messages,
-                    {
-                      id: `stopped-${Date.now()}`,
-                      role: "assistant",
-                      content: partialNote,
-                      mode,
-                      createdAt: Date.now(),
-                    },
-                  ],
-                }
-              : prev,
-          );
-        } catch {
-          /* no-op */
-        }
-      } else if (!navigator.onLine) {
-        setQueue((q) => [...q, text]);
-        toast.warning("Connection lost — message re-queued for when you're back online.");
-      } else {
-        const autoContinueCount = (window as any).__autoContinueCount ?? 0;
-        const latestSnapshot = mergeProjectSnapshot(projectRef.current ?? workingProject, newFiles) ?? workingProject;
-        const hasProgress = latestSnapshot.files.length > 0;
-        if (autoContinueCount < 5 && navigator.onLine) {
-          const nextAttempt = autoContinueCount + 1;
-          (window as any).__autoContinueCount = nextAttempt;
-          const baseIntent = lastBuildIntentRef.current || text;
-          const serverPrompt = hasProgress
-            ? buildAutoResumePrompt(text, statusLog, latestSnapshot, newFiles, lastBuildIntentRef.current)
-            : text;
-          const displayText = hasProgress
-            ? buildResumeMarker(nextAttempt, 5, baseIntent)
-            : text;
-          toast.info(`🔁 Auto-resuming (attempt ${nextAttempt}/5)…`);
-          setTimeout(
-            () => handleSend(text, { serverPrompt, displayText }),
-            1500,
-          );
+      // Hand off to the agent. The agent hook owns loading state, file
+      // persistence, error toasts, and retry — so we just await it here.
+      try {
+        await agent.handleAgent(text);
+        setLastFailed(null);
+      } catch (e: any) {
+        if (!navigator.onLine) {
+          setQueue((q) => [...q, text]);
+          toast.warning("Connection lost — message re-queued for when you're back online.");
         } else {
-          (window as any).__autoContinueCount = 0;
-          toast.error(e.message || "AI request failed", {
+          toast.error(e?.message || "Agent run failed", {
             action: { label: "Retry", onClick: () => handleSend(text) },
           });
           setLastFailed(text);
         }
       }
     } finally {
-      abortRef.current = null;
-      setLoading(false);
       sendInFlightKeyRef.current = null;
     }
   };
