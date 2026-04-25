@@ -173,7 +173,13 @@ export const BuilderHeader = ({
           <span className="hidden md:inline text-xs ml-1.5">Publish</span>
         </Button>
         <UserMenu variant="compact" />
-        <BuildAPKDialog open={buildDialogOpen} onOpenChange={setBuildDialogOpen} projectId={project.id} />
+        <BuildAPKDialog
+          open={buildDialogOpen}
+          onOpenChange={setBuildDialogOpen}
+          projectId={project.id}
+          initialBuildId={activeBuildId ?? null}
+          onBuildIdChange={onBuildIdChange}
+        />
       </div>
     </header>
   );
