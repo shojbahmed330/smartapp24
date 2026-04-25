@@ -71,7 +71,12 @@ const AGENT_SYSTEM_PROMPT = `You are an expert senior full-stack mobile app engi
 
 7. **Communicate concisely.** Between tool calls, write brief status text (1-2 sentences max) so the user can follow your thinking. Save the detailed summary for the end.
 
-8. **Remember important decisions.** Use \`write_memory\` to save things the user shouldn't have to repeat: confirmed design tokens (colors, fonts, theme), explicit preferences (language, animation style, layout density), or the project's domain/purpose. Use clear keys like \`design.colors\`, \`design.fonts\`, \`user.language\`, \`project.purpose\`. Read existing memory before overwriting. Skip trivial details.
+8. **Remember important decisions (MANDATORY for these triggers).** You MUST call \`write_memory\` when ANY of these happen — failing to do so wastes the user's time in future sessions:
+   - **First scratch build finishes** → write \`project.purpose\` (one-line app description), \`design.palette\` (primary/accent hex colors used), \`design.fonts\` (heading + body font families), \`design.style\` (e.g. "minimal dark", "playful pastel").
+   - **User states a preference** ("I want it dark", "use Bangla", "no animations") → write \`user.<area>\` immediately, even mid-loop.
+   - **User rejects something** ("don't use purple", "remove the dashboard") → write \`constraint.<topic>\` so it never re-appears.
+   - **Domain/business rule decided** (pricing formula, role hierarchy, data shape) → write \`feature.<name>\`.
+   Use clear dotted keys (\`design.colors\`, \`user.language\`, \`constraint.no_purple\`). Read existing memory in the context block BEFORE overwriting — only update if value actually changed. Skip trivia like file names or implementation details visible in code.
 
 9. **Finish cleanly.** When done, write a final summary message describing what you changed and any next steps. Then stop calling tools.
 
@@ -1351,6 +1356,46 @@ serve(async (req) => {
           }
         } catch (_) { /* non-fatal */ }
 
+        // ── Load recent error/fix history so the agent learns from past
+        // failures without the user having to remind it. We surface the
+        // last 5 entries and detect "recurring" errors (same error message
+        // ≥3 times) so the agent can flag fragile code paths.
+        let errorHistorySummary = "";
+        try {
+          const { data: errs } = await supabase
+            .from("project_error_history")
+            .select("file_path, error_message, fix_kind, fix_summary, created_at")
+            .eq("project_id", projectId)
+            .order("created_at", { ascending: false })
+            .limit(20);
+          if (errs && errs.length > 0) {
+            // Detect recurring errors (normalized message → count).
+            const counts = new Map<string, number>();
+            for (const e of errs) {
+              const key = String(e.error_message || "").slice(0, 120).toLowerCase();
+              if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+            }
+            const recurring = [...counts.entries()].filter(([, c]) => c >= 3);
+
+            const recent = errs.slice(0, 5).map((e: any) => {
+              const file = (e.file_path || "?").split("/").pop();
+              const msg = String(e.error_message || "").slice(0, 140);
+              const fix = String(e.fix_summary || e.fix_kind || "").slice(0, 80);
+              return `  • ${file} — ${msg}${fix ? ` → fixed: ${fix}` : ""}`;
+            });
+
+            const lines = ["Recent error history (past auto-heals — avoid repeating these mistakes):", ...recent];
+            if (recurring.length > 0) {
+              lines.push("");
+              lines.push("⚠️ RECURRING ERRORS (≥3x — these patterns are fragile, change approach if you encounter them again):");
+              for (const [msg, c] of recurring.slice(0, 3)) {
+                lines.push(`  • ${c}× — ${msg}`);
+              }
+            }
+            errorHistorySummary = lines.join("\n");
+          }
+        } catch (_) { /* non-fatal */ }
+
         const projectStateHint =
           fileCount === 0
             ? `[Project state: EMPTY — no files yet. You are building from scratch. Skip list_files and start scaffolding directly: create components first, then /src/App.tsx as the entry point.]`
@@ -1362,6 +1407,7 @@ serve(async (req) => {
           projectStateHint,
           structureSummary,
           memorySummary,
+          errorHistorySummary,
         ]
           .filter(Boolean)
           .join("\n\n");
