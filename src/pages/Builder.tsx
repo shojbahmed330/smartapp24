@@ -831,6 +831,7 @@ const Builder = () => {
                     onAgentAnswer={agent.handleAgentAnswer}
                     agentAnswerError={agent.agentAnswerError}
                     onRetryAgentAnswer={agent.handleRetryAgentAnswer}
+                    agentIteration={agent.agentIteration}
                   />
                 )}
                 {mobileView === "code" && (
@@ -896,6 +897,7 @@ const Builder = () => {
               onAgentAnswer={agent.handleAgentAnswer}
               agentAnswerError={agent.agentAnswerError}
               onRetryAgentAnswer={agent.handleRetryAgentAnswer}
+              agentIteration={agent.agentIteration}
             />
           </ResizablePanel>
 
