@@ -122,9 +122,10 @@ const Builder = () => {
   const projectRef = useRef<Project | null>(null);
   const lastBuildIntentRef = useRef("");
 
-  useEffect(() => {
-    projectRef.current = project;
-  }, [project]);
+  // Sync ref synchronously during render so the very first send (before any
+  // useEffect has flushed) sees the latest project. Using useEffect here caused
+  // the first prompt to silently no-op when handleSend ran before the effect.
+  projectRef.current = project;
 
   // ─── Auth gate ───
   useEffect(() => {
