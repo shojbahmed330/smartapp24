@@ -79,6 +79,14 @@ export function useBuilderAgent(deps: Deps) {
   const lastAgentAnswerRef = useRef<{ answer: string; question: AgentQuestion } | null>(null);
   const createProjectPromiseRef = useRef<Promise<Project> | null>(null);
 
+  // Phase 2 — auto-polish loop tracking.
+  // wasScratchBuildRef: was the project empty when the user kicked off this run?
+  // polishIterationsRef: how many polish passes have we already triggered for this run?
+  // originalDescriptionRef: the user's first prompt — sent to the visual reviewer for context.
+  const wasScratchBuildRef = useRef(false);
+  const polishIterationsRef = useRef(0);
+  const originalDescriptionRef = useRef("");
+
   // Sweep stale sessions once on mount.
   useEffect(() => {
     purgeExpiredAgentSessions();
