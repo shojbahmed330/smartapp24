@@ -321,6 +321,66 @@ export function useBuilderAgent(deps: Deps) {
       agentRunningRef.current = false;
       setLoading(false);
     }
+
+    // ─── Phase 2: Visual Review Auto-loop ───────────────────────────────
+    // Only fires when:
+    //   1. The run completed naturally (no abort, no pending question, no error)
+    //   2. This was a scratch build (project was empty when user kicked off)
+    //   3. We haven't exhausted the polish budget (MAX_POLISH_ITERATIONS)
+    //   4. Files were actually written this run
+    if (
+      runCompletedNaturally &&
+      wasScratchBuildRef.current &&
+      filesTouched.size > 0 &&
+      polishIterationsRef.current < MAX_POLISH_ITERATIONS
+    ) {
+      try {
+        // Wait for Sandpack to mount + paint after the file writes.
+        const previewEl = await waitForPreviewReady(10000);
+        if (!previewEl) {
+          console.log("[auto-polish] preview not ready, skipping review");
+          return;
+        }
+        // Brief settle so animations/images can render before capture.
+        await new Promise((r) => setTimeout(r, 800));
+
+        toast.info("Reviewing the design…", { duration: 2500 });
+        const result = await scoreVisualReview({
+          element: previewEl,
+          appDescription: originalDescriptionRef.current,
+        });
+
+        if (result.error) {
+          console.log("[auto-polish] review failed:", result.error);
+          return;
+        }
+
+        // Surface the score in the chat as an assistant info line so the user
+        // can see what the auto-loop decided.
+        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}`;
+        try {
+          const saved = await addMessage(workingProject.id, {
+            role: "assistant",
+            content: scoreMsg,
+            mode: "chat",
+          });
+          setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
+        } catch { /* non-fatal */ }
+
+        if (result.passed || !result.polishPrompt) {
+          // Above threshold — we're done.
+          return;
+        }
+
+        // Trigger polish iteration. Increment BEFORE recursing to bound depth.
+        polishIterationsRef.current += 1;
+        toast.info(`Polishing design (pass ${polishIterationsRef.current}/${MAX_POLISH_ITERATIONS})…`);
+        // isResumeAnswer=true keeps wasScratchBuildRef + polishIterationsRef intact.
+        await handleAgent(result.polishPrompt, true);
+      } catch (e: any) {
+        console.log("[auto-polish] error:", e?.message);
+      }
+    }
   };
 
   const submitAgentAnswer = async (answer: string, question: AgentQuestion) => {
