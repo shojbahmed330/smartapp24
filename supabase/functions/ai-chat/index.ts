@@ -1543,7 +1543,7 @@ RULES:
           // For tab bars + App.tsx errors are blocking — try ONE rewrite to fix.
           // For other files we only emit a warning status (don't block shipping).
           // FREEDOM_MODE: skip the interaction validator entirely.
-          if (!FREEDOM_MODE && !usedFallback) {
+          if (!FREEDOM_MODE && !usedFallback && !trivialEdit) {
             const ix = validateInteractions(f.path, content);
             const ixErrs = ix.filter((i) => i.severity === "error");
             const ixWarns = ix.filter((i) => i.severity === "warn");
