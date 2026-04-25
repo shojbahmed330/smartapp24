@@ -41,12 +41,12 @@ export async function readCache<T = any>(key: string): Promise<T | null> {
     if (data.expires_at && new Date(data.expires_at as string).getTime() < Date.now()) {
       return null;
     }
-    // Best-effort hit-count bump; never block on it.
-    sb.from("ai_response_cache")
-      .update({ hit_count: undefined as any, last_hit_at: new Date().toISOString() })
-      .eq("cache_key", key)
-      .then(() => {})
-      .catch(() => {});
+    // Best-effort last-hit bump; never block on it. Use void to swallow the
+    // PromiseLike returned by the query builder.
+    void sb
+      .from("ai_response_cache")
+      .update({ last_hit_at: new Date().toISOString() })
+      .eq("cache_key", key);
     return (data.response ?? null) as T;
   } catch {
     return null;
