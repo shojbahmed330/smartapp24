@@ -1761,6 +1761,9 @@ serve(async (req) => {
       //   2) FRESH turn — build from priorMessages (plain text history) +
       //      the new user message.
       let conversation: any[];
+      // Tracks whether the project is essentially empty (no App.tsx). Drives
+      // which workflow guidance section we include on iter 0.
+      let isEmptyProject = false;
       if (resumedHistory.length > 0) {
         console.log(
           `[ai-agent] RESUME with ${resumedHistory.length} prior messages, answer="${userMessage.slice(0, 80)}"`,
