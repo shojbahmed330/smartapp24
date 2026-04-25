@@ -9,7 +9,7 @@ import {
 } from "@codesandbox/sandpack-react";
 import { haptic } from "@/lib/haptics";
 import type { ProjectFile } from "@/lib/store";
-import { runVisualReview, type VisualIssue } from "@/lib/visualReview";
+import { runVisualReview, registerPreviewElement, setPreviewReady, type VisualIssue } from "@/lib/visualReview";
 import { DeviceFrame, DEVICE_SPECS, type DeviceId, type Orientation, type ColorScheme } from "./DeviceFrame";
 
 // Simplified Sandpack-powered preview. Sandpack handles the bundler,
