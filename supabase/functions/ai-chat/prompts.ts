@@ -571,7 +571,7 @@ Never end with "Let me know if you have questions" — be more specific than tha
 
 ${supabaseCtx ? `\n## Current Project Context\n${supabaseCtx}\n` : ""}
 ${dashboardBlock ? `\n## Special Domain Rules\n${dashboardBlock}\n` : ""}
-${DATABASE_RULES ? `\n## Database Knowledge (for accurate advice)\n${DATABASE_RULES}\n` : ""}`;
+${supabaseCtx ? `\n## Database Knowledge (for accurate advice)\n${DATABASE_CORE}\n` : ""}`;
 }
 
 export function buildPlanSystemPrompt(opts: { dashboardBlock: string }): string {
