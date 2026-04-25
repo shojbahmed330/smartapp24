@@ -1327,18 +1327,27 @@ serve(async (req) => {
         // user having to repeat them.
         let memorySummary = "";
         try {
+          // Pull both buckets:
+          //  • agent-written entries (category 'agent:*', source 'agent') — key/value
+          //  • freeform journal entries (other categories) — content snippets
+          // We surface up to 20 most recent of each.
           const { data: mem } = await supabase
-            .from("agent_memory")
-            .select("key, value")
+            .from("project_memory")
+            .select("category, content, source, updated_at")
             .eq("project_id", projectId)
             .order("updated_at", { ascending: false })
-            .limit(20);
+            .limit(40);
           if (mem && mem.length > 0) {
+            const lines = mem.slice(0, 20).map((m: any) => {
+              const isAgent = m.source === "agent";
+              const label = isAgent
+                ? (m.category as string).replace(/^agent:/, "")
+                : `[${m.category}]`;
+              return `  • ${label}: ${(m.content as string).slice(0, 200)}`;
+            });
             memorySummary =
               "Persistent project memory (from previous sessions):\n" +
-              mem
-                .map((m: any) => `  • ${m.key}: ${(m.value as string).slice(0, 200)}`)
-                .join("\n");
+              lines.join("\n");
           }
         } catch (_) { /* non-fatal */ }
 
