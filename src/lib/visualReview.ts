@@ -125,7 +125,7 @@ export async function runVisualReview(opts: {
   filePaths?: string[];
 }): Promise<VisualReviewResult> {
   const dataUrl = await captureElementToDataUrl(opts.element);
-  const rect = opts.element.getBoundingClientRect();
+  const rect = getCaptureTarget(opts.element).getBoundingClientRect();
   const { data, error } = await supabase.functions.invoke("visual-review", {
     body: {
       screenshot: dataUrl,
@@ -146,7 +146,7 @@ export async function scoreVisualReview(opts: {
   domainHint?: string;
 }): Promise<VisualScoreResult> {
   const dataUrl = await captureElementToDataUrl(opts.element);
-  const rect = opts.element.getBoundingClientRect();
+  const rect = getCaptureTarget(opts.element).getBoundingClientRect();
   const { data, error } = await supabase.functions.invoke("visual-review", {
     body: {
       screenshot: dataUrl,
