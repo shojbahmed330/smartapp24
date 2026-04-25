@@ -666,7 +666,11 @@ serve(async (req) => {
         for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
           send({ type: "iteration", n: iter + 1 });
 
-          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model);
+          // Stream this iteration so token-level deltas reach the UI as the
+          // model thinks. We still aggregate the full message at the end so
+          // the rest of the loop (tool execution, history bookkeeping) sees
+          // the same shape it did before.
+          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model, true);
 
           if (resp.status === 429) {
             send({
@@ -690,21 +694,22 @@ serve(async (req) => {
             break;
           }
 
-          const data = await resp.json();
-          const choice = data.choices?.[0];
-          if (!choice) {
-            send({ type: "error", message: "Empty AI response" });
+          let textContent = "";
+          let toolCalls: any[] = [];
+          try {
+            const assembled = await consumeLLMStream(resp, (delta) => {
+              // Each delta is a small chunk; the UI appends them in order.
+              send({ type: "thinking", text: delta });
+            });
+            textContent = assembled.content;
+            toolCalls = assembled.tool_calls;
+          } catch (streamErr: any) {
+            console.error("stream consume error:", streamErr);
+            send({
+              type: "error",
+              message: `AI stream interrupted: ${streamErr?.message || "unknown"}`,
+            });
             break;
-          }
-
-          const assistantMessage = choice.message ?? {};
-          const textContent: string = assistantMessage.content ?? "";
-          const toolCalls: any[] = assistantMessage.tool_calls ?? [];
-
-          // Stream the assistant's reasoning text immediately so the user sees
-          // progress between tool calls.
-          if (textContent) {
-            send({ type: "thinking", text: textContent });
           }
 
           // No tool calls → loop is done.
@@ -728,53 +733,85 @@ serve(async (req) => {
             tool_calls: toolCalls,
           });
 
-          // Execute each tool sequentially. If one of them is ask_user, we
-          // pause the loop and yield to the client.
-          let pausedForUser = false;
-          for (const tc of toolCalls) {
+          // Pre-compute call ids + parsed args so we can fire the safe ones
+          // in parallel. ask_user is the only tool that pauses the loop, so
+          // it MUST run alone — if any tool call in this batch is ask_user,
+          // fall back to sequential execution to preserve correctness.
+          const prepared = toolCalls.map((tc) => {
             const callId: string = tc.id ?? crypto.randomUUID();
             const fnName: string = tc.function?.name ?? "";
             let args: any = {};
             try {
               args = JSON.parse(tc.function?.arguments ?? "{}");
             } catch (e) {
-              args = {};
               console.error("tool args parse error", e, tc.function?.arguments);
             }
+            return { tc, callId, fnName, args };
+          });
 
-            send({ type: "tool_call", id: callId, name: fnName, args });
+          const hasAskUser = prepared.some((p) => p.fnName === "ask_user");
+          let pausedForUser = false;
 
-            const { result, askUser } = await execTool(fnName, args, ctx, callId);
-
-            send({ type: "tool_result", id: callId, name: fnName, result });
-
-            // Add the tool result to the conversation so the LLM can see it
-            // on the next iteration.
-            conversation.push({
-              role: "tool",
-              tool_call_id: callId,
-              content: JSON.stringify(result),
-            });
-
-            // Convenience event for the frontend file tree
-            if (fnName === "write_file" && result?.success) {
-              send({
-                type: "file_changed",
-                path: result.path,
-                action: result.action,
-              });
+          if (!hasAskUser && prepared.length > 1) {
+            // Parallel path — emit all tool_call events first so the UI
+            // shows every pending row, then run them concurrently.
+            for (const p of prepared) {
+              send({ type: "tool_call", id: p.callId, name: p.fnName, args: p.args });
             }
-
-            if (askUser && ctx.pendingAsk) {
-              send({
-                type: "ask_user",
-                id: ctx.pendingAsk.id,
-                question: ctx.pendingAsk.question,
-                options: ctx.pendingAsk.options,
-                allow_other: ctx.pendingAsk.allow_other,
+            const results = await Promise.all(
+              prepared.map((p) => execTool(p.fnName, p.args, ctx, p.callId)),
+            );
+            for (let i = 0; i < prepared.length; i++) {
+              const p = prepared[i];
+              const { result } = results[i];
+              send({ type: "tool_result", id: p.callId, name: p.fnName, result });
+              conversation.push({
+                role: "tool",
+                tool_call_id: p.callId,
+                content: JSON.stringify(result),
               });
-              pausedForUser = true;
-              break;
+              if (p.fnName === "write_file" && (result as any)?.success) {
+                send({
+                  type: "file_changed",
+                  path: (result as any).path,
+                  action: (result as any).action,
+                });
+              }
+            }
+          } else {
+            // Sequential path — preserves ask_user pause semantics.
+            for (const p of prepared) {
+              send({ type: "tool_call", id: p.callId, name: p.fnName, args: p.args });
+              const { result, askUser } = await execTool(
+                p.fnName,
+                p.args,
+                ctx,
+                p.callId,
+              );
+              send({ type: "tool_result", id: p.callId, name: p.fnName, result });
+              conversation.push({
+                role: "tool",
+                tool_call_id: p.callId,
+                content: JSON.stringify(result),
+              });
+              if (p.fnName === "write_file" && (result as any)?.success) {
+                send({
+                  type: "file_changed",
+                  path: (result as any).path,
+                  action: (result as any).action,
+                });
+              }
+              if (askUser && ctx.pendingAsk) {
+                send({
+                  type: "ask_user",
+                  id: ctx.pendingAsk.id,
+                  question: ctx.pendingAsk.question,
+                  options: ctx.pendingAsk.options,
+                  allow_other: ctx.pendingAsk.allow_other,
+                });
+                pausedForUser = true;
+                break;
+              }
             }
           }
 
