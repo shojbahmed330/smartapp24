@@ -1191,6 +1191,9 @@ serve(async (req) => {
                   action: (result as any).action,
                 });
               }
+              if (p.fnName === "write_memory" && (result as any)?.saved) {
+                send({ type: "memory_updated", key: (result as any).key });
+              }
               if (askUser && ctx.pendingAsk) {
                 send({
                   type: "ask_user",
