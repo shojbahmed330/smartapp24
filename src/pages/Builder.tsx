@@ -108,8 +108,6 @@ const Builder = () => {
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const projectRef = useRef<Project | null>(null);
-  const lastBuildIntentRef = useRef("");
-  const createProjectPromiseRef = useRef<Promise<Project> | null>(null);
   const sendInFlightKeyRef = useRef<string | null>(null);
 
   // Sync ref synchronously during render so the very first send (before any
