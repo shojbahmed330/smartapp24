@@ -1944,7 +1944,9 @@ serve(async (req) => {
 
     // Fire-and-forget memory extraction. Runs in background after response
     // starts streaming; never blocks the user.
-    if (projectId && mode !== "chat") {
+    // Skip memory extraction entirely for trivial surface-only edits — they
+    // never carry user preferences worth persisting and the LLM call wastes credits.
+    if (projectId && mode !== "chat" && !(mode === "edit" && looksLikeTrivialEdit(userMessage))) {
       // EdgeRuntime.waitUntil keeps the worker alive past response close.
       const bg = extractAndSaveLessons(projectId, userMessage, authHeader, OPENROUTER_API_KEY);
       // @ts-ignore - EdgeRuntime is provided by Supabase Functions
