@@ -959,8 +959,8 @@ interface ToolContext {
   memoryDirty: boolean;
   // Per-run read cache: tracks how many times each path has been read this turn.
   // Prevents infinite read-loop bugs where the model keeps re-reading the same file.
-  // Also caches the latest known content so a 2nd read returns cheap stale-or-fresh hint.
-  readCache: Map<string, { content: string; reads: number }>;
+  // Caches both success AND not-found/error results so bad paths don't cause DB spam.
+  readCache: Map<string, { result: any; reads: number }>;
 }
 
 async function execTool(
@@ -973,7 +973,8 @@ async function execTool(
     switch (name) {
       case "read_file": {
         if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
-        const path = args.path;
+        const requestedPath = args.path;
+        const path = normalizePath(requestedPath);
         const cached = ctx.readCache.get(path);
         if (cached) {
           cached.reads++;
@@ -981,8 +982,7 @@ async function execTool(
           if (cached.reads >= 3) {
             return {
               result: {
-                path,
-                content: cached.content,
+                ...cached.result,
                 _warning:
                   `You have read this file ${cached.reads} times this turn. Content is unchanged since your first read. STOP re-reading — use the content you already have and proceed with edits.`,
               },
@@ -990,22 +990,44 @@ async function execTool(
           }
           return {
             result: {
-              path,
-              content: cached.content,
+              ...cached.result,
               _note: "Cached from earlier read this turn (no changes since). Avoid re-reading.",
             },
           };
         }
+        const pathVariants = [...new Set([requestedPath, path, path.replace(/^\//, "")])];
         const { data, error } = await ctx.supabase
           .from("project_files")
-          .select("content")
+          .select("path, content")
           .eq("project_id", ctx.projectId)
-          .eq("path", path)
-          .maybeSingle();
+          .in("path", pathVariants)
+          .limit(1);
         if (error) return { result: { error: error.message } };
-        if (!data) return { result: { error: `File not found: ${path}` } };
-        ctx.readCache.set(path, { content: data.content as string, reads: 1 });
-        return { result: { path, content: data.content } };
+        const row = Array.isArray(data) ? data[0] : null;
+        if (!row) {
+          const basename = path.split("/").pop() || path;
+          const { data: allPaths } = await ctx.supabase
+            .from("project_files")
+            .select("path")
+            .eq("project_id", ctx.projectId);
+          const candidates = ((allPaths ?? []) as { path: string }[])
+            .map((r) => r.path)
+            .filter((p) => p.endsWith(path) || p.endsWith(`/${basename}`))
+            .slice(0, 8);
+          const result = {
+            error: `File not found: ${requestedPath}`,
+            requested_path: requestedPath,
+            candidates,
+            hint: candidates.length > 0
+              ? `Use the exact existing path: ${candidates[0]}`
+              : "Call list_files or grep_files once to discover the correct path; do not keep retrying this same missing path.",
+          };
+          ctx.readCache.set(path, { result, reads: 1 });
+          return { result };
+        }
+        const result = { path: row.path, content: row.content };
+        ctx.readCache.set(path, { result, reads: 1 });
+        return { result };
       }
 
       case "write_file": {
@@ -1032,7 +1054,7 @@ async function execTool(
         if (error) return { result: { error: error.message } };
         ctx.filesChanged.push({ path: args.path, action });
         // Refresh read cache so subsequent reads see new content (and reset counter).
-        ctx.readCache.set(args.path, { content: args.content, reads: 0 });
+        ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: args.content }, reads: 0 });
         return {
           result: { success: true, path: args.path, action, bytes: args.content.length },
         };
@@ -1279,7 +1301,7 @@ async function execTool(
         );
         if (writeErr) return { result: { error: writeErr.message } };
         ctx.filesChanged.push({ path: args.path, action: "updated" });
-        ctx.readCache.set(args.path, { content: updated, reads: 0 });
+        ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: updated }, reads: 0 });
         return {
           result: {
             success: true,
@@ -1299,7 +1321,7 @@ async function execTool(
           .eq("path", args.path);
         if (error) return { result: { error: error.message } };
         ctx.filesChanged.push({ path: args.path, action: "updated" });
-        ctx.readCache.delete(args.path);
+        ctx.readCache.delete(normalizePath(args.path));
         return { result: { success: true, path: args.path, deleted: true } };
       }
 
