@@ -1884,14 +1884,23 @@ serve(async (req) => {
       }
 
       try {
+        // Classify the user's intent ONCE — drives tool subsetting per iter.
+        const intent = classifyIntent(userMessage);
+        const forcedCategories = new Set<string>();
+        console.log(
+          `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly}`,
+        );
+
         for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
           send({ type: "iteration", n: iter + 1 });
+
+          const toolsForIter = selectTools(intent, iter, ctx, forcedCategories);
 
           // Stream this iteration so token-level deltas reach the UI as the
           // model thinks. We still aggregate the full message at the end so
           // the rest of the loop (tool execution, history bookkeeping) sees
           // the same shape it did before.
-          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model, true);
+          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model, true, toolsForIter);
 
           if (resp.status === 429) {
             send({
