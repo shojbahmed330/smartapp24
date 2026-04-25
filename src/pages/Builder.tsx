@@ -104,6 +104,12 @@ const Builder = () => {
   const [lastFailed, setLastFailed] = useState<string | null>(null);
   const [queue, setQueue] = useState<string[]>([]);
   const [buildDialogOpen, setBuildDialogOpen] = useState(false);
+  // Tracks the currently in-flight APK build so the floating BuildLiveBadge
+  // can stay visible after the dialog is closed. Seeded from the DB on mount
+  // (so a page reload mid-build still shows progress) and kept in sync by
+  // BuildAPKDialog via onBuildIdChange.
+  const [activeBuildId, setActiveBuildId] = useState<string | null>(null);
+  const [badgeDismissed, setBadgeDismissed] = useState(false);
 
   const autoPromptFiredRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
