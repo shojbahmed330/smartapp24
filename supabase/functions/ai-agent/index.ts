@@ -107,12 +107,15 @@ When no \`/src/App.tsx\` exists, you are building a real, shippable mobile app �
 - Create files in dependency order: leaf components first, then App.tsx.
 - Each \`write_file\` must be COMPLETE and runnable (no placeholders).
 - **Component count: aim for 15–25 focused component files** (and more if the app genuinely needs them — never fewer for a non-trivial app). Split aggressively: header, nav, each card type, each list, each modal/sheet, each form, each empty state, each player/widget, etc. gets its own file. Never cram multiple features into one big file.
+- If the user explicitly lists screens/features, build ALL of them in the first delivery. Do not stop after the first screen or say "next I recommend..." unless blocked by validation or a required user decision.
+- Multi-screen mobile apps MUST include real navigation (bottom tabs, segmented tabs, or stack controls) so every requested screen is reachable from the preview.
 - **Every component must be FUNCTIONAL, not vague scaffolding.** Each file must:
   - Render real, domain-appropriate content (not "TODO" or "Coming soon" placeholders).
   - Accept proper typed props and use them (no unused props, no \`any\`).
   - Handle its own interactions: clicks wired to real handlers, hover/active states styled, animations applied.
   - Include realistic seed data or accept it via props from a parent that provides it.
   - Be visually complete — icons, spacing, colors, motion — not a bare \`<div>{title}</div>\`.
+- For app-builder requests, "mock state" means realistic local React state and domain seed data, not hardcoded inline one-off arrays in \`App.tsx\`. Put typed seed data / helpers in dedicated files when the request includes a data model.
 - A component file under ~25 lines of meaningful JSX is a red flag — either it's too vague (add real content + interactions) or it should be inlined into its parent.
 - Recommended folder layout for a non-trivial app:
   - \`/src/components/layout/\` — Header, BottomNav, Shell, Sidebar
