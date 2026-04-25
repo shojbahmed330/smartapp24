@@ -422,13 +422,44 @@ const TOOLS = [
 ];
 
 // ── Validation helpers ────────────────────────────────────────────────────
-const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string }[] = [
-  { pattern: /^next(\/|$)/, reason: "next/* not allowed (Vite project, not Next.js)" },
-  { pattern: /^react-router/, reason: "react-router* not allowed in this stack" },
-  { pattern: /^react-native/, reason: "react-native not allowed (web project)" },
-  { pattern: /^axios$/, reason: "axios not allowed — use fetch()" },
-  { pattern: /^@\//, reason: "@/ path alias not configured — use relative imports" },
+// ═══════════════════════════════════════════════════════════════════════════
+// VALIDATION — bracket / import / JSX / runtime-safety checks for project
+// files. We can't run a real TS compiler in Deno, so this is a curated set
+// of high-signal heuristics that catch the failure modes we actually see in
+// generated code (forbidden imports, unresolved relative imports, JSX
+// mismatch, unsafe `.map`/`.length`, missing default export, etc.).
+//
+// Every issue carries an optional `severity` ("error" | "warn") and `hint`
+// so the agent can prioritise fixes. The `path`/`problem` fields are kept
+// for backward compatibility with the auto-verify message format.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string; hint: string }[] = [
+  { pattern: /^next(\/|$)/, reason: "next/* not allowed (Vite project, not Next.js)", hint: "Replace with plain React + relative imports." },
+  { pattern: /^react-router/, reason: "react-router* not allowed in this stack", hint: "Use local component state for navigation (single-screen / tab state)." },
+  { pattern: /^react-native/, reason: "react-native not allowed (web project)", hint: "Use plain divs + Tailwind classes." },
+  { pattern: /^axios$/, reason: "axios not allowed — use fetch()", hint: "Swap `axios.get(url)` for `fetch(url).then(r => r.json())`." },
+  { pattern: /^@\//, reason: "@/ path alias not configured — use relative imports", hint: "Convert `@/components/X` to `./components/X` (or `../`)." },
+  { pattern: /^node:/, reason: "node: built-ins not available in browser", hint: "Remove or replace with browser equivalents." },
+  { pattern: /^(fs|path|child_process|crypto|http|https|os|stream)$/, reason: "Node built-in not available in the browser", hint: "Use a browser-native API instead." },
 ];
+
+// Bare-module imports are only allowed if they match this whitelist. Anything
+// else means the model invented a package name. Relative imports (./, ../)
+// and node:* / fs / path bypass this and go through forbidden checks above.
+const ALLOWED_BARE_PACKAGES = new Set<string>([
+  "react",
+  "react-dom",
+  "react/jsx-runtime",
+  "react-dom/client",
+  "lucide-react",
+  "framer-motion",
+  "@supabase/supabase-js",
+  "qrcode.react",
+  "sonner",
+  "clsx",
+  "tailwind-merge",
+]);
 
 function extractImports(src: string): string[] {
   const out: string[] = [];
@@ -446,7 +477,7 @@ function resolveRelativeImport(
   fromPath: string,
   spec: string,
   allPaths: Set<string>,
-): { ok: boolean; tried: string[] } {
+): { ok: boolean; resolved: string | null } {
   const fromDir = fromPath.replace(/\/[^/]*$/, "");
   const segs = (fromDir + "/" + spec).split("/");
   const stack: string[] = [];
@@ -467,302 +498,371 @@ function resolveRelativeImport(
     base + "/index.js",
     base + "/index.jsx",
   ];
-  for (const c of candidates) if (allPaths.has(c)) return { ok: true, tried: candidates };
-  return { ok: false, tried: candidates };
+  for (const c of candidates) if (allPaths.has(c)) return { ok: true, resolved: c };
+  return { ok: false, resolved: null };
 }
 
 interface ValidationIssue {
   path: string;
   problem: string;
+  severity?: "error" | "warn";
+  hint?: string;
+  line?: number;
+}
+
+// Strip strings, template literals, regex, line comments and block comments
+// so structural counts (brackets, JSX) aren't confused by content. This is a
+// best-effort scrubber, not a real parser.
+function stripStringsAndComments(src: string): string {
+  let out = "";
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    const c2 = src[i + 1];
+    // line comment
+    if (c === "/" && c2 === "/") {
+      while (i < n && src[i] !== "\n") i++;
+      continue;
+    }
+    // block comment
+    if (c === "/" && c2 === "*") {
+      i += 2;
+      while (i < n && !(src[i] === "*" && src[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    // strings
+    if (c === '"' || c === "'") {
+      const quote = c;
+      i++;
+      while (i < n && src[i] !== quote) {
+        if (src[i] === "\\") i += 2;
+        else if (src[i] === "\n") break;
+        else i++;
+      }
+      i++;
+      out += " ";
+      continue;
+    }
+    // template literal — keep ${...} brackets so we still count them
+    if (c === "`") {
+      i++;
+      while (i < n && src[i] !== "`") {
+        if (src[i] === "\\") { i += 2; continue; }
+        if (src[i] === "$" && src[i + 1] === "{") {
+          out += "${";
+          i += 2;
+          let depth = 1;
+          while (i < n && depth > 0) {
+            if (src[i] === "{") depth++;
+            else if (src[i] === "}") depth--;
+            if (depth > 0) out += src[i];
+            i++;
+          }
+          out += "}";
+        } else {
+          i++;
+        }
+      }
+      i++;
+      out += " ";
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
+// Count brackets on a string already scrubbed of comments/strings.
+function bracketDelta(scrubbed: string): { round: number; curly: number; square: number } {
+  let round = 0, curly = 0, square = 0;
+  for (let i = 0; i < scrubbed.length; i++) {
+    const c = scrubbed[i];
+    if (c === "(") round++;
+    else if (c === ")") round--;
+    else if (c === "{") curly++;
+    else if (c === "}") curly--;
+    else if (c === "[") square++;
+    else if (c === "]") square--;
+  }
+  return { round, curly, square };
+}
+
+// Heuristic JSX tag balance check. Counts opening tags vs closing tags vs
+// self-closing on a scrubbed source. Fragments (<> </>) are counted too.
+function jsxTagDelta(scrubbed: string): number {
+  const opens = (scrubbed.match(/<[A-Za-z][\w.-]*(?=[\s/>])/g) || []).length;
+  const closes = (scrubbed.match(/<\/[A-Za-z][\w.-]*\s*>/g) || []).length;
+  const selfClose = (scrubbed.match(/\/>/g) || []).length;
+  const fragOpen = (scrubbed.match(/<>/g) || []).length;
+  const fragClose = (scrubbed.match(/<\/>/g) || []).length;
+  return (opens + fragOpen) - (closes + selfClose + fragClose);
+}
+
+// Files that MUST default-export their main component for the runtime loader
+// to mount them. The auto-heal layer also enforces this.
+function requiresDefaultExport(path: string): boolean {
+  const p = normalizePath(path);
+  return (
+    p === "/src/App.tsx" ||
+    p === "/src/App.jsx" ||
+    /^\/src\/screens\//.test(p) ||
+    /^\/src\/pages\//.test(p)
+  );
+}
+
+// Cheap "looks like a React component file" test for runtime-safety scans.
+function isComponentFile(path: string, content: string): boolean {
+  const p = normalizePath(path);
+  if (!/\.(tsx|jsx)$/.test(p)) return false;
+  return /<[A-Za-z]/.test(content); // contains JSX
+}
+
+// Patterns the heal layer uses; mirroring them here so issues are caught
+// BEFORE the file ever runs in the preview.
+const RUNTIME_SAFETY_PATTERNS: { re: RegExp; problem: string; hint: string }[] = [
+  // bare `.map(` on something that isn't obviously safe-guarded
+  {
+    re: /(?<![?.\w])([a-zA-Z_$][\w$]*)\.map\(/g,
+    problem: "Possible unsafe `.map()` on a value that may be undefined",
+    hint: "Use `(value ?? []).map(...)` or default the variable in destructuring.",
+  },
+  {
+    re: /(?<![?.\w])([a-zA-Z_$][\w$]*)\.length(?![\w])/g,
+    problem: "Possible unsafe `.length` on a value that may be undefined",
+    hint: "Use `value?.length ?? 0`.",
+  },
+  {
+    re: /(?<![?.\w])([a-zA-Z_$][\w$]*)\.toFixed\(/g,
+    problem: "Possible unsafe `.toFixed()` on a value that may be undefined",
+    hint: "Use `(value ?? 0).toFixed(n)`.",
+  },
+];
+
+// Names we know are always safe (won't be undefined at runtime) so we don't
+// flag `Math.max`, `JSON.stringify`, etc. as unsafe.
+const SAFE_GLOBAL_NAMES = new Set([
+  "Math", "JSON", "Object", "Array", "String", "Number", "Boolean", "Date",
+  "console", "window", "document", "navigator", "localStorage", "sessionStorage",
+  "Promise", "Map", "Set", "Symbol", "Error", "RegExp", "Intl", "URL",
+  "React", "props", "this", "self",
+]);
+
+function scanRuntimeSafety(src: string): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const seen = new Set<string>(); // dedupe by (problem|name)
+  for (const { re, problem, hint } of RUNTIME_SAFETY_PATTERNS) {
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src)) !== null) {
+      const name = m[1];
+      if (SAFE_GLOBAL_NAMES.has(name)) continue;
+      // skip `const { x = [] } = ...` — destructured-with-default values
+      const defaultedDestructure = new RegExp(
+        `\\{[^}]*\\b${name}\\s*=\\s*(?:\\[\\]|\\{\\}|0|""|''|null|false)`,
+      );
+      if (defaultedDestructure.test(src)) continue;
+      const key = `${problem}|${name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      issues.push({
+        path: "",
+        problem: `${problem} (\`${name}\`)`,
+        severity: "warn",
+        hint,
+      });
+      if (seen.size >= 6) return issues; // cap noise
+    }
+  }
+  return issues;
+}
+
+// Verify that a named import actually exists in the target file. We do a
+// shallow scan — looks for `export const X`, `export function X`,
+// `export class X`, `export { X }`, `export default ... X`. If we can't be
+// sure, we stay silent (warn-only would be too noisy).
+function fileExports(src: string): { named: Set<string>; hasDefault: boolean } {
+  const named = new Set<string>();
+  let hasDefault = false;
+  const namedRe = /export\s+(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g;
+  let m: RegExpExecArray | null;
+  while ((m = namedRe.exec(src)) !== null) named.add(m[1]);
+  const reExportRe = /export\s*\{([^}]+)\}/g;
+  while ((m = reExportRe.exec(src)) !== null) {
+    for (const part of m[1].split(",")) {
+      const trimmed = part.trim().split(/\s+as\s+/i).pop()?.trim();
+      if (trimmed && /^[A-Za-z_$][\w$]*$/.test(trimmed)) named.add(trimmed);
+    }
+  }
+  if (/export\s+default\s/.test(src)) hasDefault = true;
+  return { named, hasDefault };
+}
+
+function parseImportNames(stmt: string): { default?: string; named: string[] } {
+  const out: { default?: string; named: string[] } = { named: [] };
+  // import Foo from '...'
+  const def = stmt.match(/^\s*([A-Za-z_$][\w$]*)\s*(?:,|from)/);
+  if (def) out.default = def[1];
+  // import { A, B as C } from '...'
+  const named = stmt.match(/\{([^}]+)\}/);
+  if (named) {
+    for (const part of named[1].split(",")) {
+      const name = part.trim().split(/\s+as\s+/i)[0].trim();
+      if (name && /^[A-Za-z_$][\w$]*$/.test(name)) out.named.push(name);
+    }
+  }
+  return out;
 }
 
 function validateFile(
   path: string,
   content: string,
   allPaths: Set<string>,
+  contentByPath?: Map<string, string>,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (!/\.(tsx?|jsx?)$/.test(path)) return issues;
 
-  // Balanced brackets
-  const opens = (content.match(/[{(\[]/g) || []).length;
-  const closes = (content.match(/[})\]]/g) || []).length;
-  if (opens !== closes) {
+  const scrubbed = stripStringsAndComments(content);
+
+  // ── Bracket balance (now string/comment-aware) ─────────────────────────
+  const delta = bracketDelta(scrubbed);
+  if (delta.round !== 0) {
     issues.push({
       path,
-      problem: `Unbalanced brackets (${opens} open vs ${closes} close)`,
+      problem: `Unbalanced parentheses (${delta.round > 0 ? `${delta.round} extra '('` : `${-delta.round} extra ')'`})`,
+      severity: "error",
+      hint: "Re-read the file and match every '(' with a ')'.",
+    });
+  }
+  if (delta.curly !== 0) {
+    issues.push({
+      path,
+      problem: `Unbalanced braces (${delta.curly > 0 ? `${delta.curly} extra '{'` : `${-delta.curly} extra '}'`})`,
+      severity: "error",
+      hint: "Re-read the file and match every '{' with a '}'.",
+    });
+  }
+  if (delta.square !== 0) {
+    issues.push({
+      path,
+      problem: `Unbalanced brackets (${delta.square > 0 ? `${delta.square} extra '['` : `${-delta.square} extra ']'`})`,
+      severity: "error",
+      hint: "Re-read the file and match every '[' with a ']'.",
     });
   }
 
-  // Unterminated long string heuristic
-  if (/['"`][^'"`\n]{160,}$/m.test(content)) {
-    issues.push({ path, problem: "Possible unterminated string" });
+  // ── JSX tag balance ────────────────────────────────────────────────────
+  if (/\.(tsx|jsx)$/.test(path) && /<[A-Za-z]/.test(scrubbed)) {
+    const jsxDelta = jsxTagDelta(scrubbed);
+    if (jsxDelta !== 0) {
+      issues.push({
+        path,
+        problem: `Possible unclosed JSX tag (open vs close mismatch by ${jsxDelta})`,
+        severity: jsxDelta > 0 ? "error" : "warn",
+        hint: jsxDelta > 0
+          ? "Add the missing `</Tag>` or convert to a self-closing `<Tag />`."
+          : "Remove the extra `</Tag>` closing.",
+      });
+    }
   }
 
-  // Imports
-  const imports = extractImports(content);
-  for (const spec of imports) {
-    // Forbidden
+  // ── Default export requirement ─────────────────────────────────────────
+  if (requiresDefaultExport(path) && !/export\s+default\s/.test(scrubbed)) {
+    issues.push({
+      path,
+      problem: `Missing \`export default\` (required for ${path})`,
+      severity: "error",
+      hint: "Add `export default ComponentName;` at the bottom of the file.",
+    });
+  }
+
+  // ── Imports ────────────────────────────────────────────────────────────
+  // Re-extract on the original src so we can see the full statement for
+  // named-import parsing.
+  const importStmts: { spec: string; stmt: string }[] = [];
+  const importRe = /(?:^|\n)\s*import\s[^\n]*?from\s*['"]([^'"]+)['"];?|(?:^|\n)\s*import\s*['"]([^'"]+)['"];?/g;
+  let im: RegExpExecArray | null;
+  while ((im = importRe.exec(content)) !== null) {
+    importStmts.push({ spec: im[1] || im[2], stmt: im[0] });
+  }
+
+  for (const { spec, stmt } of importStmts) {
+    // Forbidden first
+    let forbidden = false;
     for (const f of FORBIDDEN_IMPORT_PATTERNS) {
       if (f.pattern.test(spec)) {
-        issues.push({ path, problem: `Forbidden import "${spec}" — ${f.reason}` });
+        issues.push({
+          path,
+          problem: `Forbidden import "${spec}" — ${f.reason}`,
+          severity: "error",
+          hint: f.hint,
+        });
+        forbidden = true;
+        break;
       }
     }
-    // Relative import resolution
+    if (forbidden) continue;
+
     if (spec.startsWith(".")) {
       const r = resolveRelativeImport(normalizePath(path), spec, allPaths);
       if (!r.ok) {
         issues.push({
           path,
           problem: `Unresolved import "${spec}" — no matching file in project`,
+          severity: "error",
+          hint: "Either create the missing file or fix the import path. Use list_files first if unsure.",
+        });
+        continue;
+      }
+      // Cross-file export validation when we have the target's content
+      if (r.resolved && contentByPath?.has(r.resolved)) {
+        const targetSrc = contentByPath.get(r.resolved)!;
+        const exports = fileExports(targetSrc);
+        const want = parseImportNames(stmt);
+        if (want.default && !exports.hasDefault) {
+          issues.push({
+            path,
+            problem: `Imports default from "${spec}" but that file has no \`export default\``,
+            severity: "error",
+            hint: `Add \`export default ${want.default};\` to ${r.resolved}, or switch to a named import.`,
+          });
+        }
+        for (const n of want.named) {
+          if (!exports.named.has(n)) {
+            issues.push({
+              path,
+              problem: `Imports \`${n}\` from "${spec}" but it isn't exported there`,
+              severity: "error",
+              hint: `Add \`export const ${n} = …\` (or \`export function ${n}\`) in ${r.resolved}.`,
+            });
+          }
+        }
+      }
+    } else {
+      // Bare module — must be in the allowed set
+      if (!ALLOWED_BARE_PACKAGES.has(spec)) {
+        issues.push({
+          path,
+          problem: `Unknown package "${spec}" — not in the allowed import set`,
+          severity: "error",
+          hint: `Allowed packages: ${[...ALLOWED_BARE_PACKAGES].slice(0, 6).join(", ")}, … . Use a relative import or remove this dependency.`,
         });
       }
     }
   }
 
+  // ── Runtime-safety scan (only for component files) ─────────────────────
+  if (isComponentFile(path, content)) {
+    for (const w of scanRuntimeSafety(scrubbed)) {
+      issues.push({ ...w, path });
+    }
+  }
+
   return issues;
 }
-
-async function validateProject(
-  ctx: ToolContext,
-  filterPaths?: string[],
-): Promise<{ ok: boolean; issues: ValidationIssue[]; checked: number }> {
-  const { data, error } = await ctx.supabase
-    .from("project_files")
-    .select("path, content")
-    .eq("project_id", ctx.projectId);
-  if (error) return { ok: false, issues: [{ path: "*", problem: error.message }], checked: 0 };
-
-  const rows = (data ?? []) as { path: string; content: string }[];
-  const allPaths = new Set(rows.map((r) => normalizePath(r.path)));
-  const filterSet = filterPaths
-    ? new Set(filterPaths.map((p) => normalizePath(p)))
-    : null;
-
-  const issues: ValidationIssue[] = [];
-  let checked = 0;
-  for (const row of rows) {
-    const norm = normalizePath(row.path);
-    if (filterSet && !filterSet.has(norm)) continue;
-    checked++;
-    issues.push(...validateFile(row.path, row.content, allPaths));
-  }
-  return { ok: issues.length === 0, issues, checked };
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// TOOL EXECUTORS — server-side handlers for each tool
-// ═══════════════════════════════════════════════════════════════════════════
-
-interface ToolContext {
-  supabase: ReturnType<typeof createClient>;
-  userId: string;
-  projectId: string;
-  // Pending ask_user state — when set, agent loop yields back to client
-  pendingAsk: { id: string; question: string; options: string[]; allow_other: boolean } | null;
-  // Files changed during this run (for the final summary event)
-  filesChanged: { path: string; action: "created" | "updated" }[];
-  // Set true when the agent calls write_memory — UI can refresh the
-  // memory panel and we can log it for analytics.
-  memoryDirty: boolean;
-}
-
-async function execTool(
-  name: string,
-  args: any,
-  ctx: ToolContext,
-  callId: string,
-): Promise<{ result: any; askUser?: boolean }> {
-  try {
-    switch (name) {
-      case "read_file": {
-        if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
-        const { data, error } = await ctx.supabase
-          .from("project_files")
-          .select("content")
-          .eq("project_id", ctx.projectId)
-          .eq("path", args.path)
-          .maybeSingle();
-        if (error) return { result: { error: error.message } };
-        if (!data) return { result: { error: `File not found: ${args.path}` } };
-        return { result: { path: args.path, content: data.content } };
-      }
-
-      case "write_file": {
-        if (typeof args.path !== "string" || typeof args.content !== "string") {
-          return { result: { error: "path and content must be strings" } };
-        }
-        // Check existence to determine create vs update
-        const { data: existing } = await ctx.supabase
-          .from("project_files")
-          .select("id")
-          .eq("project_id", ctx.projectId)
-          .eq("path", args.path)
-          .maybeSingle();
-
-        const action = existing ? "updated" : "created";
-        const { error } = await ctx.supabase.from("project_files").upsert(
-          {
-            project_id: ctx.projectId,
-            user_id: ctx.userId,
-            path: args.path,
-            content: args.content,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "project_id,path" },
-        );
-        if (error) return { result: { error: error.message } };
-        ctx.filesChanged.push({ path: args.path, action });
-        return {
-          result: {
-            success: true,
-            path: args.path,
-            action,
-            bytes: args.content.length,
-          },
-        };
-      }
-
-      case "list_files": {
-        const { data, error } = await ctx.supabase
-          .from("project_files")
-          .select("path")
-          .eq("project_id", ctx.projectId)
-          .order("path");
-        if (error) return { result: { error: error.message } };
-        return { result: { files: (data ?? []).map((r: any) => r.path) } };
-      }
-
-      case "search_files": {
-        if (typeof args.query !== "string" || args.query.length === 0) {
-          return { result: { error: "query must be a non-empty string" } };
-        }
-        const { data, error } = await ctx.supabase
-          .from("project_files")
-          .select("path, content")
-          .eq("project_id", ctx.projectId);
-        if (error) return { result: { error: error.message } };
-        const matches: { path: string; line: number; preview: string }[] = [];
-        for (const row of data ?? []) {
-          const lines = (row.content as string).split("\n");
-          for (let i = 0; i < lines.length; i++) {
-            if (lines[i].includes(args.query)) {
-              matches.push({
-                path: row.path,
-                line: i + 1,
-                preview: lines[i].trim().slice(0, 200),
-              });
-              if (matches.length >= 50) break;
-            }
-          }
-          if (matches.length >= 50) break;
-        }
-        return { result: { query: args.query, matches } };
-      }
-
-      case "grep_files": {
-        if (typeof args.pattern !== "string" || args.pattern.length === 0) {
-          return { result: { error: "pattern required" } };
-        }
-        let re: RegExp;
-        try {
-          re = new RegExp(args.pattern, args.flags || "g");
-        } catch (e: any) {
-          return { result: { error: `invalid regex: ${e?.message}` } };
-        }
-        const { data, error } = await ctx.supabase
-          .from("project_files")
-          .select("path, content")
-          .eq("project_id", ctx.projectId);
-        if (error) return { result: { error: error.message } };
-        const filter = typeof args.path_filter === "string" ? args.path_filter : "";
-        const matches: { path: string; line: number; preview: string }[] = [];
-        for (const row of data ?? []) {
-          if (filter && !(row.path as string).includes(filter)) continue;
-          const lines = (row.content as string).split("\n");
-          for (let i = 0; i < lines.length; i++) {
-            re.lastIndex = 0;
-            if (re.test(lines[i])) {
-              matches.push({
-                path: row.path as string,
-                line: i + 1,
-                preview: lines[i].trim().slice(0, 200),
-              });
-              if (matches.length >= 60) break;
-            }
-          }
-          if (matches.length >= 60) break;
-        }
-        return { result: { pattern: args.pattern, matches } };
-      }
-
-      case "read_memory": {
-        if (typeof args.key !== "string") return { result: { error: "key required" } };
-        // Agent entries live in project_memory with category='agent:<key>'
-        // and source='agent', isolated from the freeform journal entries.
-        const { data, error } = await ctx.supabase
-          .from("project_memory")
-          .select("content, updated_at")
-          .eq("project_id", ctx.projectId)
-          .eq("category", `agent:${args.key}`)
-          .eq("source", "agent")
-          .order("updated_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (error) return { result: { error: error.message } };
-        if (!data) return { result: { key: args.key, value: null } };
-        return { result: { key: args.key, value: data.content, updated_at: data.updated_at } };
-      }
-
-      case "write_memory": {
-        if (typeof args.key !== "string" || typeof args.value !== "string") {
-          return { result: { error: "key and value required" } };
-        }
-        if (args.key.length > 120 || args.value.length > 4000) {
-          return { result: { error: "key<=120 chars, value<=4000 chars" } };
-        }
-        const category = `agent:${args.key}`;
-        // No unique constraint on (project_id, category), so delete prior
-        // agent entries for this key then insert the new one. The partial
-        // index idx_project_memory_agent_lookup keeps both ops O(log n).
-        await ctx.supabase
-          .from("project_memory")
-          .delete()
-          .eq("project_id", ctx.projectId)
-          .eq("category", category)
-          .eq("source", "agent");
-        const { error } = await ctx.supabase.from("project_memory").insert({
-          project_id: ctx.projectId,
-          user_id: ctx.userId,
-          category,
-          content: args.value,
-          source: "agent",
-          weight: 1,
-        });
-        if (error) return { result: { error: error.message } };
-        ctx.memoryDirty = true;
-        return { result: { saved: true, key: args.key } };
-      }
-
-      case "list_memory": {
-        const { data, error } = await ctx.supabase
-          .from("project_memory")
-          .select("category, content, updated_at")
-          .eq("project_id", ctx.projectId)
-          .eq("source", "agent")
-          .order("updated_at", { ascending: false });
-        if (error) return { result: { error: error.message } };
-        return {
-          result: {
-            count: (data ?? []).length,
-            entries: (data ?? []).map((r: any) => ({
-              key: (r.category as string).replace(/^agent:/, ""),
-              preview: (r.content as string).slice(0, 120),
-              updated_at: r.updated_at,
-            })),
-          },
-        };
-      }
 
 
       case "ask_user": {
