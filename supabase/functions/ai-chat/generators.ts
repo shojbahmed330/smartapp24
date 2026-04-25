@@ -119,7 +119,8 @@ export async function writeFullFile(
     }
   }
 
-  const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}\n${DATABASE_RULES}${
+  const dbDeep = needsDatabaseDeep({ userMessage: deps.userMessage, supabaseCtx: deps.supabaseCtx, filePath: f.path }) ? `\n${DATABASE_DEEP}` : "";
+  const writeSys = `You are a senior mobile-app engineer writing ONE file. ${MOBILE_RULES}\n${DATABASE_CORE}${dbDeep}${
     needsDashboardRules(deps.userMessage) ? `\n${DASHBOARD_RULES}\n` : ""
   }\n${deps.supabaseCtx}
 ${deps.blueprintCtx}
