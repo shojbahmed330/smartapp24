@@ -2604,6 +2604,11 @@ serve(async (req) => {
                 checked: v.checked,
                 issue_count: liveIssues.length,
                 attempt: autoHealAttempts,
+                issues: liveIssues.slice(0, 12).map((i) => ({
+                  path: i.path,
+                  problem: i.problem,
+                  severity: i.severity,
+                })),
               });
               conversation.push({
                 role: "user",
