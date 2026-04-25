@@ -1751,6 +1751,68 @@ function selectTools(
   });
 }
 
+// ── Prompt caching (Anthropic / Claude via OpenRouter) ───────────────────
+// OpenRouter passes Anthropic's `cache_control: { type: "ephemeral" }`
+// breakpoints straight through to the Anthropic API, giving us a 90%
+// discount on cached input tokens (5-minute TTL). Anthropic allows up to
+// 4 cache breakpoints per request — we use 2:
+//   1. System prompt   (huge, identical across iterations of a turn)
+//   2. Tools array     (also identical across iterations)
+// Conversation/tool messages stay uncached because they grow every turn.
+//
+// Gemini does implicit caching automatically (no code change needed).
+// GPT-5 does automatic caching too. So we only inject markers for Claude.
+//
+// References:
+//   • https://openrouter.ai/docs/features/prompt-caching
+//   • https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching
+function isClaudeModel(model: string): boolean {
+  return /^anthropic\//i.test(model) || /\bclaude\b/i.test(model);
+}
+
+// Wrap a string into Anthropic's content-block array form with a cache marker
+// at the end. OpenRouter accepts this shape for any provider but only Anthropic
+// honours `cache_control` — others silently ignore it.
+function withCacheMarker(text: string): any {
+  return [
+    {
+      type: "text",
+      text,
+      cache_control: { type: "ephemeral" },
+    },
+  ];
+}
+
+// Apply cache markers to the system message + tool definitions (Claude only).
+// We mutate copies, never the originals, so the in-memory conversation stays
+// in plain string form for everything else (history echo, trimming, etc.).
+function applyClaudeCaching(messages: any[], tools: any[]): { messages: any[]; tools: any[] } {
+  // System message → wrap content as cached block.
+  const cachedMessages = messages.map((m, i) => {
+    if (i === 0 && m?.role === "system" && typeof m.content === "string" && m.content.length > 1024) {
+      return { ...m, content: withCacheMarker(m.content) };
+    }
+    return m;
+  });
+
+  // Tools → mark the LAST tool's description with cache_control. Anthropic
+  // caches everything up to and including that breakpoint, so one marker
+  // covers the entire tool array.
+  const cachedTools = tools.length > 0
+    ? tools.map((t, i) => {
+        if (i !== tools.length - 1) return t;
+        // OpenRouter forwards `cache_control` placed at the function level
+        // for tool definitions. We mirror Anthropic's tool-block shape.
+        return {
+          ...t,
+          cache_control: { type: "ephemeral" },
+        };
+      })
+    : tools;
+
+  return { messages: cachedMessages, tools: cachedTools };
+}
+
 async function callLLM(
   messages: any[],
   apiKey: string,
@@ -1758,6 +1820,16 @@ async function callLLM(
   stream = false,
   tools: typeof TOOLS = TOOLS,
 ) {
+  // Inject Anthropic cache breakpoints when talking to a Claude model.
+  // No-op for Gemini / GPT (they have their own automatic caching).
+  let outMessages = messages;
+  let outTools: any[] = tools as any[];
+  if (isClaudeModel(model)) {
+    const cached = applyClaudeCaching(messages, tools as any[]);
+    outMessages = cached.messages;
+    outTools = cached.tools;
+  }
+
   const resp = await fetch(GATEWAY, {
     method: "POST",
     headers: {
@@ -1768,11 +1840,14 @@ async function callLLM(
     },
     body: JSON.stringify({
       model,
-      messages,
-      tools,
+      messages: outMessages,
+      tools: outTools,
       tool_choice: "auto",
       temperature: 0.4,
       stream,
+      // Ask OpenRouter to include cache usage stats in the response so we
+      // can log hit rates and verify caching is actually working.
+      usage: { include: true },
     }),
   });
   return resp;
