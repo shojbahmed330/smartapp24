@@ -451,6 +451,9 @@ interface ToolContext {
   pendingAsk: { id: string; question: string; options: string[]; allow_other: boolean } | null;
   // Files changed during this run (for the final summary event)
   filesChanged: { path: string; action: "created" | "updated" }[];
+  // Set true when the agent calls write_memory — UI can refresh the
+  // memory panel and we can log it for analytics.
+  memoryDirty: boolean;
 }
 
 async function execTool(
