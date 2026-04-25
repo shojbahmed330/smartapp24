@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // AI AGENT — Lovable-style agentic loop
 // ═══════════════════════════════════════════════════════════════════════════
-// Unlike ai-chat (one-shot generation), this function runs an AGENT LOOP:
+// This is the SOLE AI build pipeline. It runs an AGENT LOOP:
 //   1. Send user message + system prompt + tool schemas to LLM
 //   2. LLM responds with text and/or tool calls
 //   3. We execute tools server-side (read_file, write_file, ask_user, etc.)
@@ -27,7 +27,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-// OpenRouter gateway — same provider as ai-chat for consistent billing.
+// OpenRouter gateway.
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODEL = "openai/gpt-4.1-mini";
 

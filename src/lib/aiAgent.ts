@@ -4,8 +4,7 @@
 // The agent runs a multi-turn loop with tool calls (read_file, write_file,
 // ask_user…), can pause and wait for the user to answer a multiple-choice
 // question, and emits richer events (thinking, tool_call, tool_result,
-// file_changed…). It is the only AI build pipeline — the legacy one-shot
-// `ai-chat` flow has been retired.
+// file_changed…). It is the only AI build pipeline.
 import { supabase } from "@/integrations/supabase/client";
 
 export type AgentMessage = { role: "user" | "assistant" | "system"; content: string };

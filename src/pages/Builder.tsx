@@ -265,8 +265,7 @@ const Builder = () => {
   //   1. Offline detection → enqueue for later replay
   //   2. Routing the prompt to the agent loop (`agent.handleAgent`)
   // The agent itself handles project creation, file persistence, retries,
-  // self-healing, and abort. The legacy `streamAI` build/edit pipeline has
-  // been retired — see `supabase/functions/ai-agent` for the new flow.
+  // self-healing, and abort. All AI work goes through `supabase/functions/ai-agent`.
   const handleSend = async (text: string) => {
     const sendKey = text;
     if (sendInFlightKeyRef.current === sendKey) return;
