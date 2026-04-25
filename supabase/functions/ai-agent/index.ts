@@ -84,7 +84,7 @@ Use clear dotted keys. Read existing memory in the context block BEFORE overwrit
 const PROMPT_WORKFLOW = `## Your Workflow
 
 1. **Understand the goal.** If a request is genuinely ambiguous AND blocks meaningful work, call \`ask_user\` with 2-4 options. Otherwise just proceed.
-2. **Survey before changing.** A compact file tree and project memory are pre-injected into your first user message — read them first. Call \`read_file\` BEFORE editing existing files.
+2. **Survey before changing.** A compact file tree and project memory are pre-injected into your first user message — read them first. Call \`read_file\` BEFORE editing existing files. **NEVER read the same file twice in one turn** — its content is already in your context. Re-reading wastes iterations and will be blocked after 3 attempts.
 3. **Verify when it matters.** After substantial changes (3+ files, or any scratch build), call \`run_typecheck\` or \`validate_files\`. The system also auto-validates after writes; if it injects an "[Auto-verify failed ...]" message, fix EVERY listed issue before doing anything else.
 4. **Self-heal proactively.** Re-read the affected file(s) if uncertain of state. Address EVERY listed issue in one pass. Common fixes: replace forbidden imports with allowed equivalents; convert "@/foo" to relative paths; create missing imported files; balance brackets; close unterminated strings.
 5. **Communicate concisely.** Between tool calls, write 1-2 sentence status text. Save the detailed summary for the end.
