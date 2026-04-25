@@ -2282,6 +2282,25 @@ serve(async (req) => {
             return { tc, callId, fnName, args };
           });
 
+          // UI noise guard: models sometimes call read_file for the same path
+          // repeatedly (or several times in one batch). The LLM still gets a
+          // valid tool result for every tool_call_id, but the timeline only
+          // shows the first visible read per path so users don't see spam.
+          const visibleToolIds = new Set<string>();
+          const batchReadPaths = new Set<string>();
+          let hasDuplicateReadPath = false;
+          for (const p of prepared) {
+            if (p.fnName !== "read_file" || typeof p.args?.path !== "string") {
+              visibleToolIds.add(p.callId);
+              continue;
+            }
+            const norm = normalizePath(p.args.path);
+            if (batchReadPaths.has(norm)) hasDuplicateReadPath = true;
+            const alreadyRead = ctx.readCache.has(norm) || batchReadPaths.has(norm);
+            if (!alreadyRead) visibleToolIds.add(p.callId);
+            batchReadPaths.add(norm);
+          }
+
           // Escalation: if the model invoked any tool whose category was NOT
           // exposed this iteration, add that category to `forcedCategories`
           // so subsequent iterations include it. Belt-and-braces — should
@@ -2301,11 +2320,13 @@ serve(async (req) => {
           const hasAskUser = prepared.some((p) => p.fnName === "ask_user");
           let pausedForUser = false;
 
-          if (!hasAskUser && prepared.length > 1) {
+          if (!hasAskUser && prepared.length > 1 && !hasDuplicateReadPath) {
             // Parallel path — emit all tool_call events first so the UI
             // shows every pending row, then run them concurrently.
             for (const p of prepared) {
-              send({ type: "tool_call", id: p.callId, name: p.fnName, args: p.args });
+              if (visibleToolIds.has(p.callId)) {
+                send({ type: "tool_call", id: p.callId, name: p.fnName, args: p.args });
+              }
             }
             const results = await Promise.all(
               prepared.map((p) => execTool(p.fnName, p.args, ctx, p.callId)),
@@ -2313,7 +2334,9 @@ serve(async (req) => {
             for (let i = 0; i < prepared.length; i++) {
               const p = prepared[i];
               const { result } = results[i];
-              send({ type: "tool_result", id: p.callId, name: p.fnName, result });
+              if (visibleToolIds.has(p.callId)) {
+                send({ type: "tool_result", id: p.callId, name: p.fnName, result });
+              }
               conversation.push({
                 role: "tool",
                 tool_call_id: p.callId,
@@ -2333,14 +2356,18 @@ serve(async (req) => {
           } else {
             // Sequential path — preserves ask_user pause semantics.
             for (const p of prepared) {
-              send({ type: "tool_call", id: p.callId, name: p.fnName, args: p.args });
+              if (visibleToolIds.has(p.callId)) {
+                send({ type: "tool_call", id: p.callId, name: p.fnName, args: p.args });
+              }
               const { result, askUser } = await execTool(
                 p.fnName,
                 p.args,
                 ctx,
                 p.callId,
               );
-              send({ type: "tool_result", id: p.callId, name: p.fnName, result });
+              if (visibleToolIds.has(p.callId)) {
+                send({ type: "tool_result", id: p.callId, name: p.fnName, result });
+              }
               conversation.push({
                 role: "tool",
                 tool_call_id: p.callId,
