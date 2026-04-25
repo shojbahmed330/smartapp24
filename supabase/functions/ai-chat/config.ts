@@ -13,7 +13,7 @@ export const RAW_MODE = false;
 // Layer 1 = validator + autofix + localfix + lightTypeCheck (fast, free).
 // Layer 2 = Claude (via OpenRouter) deep semantic review — only invoked
 // when Layer 1 + retries fail.
-export const ENABLE_CLAUDE_LAYER_2 = true;
+export const ENABLE_CLAUDE_LAYER_2 = false;
 
 // ═══ FREEDOM MODE ═══
 // When true, the AI is given creative freedom: NO data contract, NO interaction
@@ -30,9 +30,8 @@ export const MODEL = "google/gemini-2.5-flash";
 export const CHAT_MODEL = "google/gemini-2.5-flash-lite";
 // REPAIR_MODEL — used for ALL patches, rewrites, and Layer 2 reviews.
 export const REPAIR_MODEL = "google/gemini-2.5-flash";
-// Fallback chain if primary fails (stronger backups for hard cases).
+// Credit-saver fallback chain: avoid expensive Pro/Sonnet escalations by default.
 export const FALLBACK_MODELS = [
-  "google/gemini-2.5-pro",
   "openai/gpt-4.1-mini",
 ];
 

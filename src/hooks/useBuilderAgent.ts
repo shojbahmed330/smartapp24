@@ -68,6 +68,7 @@ export function useBuilderAgent(deps: Deps) {
   const pendingQuestionModeRef = useRef<"agent" | "build">("agent");
   const agentRunningRef = useRef(false);
   const lastAgentAnswerRef = useRef<{ answer: string; question: AgentQuestion } | null>(null);
+  const createProjectPromiseRef = useRef<Promise<Project> | null>(null);
 
   // Sweep stale sessions once on mount.
   useEffect(() => {
@@ -112,11 +113,13 @@ export function useBuilderAgent(deps: Deps) {
     if (!workingProject.id) {
       try {
         const derivedName = text.trim().split("\n")[0].slice(0, 60) || "Agent run";
-        const created = await createProject(derivedName, "");
+        const created = await (createProjectPromiseRef.current ??= createProject(derivedName, ""));
+        createProjectPromiseRef.current = null;
         workingProject = { ...created, messages: [], files: [], plan: null };
         setProject(workingProject);
-        navigate(`/dashboard/${created.id}`, { replace: true });
+        window.history.replaceState(window.history.state, "", `/dashboard/${created.id}`);
       } catch (err: any) {
+        createProjectPromiseRef.current = null;
         toast.error(err?.message ?? "Could not create project");
         return;
       }
