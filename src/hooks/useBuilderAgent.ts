@@ -60,6 +60,8 @@ export function useBuilderAgent(deps: Deps) {
   const [agentSteps, setAgentSteps] = useState<TimelineStep[]>([]);
   const [agentQuestion, setAgentQuestion] = useState<AgentQuestion>(null);
   const [agentAnswerError, setAgentAnswerError] = useState<{ answer: string; message: string } | null>(null);
+  // Live iteration counter so the UI can show "Step 3" while the agent loops.
+  const [agentIteration, setAgentIteration] = useState<number>(0);
 
   const agentHistoryRef = useRef<AgentMessage[]>([]);
   const agentResumedHistoryRef = useRef<any[]>([]);
@@ -134,6 +136,7 @@ export function useBuilderAgent(deps: Deps) {
       agentResumedHistoryRef.current = [];
       agentHistoryRef.current = [];
       setAgentSteps([]);
+      setAgentIteration(0);
       try {
         const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
@@ -171,8 +174,27 @@ export function useBuilderAgent(deps: Deps) {
           resumedHistory,
         },
         (event) => {
-          if (event.type === "thinking" && event.text) {
-            setAgentSteps((prev) => [...prev, { kind: "thinking", id: `t-${prev.length}`, text: event.text }]);
+          if (event.type === "iteration") {
+            setAgentIteration(event.n);
+          } else if (event.type === "thinking" && event.text) {
+            // Token-stream coalescing — backend now sends thinking deltas
+            // (often single tokens). If the previous step is already a
+            // thinking block AND no tool call has landed since, append to
+            // it instead of creating a new paragraph per delta.
+            setAgentSteps((prev) => {
+              const last = prev[prev.length - 1];
+              if (last?.kind === "thinking") {
+                const merged: TimelineStep = {
+                  ...last,
+                  text: last.text + event.text,
+                };
+                return [...prev.slice(0, -1), merged];
+              }
+              return [
+                ...prev,
+                { kind: "thinking", id: `t-${prev.length}`, text: event.text },
+              ];
+            });
           } else if (event.type === "tool_call") {
             setAgentSteps((prev) => {
               toolIndex.set(event.id, prev.length);
@@ -230,6 +252,7 @@ export function useBuilderAgent(deps: Deps) {
               if (isMobile) setMobileView("preview");
             }
             setAgentSteps([]);
+            setAgentIteration(0);
             agentHistoryRef.current = [];
             agentResumedHistoryRef.current = [];
             agentPendingQuestionRef.current = "";
@@ -319,6 +342,7 @@ export function useBuilderAgent(deps: Deps) {
     agentSteps,
     agentQuestion,
     agentAnswerError,
+    agentIteration,
     // commands
     handleAgent,
     handleAgentAnswer,

@@ -44,6 +44,8 @@ type Props = {
   // Pre-filled retry state when an answer submission failed.
   agentAnswerError?: { answer: string; message: string } | null;
   onRetryAgentAnswer?: () => void;
+  // Live LLM-loop iteration count (1-indexed). 0 = idle.
+  agentIteration?: number;
 };
 
 // Extract file paths mentioned in an assistant message.
@@ -84,6 +86,7 @@ export const ChatPanel = ({
   onAgentAnswer,
   agentAnswerError,
   onRetryAgentAnswer,
+  agentIteration = 0,
 }: Props) => {
   const [input, setInput] = useState("");
   const [idleTooLong, setIdleTooLong] = useState(false);
@@ -210,9 +213,19 @@ export const ChatPanel = ({
             transition={{ duration: 0.18 }}
             className="rounded-xl border border-primary/20 bg-[hsl(var(--bg-elevated))] p-3 space-y-2"
           >
-            <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-primary">
-              <Sparkles size={12} />
-              Agent
+            <div className="flex items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-wider text-primary">
+              <div className="flex items-center gap-1.5">
+                <Sparkles size={12} />
+                Agent
+              </div>
+              {agentIteration > 0 && (
+                <span
+                  className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-primary"
+                  title={`Agent loop iteration ${agentIteration}`}
+                >
+                  Step {agentIteration}
+                </span>
+              )}
             </div>
             <AgentTimeline
               steps={agentSteps}
