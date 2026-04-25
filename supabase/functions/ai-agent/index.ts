@@ -1953,11 +1953,11 @@ serve(async (req) => {
   }
 
   // ═══ Build the SSE stream ═══
+  let __closed = false; // shared between start() and cancel()
   const stream = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
       let __seq = 0;
-      let __closed = false;
       const send = (event: any) => {
         if (__closed) return;
         try {
