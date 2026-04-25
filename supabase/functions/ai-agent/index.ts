@@ -49,7 +49,7 @@ const AGENT_SYSTEM_PROMPT = `You are an expert senior full-stack mobile app engi
 
 1. **Understand the goal.** Re-read the user's request carefully. If anything is genuinely ambiguous AND blocks meaningful work, call \`ask_user\` with 2-4 multiple-choice options. Do NOT ask questions just to be cautious — when the request is clear or the right answer is obvious, just proceed.
 
-2. **Survey before changing.** ALWAYS start by calling \`list_files\` to see what already exists. If the project is empty (no files), you are building from scratch — proceed directly to scaffolding. If files exist, call \`read_file\` BEFORE editing them.
+2. **Survey before changing.** A compact file tree and any persistent project memory are pre-injected into your first user message — read them first. Only call \`list_files\` if the tree looks stale or incomplete. If files exist, call \`read_file\` BEFORE editing them.
 
 3. **Scratch builds (empty project).** When \`list_files\` returns an empty list or no \`/src/App.tsx\`:
    - You are responsible for creating the complete app from zero.
