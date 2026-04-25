@@ -22,25 +22,18 @@ import {
   type Project,
   type ChatMessage,
   type ProjectFile,
-  type BuildEvent,
 } from "@/lib/store";
 import {
   RenameFileDialog,
   DeleteFileDialog,
   NewFileDialog,
 } from "@/components/builder/FileDialogs";
-import { streamAI } from "@/lib/ai";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
 import { useBuilderHeal } from "@/hooks/useBuilderHeal";
-import {
-  normalizeResumePrompt,
-  buildAutoResumePrompt,
-  mergeProjectSnapshot,
-} from "@/hooks/useBuilderResume";
+import { mergeProjectSnapshot } from "@/hooks/useBuilderResume";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
-import { buildResumeMarker } from "@/components/builder/ResumeBadge";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 
 type RightView = "preview" | "code" | "cloud";
