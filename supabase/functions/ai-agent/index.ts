@@ -1700,9 +1700,14 @@ serve(async (req) => {
   // tool results, user messages) returned by the previous `paused` event.
   // When present, we use it directly instead of rebuilding from priorMessages —
   // this preserves all tool_call_ids and avoids dedup / reordering bugs.
-  const resumedHistory: any[] = Array.isArray(body.resumedHistory)
+  const resumedHistoryRaw: any[] = Array.isArray(body.resumedHistory)
     ? body.resumedHistory
     : [];
+  // Priority 4: resumed history can balloon to 20k+ tokens because it
+  // includes every prior tool result (read_file dumps, list_files arrays,
+  // grep results). Trim large tool-message bodies down to summaries before
+  // the loop ever sees them.
+  const resumedHistory = trimResumedHistory(resumedHistoryRaw);
   const model: string = typeof body.model === "string" ? body.model : DEFAULT_MODEL;
 
   if (!projectId || !userMessage) {
