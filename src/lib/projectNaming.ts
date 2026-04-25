@@ -94,10 +94,30 @@ export const sanitizeAiName = (raw: string): string | null => {
 };
 
 /**
- * Credit-safe project naming.
- * Kept async for existing callers, but intentionally avoids an AI/API call.
+ * AI-assisted project naming via the ai-chat edge function.
+ * Falls back to local heuristic on any failure.
  */
 export const generateProjectNameAI = async (raw: string): Promise<string> => {
-  return generateProjectName(raw);
+  const fallback = generateProjectName(raw);
+  const input = (raw ?? "").trim();
+  if (!input) return fallback;
+
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data, error } = await supabase.functions.invoke("ai-chat", {
+      body: {
+        mode: "name",
+        prompt: input,
+        instruction:
+          "Suggest a short, memorable project name (2-3 words max, Title Case, no quotes, no punctuation) for this app idea.",
+      },
+    });
+    if (error) return fallback;
+    const suggested =
+      (typeof data === "string" ? data : data?.name || data?.text || data?.message) ?? "";
+    return sanitizeAiName(suggested) || fallback;
+  } catch {
+    return fallback;
+  }
 };
 
