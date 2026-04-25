@@ -138,8 +138,11 @@ const validatePropContracts = (...args: Parameters<typeof validatePropContracts_
 import {
   MOBILE_RULES,
   DATABASE_RULES,
+  DATABASE_CORE,
+  DATABASE_DEEP,
   DASHBOARD_RULES,
   needsDashboardRules,
+  needsDatabaseDeep,
   buildChatSystemPrompt,
   buildPlanSystemPrompt,
 } from "./prompts.ts";
@@ -454,7 +457,8 @@ If no new schema is needed (or the request is purely UI / single-user / mock-fri
           : "";
 
         const dashboardBlock = needsDashboardRules(userMessage) ? `\n${DASHBOARD_RULES}\n` : "";
-        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}\n${DATABASE_RULES}${dashboardBlock}\n${supabaseCtx}
+        const dbDeepBlock = needsDatabaseDeep({ userMessage, supabaseCtx }) ? `\n${DATABASE_DEEP}` : "";
+        const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}\n${DATABASE_CORE}${dbDeepBlock}${dashboardBlock}\n${supabaseCtx}
 ${blueprintCtx}${resumeBlock}${targetedBlock}
 
 The user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.

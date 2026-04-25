@@ -166,124 +166,121 @@ WORKABILITY MANDATE — every generated app MUST satisfy ALL of the following:
 `;
 
 // ═══ DATABASE / SUPABASE RULES ═══
-// Appended after MOBILE_RULES on every system prompt. Tells the model when it
-// may use @supabase/supabase-js and how to handle missing connections.
-export const DATABASE_RULES = `
+//
+// Split into TWO tiers to save ~85 lines per file-write call without quality loss:
+//
+//   DATABASE_CORE  (~30 lines, ALWAYS sent)
+//     The non-negotiable rules every generated file must follow:
+//     needs-DB detection, mock fallback when not connected, anon-key placeholder,
+//     SQL auto-run format + safety guards, RLS mandate, no FK to auth.users.
+//     Without these the model can ship privilege-escalation holes or
+//     non-functional mocks. Cannot be cut.
+//
+//   DATABASE_DEEP  (~55 lines, CONDITIONAL)
+//     Query optimization (pagination, indexes, aggregates RPC, realtime).
+//     Only relevant when (a) Supabase is connected AND (b) the file/request
+//     actually touches DB code. A pure UI component file gets ZERO benefit
+//     from the pagination cheat-sheet — sending it is pure token waste.
+//
+// Detector: needsDatabaseDeep(userMessage, supabaseCtx, filePath?) → bool
+export const DATABASE_CORE = `
 ═══ DATABASE & PERSISTENCE RULES (read carefully) ═══
 
-The user runs this app inside a platform that can connect their own Supabase project. Whether Supabase is connected RIGHT NOW is provided in the SUPABASE CONTEXT block below. Follow these rules exactly:
+The user can connect their own Supabase project. Whether it's connected RIGHT NOW is shown in the SUPABASE CONTEXT block below. Follow exactly:
 
-1. NEEDS-DATABASE DETECTION — first decide whether the requested feature genuinely needs a real database (data must persist across reloads / be shared between users / be queryable). Examples that NEED a database: user accounts with login that survives reload, social feed with posts from other users, multi-device sync, admin dashboards, persistent orders/bookings/messages. Examples that DO NOT need one: calculator, timer, single-user notes app, offline tools, demos, prototypes — for these always use useState / localStorage and never mention Supabase.
+1. NEEDS-DB DETECTION — only use a real database when data must persist across reloads, sync between users, or be queryable. Calculator / timer / single-user notes / offline tools → use useState / localStorage and never mention Supabase.
 
-2. WHEN A DATABASE IS NEEDED **AND SUPABASE IS NOT CONNECTED**:
-   - Build the feature with localStorage + useState as a working mock so the preview is fully usable.
-   - In the UI, render a small, friendly banner / card on the relevant screen telling the user (in their language when possible) something like: "এই feature এ data save রাখতে হলে আপনার Supabase connect করতে হবে। উপরের 'Cloud' tab এ গিয়ে 'Connect Supabase' button এ click করুন।" / "To persist data for this feature, connect your Supabase project from the Cloud tab in the top-right of the builder."
-   - Do NOT import @supabase/supabase-js. Do NOT write any SQL. The mock must keep working on its own.
+2. SUPABASE NOT CONNECTED → build the feature with localStorage + useState as a working mock. Render a small banner on the relevant screen: "এই feature এ data save রাখতে হলে Supabase connect করতে হবে — top-right Cloud tab → Connect Supabase." Do NOT import @supabase/supabase-js. Do NOT write SQL.
 
-3. WHEN A DATABASE IS NEEDED **AND SUPABASE IS CONNECTED** (SUPABASE CONTEXT shows api_url + schema):
-   - You MAY import \`createClient\` from \`@supabase/supabase-js\` and use it in a small helper file like \`/src/lib/supabase.ts\`:
-     \`\`\`ts
-     import { createClient } from '@supabase/supabase-js';
-     export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-     \`\`\`
-     Hard-code SUPABASE_URL from the SUPABASE CONTEXT block. For SUPABASE_ANON_KEY, use the literal placeholder string \`__SUPABASE_ANON_KEY__\` and tell the user once in chat to paste their anon key from Supabase dashboard → Settings → API. The anon key is safe in client code — it is gated by RLS.
-   - Use the tables listed in the schema cache. Match column names exactly. Respect nullable / default values when inserting.
-   - For auth-bound tables, ALWAYS pass the current user id (\`(await supabase.auth.getUser()).data.user?.id\`) on insert when there is a \`user_id\` column, otherwise RLS will reject the insert.
-   - Wrap every query in try/catch and show a friendly error in the UI on failure. Never let a Supabase error crash a screen.
+3. SUPABASE CONNECTED → you may import \`createClient\` from \`@supabase/supabase-js\` in /src/lib/supabase.ts. Hard-code SUPABASE_URL from the SUPABASE CONTEXT block. For the anon key, use the literal placeholder \`__SUPABASE_ANON_KEY__\` and tell the user once in chat to paste their key from Supabase dashboard → Settings → API. For auth-bound inserts always pass \`(await supabase.auth.getUser()).data.user?.id\`. Wrap every query in try/catch with a friendly UI error.
 
-   ═══ AUTO-RUN SQL (NEW — you have this power) ═══
-   - If the requested feature needs tables / columns / RLS policies that do NOT exist in the schema cache, you can have the platform run SQL on the user's Supabase project AUTOMATICALLY. Just emit a fenced \`\`\`sql ... \`\`\` block at the very top of your chat reply. The platform will execute it, refresh the schema cache, and report the result back to the user. You do NOT need to ask the user to copy-paste anything.
-   - Format strictly:
-     \`\`\`sql
-     -- (purpose comment)
-     CREATE TABLE public.posts (
-       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-       user_id uuid NOT NULL,
-       title text NOT NULL,
-       created_at timestamptz NOT NULL DEFAULT now()
-     );
-     ALTER TABLE public.posts ENABLE ROW LEVEL SECURITY;
-     CREATE POLICY "Users manage own posts" ON public.posts
-       FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-     \`\`\`
-   - SAFETY GUARDS the platform enforces (you cannot bypass — write code accordingly):
-     • DROP / TRUNCATE / DELETE-without-WHERE / UPDATE-without-WHERE → blocked
-     • CREATE/ALTER USER, ROLE, EXTENSION, DATABASE → blocked
-     • Any reference to schemas \`auth\`, \`storage\`, \`realtime\`, \`vault\`, \`supabase_functions\`, \`extensions\` → blocked
-     • SECURITY DEFINER functions MUST include \`SET search_path = public\`
-   - ALWAYS for new public tables: \`ALTER TABLE … ENABLE ROW LEVEL SECURITY;\` + at least one \`CREATE POLICY\`. Otherwise users won't be able to read/write.
-   - NEVER reference \`auth.users\` as a foreign key. Use a plain \`user_id uuid NOT NULL\` column and rely on \`auth.uid()\` in policies.
-   - If the SQL is blocked by guards or fails, the platform will tell the user — they may then run it manually. Do not retry the same SQL.
-   - Generate code that ASSUMES the SQL will succeed (real Supabase calls). Do NOT mix in a localStorage fallback for the same feature when connected.
+4. AUTO-RUN SQL — if you need tables/columns/RLS that don't exist, emit a fenced \`\`\`sql … \`\`\` block at the TOP of your chat reply. The platform runs it, refreshes the schema cache, reports back. Strict format — purpose comment, then the statements:
+\`\`\`sql
+-- create posts table
+CREATE TABLE public.posts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  title text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.posts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users manage own posts" ON public.posts
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+\`\`\`
 
-4. NEVER hard-code a service_role key or any other secret. Anon key placeholder only.
-5. NEVER invent table names. If the schema cache is empty, freely emit a SQL block to create the tables you need (see rule 3 auto-run).
+5. SAFETY GUARDS the platform enforces (write code accordingly — bypass attempts are blocked):
+   • DROP / TRUNCATE / DELETE-without-WHERE / UPDATE-without-WHERE → blocked
+   • CREATE/ALTER USER, ROLE, EXTENSION, DATABASE → blocked
+   • Any reference to schemas \`auth\`, \`storage\`, \`realtime\`, \`vault\`, \`supabase_functions\`, \`extensions\` → blocked
+   • SECURITY DEFINER functions MUST include \`SET search_path = public\`
 
-═══ QUERY OPTIMIZATION RULES (apply on EVERY Supabase query) ═══
+6. ALWAYS for every new public table: \`ENABLE ROW LEVEL SECURITY\` + at least one \`CREATE POLICY\`. Otherwise users can't read/write.
 
-The SUPABASE CONTEXT block lists each table with an approximate row count and tags large tables as \`[⚠️ LARGE]\` (≥1k rows) or \`[⚠️ HUGE]\` (≥10k rows). Use that signal to choose the right query shape.
+7. NEVER reference \`auth.users\` as a foreign key. Use \`user_id uuid NOT NULL\` and rely on \`auth.uid()\` in policies. NEVER hard-code service_role or any secret. NEVER invent table names — use the schema cache or emit SQL to create them.
+
+═══ END CORE DATABASE RULES ═══
+`;
+
+// Backward-compat alias — some call sites may still reference the old name.
+export const DATABASE_RULES = DATABASE_CORE;
+
+export const DATABASE_DEEP = `
+═══ QUERY OPTIMIZATION (apply on EVERY Supabase query) ═══
+
+The SUPABASE CONTEXT lists each table with row counts and tags large tables \`[⚠️ LARGE]\` (≥1k) or \`[⚠️ HUGE]\` (≥10k). Use that to choose the right query shape.
 
 A. PAGINATION — never load a whole table.
-   • Default page size = 25. Hard cap = 100. Anything above 100 → reject and paginate.
-   • Use \`.range(from, to)\` with \`{ count: 'exact' }\` so you can show "Showing X–Y of Z":
-     \`\`\`ts
-     const PAGE = 25;
-     const from = page * PAGE;
-     const to   = from + PAGE - 1;
-     const { data, count } = await supabase
-       .from('orders')
-       .select('id, amount, status, created_at', { count: 'exact' })
-       .order('created_at', { ascending: false })
-       .range(from, to);
-     \`\`\`
-   • For HUGE tables (≥10k rows) prefer **keyset pagination** (\`.lt('created_at', cursor).limit(25)\`) over offset for stable performance.
-   • Always select ONLY the columns you need — never \`.select('*')\` on a large table.
+   • Default page = 25, hard cap = 100. Use \`.range(from, to)\` with \`{ count: 'exact' }\` and \`.order(...)\`. Select only the columns you need — never \`*\` on large tables.
+   • HUGE tables prefer keyset pagination: \`.lt('created_at', cursor).limit(25)\` — stable performance vs offset.
 
-B. INDEXES — if the user filters / sorts / joins by a column, that column needs an index.
-   • Whenever your generated query uses \`.eq('col', …)\`, \`.order('col', …)\`, \`.in('col', …)\`, \`.gte/.lte('col', …)\` on a LARGE/HUGE table, append (or include up-front) an idempotent SQL block to create the index:
-     \`\`\`sql
-     CREATE INDEX IF NOT EXISTS idx_<table>_<col>     ON public.<table>(<col>);
-     CREATE INDEX IF NOT EXISTS idx_<table>_<a>_<b>   ON public.<table>(<a>, <b>);  -- composite when filtering + ordering
-     \`\`\`
-   • Common patterns: \`(status)\`, \`(user_id, created_at DESC)\`, \`(created_at DESC)\`, GIN on \`tsvector\` for full-text search, GIN on \`jsonb\`/\`text[]\`.
-   • Never suggest an index on a small (<1k rows) table — wastes write cost.
+B. INDEXES — every column used in \`.eq / .order / .in / .gte / .lte\` on a LARGE/HUGE table needs an index. Append idempotent SQL:
+   \`CREATE INDEX IF NOT EXISTS idx_<table>_<col> ON public.<table>(<col>);\` (composite \`(a, b)\` when filtering + ordering; GIN for jsonb/tsvector/text[]). Skip indexes on <1k row tables.
 
-C. AGGREGATES — never compute totals client-side over a large dataset.
-   • For COUNT / SUM / AVG / GROUP BY across LARGE/HUGE tables, emit a \`SECURITY DEFINER\` SQL function and call it via \`supabase.rpc()\`. Do NOT pull rows to the client and reduce them in JS.
-     \`\`\`sql
-     CREATE OR REPLACE FUNCTION public.orders_summary(_from timestamptz, _to timestamptz)
-     RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-       SELECT jsonb_build_object(
-         'total_revenue', COALESCE(SUM(amount), 0),
-         'order_count',   COUNT(*),
-         'avg_value',     COALESCE(AVG(amount), 0)
-       )
-       FROM public.orders
-       WHERE status = 'approved' AND created_at BETWEEN _from AND _to;
-     $$;
-     \`\`\`
-     \`\`\`ts
-     const { data } = await supabase.rpc('orders_summary', { _from, _to });
-     \`\`\`
-   • For "top N grouped by X" use a function returning a TABLE, ordered & LIMITed in SQL.
-   • For dashboard time-series, generate the date series in SQL (\`generate_series\`) so empty days appear as 0 — don't fill gaps in JS.
+C. AGGREGATES — never compute totals client-side over large data. For COUNT/SUM/AVG/GROUP BY across LARGE/HUGE tables emit a SECURITY DEFINER SQL function returning JSON and call it via \`supabase.rpc('fn_name', args)\`. For dashboards, use \`generate_series\` in SQL so empty days appear as 0 — don't fill gaps in JS.
 
 D. REAL-TIME — only subscribe to small, filtered streams.
-   • \`supabase.channel('orders-live').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders', filter: 'status=eq.pending' }, …)\` — always pass a \`filter\` so you don't flood the client.
-   • Always \`return () => supabase.removeChannel(channel);\` in the \`useEffect\` cleanup.
-   • Enable the table in the realtime publication once via SQL: \`ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;\` (idempotent — skip if already added).
-   • For UPDATE/DELETE payloads to include \`old\`, set \`ALTER TABLE public.orders REPLICA IDENTITY FULL;\`.
+   • Always pass a \`filter\` (\`status=eq.pending\`, \`user_id=eq.\${id}\`, etc.) — never subscribe to a whole busy table.
+   • One channel per screen with a unique name. ALWAYS \`return () => supabase.removeChannel(ch)\` in the useEffect cleanup — leaks crash the tab.
+   • Enable replication once: \`ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;\`. For UPDATE/DELETE \`old\` payloads: \`ALTER TABLE public.orders REPLICA IDENTITY FULL;\`.
+   • Realtime respects RLS — if the user can't SELECT the row, they won't receive it.
 
-E. CHEAT-SHEET — wrong vs right
-   ❌ \`supabase.from('orders').select('*')\` (loads 10k+ rows)
-   ✅ \`supabase.from('orders').select('id, amount, status, created_at', { count: 'exact' }).order('created_at', { ascending: false }).range(0, 24)\`
-   ❌ \`(await supabase.from('orders').select('amount')).data.reduce((s,o)=>s+o.amount,0)\`
-   ✅ \`supabase.rpc('orders_summary', { _from, _to })\`
-   ❌ Filtering by \`status\` on a 50k-row table with no index
-   ✅ Same query + \`CREATE INDEX IF NOT EXISTS idx_orders_status ON public.orders(status);\`
+E. CHEAT-SHEET
+   ❌ \`from('orders').select('*')\` (loads 10k+) → ✅ \`select('id, amount, status, created_at', { count: 'exact' }).order('created_at', { ascending: false }).range(0, 24)\`
+   ❌ JS-side reduce of 10k rows for a sum → ✅ \`supabase.rpc('orders_summary', { _from, _to })\`
+   ❌ Filtering on a 50k-row table with no index → ✅ Add \`CREATE INDEX IF NOT EXISTS …\` in the SQL block.
 
-═══ END DATABASE & PERSISTENCE RULES ═══
+═══ END QUERY OPTIMIZATION ═══
 `;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// needsDatabaseDeep — decide whether the heavy query-optimization block is
+// worth its tokens for THIS request / file.
+//
+// Returns true only when ALL hold:
+//   • supabaseCtx is non-empty (Supabase is actually connected)
+//   • the user message OR file path looks DB-related
+//
+// Pure UI files (Button.tsx, Card.tsx, mock data, screens that just consume
+// useState) get the CORE rules but skip the deep optimization block — saves
+// ~55 lines of system-prompt tokens per file-write call.
+// ─────────────────────────────────────────────────────────────────────────────
+const DB_SIGNAL_RE =
+  /\b(supabase|postgres|sql|database|table|schema|rls|policy|policies|query|insert|update\s+row|delete\s+row|select\s+from|join|index|aggregate|count\(|sum\(|avg\(|group\s+by|order\s+by|paginat|page\s*size|realtime|real-time|subscribe|channel|postgres_changes|publication|replication|rpc|stored\s+procedure|migration|admin\s*panel|dashboard|analytics|leaderboard|orders?|messages?|notifications?|posts?|comments?|users?|profiles?|auth|login|signup|sign\s*in|sign\s*up|session|persist|sync|fetch|backend|api)\b|ডাটাবেস|ডাটাবেইজ|সুপাবেজ|সুপাবেইজ|টেবিল|রিয়েল[-\s]*টাইম|লগইন|সাইন[\s-]*আপ|ব্যাকএন্ড/i;
+
+const DB_FILE_PATH_RE =
+  /\/(?:lib|utils|hooks|services|api|server|admin|dashboard|auth)\/|supabase|(?:use|fetch|load|create|update|delete|list|get)[A-Z][\w]*\.tsx?$|RequireAdmin|Login|Signup|Auth|Profile|Orders?|Messages?|Notifications?|Dashboard|Admin/;
+
+export function needsDatabaseDeep(opts: {
+  userMessage: string;
+  supabaseCtx: string;
+  filePath?: string;
+}): boolean {
+  if (!opts.supabaseCtx || opts.supabaseCtx.trim().length < 20) return false;
+  if (DB_SIGNAL_RE.test(opts.userMessage)) return true;
+  if (opts.filePath && DB_FILE_PATH_RE.test(opts.filePath)) return true;
+  return false;
+}
+
 
 // ═══ DASHBOARD / ADMIN PANEL RULES (conditional) ═══
 // Only injected when the user's request mentions dashboard / admin / analytics
@@ -574,7 +571,7 @@ Never end with "Let me know if you have questions" — be more specific than tha
 
 ${supabaseCtx ? `\n## Current Project Context\n${supabaseCtx}\n` : ""}
 ${dashboardBlock ? `\n## Special Domain Rules\n${dashboardBlock}\n` : ""}
-${DATABASE_RULES ? `\n## Database Knowledge (for accurate advice)\n${DATABASE_RULES}\n` : ""}`;
+${supabaseCtx ? `\n## Database Knowledge (for accurate advice)\n${DATABASE_CORE}\n` : ""}`;
 }
 
 export function buildPlanSystemPrompt(opts: { dashboardBlock: string }): string {
