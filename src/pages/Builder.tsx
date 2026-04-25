@@ -29,7 +29,7 @@ import {
   DeleteFileDialog,
   NewFileDialog,
 } from "@/components/builder/FileDialogs";
-import { streamAI, callAI } from "@/lib/ai";
+import { streamAI } from "@/lib/ai";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
@@ -270,61 +270,7 @@ const Builder = () => {
     },
   });
 
-  // ─── Chat mode (no file edits) ───
-  const handleChat = async (text: string) => {
-    const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
-    if (!latestProject) return;
-
-    if (!network.online) {
-      toast.warning("Offline — please reconnect to chat with the AI.");
-      return;
-    }
-
-    let workingProject = latestProject;
-    if (!workingProject.id) {
-      try {
-        const derivedName = text.trim().split("\n")[0].slice(0, 60) || "New chat";
-        const created = await (createProjectPromiseRef.current ??= createProject(derivedName, ""));
-        createProjectPromiseRef.current = null;
-        workingProject = { ...created, messages: [], files: [], plan: null };
-        setProject(workingProject);
-        window.history.replaceState(window.history.state, "", `/dashboard/${created.id}`);
-      } catch (err: any) {
-        createProjectPromiseRef.current = null;
-        toast.error(err?.message ?? "Could not create project");
-        return;
-      }
-    }
-
-    setLoading(true);
-    try {
-      const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
-      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
-
-      const ctx = mergeProjectSnapshot(projectRef.current ?? workingProject) ?? workingProject;
-      const response = await callAI("chat", text, {
-        plan: ctx.plan,
-        files: ctx.files,
-        projectId: workingProject.id,
-      });
-
-      const replyText = response.text || "…";
-      const saved = await addMessage(workingProject.id, {
-        role: "assistant",
-        content: replyText,
-        mode: "chat",
-      });
-      setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
-
-      if (response.error) setLastFailed(text);
-      else setLastFailed(null);
-    } catch (err: any) {
-      toast.error(err?.message ?? "Chat failed");
-      setLastFailed(text);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Chat mode removed — agent-only.
 
   // ─── Build / Edit mode (streaming file generation) ───
   // `text`             — what the USER originally typed (saved to chat history)
@@ -740,14 +686,13 @@ const Builder = () => {
     <PreviewFallback />
   );
 
-  // ─── Chat panel send dispatcher: routes to chat / agent / build by mode ───
+  // ─── Chat panel send dispatcher: agent-only ───
   const handlePanelSend = ({
     text,
-    mode: chatMode,
     attachments,
   }: {
     text: string;
-    mode: "chat" | "agent" | string;
+    mode: string;
     attachments: { kind: string; name: string; mime?: string; content: string }[];
   }) => {
     const attachBlock =
@@ -762,8 +707,7 @@ const Builder = () => {
             )
             .join("\n");
     const fullText = (text || "(see attachments)") + attachBlock;
-    if (chatMode === "chat") handleChat(fullText);
-    else agent.handleAgent(fullText); // "agent" (default) — Build mode retired
+    agent.handleAgent(fullText);
   };
 
   return (
