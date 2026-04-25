@@ -1046,6 +1046,56 @@ async function execTool(
         return { result: { key: args.key, value: data?.content ?? null } };
       }
 
+      case "write_memory": {
+        if (typeof args.key !== "string" || typeof args.value !== "string") {
+          return { result: { error: "key and value must be strings" } };
+        }
+        const category = `agent:${args.key}`;
+        // Upsert by (project_id, category) — find existing then update/insert.
+        const { data: existing } = await ctx.supabase
+          .from("project_memory")
+          .select("id")
+          .eq("project_id", ctx.projectId)
+          .eq("category", category)
+          .eq("source", "agent")
+          .maybeSingle();
+        if (existing?.id) {
+          const { error } = await ctx.supabase
+            .from("project_memory")
+            .update({ content: args.value, updated_at: new Date().toISOString() })
+            .eq("id", existing.id);
+          if (error) return { result: { error: error.message } };
+        } else {
+          const { error } = await ctx.supabase.from("project_memory").insert({
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            category,
+            content: args.value,
+            source: "agent",
+            weight: 1,
+          });
+          if (error) return { result: { error: error.message } };
+        }
+        ctx.memoryDirty = true;
+        return { result: { success: true, key: args.key } };
+      }
+
+      case "list_memory": {
+        const { data, error } = await ctx.supabase
+          .from("project_memory")
+          .select("category, content, updated_at")
+          .eq("project_id", ctx.projectId)
+          .eq("source", "agent")
+          .order("updated_at", { ascending: false })
+          .limit(40);
+        if (error) return { result: { error: error.message } };
+        const entries = (data ?? []).map((r: any) => ({
+          key: String(r.category).replace(/^agent:/, ""),
+          preview: String(r.content).slice(0, 200),
+        }));
+        return { result: { entries } };
+      }
+
       case "ask_user": {
         if (typeof args.question !== "string" || !Array.isArray(args.options)) {
           return { result: { error: "question and options[] required" } };
