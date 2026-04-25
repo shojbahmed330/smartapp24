@@ -15,10 +15,6 @@ import { BuilderMobileNav, type MobileView } from "@/components/builder/BuilderM
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import {
   loadProject,
-  addMessage,
-  upsertFiles,
-  createProject,
-  type ChatMode,
   type Project,
   type ChatMessage,
   type ProjectFile,
@@ -32,7 +28,6 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { haptic } from "@/lib/haptics";
 import { useBuilderHeal } from "@/hooks/useBuilderHeal";
-import { mergeProjectSnapshot } from "@/hooks/useBuilderResume";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 
