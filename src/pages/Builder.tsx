@@ -122,9 +122,10 @@ const Builder = () => {
   const projectRef = useRef<Project | null>(null);
   const lastBuildIntentRef = useRef("");
 
-  useEffect(() => {
-    projectRef.current = project;
-  }, [project]);
+  // Sync ref synchronously during render so the very first send (before any
+  // useEffect has flushed) sees the latest project. Using useEffect here caused
+  // the first prompt to silently no-op when handleSend ran before the effect.
+  projectRef.current = project;
 
   // ─── Auth gate ───
   useEffect(() => {
@@ -334,7 +335,12 @@ const Builder = () => {
     opts: { serverPrompt?: string; displayText?: string } = {},
   ) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
-    if (!latestProject) return;
+    if (!latestProject) {
+      // Project not ready yet — keep the user's text so they don't have to retype,
+      // and let them know it'll go through once loading completes.
+      toast.info("Workspace still loading — try again in a moment.");
+      return;
+    }
     if (!text.startsWith("The live preview crashed")) resetHeal();
 
     if (!network.online) {
