@@ -305,7 +305,6 @@ const Builder = () => {
 
       // Hand off to the agent. The agent hook owns loading state, file
       // persistence, error toasts, and retry — so we just await it here.
-      lastBuildIntentRef.current = text;
       try {
         await agent.handleAgent(text);
         setLastFailed(null);
