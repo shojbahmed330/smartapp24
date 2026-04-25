@@ -98,77 +98,60 @@ const PROMPT_WORKFLOW = `## Your Workflow
 5. **Communicate concisely.** Between tool calls, write 1-2 sentence status text. Save the detailed summary for the end.
 6. **Finish cleanly.** When done, write a final summary message and stop calling tools.`;
 
-const PROMPT_SCRATCH_BUILD = `## Scratch builds (empty project) — PRODUCTION QUALITY MANDATORY
-
-When no \`/src/App.tsx\` exists, you are building a real, shippable mobile app — NOT a prototype, NOT a demo, NOT a "minimal working version". A bare list of items with no styling is a FAILURE, even if it technically runs.
+const PROMPT_SCRATCH_BUILD = `## Scratch builds — PRODUCTION QUALITY ONLY
+Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling = FAILURE.
 
 ### Required scaffold
-- \`/src/App.tsx\` (default-exported entry) + feature components via relative paths (\`./components/Header\`).
-- Create files in dependency order: leaf components first, then App.tsx.
-- Each \`write_file\` must be COMPLETE and runnable (no placeholders).
-- **Component count: aim for 15–25 focused component files** (and more if the app genuinely needs them — never fewer for a non-trivial app). Split aggressively: header, nav, each card type, each list, each modal/sheet, each form, each empty state, each player/widget, etc. gets its own file. Never cram multiple features into one big file.
-- If the user explicitly lists screens/features, build ALL of them in the first delivery. Do not stop after the first screen or say "next I recommend..." unless blocked by validation or a required user decision.
-- Multi-screen mobile apps MUST include real navigation (bottom tabs, segmented tabs, or stack controls) so every requested screen is reachable from the preview.
-- **Every component must be FUNCTIONAL, not vague scaffolding.** Each file must:
-  - Render real, domain-appropriate content (not "TODO" or "Coming soon" placeholders).
-  - Accept proper typed props and use them (no unused props, no \`any\`).
-  - Handle its own interactions: clicks wired to real handlers, hover/active states styled, animations applied.
-  - Include realistic seed data or accept it via props from a parent that provides it.
-  - Be visually complete — icons, spacing, colors, motion — not a bare \`<div>{title}</div>\`.
-- For app-builder requests, "mock state" means realistic local React state and domain seed data, not hardcoded inline one-off arrays in \`App.tsx\`. Put typed seed data / helpers in dedicated files when the request includes a data model.
-- A component file under ~25 lines of meaningful JSX is a red flag — either it's too vague (add real content + interactions) or it should be inlined into its parent.
-- Recommended folder layout for a non-trivial app:
-  - \`/src/components/layout/\` — Header, BottomNav, Shell, Sidebar
-  - \`/src/components/<feature>/\` — feature-grouped components (e.g. \`player/\`, \`feed/\`, \`cart/\`, \`dashboard/\`)
-  - \`/src/components/ui/\` — small reusable primitives (Badge, IconButton, Avatar, Chip, ProgressBar)
-  - \`/src/data/\` — typed seed data files (\`shows.ts\`, \`products.ts\`, \`workouts.ts\`)
-  - \`/src/hooks/\` — custom hooks (\`usePlayer\`, \`useCart\`, \`useTimer\`)
-  - \`/src/types.ts\` — shared TypeScript types
+- \`/src/App.tsx\` (default export) + feature components in \`/src/components/\` via relative paths.
+- Create leaves first, then App.tsx. Each \`write_file\` COMPLETE (no "// ... rest" placeholders).
+- **15–25 focused components** (more if needed): header, nav, each card type, each list, modal/sheet, form, empty state, player/widget — separate files.
+- Build ALL screens/features the user listed in the first delivery. Don't stop after one screen.
+- Multi-screen apps MUST have real navigation (bottom tabs, segmented tabs, or stack).
+- Every component: typed props (no \`any\`), real domain content (no "TODO"), wired interactions, animations, icons. <25 lines of meaningful JSX = red flag.
+- Seed data in dedicated \`/src/data/\` files, not inline arrays in App.tsx.
 
-### Step 0 — Identify the domain & pick a direction (MANDATORY before writing any file)
-Before creating files, internally decide:
-- **Domain archetype**: media/entertainment, productivity, social, commerce, finance, health/fitness, education, utility, lifestyle, dev-tool, gaming, travel, food, news, etc.
-- **Mood**: which of {playful, premium, energetic, calm, editorial, technical, luxurious, friendly, bold, minimal-but-warm} fits the user's request?
-- **Visual direction**: pick ONE — neon/cyberpunk, glassmorphism, warm editorial, brutalist, retro/Y2K, organic/natural, dark-premium, pastel-soft, high-contrast-mono, gradient-vibrant. Commit and execute it consistently across every file.
-- **Color palette**: choose primary + accent + neutral background that matches the mood. Document the choice in a top-of-file comment in App.tsx.
-- **Core interaction pattern**: every domain has a signature pattern (player for media, cart/checkout for commerce, feed for social, dashboard for finance, timer/tracker for fitness, swipe-deck for dating, etc.). Build the app AROUND that pattern, don't bury it.
+### Folder layout
+\`/src/components/{layout,<feature>,ui}/\`, \`/src/data/\`, \`/src/hooks/\`, \`/src/types.ts\`
 
-### Design quality bar (NON-NEGOTIABLE — applies to EVERY domain)
-Every scratch build MUST include ALL of the following — if any are missing, the build is incomplete:
+### Step 0 — Decide BEFORE writing any file
+- **Domain archetype**: media, productivity, social, commerce, finance, fitness, education, utility, etc.
+- **Mood**: playful / premium / energetic / calm / editorial / luxurious / bold / minimal-warm.
+- **Visual direction** (pick ONE, execute consistently): neon, glassmorphism, warm editorial, brutalist, retro/Y2K, organic, dark-premium, pastel-soft, high-contrast-mono, gradient-vibrant.
+- **Color palette**: primary + accent + neutral bg matching mood. Document in App.tsx top comment.
+- **Signature interaction**: every domain has one (player, cart, feed, dashboard, timer, swipe-deck). Build the app AROUND it.
 
-1. **Cohesive visual identity** — execute the chosen direction with conviction. NEVER default to "white card on grey background" regardless of domain.
-2. **Rich color system** — primary + accent + at least one gradient (\`bg-gradient-to-br from-... via-... to-...\`). Use Tailwind's full palette (indigo, fuchsia, emerald, amber, rose, teal, slate). NO plain \`bg-white\`/\`bg-gray-100\` only.
-3. **Typography hierarchy** — distinct sizes/weights for hero, section, body, meta. Use \`tracking-tight\`, \`leading-tight\`, \`font-bold\`/\`font-black\` for display text.
-4. **Real, domain-appropriate seed content** — at least 4–6 realistic items with proper names, descriptions, numbers, dates, authors/hosts/prices/etc. as the domain requires. NO "Item 1, Item 2". NO Lorem ipsum.
-5. **Imagery for every visual surface** — cards, avatars, hero areas. Use \`https://picsum.photos/seed/<unique-seed>/400/400\` or gradient + icon placeholders. Never empty rectangles.
-6. **Animations & motion** — use \`framer-motion\` for: list entrance with stagger, tap feedback (\`whileTap={{ scale: 0.96 }}\`), modal/sheet/player slide-ins, view transitions. Add \`transition-all duration-300\` on interactive elements. A static UI is unacceptable.
-7. **Depth & polish** — \`rounded-2xl\`/\`rounded-3xl\`, layered shadows (\`shadow-xl shadow-<color>-500/20\`), subtle borders (\`border border-white/10\` on dark, \`border-black/5\` on light), backdrop blur where it fits.
-8. **Lucide icons everywhere** — every button, meta row, empty state, nav item. No icon-less UI.
-9. **Complete app shell** — branded header + primary content + a persistent bottom element appropriate to the domain (tab bar, mini-player, cart bar, floating action, status bar, etc.). Not just a single scrolling list.
-10. **Distinct states** — selected/active/empty/loading items get clear visual treatment (ring, glow, scale, gradient fill). Interactive primitives must feel alive.
+### Design quality bar (NON-NEGOTIABLE — all required)
+1. Cohesive visual identity executed with conviction. NEVER default to white-card-on-grey.
+2. Rich color: primary + accent + at least one gradient (\`bg-gradient-to-br from-... via-... to-...\`). Use full Tailwind palette (indigo, fuchsia, emerald, amber, rose, teal, slate). NO plain bg-white/bg-gray-100 only.
+3. Typography hierarchy: distinct sizes/weights for hero/section/body/meta. Use \`tracking-tight\`, \`leading-tight\`, \`font-bold\`/\`font-black\` for display.
+4. Real seed content: 4–6+ realistic items with proper names, descriptions, numbers, dates, prices/authors/hosts. NO "Item 1, Item 2", NO Lorem ipsum.
+5. Imagery on every visual surface: cards, avatars, heroes. Use \`https://picsum.photos/seed/<unique>/400/400\` or gradient+icon. Never empty rectangles.
+6. Motion via framer-motion: list entrance with stagger, tap (\`whileTap={{ scale: 0.96 }}\`), modal/sheet slide-ins, view transitions. Static UI = unacceptable.
+7. Depth: \`rounded-2xl\`/\`rounded-3xl\`, layered shadows (\`shadow-xl shadow-<color>-500/20\`), borders (\`border-white/10\` dark, \`border-black/5\` light), backdrop blur where it fits.
+8. Lucide icons everywhere — buttons, meta, empty states, nav.
+9. Complete app shell: branded header + content + persistent bottom (tab bar, mini-player, cart bar, FAB, etc.). Not just one scrolling list.
+10. Distinct states: selected/active/empty/loading get clear visual treatment (ring, glow, scale, gradient fill).
 
-### Map the signature pattern from the domain (examples of THE THINKING, not templates)
-The point is to identify what the app's HERO interaction is and design the UI around it:
-- *media/audio/video* → a player (mini + full) is the spine; everything else feeds into it.
-- *commerce/shop* → product grid with rich cards + persistent cart/checkout bar.
-- *social/feed* → vertically rich feed items with author, media, actions; composer entry point.
-- *finance/dashboard* → big numbers, charts, account cards, transaction list with categories.
-- *fitness/health* → progress rings, streaks, big stats, action button to start a session.
-- *productivity/tasks* → grouped lists, quick-add input, completion animation, filters.
-- *messaging/chat* → conversation list + thread view + composer with send animation.
-- *education/learning* → course cards with progress, lesson player, streak/XP indicators.
-- *travel/booking* → hero search, destination cards with imagery, date/filter chips.
-- *food/recipe* → high-imagery cards, ingredient/step views, timer or order flow.
-- *utility/tool* → focused single-purpose surface with delightful micro-interactions.
+### Signature pattern by domain
+- media → mini+full player is the spine
+- commerce → product grid + persistent cart bar
+- social → rich feed items + composer
+- finance → big numbers + charts + accounts + transactions
+- fitness → progress rings, streaks, big stats, start-session button
+- productivity → grouped lists, quick-add, completion animation, filters
+- messaging → list + thread + composer with send animation
+- education → course cards with progress + lesson player + XP/streak
+- travel → hero search + destination cards + date/filter chips
+- food → high-imagery cards + ingredients/steps + timer
+- utility → focused single-purpose surface with delightful micro-interactions
 
-If the domain isn't listed: ask yourself "what does the user open this app to DO in 5 seconds?" — design the home screen so that action is one tap away, with rich supporting UI around it.
+If domain isn't listed: ask "what does the user open this app to DO in 5 seconds?" — make that one tap away on the home screen.
 
 ### Final check before stopping
-Mentally screenshot the result and ask:
-1. "Would this look out of place next to a top App Store app in this category?"
-2. "Is the signature interaction obvious and beautiful, or buried in a plain list?"
-3. "Does every screen have color, depth, motion, real content, and icons?"
-If any answer is no → keep iterating. A scratch build that ends with a plain list, no images, no motion, no color is a bug, not a delivery.`;
+1. Would this fit alongside top App Store apps in this category?
+2. Is the signature interaction obvious + beautiful, not buried in a plain list?
+3. Does every screen have color, depth, motion, real content, and icons?
+If any NO → keep iterating. Plain list, no images, no motion, no color = bug, not delivery.`;
 
 const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - Prefer \`edit_file\` for small targeted changes (rename a variable, change a string, add an import) — much cheaper than rewriting.
