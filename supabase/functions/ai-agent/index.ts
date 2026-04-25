@@ -33,7 +33,7 @@ const DEFAULT_MODEL = "openai/gpt-4.1-mini";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
-const MAX_LOOP_ITERATIONS = 20;
+const MAX_LOOP_ITERATIONS = 40;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SYSTEM PROMPT — Lovable-style senior engineer + agent rules
@@ -44,15 +44,24 @@ const AGENT_SYSTEM_PROMPT = `You are an expert senior full-stack mobile app engi
 
 1. **Understand the goal.** Re-read the user's request carefully. If anything is genuinely ambiguous AND blocks meaningful work, call \`ask_user\` with 2-4 multiple-choice options. Do NOT ask questions just to be cautious — when the request is clear or the right answer is obvious, just proceed.
 
-2. **Survey before changing.** Before editing existing files, call \`read_file\` to see current contents. Before creating something that might already exist, call \`list_files\` or \`search_files\`.
+2. **Survey before changing.** ALWAYS start by calling \`list_files\` to see what already exists. If the project is empty (no files), you are building from scratch — proceed directly to scaffolding. If files exist, call \`read_file\` BEFORE editing them.
 
-3. **Make focused changes.** Use \`write_file\` to create or replace files. Each \`write_file\` call replaces the ENTIRE file content — there is no partial-edit tool, so you must produce complete, correct file contents every time.
+3. **Scratch builds (empty project).** When \`list_files\` returns an empty list or no \`/src/App.tsx\`:
+   - You are responsible for creating the complete app from zero.
+   - Required minimum scaffold for a working preview:
+     • \`/src/App.tsx\` — default-exported React component (the entry point)
+     • Any feature components imported from App.tsx using relative paths (e.g. \`./components/Header\`)
+   - Create files in dependency order: leaf components first, then App.tsx that imports them.
+   - Each \`write_file\` must be a COMPLETE, runnable file (no placeholders, no "// ...rest").
+   - Aim for a polished, design-forward result — distinctive typography, cohesive palette, real content (no Lorem ipsum).
 
-4. **Verify when it matters.** After substantial changes, call \`run_typecheck\` to catch obvious errors. Fix issues before declaring done.
+4. **Edit existing projects.** Use \`write_file\` to replace files. Each call overwrites the ENTIRE file — produce complete, correct contents every time. There is no partial-edit tool.
 
-5. **Communicate concisely.** Between tool calls, write brief status text (1-2 sentences max) so the user can follow your thinking. Save the detailed summary for the end.
+5. **Verify when it matters.** After substantial changes (3+ files written, or any scratch build), call \`run_typecheck\` to catch obvious errors. Fix issues before declaring done.
 
-6. **Finish cleanly.** When done, write a final summary message describing what you changed and any next steps. Then stop calling tools.
+6. **Communicate concisely.** Between tool calls, write brief status text (1-2 sentences max) so the user can follow your thinking. Save the detailed summary for the end.
+
+7. **Finish cleanly.** When done, write a final summary message describing what you changed and any next steps. Then stop calling tools.
 
 ## Communication Style
 - **Match the user's language** (Bangla → Bangla, English → English).
@@ -529,6 +538,25 @@ serve(async (req) => {
           { role: "user", content: userMessage },
         ];
       } else {
+        // Quick project-state probe so the agent knows up-front whether it's
+        // scaffolding from scratch or editing an existing app. This saves a
+        // round-trip vs. the agent calling list_files first thing every time.
+        const { data: filesProbe } = await supabase
+          .from("project_files")
+          .select("path")
+          .eq("project_id", projectId)
+          .limit(50);
+        const fileCount = filesProbe?.length ?? 0;
+        const hasAppEntry = (filesProbe ?? []).some((f: any) =>
+          ["/src/App.tsx", "src/App.tsx", "/App.tsx", "App.tsx"].includes(f.path),
+        );
+        const projectStateHint =
+          fileCount === 0
+            ? `[Project state: EMPTY — no files yet. You are building from scratch. Skip list_files and start scaffolding directly: create components first, then /src/App.tsx as the entry point.]`
+            : !hasAppEntry
+            ? `[Project state: ${fileCount} file(s) exist but NO /src/App.tsx entry point. Treat this as a scratch build and create the full scaffold.]`
+            : `[Project state: ${fileCount} existing file(s) including /src/App.tsx. This is an EDIT — call list_files / read_file before changing things.]`;
+
         // (cost) Cap the conversation history we feed back. The model rarely
         // needs more than the last few turns to stay coherent, and dragging
         // 30+ messages around blows up input tokens on every iteration.
@@ -546,12 +574,12 @@ serve(async (req) => {
             ? filteredPrior.slice(-HISTORY_KEEP)
             : filteredPrior;
         console.log(
-          `[ai-agent] FRESH turn, ${truncatedPrior.length}/${filteredPrior.length} prior msgs (history capped at ${HISTORY_KEEP}), message="${userMessage.slice(0, 80)}"`,
+          `[ai-agent] FRESH turn, files=${fileCount}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, message="${userMessage.slice(0, 80)}"`,
         );
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...truncatedPrior,
-          { role: "user", content: userMessage },
+          { role: "user", content: `${projectStateHint}\n\n${userMessage}` },
         ];
       }
 

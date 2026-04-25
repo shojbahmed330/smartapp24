@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import type { ProjectFile } from "@/lib/store";
 
-export type ChatMode = "build" | "chat" | "agent";
+export type ChatMode = "agent" | "chat";
 
 export type Attachment = {
   id: string;
@@ -67,7 +67,7 @@ const SpeechRecognition: any =
   ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
 export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props) => {
-  const [mode, setMode] = useState<ChatMode>("build");
+  const [mode, setMode] = useState<ChatMode>("agent");
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -583,16 +583,11 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
             <div
                 className="flex items-center rounded-md bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)] p-0.5"
                 title={
-                  mode === "build"
-                    ? "Build: one-shot generation"
-                    : mode === "agent"
-                    ? "Agent: multi-step, asks questions, verifies"
-                    : "Chat: discuss without changes"
+                  mode === "agent"
+                    ? "Agent: thinks, calls tools, verifies — best for building"
+                    : "Chat: discuss without code changes"
                 }
               >
-                <ModePill active={mode === "build"} onClick={() => setMode("build")}>
-                  Build
-                </ModePill>
                 <ModePill active={mode === "agent"} onClick={() => setMode("agent")}>
                   Agent
                 </ModePill>
