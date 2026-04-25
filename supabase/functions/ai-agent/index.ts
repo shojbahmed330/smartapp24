@@ -208,7 +208,7 @@ const TOOLS = [
     function: {
       name: "run_typecheck",
       description:
-        "Run a lightweight syntax + import check across all project files. Returns any errors found. Use after substantial changes to catch obvious bugs before finishing.",
+        "Run lightweight syntax + import + forbidden-import checks across ALL project files. Returns issues found. Use as a final sanity gate before declaring done.",
       parameters: {
         type: "object",
         properties: {},
@@ -216,7 +216,157 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "validate_files",
+      description:
+        "Validate ONLY the listed files (faster than run_typecheck). Checks balanced brackets, unterminated strings, forbidden imports (next/*, react-router*, @/ aliases, axios), and that relative imports resolve to existing project files. Use after a batch of write_file calls to catch errors quickly.",
+      parameters: {
+        type: "object",
+        properties: {
+          paths: {
+            type: "array",
+            description: "File paths to validate",
+            items: { type: "string" },
+            minItems: 1,
+          },
+        },
+        required: ["paths"],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
+
+// ── Validation helpers ────────────────────────────────────────────────────
+const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string }[] = [
+  { pattern: /^next(\/|$)/, reason: "next/* not allowed (Vite project, not Next.js)" },
+  { pattern: /^react-router/, reason: "react-router* not allowed in this stack" },
+  { pattern: /^react-native/, reason: "react-native not allowed (web project)" },
+  { pattern: /^axios$/, reason: "axios not allowed — use fetch()" },
+  { pattern: /^@\//, reason: "@/ path alias not configured — use relative imports" },
+];
+
+function extractImports(src: string): string[] {
+  const out: string[] = [];
+  const re = /(?:^|\n)\s*(?:import\s[^'"`]*from\s*|import\s*)['"]([^'"]+)['"]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src)) !== null) out.push(m[1]);
+  return out;
+}
+
+function normalizePath(p: string): string {
+  return p.startsWith("/") ? p : "/" + p;
+}
+
+function resolveRelativeImport(
+  fromPath: string,
+  spec: string,
+  allPaths: Set<string>,
+): { ok: boolean; tried: string[] } {
+  const fromDir = fromPath.replace(/\/[^/]*$/, "");
+  const segs = (fromDir + "/" + spec).split("/");
+  const stack: string[] = [];
+  for (const s of segs) {
+    if (s === "" || s === ".") continue;
+    if (s === "..") stack.pop();
+    else stack.push(s);
+  }
+  const base = "/" + stack.join("/");
+  const candidates = [
+    base,
+    base + ".ts",
+    base + ".tsx",
+    base + ".js",
+    base + ".jsx",
+    base + "/index.ts",
+    base + "/index.tsx",
+    base + "/index.js",
+    base + "/index.jsx",
+  ];
+  for (const c of candidates) if (allPaths.has(c)) return { ok: true, tried: candidates };
+  return { ok: false, tried: candidates };
+}
+
+interface ValidationIssue {
+  path: string;
+  problem: string;
+}
+
+function validateFile(
+  path: string,
+  content: string,
+  allPaths: Set<string>,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (!/\.(tsx?|jsx?)$/.test(path)) return issues;
+
+  // Balanced brackets
+  const opens = (content.match(/[{(\[]/g) || []).length;
+  const closes = (content.match(/[})\]]/g) || []).length;
+  if (opens !== closes) {
+    issues.push({
+      path,
+      problem: `Unbalanced brackets (${opens} open vs ${closes} close)`,
+    });
+  }
+
+  // Unterminated long string heuristic
+  if (/['"`][^'"`\n]{160,}$/m.test(content)) {
+    issues.push({ path, problem: "Possible unterminated string" });
+  }
+
+  // Imports
+  const imports = extractImports(content);
+  for (const spec of imports) {
+    // Forbidden
+    for (const f of FORBIDDEN_IMPORT_PATTERNS) {
+      if (f.pattern.test(spec)) {
+        issues.push({ path, problem: `Forbidden import "${spec}" — ${f.reason}` });
+      }
+    }
+    // Relative import resolution
+    if (spec.startsWith(".")) {
+      const r = resolveRelativeImport(normalizePath(path), spec, allPaths);
+      if (!r.ok) {
+        issues.push({
+          path,
+          problem: `Unresolved import "${spec}" — no matching file in project`,
+        });
+      }
+    }
+  }
+
+  return issues;
+}
+
+async function validateProject(
+  ctx: ToolContext,
+  filterPaths?: string[],
+): Promise<{ ok: boolean; issues: ValidationIssue[]; checked: number }> {
+  const { data, error } = await ctx.supabase
+    .from("project_files")
+    .select("path, content")
+    .eq("project_id", ctx.projectId);
+  if (error) return { ok: false, issues: [{ path: "*", problem: error.message }], checked: 0 };
+
+  const rows = (data ?? []) as { path: string; content: string }[];
+  const allPaths = new Set(rows.map((r) => normalizePath(r.path)));
+  const filterSet = filterPaths
+    ? new Set(filterPaths.map((p) => normalizePath(p)))
+    : null;
+
+  const issues: ValidationIssue[] = [];
+  let checked = 0;
+  for (const row of rows) {
+    const norm = normalizePath(row.path);
+    if (filterSet && !filterSet.has(norm)) continue;
+    checked++;
+    issues.push(...validateFile(row.path, row.content, allPaths));
+  }
+  return { ok: issues.length === 0, issues, checked };
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TOOL EXECUTORS — server-side handlers for each tool
