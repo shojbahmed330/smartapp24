@@ -426,7 +426,21 @@ const Builder = () => {
         loading={loading}
         buildDialogOpen={buildDialogOpen}
         setBuildDialogOpen={setBuildDialogOpen}
+        activeBuildId={activeBuildId}
+        onBuildIdChange={(id) => {
+          setActiveBuildId(id);
+          if (id) setBadgeDismissed(false);
+        }}
       />
+
+      {/* Floating live build status — visible when dialog is closed */}
+      <BuildLiveBadge
+        buildId={activeBuildId}
+        visible={!buildDialogOpen && !badgeDismissed}
+        onClick={() => setBuildDialogOpen(true)}
+        onDismiss={() => setBadgeDismissed(true)}
+      />
+
 
       {isMobile ? (
         <div className="flex-1 min-h-0 flex flex-col">
