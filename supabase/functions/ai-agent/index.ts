@@ -2378,12 +2378,14 @@ serve(async (req) => {
           const toolsForIter = selectTools(intent, iter, ctx, forcedCategories);
 
           // Per-iter system prompt (Priority 2): full guidance only on iter 0;
-          // middle iters carry just CORE+MEMORY; once the agent has touched
-          // files and we're ≥iter 2 (or near loop end), re-add FINAL_FORMAT
-          // so it knows how to wrap up. Saves ~600-900 tokens per mid-iter.
-          const finalLikely =
-            (ctx.filesChanged.length > 0 && iter >= 2) ||
-            iter >= MAX_LOOP_ITERATIONS - 2;
+          // middle iters carry just CORE+MEMORY; only re-add FINAL_FORMAT in
+          // the last few iters so wrap-up rules are present.
+          // IMPORTANT: keep this DETERMINISTIC (function of `iter` only) so the
+          // system prompt prefix stays byte-identical across mid-iters → Claude
+          // cache_control prefix stays valid → cache_read_input_tokens > 0.
+          // Previously we flipped on `filesChanged.length > 0 && iter >= 2`,
+          // which broke the cache prefix mid-loop and forced full re-billing.
+          const finalLikely = iter >= MAX_LOOP_ITERATIONS - 3;
           conversation[0] = {
             role: "system",
             content: buildSystemPrompt({
