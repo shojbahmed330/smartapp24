@@ -2769,6 +2769,7 @@ serve(async (req) => {
               type: "error",
               message: `Agent loop hit the safety limit of ${MAX_LOOP_ITERATIONS} iterations without finishing.`,
             });
+            break; // defensive — ensure we exit even if loop condition changes later
           }
         }
       } catch (err: any) {
