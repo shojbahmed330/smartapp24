@@ -91,6 +91,12 @@ const TOOL_META: Record<
   write_memory: { label: "Remembering", icon: Brain, tone: "memory" },
   list_memory: { label: "Memory index", icon: Database, tone: "memory" },
   ask_user: { label: "Asking", icon: HelpCircle, tone: "neutral" },
+  edit_file: { label: "Editing", icon: FileEdit, tone: "write" },
+  delete_file: { label: "Deleting", icon: Trash2, tone: "write" },
+  read_console_logs: { label: "Reading logs", icon: Terminal, tone: "neutral" },
+  add_dependency: { label: "Installing", icon: Package, tone: "write" },
+  db_migration: { label: "Migration", icon: Database, tone: "write" },
+  deploy_edge_function: { label: "Edge function", icon: Cloud, tone: "write" },
 };
 
 function describeArgs(name: string, args: any): string {
