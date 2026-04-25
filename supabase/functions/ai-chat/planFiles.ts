@@ -173,7 +173,8 @@ export async function planFileList(opts: {
     : "";
 
   const dashboardBlock = needsDashboardRules(userMessage) ? `\n${DASHBOARD_RULES}\n` : "";
-  const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}\n${DATABASE_RULES}${dashboardBlock}\n${supabaseCtx}\n${blueprintCtx}${resumeBlock}${targetedBlock}\n\nThe user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.\n${planCtx}\n${filesCtx}\n\nReturn via the plan_files tool the FULL list of files to ${
+  const dbDeepBlock = needsDatabaseDeep({ userMessage, supabaseCtx }) ? `\n${DATABASE_DEEP}` : "";
+  const listSys = `You are a senior mobile-app engineer. ${MOBILE_RULES}\n${DATABASE_CORE}${dbDeepBlock}${dashboardBlock}\n${supabaseCtx}\n${blueprintCtx}${resumeBlock}${targetedBlock}\n\nThe user wants to ${mode === "edit" ? "modify their existing mobile app" : "build a brand new mobile app"}.\n${planCtx}\n${filesCtx}\n\nReturn via the plan_files tool the FULL list of files to ${
     mode === "edit"
       ? targetedFix
         ? "patch surgically (TARGETED FIX MODE)"
