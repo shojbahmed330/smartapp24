@@ -957,6 +957,10 @@ interface ToolContext {
   pendingAsk: { id: string; question: string; options: string[]; allow_other: boolean } | null;
   filesChanged: { path: string; action: "created" | "updated" }[];
   memoryDirty: boolean;
+  // Per-run read cache: tracks how many times each path has been read this turn.
+  // Prevents infinite read-loop bugs where the model keeps re-reading the same file.
+  // Also caches the latest known content so a 2nd read returns cheap stale-or-fresh hint.
+  readCache: Map<string, { content: string; reads: number }>;
 }
 
 async function execTool(
