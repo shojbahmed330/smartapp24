@@ -84,11 +84,11 @@ async function generatePlan(opts: {
 Empty project: ${opts.isEmpty ? "YES" : "NO"}
 First 30 files:\n${opts.fileTree.slice(0, 30).join("\n") || "(empty)"}`;
 
-  const res = await fetch(LOVABLE_GATEWAY, {
+  const res = await fetch(PLANNER_GATEWAY, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${LOVABLE_API_KEY}`,
+      Authorization: `Bearer ${PLANNER_API_KEY}`,
     },
     body: JSON.stringify({
       model: PLANNER_MODEL,
