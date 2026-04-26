@@ -161,7 +161,7 @@ async function generatePlannerPlan(opts: {
         parallelizable: Boolean(s?.parallelizable),
         depends_on: Array.isArray(s?.depends_on) ? s.depends_on.map(String) : [],
       }))
-      .filter((s: PlanStep) => s.title.length >= 3 && s.description.length >= 20);
+      .filter((s: PlanStep) => s.title.length >= 20 && s.description.length >= 50);
 
     const steps: PlanStep[] = usableSteps.length > 0 ? usableSteps : fallback.steps;
 
