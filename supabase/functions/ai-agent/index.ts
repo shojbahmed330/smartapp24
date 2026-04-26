@@ -2961,6 +2961,9 @@ serve(async (req) => {
               });
               continue;
             } else {
+              // Validation green — reset the consecutive-write counter so the
+              // next batch of legitimate writes isn't punished.
+              consecutiveBulkWriteTurns = 0;
               send({
                 type: "auto_verify",
                 ok: true,
