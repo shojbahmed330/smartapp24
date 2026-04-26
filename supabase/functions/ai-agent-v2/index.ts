@@ -29,7 +29,7 @@ const corsHeaders = {
 };
 
 const LOVABLE_GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const PLANNER_MODEL = "google/gemini-3-flash-preview";
+const PLANNER_MODEL = "moonshotai/kimi-k2.6";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
