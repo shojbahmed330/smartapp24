@@ -179,10 +179,12 @@ If domain isn't listed: ask "what does the user open this app to DO in 5 seconds
 If any NO → keep iterating. Plain list, no images, no motion, no color = bug, not delivery.`;
 
 const PROMPT_EDIT_EXISTING = `## Edit existing projects
+- **FIRST step for any UI change**: call \`read_memory\` with key \`design/guidelines\` to load the project's locked-in palette, mood, typography, and signature interaction. Match these exactly so new screens feel like the same app. Skip this only for pure logic/data fixes that touch no JSX.
 - Prefer \`edit_file\` for small targeted changes (rename a variable, change a string, add an import) — much cheaper than rewriting.
 - Use \`write_file\` for large rewrites or new files. Use \`delete_file\` to remove obsolete files.
 - For backend: \`db_migration\` (always include RLS for user-scoped tables), \`deploy_edge_function\`, \`add_dependency\`.
-- When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.`;
+- When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.
+- If the user explicitly asks to redesign or change theme, UPDATE \`design/guidelines\` with \`write_memory\` BEFORE writing files.`;
 
 const PROMPT_FINAL_FORMAT = `## Final Response Format
 When you're done, write a markdown summary with:
