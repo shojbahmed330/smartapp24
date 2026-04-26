@@ -2035,12 +2035,15 @@ async function consumeLLMStream(
   resp: Response,
   onTextDelta: (delta: string) => void,
   onIdle?: (elapsedMs: number) => void,
+  opts?: { firstEventTimeoutMs?: number; idleNoticeMs?: number },
 ): Promise<{ content: string; tool_calls: any[] }> {
   const reader = resp.body!.getReader();
   const dec = new TextDecoder();
   let buffer = "";
   let content = "";
   const startedAt = Date.now();
+  let sawModelEvent = false;
+  let lastIdleNoticeAt = 0;
   // tool_calls arrive as deltas keyed by `index`. We assemble each one then
   // sort by index at the end so the outgoing array matches OpenAI's order.
   const toolCallsByIndex = new Map<
@@ -2061,7 +2064,14 @@ async function consumeLLMStream(
     ]);
     if (idleTimer !== undefined) clearTimeout(idleTimer);
     if (chunk.kind === "idle") {
-      onIdle?.(Date.now() - startedAt);
+      const elapsed = Date.now() - startedAt;
+      if (!sawModelEvent && elapsed >= (opts?.firstEventTimeoutMs ?? LLM_FIRST_EVENT_TIMEOUT_MS)) {
+        throw new Error(`No model stream events after ${Math.round(elapsed / 1000)}s`);
+      }
+      if (elapsed - lastIdleNoticeAt >= (opts?.idleNoticeMs ?? LLM_IDLE_NOTICE_MS)) {
+        lastIdleNoticeAt = elapsed;
+        onIdle?.(elapsed);
+      }
       continue;
     }
     const { done, value } = chunk.result;
@@ -2093,6 +2103,7 @@ async function consumeLLMStream(
 
       const delta = json.choices?.[0]?.delta;
       if (!delta) continue;
+      sawModelEvent = true;
 
       if (typeof delta.content === "string" && delta.content.length > 0) {
         content += delta.content;
