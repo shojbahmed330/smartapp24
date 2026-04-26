@@ -2268,6 +2268,11 @@ serve(async (req) => {
       // instead of looping forever. Cap matches MAX_AUTO_HEAL.
       const perFileHealCount = new Map<string, number>();
       const suppressedFiles = new Set<string>();
+      // Per-file write counter — guards against the LLM endlessly re-writing
+      // the same file with truncated output (the "BottomNav.tsx stalled" bug
+      // where 5 consecutive bulk_write_files all targeted the same file).
+      const perFileWriteCount = new Map<string, number>();
+      const MAX_WRITES_PER_FILE = 4;
 
       // Conversation history we feed back to the LLM each turn.
       // Two paths:
