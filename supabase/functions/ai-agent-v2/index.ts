@@ -50,32 +50,6 @@ const MAX_RETRIES = 0;
 const EXECUTOR_TOTAL_TIMEOUT_MS = 125_000;
 const EXECUTOR_IDLE_HEARTBEAT_MS = 15_000;
 
-async function readResponseTextWithTimeout(res: Response, ms: number, label: string): Promise<string> {
-  const reader = res.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  let out = "";
-  let timer: number | undefined;
-  try {
-    while (true) {
-      const chunk = await Promise.race([
-        reader.read(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
-        }),
-      ]);
-      if (timer !== undefined) clearTimeout(timer);
-      if (chunk.done) break;
-      out += decoder.decode(chunk.value, { stream: true });
-    }
-    out += decoder.decode();
-    return out;
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-    try { reader.cancel().catch(() => {}); } catch { /* noop */ }
-  }
-}
-
 // ───────────────────────── Plan types ─────────────────────────
 type PlanStep = {
   id: string;
