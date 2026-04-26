@@ -2900,6 +2900,21 @@ serve(async (req) => {
             break;
           }
 
+          // Global rotation guard — increments on EVERY turn that wrote any
+          // file. Reset when validator returns ok. If we exceed the cap, abort
+          // with an actionable error instead of letting the loop spin.
+          const wroteAnyFile = writtenThisTurn.length > 0;
+          if (wroteAnyFile) {
+            consecutiveBulkWriteTurns++;
+            if (consecutiveBulkWriteTurns > MAX_CONSECUTIVE_BULK_WRITES) {
+              const rotated = [...new Set(writtenThisTurn)].slice(0, 5).join(", ");
+              const msg = `Stopped: the model has performed ${consecutiveBulkWriteTurns} consecutive write turns without the project validating cleanly (rotating through: ${rotated}). The output is likely being truncated by the model's token budget. Try a smaller scope or split the request.`;
+              console.warn(`[ai-agent] ${msg}`);
+              send({ type: "error", message: msg });
+              break;
+            }
+          }
+
           if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
             const v = await validateProject(ctx, writtenThisTurn);
             // Drop issues for files we've already given up on (false positives).
