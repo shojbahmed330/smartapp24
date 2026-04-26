@@ -109,7 +109,8 @@ Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling 
 
 ### Required scaffold
 - \`/src/App.tsx\` (default export) + feature components in \`/src/components/\` via relative paths.
-- Create leaves first, then App.tsx. Each \`write_file\` COMPLETE (no "// ... rest" placeholders).
+- For scratch builds, use \`bulk_write_files\` to write related files in batches (types/data/components, then screens/App). This avoids wasting Edge Function time on one file per turn.
+- Create leaves first, then App.tsx. Each \`write_file\`/\`bulk_write_files\` entry COMPLETE (no "// ... rest" placeholders).
 - **15–25 focused components** (more if needed): header, nav, each card type, each list, modal/sheet, form, empty state, player/widget — separate files.
 - Build ALL screens/features the user listed in the first delivery. Don't stop after one screen.
 - Multi-screen apps MUST have real navigation (bottom tabs, segmented tabs, or stack).
@@ -301,6 +302,36 @@ const TOOLS = [
           },
         },
         required: ["path", "content"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "bulk_write_files",
+      description:
+        "Create or replace multiple files in ONE tool call. Prefer this for scratch builds and multi-file features so code generation finishes before the Edge Function time limit. Each file content must be complete.",
+      parameters: {
+        type: "object",
+        properties: {
+          files: {
+            type: "array",
+            description: "Files to create or replace",
+            minItems: 1,
+            maxItems: 12,
+            items: {
+              type: "object",
+              properties: {
+                path: { type: "string", description: "Project-relative file path, e.g. '/src/App.tsx'" },
+                content: { type: "string", description: "Complete new file content" },
+              },
+              required: ["path", "content"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["files"],
         additionalProperties: false,
       },
     },
@@ -866,12 +897,12 @@ function scanRuntimeSafety(src: string): ValidationIssue[] {
 
 // Verify that a named import actually exists in the target file. We do a
 // shallow scan — looks for `export const X`, `export function X`,
-// `export class X`, `export { X }`, `export default ... X`. If we can't be
-// sure, we stay silent (warn-only would be too noisy).
+// `export class/interface/type/enum X`, `export { X }`, `export default ... X`.
+// If we can't be sure, we stay silent (warn-only would be too noisy).
 function fileExports(src: string): { named: Set<string>; hasDefault: boolean } {
   const named = new Set<string>();
   let hasDefault = false;
-  const namedRe = /export\s+(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g;
+  const namedRe = /export\s+(?:(?:declare\s+)?(?:const|let|var|function|class|interface|type|enum))\s+([A-Za-z_$][\w$]*)/g;
   let m: RegExpExecArray | null;
   while ((m = namedRe.exec(src)) !== null) named.add(m[1]);
   const reExportRe = /export\s*\{([^}]+)\}/g;
@@ -1200,6 +1231,33 @@ async function execTool(
         return {
           result: { success: true, path: args.path, action, bytes: args.content.length },
         };
+      }
+
+      case "bulk_write_files": {
+        const files = Array.isArray(args.files) ? args.files.slice(0, 12) : [];
+        if (files.length === 0) return { result: { error: "files must be a non-empty array" } };
+
+        const valid = files.filter((f: any) => typeof f?.path === "string" && typeof f?.content === "string");
+        if (valid.length !== files.length) return { result: { error: "every file needs string path and content" } };
+
+        const paths = valid.map((f: any) => f.path);
+        const { data: existing, error: readErr } = await ctx.supabase
+          .from("project_files")
+          .select("path")
+          .eq("project_id", ctx.projectId)
+          .in("path", paths);
+        if (readErr) return { result: { error: readErr.message } };
+
+        const existingPaths = new Set(((existing ?? []) as { path: string }[]).map((r) => r.path));
+        const now = new Date().toISOString();
+        const rows = valid.map((f: any) => ({ project_id: ctx.projectId, user_id: ctx.userId, path: f.path, content: f.content, updated_at: now }));
+        const { error } = await ctx.supabase.from("project_files").upsert(rows, { onConflict: "project_id,path" });
+        if (error) return { result: { error: error.message } };
+
+        const changed = valid.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
+        for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
+        for (const f of valid) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
+        return { result: { success: true, files: changed, count: changed.length } };
       }
 
       case "list_files": {
@@ -1685,7 +1743,7 @@ async function execTool(
 // current iteration, we send only the relevant subset to the LLM. This
 // trims ~1,500 tokens/iteration vs. always sending all 17 tools.
 //
-//   core         → always sent (read/write/edit/list_files, write_memory)
+//   core         → always sent (read/write/bulk-write/edit/list_files, write_memory)
 //   search       → grep_files (search_files dropped, redundant)
 //   memory_read  → read_memory, list_memory (sent on iter 0 only)
 //   interactive  → ask_user (only when request is ambiguous)
@@ -1697,6 +1755,7 @@ async function execTool(
 const TOOL_CATEGORY: Record<string, string> = {
   read_file: "core",
   write_file: "core",
+  bulk_write_files: "core",
   edit_file: "core",
   list_files: "core",
   write_memory: "core",
@@ -2734,6 +2793,9 @@ serve(async (req) => {
                   action: (result as any).action,
                 });
               }
+              if (p.fnName === "bulk_write_files" && (result as any)?.success && Array.isArray((result as any).files)) {
+                for (const f of (result as any).files) send({ type: "file_changed", path: f.path, action: f.action });
+              }
               if (p.fnName === "write_memory" && (result as any)?.saved) {
                 send({ type: "memory_updated", key: (result as any).key });
               }
@@ -2764,6 +2826,9 @@ serve(async (req) => {
                   path: (result as any).path,
                   action: (result as any).action,
                 });
+              }
+              if (p.fnName === "bulk_write_files" && (result as any)?.success && Array.isArray((result as any).files)) {
+                for (const f of (result as any).files) send({ type: "file_changed", path: f.path, action: f.action });
               }
               if (p.fnName === "write_memory" && (result as any)?.saved) {
                 send({ type: "memory_updated", key: (result as any).key });
@@ -2802,8 +2867,11 @@ serve(async (req) => {
 
           // ── Auto-verify written files (silent self-heal) ───────────────
           const writtenThisTurn = prepared
-            .filter((p) => p.fnName === "write_file")
-            .map((p) => p.args?.path)
+            .flatMap((p) => p.fnName === "write_file"
+              ? [p.args?.path]
+              : p.fnName === "bulk_write_files" && Array.isArray(p.args?.files)
+              ? p.args.files.map((f: any) => f?.path)
+              : [])
             .filter((x): x is string => typeof x === "string");
 
           if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {

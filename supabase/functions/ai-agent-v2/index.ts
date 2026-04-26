@@ -29,7 +29,7 @@ const corsHeaders = {
 };
 
 const PRIMARY_MODEL = "anthropic/claude-haiku-4.5";
-const FALLBACK_EXECUTOR_MODEL = "moonshotai/kimi-k2.6";
+const FALLBACK_EXECUTOR_MODEL = "google/gemini-2.5-flash";
 const PLANNER_MODEL = PRIMARY_MODEL;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -37,7 +37,7 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 
-const MAX_RETRIES = 1;
+const MAX_RETRIES = 0;
 // Do not abort code-generation at ~2 minutes. The screenshot error
 // "The signal has been aborted" was caused by this local AbortController, not
 // by Kimi itself. Paid Supabase Edge workers can run up to ~400s, so keep a

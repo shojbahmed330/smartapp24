@@ -341,14 +341,20 @@ async function runAgentV2(
 
   // Poll fallback every 3s in case Realtime drops events
   const pollIntervalMs = 3000;
-  const maxWaitMs = 380 * 1000; // Backend keeps the V2 worker alive for long Kimi code-generation turns
+  const maxWaitMs = 380 * 1000; // Backend keeps the V2 worker alive for long code-generation turns
+  let lastProgressAt = Date.now();
+  let observedSeq = lastSeq;
   const startedAt = Date.now();
 
   while (!sawTerminal && !aborted) {
     await new Promise((r) => setTimeout(r, pollIntervalMs));
     if (sawTerminal || aborted) break;
-    if (Date.now() - startedAt > maxWaitMs) {
-      onEvent({ type: "error", message: "Background job exceeded the Edge Function time window." });
+    if (lastSeq !== observedSeq) {
+      observedSeq = lastSeq;
+      lastProgressAt = Date.now();
+    }
+    if (Date.now() - startedAt > maxWaitMs && Date.now() - lastProgressAt > 90 * 1000) {
+      onEvent({ type: "error", message: "Code generation stalled after several minutes without a new event." });
       break;
     }
     await fetchOnce();
