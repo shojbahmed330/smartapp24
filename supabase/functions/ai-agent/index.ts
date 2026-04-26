@@ -2979,14 +2979,17 @@ serve(async (req) => {
           const wroteAnyFile = writtenThisTurn.length > 0;
           if (wroteAnyFile) {
             consecutiveBulkWriteTurns++;
-            const repeatedFileSet = writtenThisTurn.length > 0 &&
-              writtenThisTurn.every((path) => (perFileWriteCount.get(path) ?? 0) >= 2);
+            // Only trigger "repeated file set" abort when we've seen the SAME
+            // group rewritten multiple times — not just twice on a small set.
+            // Requires: 3+ files in the turn AND every file rewritten 3+ times.
+            const repeatedFileSet = writtenThisTurn.length >= 3 &&
+              writtenThisTurn.every((path) => (perFileWriteCount.get(path) ?? 0) >= 3);
             if (consecutiveBulkWriteTurns > MAX_CONSECUTIVE_BULK_WRITES || repeatedFileSet) {
               const rotated = [...new Set(writtenThisTurn)].slice(0, 5).join(", ");
               const reason = repeatedFileSet
-                ? "rewrote the same file set again after type-checking"
+                ? "rewrote the same file set repeatedly after type-checking"
                 : `performed ${consecutiveBulkWriteTurns} consecutive write turns without the project validating cleanly`;
-              const msg = `Stopped: the model ${reason} (rotating through: ${rotated}). This is a repair loop, likely caused by GPT-4o-mini failing to converge. Try a smaller scope or use a stronger model.`;
+              const msg = `Stopped: the model ${reason} (rotating through: ${rotated}) using ${activeModel}. This is a repair loop. Try a smaller scope or switch model.`;
               console.warn(`[ai-agent] ${msg}`);
               send({ type: "error", message: msg });
               break;
