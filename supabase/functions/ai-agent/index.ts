@@ -41,7 +41,7 @@ const corsHeaders = {
 
 // OpenRouter gateway.
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
-const DEFAULT_MODEL = "openai/gpt-4o-mini";
+const DEFAULT_MODEL = "x-ai/grok-4.1-fast";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
