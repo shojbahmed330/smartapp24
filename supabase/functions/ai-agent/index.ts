@@ -109,7 +109,8 @@ Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling 
 
 ### Required scaffold
 - \`/src/App.tsx\` (default export) + feature components in \`/src/components/\` via relative paths.
-- Create leaves first, then App.tsx. Each \`write_file\` COMPLETE (no "// ... rest" placeholders).
+- For scratch builds, use \`bulk_write_files\` to write related files in batches (types/data/components, then screens/App). This avoids wasting Edge Function time on one file per turn.
+- Create leaves first, then App.tsx. Each \`write_file\`/\`bulk_write_files\` entry COMPLETE (no "// ... rest" placeholders).
 - **15–25 focused components** (more if needed): header, nav, each card type, each list, modal/sheet, form, empty state, player/widget — separate files.
 - Build ALL screens/features the user listed in the first delivery. Don't stop after one screen.
 - Multi-screen apps MUST have real navigation (bottom tabs, segmented tabs, or stack).
