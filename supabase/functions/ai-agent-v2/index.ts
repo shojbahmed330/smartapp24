@@ -28,8 +28,8 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const PRIMARY_MODEL = "moonshotai/kimi-k2.6";
-const FALLBACK_EXECUTOR_MODEL = "deepseek/deepseek-v3.2";
+const PRIMARY_MODEL = "anthropic/claude-haiku-4.5";
+const FALLBACK_EXECUTOR_MODEL = "moonshotai/kimi-k2.6";
 const PLANNER_MODEL = PRIMARY_MODEL;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -84,7 +84,11 @@ function generateLocalPlan(opts: {
     {
       id: "s1",
       title: scope === "scratch_build" ? "Build the requested app" : scope === "fix" ? "Find and fix the issue" : "Apply the requested changes",
-      description: "Inspect the existing project context, make the necessary file changes, and keep the implementation complete and verifiable.",
+      description: scope === "scratch_build"
+        ? "Generate all required files (routes, pages, components, styles) for the new app from scratch and ensure it runs."
+        : scope === "fix"
+        ? "Locate the root cause, apply the minimal fix, and confirm the issue is resolved."
+        : "Make the requested file changes and keep the implementation complete and verifiable.",
       agent: "general",
       parallelizable: false,
       depends_on: [],
