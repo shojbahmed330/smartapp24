@@ -35,10 +35,11 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 const MAX_RETRIES = 0;
-// Supabase Edge Functions can be killed around the 150s wall-clock mark on
-// free projects. Keep V2's nested executor comfortably below that so it can
-// publish a terminal error instead of leaving agent_runs stuck as "running".
-const EXECUTOR_TOTAL_TIMEOUT_MS = 125_000;
+// Do not abort code-generation at ~2 minutes. The screenshot error
+// "The signal has been aborted" was caused by this local AbortController, not
+// by Kimi itself. Paid Supabase Edge workers can run up to ~400s, so keep a
+// safety margin while still publishing a clean terminal error if it overruns.
+const EXECUTOR_TOTAL_TIMEOUT_MS = 360_000;
 const EXECUTOR_IDLE_HEARTBEAT_MS = 15_000;
 
 // ───────────────────────── Plan types ─────────────────────────
@@ -254,7 +255,9 @@ async function runExecutor(opts: {
     }
   } catch (e: any) {
     sawError = true;
-    errorMsg = e?.message ?? "executor stream timeout";
+    errorMsg = ctrl.signal.aborted || e?.name === "AbortError"
+      ? `Executor exceeded ${Math.round(EXECUTOR_TOTAL_TIMEOUT_MS / 1000)}s while waiting for code-generation output`
+      : (e?.message ?? "executor stream timeout");
     await opts.publish({ type: "error", message: errorMsg });
   } finally {
     clearTimeout(totalTimer);
