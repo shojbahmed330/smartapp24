@@ -1972,6 +1972,7 @@ async function callLLM(
 async function consumeLLMStream(
   resp: Response,
   onTextDelta: (delta: string) => void,
+  onIdle?: (elapsedMs: number) => void,
 ): Promise<{ content: string; tool_calls: any[] }> {
   const reader = resp.body!.getReader();
   const dec = new TextDecoder();
@@ -1998,7 +1999,7 @@ async function consumeLLMStream(
     ]);
     if (idleTimer !== undefined) clearTimeout(idleTimer);
     if (chunk.kind === "idle") {
-      onTextDelta("\n");
+      onIdle?.(Date.now() - startedAt);
       continue;
     }
     const { done, value } = chunk.result;
@@ -2552,9 +2553,18 @@ serve(async (req) => {
           let textContent = "";
           let toolCalls: any[] = [];
           try {
+            let sawVisibleOutput = false;
             const assembled = await consumeLLMStream(resp, (delta) => {
               // Each delta is a small chunk; the UI appends them in order.
+              sawVisibleOutput = true;
               send({ type: "thinking", text: delta });
+            }, (elapsedMs) => {
+              send({
+                type: "thinking",
+                text: sawVisibleOutput
+                  ? "\nWaiting for the next tool call…"
+                  : `Waiting for ${model} to return its first code-generation event (${Math.round(elapsedMs / 1000)}s)…`,
+              });
             });
             textContent = assembled.content;
             toolCalls = assembled.tool_calls;

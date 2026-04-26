@@ -28,19 +28,24 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const PLANNER_MODEL = "moonshotai/kimi-k2.6";
+const PRIMARY_MODEL = "moonshotai/kimi-k2.6";
+const FALLBACK_EXECUTOR_MODEL = "deepseek/deepseek-v3.2";
+const PLANNER_MODEL = PRIMARY_MODEL;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 
-const MAX_RETRIES = 0;
+const MAX_RETRIES = 1;
 // Do not abort code-generation at ~2 minutes. The screenshot error
 // "The signal has been aborted" was caused by this local AbortController, not
 // by Kimi itself. Paid Supabase Edge workers can run up to ~400s, so keep a
 // safety margin while still publishing a clean terminal error if it overruns.
 const EXECUTOR_TOTAL_TIMEOUT_MS = 360_000;
 const EXECUTOR_IDLE_HEARTBEAT_MS = 15_000;
+const EXECUTOR_FIRST_EVENT_TIMEOUT_MS = 60_000;
+const PLANNER_TIMEOUT_MS = 8_000;
 
 // ───────────────────────── Plan types ─────────────────────────
 type PlanStep = {
@@ -58,17 +63,23 @@ type Plan = {
   notes: string;
 };
 
+function detectScope(request: string, isEmpty: boolean): Plan["scope"] {
+  const m = request.toLowerCase();
+  const hasExplicitFix = /(^|[\s.,!?])(fix|bug|error|crash|broken|hang|stuck)(?=$|[\s.,!?])|somossa|সমস্যা|ঠিক কর|thik kor/i.test(m);
+  const hasBuildIntent = /(^|[\s.,!?])(create|build|make|generate|new)(?=$|[\s.,!?]).*(app|website|tool|page|screen)|বানাও|তৈরি/i.test(m);
+  if (isEmpty && (hasBuildIntent || !hasExplicitFix)) return "scratch_build";
+  if (hasExplicitFix) return "fix";
+  if (/(^|[\s.,!?])(refactor|cleanup|optimi[sz]e)(?=$|[\s.,!?])/i.test(m)) return "refactor";
+  return "edit";
+}
+
 function generateLocalPlan(opts: {
   userMessage: string;
   fileTree: string[];
   isEmpty: boolean;
 }): Plan {
   const request = opts.userMessage.trim();
-  const scope: Plan["scope"] = /fix|bug|error|somossa|সমস্যা|thik|ঠিক|hang|stuck/i.test(request)
-    ? "fix"
-    : opts.isEmpty
-      ? "scratch_build"
-      : "edit";
+  const scope = detectScope(request, opts.isEmpty);
   const steps: PlanStep[] = scope === "discussion" ? [] : [
     {
       id: "s1",
@@ -93,6 +104,65 @@ function generateLocalPlan(opts: {
     steps,
     notes: "Planner is deterministic to avoid spending the Edge Function time budget before code generation starts.",
   };
+}
+
+async function generatePlannerPlan(opts: {
+  userMessage: string;
+  fileTree: string[];
+  isEmpty: boolean;
+}): Promise<Plan> {
+  const fallback = generateLocalPlan(opts);
+  if (!OPENROUTER_API_KEY) return fallback;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), PLANNER_TIMEOUT_MS);
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://lovable.dev",
+        "X-Title": "Lovable Agent Planner",
+      },
+      body: JSON.stringify({
+        model: PLANNER_MODEL,
+        messages: [
+          { role: "system", content: "Return only a compact JSON plan with intent, scope, steps, notes. scope must be one of scratch_build, edit, fix, refactor, discussion. Do not use substring matches: fixed/fixing must not imply fix unless the user asks to repair a bug." },
+          { role: "user", content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 120) }) },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0,
+        max_tokens: 800,
+      }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return fallback;
+    const json = await res.json();
+    const parsed = JSON.parse(json?.choices?.[0]?.message?.content ?? "{}");
+    const scope = ["scratch_build", "edit", "fix", "refactor", "discussion"].includes(parsed.scope)
+      ? parsed.scope as Plan["scope"]
+      : fallback.scope;
+    return {
+      intent: String(parsed.intent || fallback.intent).slice(0, 500),
+      scope,
+      steps: Array.isArray(parsed.steps) && parsed.steps.length > 0
+        ? parsed.steps.slice(0, 5).map((s: any, i: number) => ({
+            id: String(s.id || `s${i + 1}`),
+            title: String(s.title || `Step ${i + 1}`).slice(0, 80),
+            description: String(s.description || "Complete this part of the request.").slice(0, 220),
+            agent: ["frontend", "backend", "design", "general"].includes(s.agent) ? s.agent : "general",
+            parallelizable: Boolean(s.parallelizable),
+            depends_on: Array.isArray(s.depends_on) ? s.depends_on.map(String) : [],
+          }))
+        : fallback.steps,
+      notes: String(parsed.notes || "Planner completed within the fast budget; local fallback remains available.").slice(0, 300),
+    };
+  } catch {
+    return fallback;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function buildPlanPreamble(plan: Plan): string {
@@ -152,6 +222,7 @@ async function runExecutor(opts: {
   authToken: string;
   body: Record<string, unknown>;
   publish: (e: any) => Promise<void>;
+  suppressTerminalErrors?: boolean;
 }): Promise<{ sawError: boolean; errorMsg?: string }> {
   const url = `${SUPABASE_URL}/functions/v1/ai-agent`;
   let res: Response;
@@ -172,14 +243,14 @@ async function runExecutor(opts: {
   } catch (e: any) {
     clearTimeout(totalTimer);
     const msg = `Executor invocation error: ${e?.name === "AbortError" ? "timeout before response" : (e?.message ?? e)}`;
-    await opts.publish({ type: "error", message: msg });
+    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${msg}. Switching executor strategy…` } : { type: "error", message: msg });
     return { sawError: true, errorMsg: msg };
   }
 
   if (!res.ok || !res.body) {
     const txt = await res.text().catch(() => "");
     const msg = `Executor HTTP ${res.status}: ${txt.slice(0, 300)}`;
-    await opts.publish({ type: "error", message: msg });
+    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${msg}. Switching executor strategy…` } : { type: "error", message: msg });
     return { sawError: true, errorMsg: msg };
   }
 
@@ -189,6 +260,7 @@ async function runExecutor(opts: {
   let sawError = false;
   let errorMsg: string | undefined;
   let sawTerminal = false;
+  let sawProductiveEvent = false;
 
   try {
     while (true) {
@@ -206,8 +278,12 @@ async function runExecutor(opts: {
       ]);
       if (idleTimer !== undefined) clearTimeout(idleTimer);
       if (chunk.kind === "idle") {
-        console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round((Date.now() - startedAt) / 1000)}s`);
-        await opts.publish({ type: "thinking", text: "Executor is still generating…" });
+        const elapsed = Date.now() - startedAt;
+        console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round(elapsed / 1000)}s`);
+        if (!sawProductiveEvent && elapsed >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
+          throw new Error(`No code-generation events after ${Math.round(elapsed / 1000)}s from ${String(opts.body.model ?? "model")}`);
+        }
+        await opts.publish({ type: "thinking", text: sawProductiveEvent ? "Waiting for the next code-generation event…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
         continue;
       }
       const { value, done } = chunk.result;
@@ -218,6 +294,7 @@ async function runExecutor(opts: {
             const payload = trimmed.slice(5).trim();
             try {
               const evt = JSON.parse(payload);
+          if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) sawProductiveEvent = true;
               await opts.publish(evt);
               if (evt.type === "error") {
                 sawError = true;
@@ -240,6 +317,7 @@ async function runExecutor(opts: {
         if (!payload) continue;
         let evt: any;
         try { evt = JSON.parse(payload); } catch { continue; }
+        if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) sawProductiveEvent = true;
 
         // Forward every executor event to the run log
         await opts.publish(evt);
@@ -258,7 +336,7 @@ async function runExecutor(opts: {
     errorMsg = ctrl.signal.aborted || e?.name === "AbortError"
       ? `Executor exceeded ${Math.round(EXECUTOR_TOTAL_TIMEOUT_MS / 1000)}s while waiting for code-generation output`
       : (e?.message ?? "executor stream timeout");
-    await opts.publish({ type: "error", message: errorMsg });
+    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${errorMsg}. Switching executor strategy…` } : { type: "error", message: errorMsg });
   } finally {
     clearTimeout(totalTimer);
     try { reader.cancel().catch(() => {}); } catch { /* noop */ }
@@ -266,7 +344,7 @@ async function runExecutor(opts: {
   if (!sawError && !sawTerminal) {
     sawError = true;
     errorMsg = "Executor stream closed before completion";
-    await opts.publish({ type: "error", message: errorMsg });
+    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${errorMsg}. Switching executor strategy…` } : { type: "error", message: errorMsg });
   }
   return { sawError, errorMsg };
 }
@@ -291,7 +369,7 @@ async function runJob(opts: {
 
     let plan: Plan;
     try {
-      plan = generateLocalPlan({
+      plan = await generatePlannerPlan({
         userMessage,
         fileTree: files.map((f) => f.path),
         isEmpty,
@@ -301,7 +379,7 @@ async function runJob(opts: {
       plan = { intent: userMessage, scope: isEmpty ? "scratch_build" : "edit", steps: [], notes: "" };
     }
 
-    await updateRun(admin, runId, { plan: plan as any });
+    await updateRun(admin, runId, { plan: plan as any, mode: plan.scope });
     await publish({ type: "v2_plan", run_id: runId, plan });
 
     await publish({ type: "v2_phase", phase: "executing" });
@@ -318,14 +396,17 @@ async function runJob(opts: {
       const messageForExecutor =
         attempt === 0
           ? augmentedMessage
-          : `${augmentedMessage}\n\n---\n\n## Previous attempt failed\n${lastErr}\n\nFix the issues and complete the work.`;
+          : `${augmentedMessage}\n\n---\n\n## Previous executor stalled\n${lastErr}\n\nContinue the same task, but start by reading/writing files immediately. Do not spend time narrating hidden reasoning.`;
+      const executorModel = attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL;
+      await publish({ type: "thinking", text: `Starting code generation with ${executorModel}…` });
 
       const { sawError, errorMsg } = await runExecutor({
         admin,
         runId,
         authToken: opts.authToken,
-        body: { ...body, message: messageForExecutor, model: PLANNER_MODEL },
+        body: { ...body, message: messageForExecutor, model: executorModel },
         publish,
+        suppressTerminalErrors: attempt < MAX_RETRIES,
       });
 
       if (sawError && attempt < MAX_RETRIES) {
