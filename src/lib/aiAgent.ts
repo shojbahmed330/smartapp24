@@ -341,7 +341,7 @@ async function runAgentV2(
 
   // Poll fallback every 3s in case Realtime drops events
   const pollIntervalMs = 3000;
-  const maxWaitMs = 140 * 1000; // Supabase Edge Functions may stop background work around 150s
+  const maxWaitMs = 380 * 1000; // Backend keeps the V2 worker alive for long Kimi code-generation turns
   const startedAt = Date.now();
 
   while (!sawTerminal && !aborted) {
