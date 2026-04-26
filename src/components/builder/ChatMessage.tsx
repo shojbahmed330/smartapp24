@@ -245,6 +245,13 @@ export const ChatMessage = ({
           </div>
         )}
 
+        {/* Structured plan block — extracted from the message body and shown
+            as a rich animated checklist so it stays visible even if the rest
+            of the message is collapsed. */}
+        {!isUser && !resume && !heal && planItems.length > 0 && (
+          <PlanBlock items={deriveStatuses(planItems, isStreaming)} />
+        )}
+
         {/* Collapsed: headline + "Show details" toggle */}
         {!resume && !heal && collapsible && !expanded && rawContent && (
           <button
