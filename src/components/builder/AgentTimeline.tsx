@@ -78,6 +78,27 @@ export type TimelineStep =
       kind: "memory";
       id: string;
       key: string;
+    }
+  // V2 orchestrator: structured plan card (planner pass output)
+  | {
+      kind: "v2_plan";
+      id: string;
+      plan: import("./V2PlanCard").V2Plan;
+      currentStepIndex: number;
+      active: boolean;
+    }
+  // V2 orchestrator: phase indicator (planning/executing/retrying/summarizing/complete)
+  | {
+      kind: "v2_phase";
+      id: string;
+      phase: import("./V2PhasePill").V2Phase;
+      active: boolean;
+    }
+  // V2 orchestrator: mid-run context summary
+  | {
+      kind: "v2_summary";
+      id: string;
+      text: string;
     };
 
 const TOOL_META: Record<
