@@ -2744,6 +2744,27 @@ serve(async (req) => {
             return { tc, callId, fnName, args };
           });
 
+          // Abort pathological single-turn write floods before executing them.
+          // This catches the exact failure mode where the model outputs many
+          // bulk_write_files calls, then the user sees only loading/spam until
+          // the outer V2 watchdog eventually reports a stall.
+          const writePrepared = prepared.filter((p) => p.fnName === "write_file" || p.fnName === "bulk_write_files");
+          const bulkPrepared = prepared.filter((p) => p.fnName === "bulk_write_files");
+          const fileWriteCountThisBatch = writePrepared.reduce((sum, p) => {
+            if (p.fnName === "write_file") return sum + 1;
+            return sum + (Array.isArray(p.args?.files) ? p.args.files.length : 0);
+          }, 0);
+          if (
+            writePrepared.length > MAX_WRITE_TOOL_CALLS_PER_TURN ||
+            bulkPrepared.length > MAX_BULK_WRITE_CALLS_PER_TURN ||
+            fileWriteCountThisBatch > MAX_FILE_WRITES_PER_TURN
+          ) {
+            const msg = `Stopped: the model attempted ${writePrepared.length} write tool calls (${bulkPrepared.length} bulk_write_files, ${fileWriteCountThisBatch} files) in one turn. This is a runaway bulk-write loop, so no more writes were executed. Please retry with a smaller scope or a stronger model.`;
+            console.warn(`[ai-agent] ${msg}`);
+            send({ type: "error", message: msg });
+            break;
+          }
+
           // UI noise guard: models sometimes call read_file for the same path
           // repeatedly (or several times in one batch). The LLM still gets a
           // valid tool result for every tool_call_id, but the timeline only
