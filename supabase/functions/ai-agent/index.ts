@@ -42,12 +42,15 @@ const corsHeaders = {
 // OpenRouter gateway.
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODEL = "x-ai/grok-4.1-fast";
+const GROK_FALLBACK_MODEL = "google/gemini-2.5-flash";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
 const MAX_LOOP_ITERATIONS = 40;
 const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
 const LLM_STREAM_BODY_TIMEOUT_MS = 330_000;
+const LLM_FIRST_EVENT_TIMEOUT_MS = 60_000;
+const LLM_IDLE_NOTICE_MS = 30_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
 // stop injecting fix prompts and let the agent finish (avoids runaway loops
@@ -2032,12 +2035,15 @@ async function consumeLLMStream(
   resp: Response,
   onTextDelta: (delta: string) => void,
   onIdle?: (elapsedMs: number) => void,
+  opts?: { firstEventTimeoutMs?: number; idleNoticeMs?: number },
 ): Promise<{ content: string; tool_calls: any[] }> {
   const reader = resp.body!.getReader();
   const dec = new TextDecoder();
   let buffer = "";
   let content = "";
   const startedAt = Date.now();
+  let sawModelEvent = false;
+  let lastIdleNoticeAt = 0;
   // tool_calls arrive as deltas keyed by `index`. We assemble each one then
   // sort by index at the end so the outgoing array matches OpenAI's order.
   const toolCallsByIndex = new Map<
@@ -2058,7 +2064,14 @@ async function consumeLLMStream(
     ]);
     if (idleTimer !== undefined) clearTimeout(idleTimer);
     if (chunk.kind === "idle") {
-      onIdle?.(Date.now() - startedAt);
+      const elapsed = Date.now() - startedAt;
+      if (!sawModelEvent && elapsed >= (opts?.firstEventTimeoutMs ?? LLM_FIRST_EVENT_TIMEOUT_MS)) {
+        throw new Error(`No model stream events after ${Math.round(elapsed / 1000)}s`);
+      }
+      if (elapsed - lastIdleNoticeAt >= (opts?.idleNoticeMs ?? LLM_IDLE_NOTICE_MS)) {
+        lastIdleNoticeAt = elapsed;
+        onIdle?.(elapsed);
+      }
       continue;
     }
     const { done, value } = chunk.result;
@@ -2090,6 +2103,7 @@ async function consumeLLMStream(
 
       const delta = json.choices?.[0]?.delta;
       if (!delta) continue;
+      sawModelEvent = true;
 
       if (typeof delta.content === "string" && delta.content.length > 0) {
         content += delta.content;
@@ -2603,7 +2617,16 @@ serve(async (req) => {
           // model thinks. We still aggregate the full message at the end so
           // the rest of the loop (tool execution, history bookkeeping) sees
           // the same shape it did before.
-          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model, true, toolsForIter);
+          let activeModel = model;
+          let resp = await callLLM(conversation, OPENROUTER_API_KEY, activeModel, true, toolsForIter);
+
+          if (!resp.ok && /^x-ai\/grok-4\.1-fast$/i.test(activeModel)) {
+            const txt = await resp.text().catch(() => "");
+            console.error("Grok gateway error, falling back:", resp.status, txt);
+            send({ type: "thinking", text: "Grok did not start reliably, switching executor model…" });
+            activeModel = GROK_FALLBACK_MODEL;
+            resp = await callLLM(conversation, OPENROUTER_API_KEY, activeModel, true, toolsForIter);
+          }
 
           if (resp.status === 429) {
             send({
@@ -2639,19 +2662,41 @@ serve(async (req) => {
               send({
                 type: "thinking",
                 text: sawVisibleOutput
-                  ? "\nWaiting for the next tool call…"
-                  : `Waiting for ${model} to return its first code-generation event (${Math.round(elapsedMs / 1000)}s)…`,
+                  ? "\nStill waiting for the model to continue…"
+                  : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…`,
               });
-            });
+            }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
             textContent = assembled.content;
             toolCalls = assembled.tool_calls;
           } catch (streamErr: any) {
+            if (/^x-ai\/grok-4\.1-fast$/i.test(activeModel) && /No model stream events/i.test(String(streamErr?.message ?? ""))) {
+              send({ type: "thinking", text: "Grok stayed silent, switching executor model…" });
+              activeModel = GROK_FALLBACK_MODEL;
+              const retryResp = await callLLM(conversation, OPENROUTER_API_KEY, activeModel, true, toolsForIter);
+              if (retryResp.ok) {
+                let sawRetryOutput = false;
+                const retryAssembled = await consumeLLMStream(retryResp, (delta) => {
+                  sawRetryOutput = true;
+                  send({ type: "thinking", text: delta });
+                }, (elapsedMs) => {
+                  send({ type: "thinking", text: sawRetryOutput ? "\nStill waiting for the model to continue…" : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…` });
+                }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
+                textContent = retryAssembled.content;
+                toolCalls = retryAssembled.tool_calls;
+              } else {
+                const txt = await retryResp.text().catch(() => "");
+                console.error("Fallback gateway error:", retryResp.status, txt);
+                send({ type: "error", message: `AI gateway error (${retryResp.status})` });
+                break;
+              }
+            } else {
             console.error("stream consume error:", streamErr);
             send({
               type: "error",
               message: `AI stream interrupted: ${streamErr?.message || "unknown"}`,
             });
             break;
+            }
           }
 
           // No tool calls → agent thinks it's done. Run ONE final full-project

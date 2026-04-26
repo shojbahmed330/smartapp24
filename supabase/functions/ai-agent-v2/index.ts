@@ -29,7 +29,7 @@ const corsHeaders = {
 };
 
 const PRIMARY_MODEL = "x-ai/grok-4.1-fast";
-const FALLBACK_EXECUTOR_MODEL = "x-ai/grok-4.1-fast";
+const FALLBACK_EXECUTOR_MODEL = "google/gemini-2.5-flash";
 const PLANNER_MODEL = "x-ai/grok-4.1-fast";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -37,7 +37,7 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 
-const MAX_RETRIES = 0;
+const MAX_RETRIES = 1;
 // Do not abort code-generation at ~2 minutes. The screenshot error
 // "The signal has been aborted" was caused by this local AbortController, not
 // by Kimi itself. Paid Supabase Edge workers can run up to ~400s, so keep a
@@ -45,6 +45,8 @@ const MAX_RETRIES = 0;
 const EXECUTOR_TOTAL_TIMEOUT_MS = 360_000;
 const EXECUTOR_IDLE_HEARTBEAT_MS = 15_000;
 const EXECUTOR_FIRST_EVENT_TIMEOUT_MS = 60_000;
+const EXECUTOR_NEXT_EVENT_TIMEOUT_MS = 75_000;
+const EXECUTOR_IDLE_NOTICE_MS = 30_000;
 const PLANNER_TIMEOUT_MS = 8_000;
 
 // ───────────────────────── Plan types ─────────────────────────
@@ -274,6 +276,8 @@ async function runExecutor(opts: {
   let errorMsg: string | undefined;
   let sawTerminal = false;
   let sawProductiveEvent = false;
+  let lastProductiveEventAt = startedAt;
+  let lastIdleNoticeAt = 0;
 
   try {
     while (true) {
@@ -292,11 +296,18 @@ async function runExecutor(opts: {
       if (idleTimer !== undefined) clearTimeout(idleTimer);
       if (chunk.kind === "idle") {
         const elapsed = Date.now() - startedAt;
+        const idleFor = Date.now() - lastProductiveEventAt;
         console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round(elapsed / 1000)}s`);
         if (!sawProductiveEvent && elapsed >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
           throw new Error(`No code-generation events after ${Math.round(elapsed / 1000)}s from ${String(opts.body.model ?? "model")}`);
         }
-        await opts.publish({ type: "thinking", text: sawProductiveEvent ? "Waiting for the next code-generation event…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
+        if (sawProductiveEvent && idleFor >= EXECUTOR_NEXT_EVENT_TIMEOUT_MS) {
+          throw new Error(`No further code-generation events for ${Math.round(idleFor / 1000)}s from ${String(opts.body.model ?? "model")}`);
+        }
+        if (Date.now() - lastIdleNoticeAt >= EXECUTOR_IDLE_NOTICE_MS) {
+          lastIdleNoticeAt = Date.now();
+          await opts.publish({ type: "thinking", text: sawProductiveEvent ? "Still waiting for the model to continue…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
+        }
         continue;
       }
       const { value, done } = chunk.result;
@@ -307,7 +318,10 @@ async function runExecutor(opts: {
             const payload = trimmed.slice(5).trim();
             try {
               const evt = JSON.parse(payload);
-          if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) sawProductiveEvent = true;
+              if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) {
+                sawProductiveEvent = true;
+                lastProductiveEventAt = Date.now();
+              }
               await opts.publish(evt);
               if (evt.type === "error") {
                 sawError = true;
@@ -330,7 +344,10 @@ async function runExecutor(opts: {
         if (!payload) continue;
         let evt: any;
         try { evt = JSON.parse(payload); } catch { continue; }
-        if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) sawProductiveEvent = true;
+        if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) {
+          sawProductiveEvent = true;
+          lastProductiveEventAt = Date.now();
+        }
 
         // Forward every executor event to the run log
         await opts.publish(evt);
