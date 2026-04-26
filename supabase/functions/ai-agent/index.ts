@@ -896,12 +896,12 @@ function scanRuntimeSafety(src: string): ValidationIssue[] {
 
 // Verify that a named import actually exists in the target file. We do a
 // shallow scan — looks for `export const X`, `export function X`,
-// `export class X`, `export { X }`, `export default ... X`. If we can't be
-// sure, we stay silent (warn-only would be too noisy).
+// `export class/interface/type/enum X`, `export { X }`, `export default ... X`.
+// If we can't be sure, we stay silent (warn-only would be too noisy).
 function fileExports(src: string): { named: Set<string>; hasDefault: boolean } {
   const named = new Set<string>();
   let hasDefault = false;
-  const namedRe = /export\s+(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g;
+  const namedRe = /export\s+(?:(?:declare\s+)?(?:const|let|var|function|class|interface|type|enum))\s+([A-Za-z_$][\w$]*)/g;
   let m: RegExpExecArray | null;
   while ((m = namedRe.exec(src)) !== null) named.add(m[1]);
   const reExportRe = /export\s*\{([^}]+)\}/g;
