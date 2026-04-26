@@ -28,9 +28,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const PRIMARY_MODEL = "x-ai/grok-4.1-fast";
+const PRIMARY_MODEL = "google/gemini-2.5-flash";
 const FALLBACK_EXECUTOR_MODEL = "google/gemini-2.5-flash";
-const PLANNER_MODEL = "x-ai/grok-4.1-fast";
+const PLANNER_MODEL = "google/gemini-2.5-flash";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
