@@ -1973,6 +1973,7 @@ async function consumeLLMStream(
   const dec = new TextDecoder();
   let buffer = "";
   let content = "";
+  const startedAt = Date.now();
   // tool_calls arrive as deltas keyed by `index`. We assemble each one then
   // sort by index at the end so the outgoing array matches OpenAI's order.
   const toolCallsByIndex = new Map<
@@ -1980,8 +1981,23 @@ async function consumeLLMStream(
     { id?: string; type?: string; function: { name?: string; arguments: string } }
   >();
 
+  try {
   while (true) {
-    const { done, value } = await reader.read();
+    const remaining = LLM_STREAM_BODY_TIMEOUT_MS - (Date.now() - startedAt);
+    if (remaining <= 0) throw new Error("LLM stream body timed out");
+    let idleTimer: number | undefined;
+    const chunk = await Promise.race([
+      reader.read().then((result) => ({ kind: "read" as const, result })),
+      new Promise<{ kind: "idle" }>((resolve) => {
+        idleTimer = setTimeout(() => resolve({ kind: "idle" }), Math.min(LLM_STREAM_IDLE_HEARTBEAT_MS, remaining));
+      }),
+    ]);
+    if (idleTimer !== undefined) clearTimeout(idleTimer);
+    if (chunk.kind === "idle") {
+      onTextDelta("\n");
+      continue;
+    }
+    const { done, value } = chunk.result;
     if (done) break;
     buffer += dec.decode(value, { stream: true });
 
@@ -2032,6 +2048,9 @@ async function consumeLLMStream(
         }
       }
     }
+  }
+  } finally {
+    try { reader.cancel().catch(() => {}); } catch { /* noop */ }
   }
 
   const tool_calls = [...toolCallsByIndex.entries()]
