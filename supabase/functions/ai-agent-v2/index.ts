@@ -132,7 +132,7 @@ async function generatePlannerPlan(opts: {
       body: JSON.stringify({
         model: PLANNER_MODEL,
         messages: [
-          { role: "system", content: "Return only a compact JSON plan with intent, scope, steps, notes. scope must be one of scratch_build, edit, fix, refactor, discussion. Do not use substring matches: fixed/fixing must not imply fix unless the user asks to repair a bug." },
+          { role: "system", content: "Return ONLY a compact JSON plan: { intent, scope, steps:[{id,title,description,agent,parallelizable,depends_on}], notes }. scope ∈ scratch_build|edit|fix|refactor|discussion. EVERY step MUST have a concrete, specific description (min 30 chars) explaining what files/features will be built — never placeholder text. Do not infer 'fix' from words like 'fixed/fixing' unless the user is repairing a bug." },
           { role: "user", content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 120) }) },
         ],
         response_format: { type: "json_object" },
@@ -147,20 +147,29 @@ async function generatePlannerPlan(opts: {
     const scope = ["scratch_build", "edit", "fix", "refactor", "discussion"].includes(parsed.scope)
       ? parsed.scope as Plan["scope"]
       : fallback.scope;
+
+    // Only accept LLM steps when they contain meaningful, populated descriptions.
+    // Otherwise (empty/short/missing description) fall back to the deterministic
+    // local plan so the UI never shows "Complete this part of the request." rows.
+    const rawSteps = Array.isArray(parsed.steps) ? parsed.steps.slice(0, 5) : [];
+    const usableSteps = rawSteps
+      .map((s: any, i: number) => ({
+        id: String(s?.id || `s${i + 1}`),
+        title: String(s?.title || "").trim().slice(0, 80),
+        description: String(s?.description || "").trim().slice(0, 220),
+        agent: ["frontend", "backend", "design", "general"].includes(s?.agent) ? s.agent : "general",
+        parallelizable: Boolean(s?.parallelizable),
+        depends_on: Array.isArray(s?.depends_on) ? s.depends_on.map(String) : [],
+      }))
+      .filter((s: PlanStep) => s.title.length >= 3 && s.description.length >= 20);
+
+    const steps: PlanStep[] = usableSteps.length > 0 ? usableSteps : fallback.steps;
+
     return {
       intent: String(parsed.intent || fallback.intent).slice(0, 500),
       scope,
-      steps: Array.isArray(parsed.steps) && parsed.steps.length > 0
-        ? parsed.steps.slice(0, 5).map((s: any, i: number) => ({
-            id: String(s.id || `s${i + 1}`),
-            title: String(s.title || `Step ${i + 1}`).slice(0, 80),
-            description: String(s.description || "Complete this part of the request.").slice(0, 220),
-            agent: ["frontend", "backend", "design", "general"].includes(s.agent) ? s.agent : "general",
-            parallelizable: Boolean(s.parallelizable),
-            depends_on: Array.isArray(s.depends_on) ? s.depends_on.map(String) : [],
-          }))
-        : fallback.steps,
-      notes: String(parsed.notes || "Planner completed within the fast budget; local fallback remains available.").slice(0, 300),
+      steps,
+      notes: String(parsed.notes || fallback.notes).slice(0, 300),
     };
   } catch {
     return fallback;
