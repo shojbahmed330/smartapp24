@@ -1972,6 +1972,7 @@ async function callLLM(
 async function consumeLLMStream(
   resp: Response,
   onTextDelta: (delta: string) => void,
+  onIdle?: (elapsedMs: number) => void,
 ): Promise<{ content: string; tool_calls: any[] }> {
   const reader = resp.body!.getReader();
   const dec = new TextDecoder();
@@ -1998,7 +1999,7 @@ async function consumeLLMStream(
     ]);
     if (idleTimer !== undefined) clearTimeout(idleTimer);
     if (chunk.kind === "idle") {
-      onTextDelta("\n");
+      onIdle?.(Date.now() - startedAt);
       continue;
     }
     const { done, value } = chunk.result;
