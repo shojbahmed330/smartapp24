@@ -395,6 +395,12 @@ export const ChatPanel = ({
         )}
       </AnimatePresence>
 
+      {/* Floating "jump to latest" button — appears when scrolled away from
+          the bottom. Sits just above the input. */}
+      <div className="relative">
+        <ScrollToBottomFAB scrollRef={scrollRef} className="-top-10" />
+      </div>
+
       {/* Input */}
       <ChatInput
         value={input}
