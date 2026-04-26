@@ -58,8 +58,9 @@ export function useBuildLive(buildId: string | null) {
     };
     load();
 
+    const chName = `build:${buildId}:${Math.random().toString(36).slice(2, 8)}`;
     const ch = supabase
-      .channel(`build:${buildId}`)
+      .channel(chName)
       .on("postgres_changes", { event: "*", schema: "public", table: "app_builds", filter: `id=eq.${buildId}` },
         (payload) => { if (payload.new) setBuild(payload.new as AppBuild); })
       .on("postgres_changes", { event: "*", schema: "public", table: "app_build_steps", filter: `build_id=eq.${buildId}` },
@@ -97,7 +98,7 @@ export function useActiveBuild(projectId: string | null) {
     refresh();
     if (!projectId) return;
     const ch = supabase
-      .channel(`active-build:${projectId}`)
+      .channel(`active-build:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
@@ -129,7 +130,7 @@ export function useProjectBuilds(projectId: string | null) {
     refresh();
     if (!projectId) return;
     const ch = supabase
-      .channel(`project-builds:${projectId}`)
+      .channel(`project-builds:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
         () => refresh())
       .subscribe();
