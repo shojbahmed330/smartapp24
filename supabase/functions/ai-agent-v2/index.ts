@@ -260,7 +260,7 @@ async function runExecutor(opts: {
   let sawError = false;
   let errorMsg: string | undefined;
   let sawTerminal = false;
-  let sawExecutorEvent = false;
+  let sawProductiveEvent = false;
 
   try {
     while (true) {
@@ -280,10 +280,10 @@ async function runExecutor(opts: {
       if (chunk.kind === "idle") {
         const elapsed = Date.now() - startedAt;
         console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round(elapsed / 1000)}s`);
-        if (!sawExecutorEvent && elapsed >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
+        if (!sawProductiveEvent && elapsed >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
           throw new Error(`No code-generation events after ${Math.round(elapsed / 1000)}s from ${String(opts.body.model ?? "model")}`);
         }
-        await opts.publish({ type: "thinking", text: sawExecutorEvent ? "Waiting for the next code-generation event…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
+        await opts.publish({ type: "thinking", text: sawProductiveEvent ? "Waiting for the next code-generation event…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
         continue;
       }
       const { value, done } = chunk.result;
@@ -294,7 +294,7 @@ async function runExecutor(opts: {
             const payload = trimmed.slice(5).trim();
             try {
               const evt = JSON.parse(payload);
-          sawExecutorEvent = true;
+          if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) sawProductiveEvent = true;
               await opts.publish(evt);
               if (evt.type === "error") {
                 sawError = true;
@@ -317,7 +317,7 @@ async function runExecutor(opts: {
         if (!payload) continue;
         let evt: any;
         try { evt = JSON.parse(payload); } catch { continue; }
-        sawExecutorEvent = true;
+        if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) sawProductiveEvent = true;
 
         // Forward every executor event to the run log
         await opts.publish(evt);
