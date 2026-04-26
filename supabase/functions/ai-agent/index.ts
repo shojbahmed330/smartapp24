@@ -41,7 +41,7 @@ const corsHeaders = {
 
 // OpenRouter gateway.
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
-const DEFAULT_MODEL = "openai/gpt-4.1-mini";
+const DEFAULT_MODEL = "moonshotai/kimi-k2.6";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
@@ -1926,7 +1926,10 @@ async function callLLM(
     outTools = cached.tools;
   }
 
-  const resp = await fetch(GATEWAY, {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), stream ? 120_000 : 60_000);
+  try {
+    const resp = await fetch(GATEWAY, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -1945,8 +1948,14 @@ async function callLLM(
       // can log hit rates and verify caching is actually working.
       usage: { include: true },
     }),
+    signal: ctrl.signal,
   });
-  return resp;
+    clearTimeout(timer);
+    return resp;
+  } catch (e: any) {
+    clearTimeout(timer);
+    throw new Error(`LLM request failed: ${e?.name === "AbortError" ? "timeout before response" : (e?.message ?? e)}`);
+  }
 }
 
 // Parses an OpenAI-compatible streaming chat-completion response, calling
@@ -2350,7 +2359,7 @@ serve(async (req) => {
           const kw = matchDomainByKeyword(userMessage);
           let chosen: DomainTemplate = kw.domain;
           if (kw.ambiguous) {
-            // Pick the top 4 keyword candidates and ask flash-lite to disambiguate.
+            // Pick the top 4 keyword candidates and ask the configured model to disambiguate.
             const text = " " + userMessage.toLowerCase() + " ";
             const candidates = DOMAINS
               .map((d) => ({
@@ -2377,7 +2386,7 @@ serve(async (req) => {
                     "X-Title": "Lovable Agent",
                   },
                   body: JSON.stringify({
-                    model: "google/gemini-2.5-flash-lite",
+                    model,
                     messages: [
                       { role: "system", content: sys },
                       { role: "user", content: usr },
