@@ -14,6 +14,7 @@ import { BuilderHeader } from "@/components/builder/BuilderHeader";
 import { BuildLiveBadge } from "@/components/builder/BuildLiveBadge";
 import { useActiveBuild } from "@/hooks/useAppBuilds";
 import { BuilderMobileNav, type MobileView } from "@/components/builder/BuilderMobileNav";
+import { MobilePreviewPill } from "@/components/builder/MobilePreviewPill";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import {
   loadProject,
