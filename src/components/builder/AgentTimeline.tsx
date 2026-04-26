@@ -532,6 +532,38 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent }: Props)
           if (step.kind === "tool") return <ToolRow key={step.id} step={step} />;
           if (step.kind === "verify") return <VerifyRow key={step.id} step={step} />;
           if (step.kind === "memory") return <MemoryRow key={step.id} step={step} />;
+          if (step.kind === "v2_plan") {
+            return (
+              <V2PlanCard
+                key={step.id}
+                plan={step.plan}
+                currentStepIndex={step.currentStepIndex}
+                active={step.active}
+              />
+            );
+          }
+          if (step.kind === "v2_phase") {
+            return (
+              <div key={step.id} className="flex justify-start">
+                <V2PhasePill phase={step.phase} active={step.active} />
+              </div>
+            );
+          }
+          if (step.kind === "v2_summary") {
+            return (
+              <motion.div
+                key={step.id}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/5 px-3 py-2 text-[11px] text-fuchsia-100/80"
+              >
+                <div className="text-[9px] font-semibold uppercase tracking-wider text-fuchsia-300/80 mb-1">
+                  Context summary
+                </div>
+                <div className="leading-relaxed whitespace-pre-wrap">{step.text}</div>
+              </motion.div>
+            );
+          }
           if (step.kind === "answered_question") {
             return <AnsweredQuestionRow key={step.id} step={step} />;
           }
