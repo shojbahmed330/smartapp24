@@ -283,22 +283,29 @@ async function runExecutor(opts: {
   let buffer = "";
   let sawError = false;
   let errorMsg: string | undefined;
+  let sawTerminal = false;
 
   try {
     while (true) {
       const remaining = EXECUTOR_TOTAL_TIMEOUT_MS - (Date.now() - startedAt);
       if (remaining <= 0) throw new Error("Executor exceeded 9-minute limit");
       let idleTimer: number | undefined;
-      const { value, done } = await Promise.race([
-        reader.read(),
-        new Promise<never>((_, reject) => {
+      const chunk = await Promise.race([
+        reader.read().then((result) => ({ kind: "read" as const, result })),
+        new Promise<{ kind: "idle" }>((resolve) => {
           idleTimer = setTimeout(
-            () => reject(new Error("Executor produced no stream events for 90 seconds")),
-            Math.min(EXECUTOR_IDLE_TIMEOUT_MS, remaining),
+            () => resolve({ kind: "idle" }),
+            Math.min(EXECUTOR_IDLE_HEARTBEAT_MS, remaining),
           );
         }),
       ]);
       if (idleTimer !== undefined) clearTimeout(idleTimer);
+      if (chunk.kind === "idle") {
+        console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round((Date.now() - startedAt) / 1000)}s`);
+        await opts.publish({ type: "thinking", text: "Executor is still generating…" });
+        continue;
+      }
+      const { value, done } = chunk.result;
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
@@ -319,6 +326,9 @@ async function runExecutor(opts: {
           sawError = true;
           errorMsg = evt.message ?? "executor error";
         }
+        if (evt.type === "done" || evt.type === "paused") {
+          sawTerminal = true;
+        }
       }
     }
   } catch (e: any) {
@@ -328,6 +338,11 @@ async function runExecutor(opts: {
   } finally {
     clearTimeout(totalTimer);
     try { reader.cancel().catch(() => {}); } catch { /* noop */ }
+  }
+  if (!sawError && !sawTerminal) {
+    sawError = true;
+    errorMsg = "Executor stream closed before completion";
+    await opts.publish({ type: "error", message: errorMsg });
   }
   return { sawError, errorMsg };
 }
