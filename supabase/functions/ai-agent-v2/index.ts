@@ -379,7 +379,7 @@ async function runJob(opts: {
       plan = { intent: userMessage, scope: isEmpty ? "scratch_build" : "edit", steps: [], notes: "" };
     }
 
-    await updateRun(admin, runId, { plan: plan as any });
+    await updateRun(admin, runId, { plan: plan as any, mode: plan.scope });
     await publish({ type: "v2_plan", run_id: runId, plan });
 
     await publish({ type: "v2_phase", phase: "executing" });
