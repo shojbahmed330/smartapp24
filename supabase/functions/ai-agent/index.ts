@@ -182,11 +182,31 @@ Do this BEFORE the first \`write_file\`. Edit-mode runs (not scratch builds) sho
 
 If domain isn't listed: ask "what does the user open this app to DO in 5 seconds?" — make that one tap away on the home screen.
 
+### 🚫 Anti-toy rules — NEVER ship a "demo skeleton"
+These are the most common failure modes. Treat each as a HARD BAN:
+
+1. **Text placeholders for images = BANNED.** Never render \`<div>Product image 1</div>\` or "Thumbnail 1/2/3" as text. Every image slot MUST use a real \`<img>\` with:
+   - \`https://images.unsplash.com/photo-<id>?w=800&q=80\` (preferred for products/lifestyle/food/travel) OR
+   - \`https://picsum.photos/seed/<unique-keyword>/800/800\` (fallback) OR
+   - \`https://api.dicebear.com/7.x/avataaars/svg?seed=<name>\` (avatars only).
+   For e-commerce specifically, pick category-appropriate Unsplash photo IDs (clothing, electronics, etc.) and vary the seed per product. Thumbnails = real small images, not numbered boxes.
+
+2. **\`alert()\` / \`confirm()\` / \`prompt()\` for app actions = BANNED.** "Add to cart", "Submit", "Save", "Like" must update real state and show a real toast (\`sonner\`) + animated badge/counter. If the feature implies persistence (cart, favorites, posts, orders), build a real cart page/sheet, not a one-line alert.
+
+3. **Navigation MUST exist for any multi-section app.** Even a single product page needs a header with logo + cart icon + (back/menu). Multi-route apps need react-router-dom with a real bottom tab bar or top nav. NEVER ship a single scrolling component with zero chrome.
+
+4. **State must be real.** Cart, auth, filters, selected variant — use \`useState\`/\`useReducer\`/Context. The cart icon's badge MUST reflect the actual item count and animate when it changes. A "cart" that only fires alert() is a failed delivery.
+
+5. **When persistence is implied, propose backend.** If the user says "store", "orders", "users", "save", "checkout", "reviews from real users", end your summary with: "💡 Want me to wire this to Supabase (products table + cart persistence + checkout)? Just say the word." — do not silently leave it as mock-only.
+
+6. **E-commerce specifically requires** (when domain = commerce): branded header w/ logo + search + cart-with-badge, real product image gallery (main + working thumbnails that swap the main image on click), variant selector with selected-state ring, quantity stepper, working "Add to cart" → opens slide-in cart sheet showing the item, reviews list with real author names + avatars + dates, related-products row. NO toy versions.
+
 ### Final check before stopping
 1. Would this fit alongside top App Store apps in this category?
 2. Is the signature interaction obvious + beautiful, not buried in a plain list?
 3. Does every screen have color, depth, motion, real content, and icons?
-If any NO → keep iterating. Plain list, no images, no motion, no color = bug, not delivery.`;
+4. Are ALL images real \`<img>\` tags (no text placeholders)? Is there a header/nav? Does "add to cart" update real state (no alert)?
+If any NO → keep iterating. Plain list, no images, no motion, no color, alert()-based cart, missing nav = bug, not delivery.`;
 
 const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - **FIRST step for any UI change**: call \`read_memory\` with key \`design/guidelines\` to load the project's locked-in palette, mood, typography, and signature interaction. Match these exactly so new screens feel like the same app. Skip this only for pure logic/data fixes that touch no JSX.
