@@ -28,13 +28,20 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const LOVABLE_GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
+const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY") ?? "";
+const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY") ?? "";
+
+// Use OpenRouter if key is set, otherwise fall back to Lovable AI Gateway
+const USE_OPENROUTER = !!OPENROUTER_API_KEY;
+const PLANNER_GATEWAY = USE_OPENROUTER
+  ? "https://openrouter.ai/api/v1/chat/completions"
+  : "https://ai.gateway.lovable.dev/v1/chat/completions";
+const PLANNER_API_KEY = USE_OPENROUTER ? OPENROUTER_API_KEY : LOVABLE_API_KEY;
 const PLANNER_MODEL = "moonshotai/kimi-k2.6";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY") ?? "";
 
 const MAX_RETRIES = 1;
 
@@ -77,11 +84,11 @@ async function generatePlan(opts: {
 Empty project: ${opts.isEmpty ? "YES" : "NO"}
 First 30 files:\n${opts.fileTree.slice(0, 30).join("\n") || "(empty)"}`;
 
-  const res = await fetch(LOVABLE_GATEWAY, {
+  const res = await fetch(PLANNER_GATEWAY, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${LOVABLE_API_KEY}`,
+      Authorization: `Bearer ${PLANNER_API_KEY}`,
     },
     body: JSON.stringify({
       model: PLANNER_MODEL,
