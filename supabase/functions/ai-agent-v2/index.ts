@@ -44,6 +44,10 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 const MAX_RETRIES = 1;
+const PLANNER_FETCH_TIMEOUT_MS = 90_000;
+const PLANNER_BODY_TIMEOUT_MS = 20_000;
+const EXECUTOR_TOTAL_TIMEOUT_MS = 9 * 60_000;
+const EXECUTOR_IDLE_TIMEOUT_MS = 90_000;
 
 async function readResponseTextWithTimeout(res: Response, ms: number, label: string): Promise<string> {
   const reader = res.body?.getReader();
@@ -114,7 +118,7 @@ First 30 files:\n${opts.fileTree.slice(0, 30).join("\n") || "(empty)"}`;
 
   // Hard timeout — OpenRouter calls have been hanging silently. Cap at 90s.
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 90_000);
+  const timer = setTimeout(() => ctrl.abort(), PLANNER_FETCH_TIMEOUT_MS);
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -161,7 +165,7 @@ First 30 files:\n${opts.fileTree.slice(0, 30).join("\n") || "(empty)"}`;
     const txt = await res.text().catch(() => "");
     throw new Error(`planner failed ${res.status}: ${txt.slice(0, 300)}`);
   }
-  const txt = await readResponseTextWithTimeout(res, 20_000, "planner body read");
+  const txt = await readResponseTextWithTimeout(res, PLANNER_BODY_TIMEOUT_MS, "planner body read");
   let data: any;
   try {
     data = JSON.parse(txt);
