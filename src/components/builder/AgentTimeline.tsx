@@ -355,15 +355,125 @@ function ThinkingMarkdown({ text }: { text: string }) {
   );
 }
 
+type SubAgentKey = "build" | "heal" | "review";
+
+const SUBAGENT_META: Record<
+  SubAgentKey,
+  { label: string; icon: LucideIcon; color: string; ring: string; bg: string }
+> = {
+  build: {
+    label: "Build Agent",
+    icon: Hammer,
+    color: "text-primary",
+    ring: "ring-primary/30",
+    bg: "bg-primary/10",
+  },
+  heal: {
+    label: "Heal Agent",
+    icon: Stethoscope,
+    color: "text-amber-300",
+    ring: "ring-amber-500/30",
+    bg: "bg-amber-500/10",
+  },
+  review: {
+    label: "Review Agent",
+    icon: Eye,
+    color: "text-violet-300",
+    ring: "ring-violet-500/30",
+    bg: "bg-violet-500/10",
+  },
+};
+
+// Infer which sub-agent(s) are active from the timeline steps.
+// build  = any write tool (write_file/edit_file/delete_file/add_dependency/db_migration/deploy_edge_function)
+// heal   = any verify step that has issues OR attempt > 1
+// review = any verify step that is final OR ok=true after writes
+function detectActiveSubAgents(steps: TimelineStep[]): SubAgentKey[] {
+  const active = new Set<SubAgentKey>();
+  for (const s of steps) {
+    if (s.kind === "tool") {
+      const meta = TOOL_META[s.name];
+      if (meta?.tone === "write") active.add("build");
+    }
+    if (s.kind === "verify") {
+      if (s.final || s.ok) active.add("review");
+      if (!s.ok || (s.attempt && s.attempt > 1)) active.add("heal");
+    }
+  }
+  // If nothing detected yet but we have steps, assume build is warming up
+  if (active.size === 0 && steps.length > 0) active.add("build");
+  return Array.from(active);
+}
+
+const SubAgentBadges = memo(function SubAgentBadges({
+  active,
+  current,
+}: {
+  active: SubAgentKey[];
+  current: SubAgentKey | null;
+}) {
+  if (active.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pb-1">
+      {(["build", "heal", "review"] as SubAgentKey[]).map((key) => {
+        const meta = SUBAGENT_META[key];
+        const isActive = active.includes(key);
+        const isCurrent = current === key;
+        const Icon = meta.icon;
+        if (!isActive) return null;
+        return (
+          <motion.span
+            key={key}
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.2 }}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider transition-all",
+              meta.bg,
+              meta.color,
+              isCurrent && cn("ring-1", meta.ring, "shadow-sm"),
+            )}
+            title={`${meta.label}${isCurrent ? " · active" : ""}`}
+          >
+            <Icon size={10} className={isCurrent ? "animate-pulse" : ""} />
+            {meta.label.replace(" Agent", "")}
+            {isCurrent && (
+              <span className="ml-0.5 h-1 w-1 rounded-full bg-current animate-pulse" />
+            )}
+          </motion.span>
+        );
+      })}
+    </div>
+  );
+});
+
 type Props = {
   steps: TimelineStep[];
   activeQuestion?: ReactNode;
+  /** Optional override — when provided, this sub-agent is shown as currently running. */
+  currentSubAgent?: SubAgentKey | null;
 };
 
-export const AgentTimeline = ({ steps, activeQuestion }: Props) => {
+export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent }: Props) => {
   if (steps.length === 0 && !activeQuestion) return null;
+  const activeAgents = detectActiveSubAgents(steps);
+  // If no explicit current agent, infer from the last write/verify step
+  const inferredCurrent: SubAgentKey | null =
+    currentSubAgent ??
+    (() => {
+      for (let i = steps.length - 1; i >= 0; i--) {
+        const s = steps[i];
+        if (s.kind === "tool" && s.status === "running") {
+          const tone = TOOL_META[s.name]?.tone;
+          if (tone === "write") return "build";
+        }
+        if (s.kind === "verify") return s.ok ? "review" : "heal";
+      }
+      return activeAgents[0] ?? null;
+    })();
   return (
     <div className="space-y-1.5">
+      <SubAgentBadges active={activeAgents} current={inferredCurrent} />
       <AnimatePresence initial={false}>
         {steps.map((step) => {
           if (step.kind === "thinking") {
