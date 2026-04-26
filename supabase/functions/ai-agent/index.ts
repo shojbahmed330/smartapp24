@@ -1743,7 +1743,7 @@ async function execTool(
 // current iteration, we send only the relevant subset to the LLM. This
 // trims ~1,500 tokens/iteration vs. always sending all 17 tools.
 //
-//   core         → always sent (read/write/edit/list_files, write_memory)
+//   core         → always sent (read/write/bulk-write/edit/list_files, write_memory)
 //   search       → grep_files (search_files dropped, redundant)
 //   memory_read  → read_memory, list_memory (sent on iter 0 only)
 //   interactive  → ask_user (only when request is ambiguous)
@@ -1755,6 +1755,7 @@ async function execTool(
 const TOOL_CATEGORY: Record<string, string> = {
   read_file: "core",
   write_file: "core",
+  bulk_write_files: "core",
   edit_file: "core",
   list_files: "core",
   write_memory: "core",
