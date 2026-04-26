@@ -161,21 +161,35 @@ const ToolRow = memo(function ToolRow({
       transition={{ duration: 0.18 }}
       title={detail || undefined}
       className={cn(
-        "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[12px] transition-colors",
-        isWrite && "border-primary/30 bg-primary/[0.06]",
-        isMemory && "border-violet-500/30 bg-violet-500/[0.06]",
-        !isWrite && !isMemory && "border-[hsl(0_0%_100%/0.06)] bg-[hsl(0_0%_100%/0.02)]",
+        "group flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px]",
+        "backdrop-blur-md transition-all duration-200",
+        "hover:translate-x-[1px]",
+        isWrite &&
+          "border-primary/30 bg-gradient-to-r from-primary/[0.10] via-primary/[0.06] to-transparent shadow-[0_0_0_1px_hsl(var(--primary)/0.05)]",
+        isMemory &&
+          "border-violet-500/30 bg-gradient-to-r from-violet-500/[0.10] via-violet-500/[0.06] to-transparent",
+        !isWrite &&
+          !isMemory &&
+          "border-white/[0.07] bg-white/[0.025] hover:bg-white/[0.04] hover:border-white/[0.12]",
       )}
     >
-      <Icon
-        size={13}
+      <span
         className={cn(
-          "shrink-0",
-          isWrite && "text-primary",
-          isMemory && "text-violet-400",
-          !isWrite && !isMemory && "text-primary/80",
+          "shrink-0 inline-flex items-center justify-center size-5 rounded-full",
+          isWrite && "bg-primary/15 ring-1 ring-primary/25",
+          isMemory && "bg-violet-500/15 ring-1 ring-violet-500/25",
+          !isWrite && !isMemory && "bg-white/5",
         )}
-      />
+      >
+        <Icon
+          size={11}
+          className={cn(
+            isWrite && "text-primary",
+            isMemory && "text-violet-300",
+            !isWrite && !isMemory && "text-foreground/70",
+          )}
+        />
+      </span>
       <span
         className={cn(
           "shrink-0",
@@ -187,17 +201,21 @@ const ToolRow = memo(function ToolRow({
         {meta.label}
       </span>
       {displayDetail && (
-        <code
-          className={cn(
-            "font-mono text-[11.5px] truncate min-w-0",
-            isWrite || isMemory ? "text-foreground font-medium" : "text-foreground",
-          )}
-        >
-          {displayDetail}
-        </code>
+        isFilePath ? (
+          <PathHighlight path={detail} maxSegments={3} />
+        ) : (
+          <code
+            className={cn(
+              "font-mono text-[11.5px] truncate min-w-0",
+              isWrite || isMemory ? "text-foreground font-medium" : "text-foreground",
+            )}
+          >
+            {displayDetail}
+          </code>
+        )
       )}
       {writtenBadge && (
-        <span className="shrink-0 rounded-sm bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+        <span className="shrink-0 rounded-full bg-primary/20 px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-primary ring-1 ring-primary/20">
           Saved
         </span>
       )}
