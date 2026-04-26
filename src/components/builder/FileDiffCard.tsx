@@ -134,8 +134,6 @@ const FileDiffCard = ({
 }) => {
   const { Icon, colorClass } = getFileIcon(change.path);
   const Action = isNew ? FilePlus2 : FilePen;
-  const fileName = change.path.split("/").pop() ?? change.path;
-  const dir = change.path.slice(0, change.path.length - fileName.length).replace(/\/$/, "");
 
   return (
     <motion.button
