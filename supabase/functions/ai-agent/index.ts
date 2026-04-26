@@ -1232,6 +1232,33 @@ async function execTool(
         };
       }
 
+      case "bulk_write_files": {
+        const files = Array.isArray(args.files) ? args.files.slice(0, 12) : [];
+        if (files.length === 0) return { result: { error: "files must be a non-empty array" } };
+
+        const valid = files.filter((f: any) => typeof f?.path === "string" && typeof f?.content === "string");
+        if (valid.length !== files.length) return { result: { error: "every file needs string path and content" } };
+
+        const paths = valid.map((f: any) => f.path);
+        const { data: existing, error: readErr } = await ctx.supabase
+          .from("project_files")
+          .select("path")
+          .eq("project_id", ctx.projectId)
+          .in("path", paths);
+        if (readErr) return { result: { error: readErr.message } };
+
+        const existingPaths = new Set(((existing ?? []) as { path: string }[]).map((r) => r.path));
+        const now = new Date().toISOString();
+        const rows = valid.map((f: any) => ({ project_id: ctx.projectId, user_id: ctx.userId, path: f.path, content: f.content, updated_at: now }));
+        const { error } = await ctx.supabase.from("project_files").upsert(rows, { onConflict: "project_id,path" });
+        if (error) return { result: { error: error.message } };
+
+        const changed = valid.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
+        for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
+        for (const f of valid) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
+        return { result: { success: true, files: changed, count: changed.length } };
+      }
+
       case "list_files": {
         const { data, error } = await ctx.supabase
           .from("project_files")
