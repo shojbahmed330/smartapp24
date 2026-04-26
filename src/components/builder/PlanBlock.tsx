@@ -9,7 +9,7 @@
 // downstream tool activity exists for that step (caller can pass
 // `completedCount` to override). By default we mark all items pending while
 // streaming and all done once the message is complete.
-import { memo, useMemo } from "react";
+import { memo } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, Circle, ListChecks, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
