@@ -37,7 +37,7 @@ const PLANNER_GATEWAY = USE_OPENROUTER
   ? "https://openrouter.ai/api/v1/chat/completions"
   : "https://ai.gateway.lovable.dev/v1/chat/completions";
 const PLANNER_API_KEY = USE_OPENROUTER ? OPENROUTER_API_KEY : LOVABLE_API_KEY;
-const PLANNER_MODEL = "deepseek/deepseek-v3.2";
+const PLANNER_MODEL = "moonshotai/kimi-k2.6";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -47,7 +47,7 @@ const MAX_RETRIES = 1;
 const PLANNER_FETCH_TIMEOUT_MS = 90_000;
 const PLANNER_BODY_TIMEOUT_MS = 20_000;
 const EXECUTOR_TOTAL_TIMEOUT_MS = 9 * 60_000;
-const EXECUTOR_IDLE_TIMEOUT_MS = 90_000;
+const EXECUTOR_IDLE_HEARTBEAT_MS = 30_000;
 
 async function readResponseTextWithTimeout(res: Response, ms: number, label: string): Promise<string> {
   const reader = res.body?.getReader();
