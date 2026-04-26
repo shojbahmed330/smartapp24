@@ -45,6 +45,18 @@ const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 const MAX_RETRIES = 1;
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: number | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 // ───────────────────────── Plan types ─────────────────────────
 type PlanStep = {
   id: string;
@@ -135,13 +147,23 @@ First 30 files:\n${opts.fileTree.slice(0, 30).join("\n") || "(empty)"}`;
     const txt = await res.text().catch(() => "");
     throw new Error(`planner failed ${res.status}: ${txt.slice(0, 300)}`);
   }
-  const data = await res.json();
+  const txt = await withTimeout(res.text(), 20_000, "planner body read");
+  let data: any;
+  try {
+    data = JSON.parse(txt);
+  } catch {
+    throw new Error(`planner returned non-json body: ${txt.slice(0, 300)}`);
+  }
   const raw = data?.choices?.[0]?.message?.content ?? "{}";
   let plan: Plan;
   try { plan = JSON.parse(raw); }
   catch {
     const m = raw.match(/\{[\s\S]*\}/);
-    plan = m ? JSON.parse(m[0]) : ({ intent: opts.userMessage, scope: "edit", steps: [], notes: "planner parse failed" } as Plan);
+    try {
+      plan = m ? JSON.parse(m[0]) : ({ intent: opts.userMessage, scope: "edit", steps: [], notes: "planner parse failed" } as Plan);
+    } catch {
+      plan = { intent: opts.userMessage, scope: "edit", steps: [], notes: "planner parse failed" } as Plan;
+    }
   }
   plan.intent ||= opts.userMessage;
   plan.scope ||= opts.isEmpty ? "scratch_build" : "edit";
