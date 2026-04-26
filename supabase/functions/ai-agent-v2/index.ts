@@ -222,6 +222,7 @@ async function runExecutor(opts: {
   authToken: string;
   body: Record<string, unknown>;
   publish: (e: any) => Promise<void>;
+  suppressTerminalErrors?: boolean;
 }): Promise<{ sawError: boolean; errorMsg?: string }> {
   const url = `${SUPABASE_URL}/functions/v1/ai-agent`;
   let res: Response;
@@ -242,14 +243,14 @@ async function runExecutor(opts: {
   } catch (e: any) {
     clearTimeout(totalTimer);
     const msg = `Executor invocation error: ${e?.name === "AbortError" ? "timeout before response" : (e?.message ?? e)}`;
-    await opts.publish({ type: "error", message: msg });
+    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${msg}. Switching executor strategy…` } : { type: "error", message: msg });
     return { sawError: true, errorMsg: msg };
   }
 
   if (!res.ok || !res.body) {
     const txt = await res.text().catch(() => "");
     const msg = `Executor HTTP ${res.status}: ${txt.slice(0, 300)}`;
-    await opts.publish({ type: "error", message: msg });
+    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${msg}. Switching executor strategy…` } : { type: "error", message: msg });
     return { sawError: true, errorMsg: msg };
   }
 
@@ -259,6 +260,7 @@ async function runExecutor(opts: {
   let sawError = false;
   let errorMsg: string | undefined;
   let sawTerminal = false;
+  let sawExecutorEvent = false;
 
   try {
     while (true) {
@@ -276,8 +278,12 @@ async function runExecutor(opts: {
       ]);
       if (idleTimer !== undefined) clearTimeout(idleTimer);
       if (chunk.kind === "idle") {
-        console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round((Date.now() - startedAt) / 1000)}s`);
-        await opts.publish({ type: "thinking", text: "Executor is still generating…" });
+        const elapsed = Date.now() - startedAt;
+        console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round(elapsed / 1000)}s`);
+        if (!sawExecutorEvent && elapsed >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
+          throw new Error(`No code-generation events after ${Math.round(elapsed / 1000)}s from ${String(opts.body.model ?? "model")}`);
+        }
+        await opts.publish({ type: "thinking", text: sawExecutorEvent ? "Waiting for the next code-generation event…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
         continue;
       }
       const { value, done } = chunk.result;
@@ -288,6 +294,7 @@ async function runExecutor(opts: {
             const payload = trimmed.slice(5).trim();
             try {
               const evt = JSON.parse(payload);
+          sawExecutorEvent = true;
               await opts.publish(evt);
               if (evt.type === "error") {
                 sawError = true;
@@ -310,6 +317,7 @@ async function runExecutor(opts: {
         if (!payload) continue;
         let evt: any;
         try { evt = JSON.parse(payload); } catch { continue; }
+        sawExecutorEvent = true;
 
         // Forward every executor event to the run log
         await opts.publish(evt);
@@ -328,7 +336,7 @@ async function runExecutor(opts: {
     errorMsg = ctrl.signal.aborted || e?.name === "AbortError"
       ? `Executor exceeded ${Math.round(EXECUTOR_TOTAL_TIMEOUT_MS / 1000)}s while waiting for code-generation output`
       : (e?.message ?? "executor stream timeout");
-    await opts.publish({ type: "error", message: errorMsg });
+    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${errorMsg}. Switching executor strategy…` } : { type: "error", message: errorMsg });
   } finally {
     clearTimeout(totalTimer);
     try { reader.cancel().catch(() => {}); } catch { /* noop */ }
@@ -336,7 +344,7 @@ async function runExecutor(opts: {
   if (!sawError && !sawTerminal) {
     sawError = true;
     errorMsg = "Executor stream closed before completion";
-    await opts.publish({ type: "error", message: errorMsg });
+    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${errorMsg}. Switching executor strategy…` } : { type: "error", message: errorMsg });
   }
   return { sawError, errorMsg };
 }
