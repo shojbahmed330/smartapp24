@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { FilePlus2, FilePen, ChevronDown, FileStack } from "lucide-react";
 import { getFileIcon } from "./file-icons";
 import { cn } from "@/lib/utils";
+import { PathHighlight } from "./PathHighlight";
 
 export type FileChange = {
   path: string;
