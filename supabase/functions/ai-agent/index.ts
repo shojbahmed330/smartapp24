@@ -42,12 +42,15 @@ const corsHeaders = {
 // OpenRouter gateway.
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODEL = "x-ai/grok-4.1-fast";
+const GROK_FALLBACK_MODEL = "google/gemini-2.5-flash";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
 const MAX_LOOP_ITERATIONS = 40;
 const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
 const LLM_STREAM_BODY_TIMEOUT_MS = 330_000;
+const LLM_FIRST_EVENT_TIMEOUT_MS = 60_000;
+const LLM_IDLE_NOTICE_MS = 30_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
 // stop injecting fix prompts and let the agent finish (avoids runaway loops
