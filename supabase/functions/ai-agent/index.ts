@@ -2268,6 +2268,11 @@ serve(async (req) => {
       // instead of looping forever. Cap matches MAX_AUTO_HEAL.
       const perFileHealCount = new Map<string, number>();
       const suppressedFiles = new Set<string>();
+      // Per-file write counter — guards against the LLM endlessly re-writing
+      // the same file with truncated output (the "BottomNav.tsx stalled" bug
+      // where 5 consecutive bulk_write_files all targeted the same file).
+      const perFileWriteCount = new Map<string, number>();
+      const MAX_WRITES_PER_FILE = 4;
 
       // Conversation history we feed back to the LLM each turn.
       // Two paths:
@@ -2873,6 +2878,21 @@ serve(async (req) => {
               ? p.args.files.map((f: any) => f?.path)
               : [])
             .filter((x): x is string => typeof x === "string");
+
+          // Track per-file write count and abort runaway loops where the LLM
+          // keeps re-writing the same file (truncated output / endless retry).
+          let runawayFile: string | null = null;
+          for (const path of writtenThisTurn) {
+            const next = (perFileWriteCount.get(path) ?? 0) + 1;
+            perFileWriteCount.set(path, next);
+            if (next > MAX_WRITES_PER_FILE) runawayFile = path;
+          }
+          if (runawayFile) {
+            const msg = `Stopped: the model rewrote ${runawayFile} ${perFileWriteCount.get(runawayFile)} times without progress. The file output is likely being truncated. Try a smaller scope, or split the file.`;
+            console.warn(`[ai-agent] ${msg}`);
+            send({ type: "error", message: msg });
+            break;
+          }
 
           if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
             const v = await validateProject(ctx, writtenThisTurn);
