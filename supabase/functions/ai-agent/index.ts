@@ -114,6 +114,16 @@ Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling 
 - Every component: typed props (no \`any\`), real domain content (no "TODO"), wired interactions, animations, icons. <25 lines of meaningful JSX = red flag.
 - Seed data in dedicated \`/src/data/\` files, not inline arrays in App.tsx.
 
+### 📱 Mobile viewport fill — MANDATORY
+The preview is a phone shell. The app MUST fill the entire phone viewport edge-to-edge. NO floating "card on background" layouts.
+- \`/src/App.tsx\` root MUST use \`min-h-screen w-full flex flex-col\` (or \`h-screen overflow-hidden\` for fixed-shell apps like calculators/players). NEVER \`flex items-center justify-center\` on the root with a small inner card — that creates a tiny widget floating in empty space.
+- Top-level feature component (Calculator, Player, Feed, Dashboard) MUST be \`w-full h-full flex-1 flex flex-col\` — NO \`max-w-xs\`/\`max-w-sm\`/\`max-w-md\` on the outermost wrapper. Width caps belong on inner content blocks, not on the app shell.
+- Single-purpose utility apps (calculator, timer, stopwatch, dice, flashlight): the main surface (keypad, dial, button grid) MUST grow with \`flex-1\` so buttons are large and tappable. Display/result panel takes its natural height; controls fill the rest.
+- For grid-based controls (calculator keypad, soundboard, drum pad): use \`grid grid-cols-N gap-3 flex-1\` on the grid container and \`h-full w-full\` on each button — DO NOT use \`aspect-square\` on a constrained-width grid (it shrinks the buttons to tiny squares).
+- Every screen background reaches all 4 phone edges. Use \`bg-gradient-to-br from-... to-...\` on the App root, not a colored card on a grey background.
+- Test mentally: "If I open this on a real phone, does the UI go corner-to-corner?" If no → fix before finishing.
+
+
 ### Folder layout
 \`/src/components/{layout,<feature>,ui}/\`, \`/src/data/\`, \`/src/hooks/\`, \`/src/types.ts\`
 
