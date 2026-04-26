@@ -71,7 +71,7 @@ async function readResponseTextWithTimeout(res: Response, ms: number, label: str
     return out;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
-    try { await reader.cancel(); } catch { /* noop */ }
+    try { reader.cancel().catch(() => {}); } catch { /* noop */ }
   }
 }
 
@@ -327,7 +327,7 @@ async function runExecutor(opts: {
     await opts.publish({ type: "error", message: errorMsg });
   } finally {
     clearTimeout(totalTimer);
-    try { await reader.cancel(); } catch { /* noop */ }
+    try { reader.cancel().catch(() => {}); } catch { /* noop */ }
   }
   return { sawError, errorMsg };
 }
