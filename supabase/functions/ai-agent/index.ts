@@ -2867,8 +2867,11 @@ serve(async (req) => {
 
           // ── Auto-verify written files (silent self-heal) ───────────────
           const writtenThisTurn = prepared
-            .filter((p) => p.fnName === "write_file")
-            .map((p) => p.args?.path)
+            .flatMap((p) => p.fnName === "write_file"
+              ? [p.args?.path]
+              : p.fnName === "bulk_write_files" && Array.isArray(p.args?.files)
+              ? p.args.files.map((f: any) => f?.path)
+              : [])
             .filter((x): x is string => typeof x === "string");
 
           if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
