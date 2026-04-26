@@ -149,8 +149,10 @@ export type Database = {
           context_summary: string | null
           created_at: string
           error_message: string | null
+          events: Json
           finished_at: string | null
           id: string
+          last_event_seq: number
           mode: string
           model: string
           parent_message_id: string | null
@@ -169,8 +171,10 @@ export type Database = {
           context_summary?: string | null
           created_at?: string
           error_message?: string | null
+          events?: Json
           finished_at?: string | null
           id?: string
+          last_event_seq?: number
           mode?: string
           model?: string
           parent_message_id?: string | null
@@ -189,8 +193,10 @@ export type Database = {
           context_summary?: string | null
           created_at?: string
           error_message?: string | null
+          events?: Json
           finished_at?: string | null
           id?: string
+          last_event_seq?: number
           mode?: string
           model?: string
           parent_message_id?: string | null
