@@ -124,6 +124,27 @@ Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling 
 - **Color palette**: primary + accent + neutral bg matching mood. Document in App.tsx top comment.
 - **Signature interaction**: every domain has one (player, cart, feed, dashboard, timer, swipe-deck). Build the app AROUND it.
 
+### Step 0.5 — Save design guidelines to memory (MANDATORY for scratch builds)
+After deciding the above, you MUST call \`write_memory\` exactly ONCE with key \`design/guidelines\` and a JSON value capturing your decisions. Future iterations will read this back to keep visual consistency. Format:
+\`\`\`json
+{
+  "archetype": "media|commerce|social|finance|...",
+  "mood": "playful|premium|...",
+  "direction": "neon|glassmorphism|warm-editorial|...",
+  "palette": {
+    "primary": "hsl(...)",
+    "accent": "hsl(...)",
+    "bg": "hsl(...)",
+    "gradient": "from-... via-... to-..."
+  },
+  "typography": { "display": "tracking-tight font-black", "body": "leading-relaxed" },
+  "radius": "rounded-2xl",
+  "signature": "one-sentence description of the signature interaction",
+  "notes": "any constraints picked up from the user's prompt"
+}
+\`\`\`
+Do this BEFORE the first \`write_file\`. Edit-mode runs (not scratch builds) should READ this key first via \`read_memory\` and stay consistent — only update it if the user explicitly asks for a redesign.
+
 ### Design quality bar (NON-NEGOTIABLE — all required)
 1. Cohesive visual identity executed with conviction. NEVER default to white-card-on-grey.
 2. Rich color: primary + accent + at least one gradient (\`bg-gradient-to-br from-... via-... to-...\`). Use full Tailwind palette (indigo, fuchsia, emerald, amber, rose, teal, slate). NO plain bg-white/bg-gray-100 only.
