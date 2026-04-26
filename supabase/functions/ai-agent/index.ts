@@ -2879,6 +2879,21 @@ serve(async (req) => {
               : [])
             .filter((x): x is string => typeof x === "string");
 
+          // Track per-file write count and abort runaway loops where the LLM
+          // keeps re-writing the same file (truncated output / endless retry).
+          let runawayFile: string | null = null;
+          for (const path of writtenThisTurn) {
+            const next = (perFileWriteCount.get(path) ?? 0) + 1;
+            perFileWriteCount.set(path, next);
+            if (next > MAX_WRITES_PER_FILE) runawayFile = path;
+          }
+          if (runawayFile) {
+            const msg = `Stopped: the model rewrote ${runawayFile} ${perFileWriteCount.get(runawayFile)} times without progress. The file output is likely being truncated. Try a smaller scope, or split the file.`;
+            console.warn(`[ai-agent] ${msg}`);
+            send({ type: "error", message: msg });
+            break;
+          }
+
           if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
             const v = await validateProject(ctx, writtenThisTurn);
             // Drop issues for files we've already given up on (false positives).
