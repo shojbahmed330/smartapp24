@@ -98,7 +98,7 @@ export function useActiveBuild(projectId: string | null) {
     refresh();
     if (!projectId) return;
     const ch = supabase
-      .channel(`active-build:${projectId}`)
+      .channel(`active-build:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
