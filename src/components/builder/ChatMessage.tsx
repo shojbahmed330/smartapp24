@@ -1,4 +1,4 @@
-import { forwardRef, useState } from "react";
+import { forwardRef, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -7,6 +7,7 @@ import { FileDiffList, type FileChange } from "./FileDiffCard";
 import { BuildProgressCard } from "./BuildProgressCard";
 import { ResumeBadge, parseResumeMarker } from "./ResumeBadge";
 import { HealBadge, parseHealMarker } from "./HealBadge";
+import { PlanBlock, extractPlan, deriveStatuses } from "./PlanBlock";
 import type { ChatMessage as ChatMessageType } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -142,10 +143,18 @@ export const ChatMessage = ({
   // instead of the wall-of-text crash report that gets sent to the AI.
   const heal = isUser && !resume ? parseHealMarker(message.content) : null;
 
-  const rawContent =
+  const baseContent =
     changes.length > 0
       ? message.content.replace(STATUS_LINE_RE, "").replace(/\n{3,}/g, "\n\n").trim()
       : message.content;
+
+  // Extract a structured Plan section (if any) from assistant messages — show
+  // it as a rich PlanBlock instead of plain markdown bullets.
+  const { planItems, rawContent } = useMemo(() => {
+    if (isUser) return { planItems: [] as string[], rawContent: baseContent };
+    const { items, rest } = extractPlan(baseContent);
+    return { planItems: items, rawContent: rest };
+  }, [baseContent, isUser]);
 
   // Collapsible behavior: long assistant messages (when not streaming) start collapsed.
   const collapsible = !isUser && !isStreaming && !resume && !heal && isLongContent(rawContent);
@@ -234,6 +243,13 @@ export const ChatMessage = ({
               endedAt={message.buildEndedAt}
             />
           </div>
+        )}
+
+        {/* Structured plan block — extracted from the message body and shown
+            as a rich animated checklist so it stays visible even if the rest
+            of the message is collapsed. */}
+        {!isUser && !resume && !heal && planItems.length > 0 && (
+          <PlanBlock items={deriveStatuses(planItems, isStreaming)} />
         )}
 
         {/* Collapsed: headline + "Show details" toggle */}
