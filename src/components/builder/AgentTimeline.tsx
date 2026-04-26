@@ -36,7 +36,6 @@ import { cn } from "@/lib/utils";
 import { PathHighlight } from "./PathHighlight";
 import { V2PlanCard } from "./V2PlanCard";
 import { V2PhasePill } from "./V2PhasePill";
-import { FileText as FileTextIcon } from "lucide-react";
 
 export type TimelineStep =
   | {
