@@ -37,7 +37,7 @@ const PLANNER_GATEWAY = USE_OPENROUTER
   ? "https://openrouter.ai/api/v1/chat/completions"
   : "https://ai.gateway.lovable.dev/v1/chat/completions";
 const PLANNER_API_KEY = USE_OPENROUTER ? OPENROUTER_API_KEY : LOVABLE_API_KEY;
-const PLANNER_MODEL = "moonshotai/kimi-k2.6";
+const PLANNER_MODEL = "deepseek/deepseek-v3.2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
