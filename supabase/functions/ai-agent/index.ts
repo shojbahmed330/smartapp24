@@ -47,7 +47,7 @@ const DEFAULT_MODEL = "moonshotai/kimi-k2.6";
 // preventing runaway loops or infinite tool-calling.
 const MAX_LOOP_ITERATIONS = 40;
 const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
-const LLM_STREAM_BODY_TIMEOUT_MS = 110_000;
+const LLM_STREAM_BODY_TIMEOUT_MS = 330_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
 // stop injecting fix prompts and let the agent finish (avoids runaway loops
@@ -1929,7 +1929,7 @@ async function callLLM(
   }
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), stream ? 120_000 : 60_000);
+  const timer = setTimeout(() => ctrl.abort(), stream ? 330_000 : 60_000);
   try {
     const resp = await fetch(GATEWAY, {
     method: "POST",
@@ -1949,6 +1949,10 @@ async function callLLM(
       // Ask OpenRouter to include cache usage stats in the response so we
       // can log hit rates and verify caching is actually working.
       usage: { include: true },
+      // Kimi K2.6 can spend a long time in hidden reasoning before emitting a
+      // tool call. Keep reasoning lightweight so tool calls/code writes start
+      // quickly instead of idling until the Edge worker aborts.
+      reasoning: { effort: "low", exclude: true },
     }),
     signal: ctrl.signal,
   });
