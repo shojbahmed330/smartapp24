@@ -130,7 +130,7 @@ export function useProjectBuilds(projectId: string | null) {
     refresh();
     if (!projectId) return;
     const ch = supabase
-      .channel(`project-builds:${projectId}`)
+      .channel(`project-builds:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
         () => refresh())
       .subscribe();
