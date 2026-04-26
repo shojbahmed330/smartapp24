@@ -289,7 +289,10 @@ async function runJob(opts: {
         admin,
         runId,
         authToken: opts.authToken,
-        body: { ...body, message: messageForExecutor },
+        // Force the executor to use the same Kimi model as the planner so the
+        // entire V2 pipeline runs on moonshotai/kimi-k2.6. Client-supplied
+        // `model` is intentionally overridden here.
+        body: { ...body, message: messageForExecutor, model: PLANNER_MODEL },
         publish,
       });
 
