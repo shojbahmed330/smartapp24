@@ -156,8 +156,15 @@ export const ChatMessage = ({
     return { planItems: items, rawContent: rest };
   }, [baseContent, isUser]);
 
-  // Collapsible behavior: long assistant messages (when not streaming) start collapsed.
-  const collapsible = !isUser && !isStreaming && !resume && !heal && isLongContent(rawContent);
+  // Collapsible behavior:
+  //  - Long assistant messages (when not streaming) start collapsed.
+  //  - Long user messages (no resume/heal marker) are also collapsible so giant
+  //    prompts don't dominate the chat history.
+  const collapsible =
+    !resume &&
+    !heal &&
+    isLongContent(rawContent) &&
+    (isUser || !isStreaming);
   const [expanded, setExpanded] = useState(false);
   const headline = collapsible ? extractHeadline(rawContent) : "";
 
