@@ -554,6 +554,15 @@ const Builder = () => {
           </motion.div>
 
           <BuilderMobileNav mobileView={mobileView} setMobileView={setMobileView} />
+          <MobilePreviewPill
+            visible={isMobile && mobileView === "chat" && previewPillTrigger > 0}
+            trigger={previewPillTrigger}
+            onOpen={() => {
+              haptic("medium");
+              setMobileView("preview");
+            }}
+          />
+
         </div>
       ) : (
         <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
