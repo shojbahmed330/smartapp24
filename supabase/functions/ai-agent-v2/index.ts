@@ -28,15 +28,6 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY") ?? "";
-const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY") ?? "";
-
-// Use OpenRouter if key is set, otherwise fall back to Lovable AI Gateway
-const USE_OPENROUTER = !!OPENROUTER_API_KEY;
-const PLANNER_GATEWAY = USE_OPENROUTER
-  ? "https://openrouter.ai/api/v1/chat/completions"
-  : "https://ai.gateway.lovable.dev/v1/chat/completions";
-const PLANNER_API_KEY = USE_OPENROUTER ? OPENROUTER_API_KEY : LOVABLE_API_KEY;
 const PLANNER_MODEL = "moonshotai/kimi-k2.6";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -65,20 +56,6 @@ type Plan = {
   steps: PlanStep[];
   notes: string;
 };
-
-const PLANNER_SYSTEM = `You are the PLANNER for a senior engineering agent. Given a user request and project context, produce a tight, structured execution plan as JSON.
-
-Rules:
-- Be concrete. Each step should produce a verifiable artifact.
-- Group related work into single steps; don't fragment trivially.
-- "agent" categorizes the work: "frontend"|"backend"|"design"|"general".
-- For pure discussions, scope="discussion" and steps=[].
-- Output ONLY valid JSON. No prose, no fences.
-
-Schema:
-{ "intent": "...", "scope": "scratch_build|edit|fix|refactor|discussion",
-  "steps": [{ "id":"s1","title":"","description":"","agent":"...","parallelizable":false,"depends_on":[] }],
-  "notes":"" }`;
 
 function generateLocalPlan(opts: {
   userMessage: string;
