@@ -28,9 +28,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const PRIMARY_MODEL = "openai/gpt-4o-mini";
-const FALLBACK_EXECUTOR_MODEL = "openai/gpt-4o-mini";
-const PLANNER_MODEL = "openai/gpt-4o-mini";
+const PRIMARY_MODEL = "x-ai/grok-4.1-fast";
+const FALLBACK_EXECUTOR_MODEL = "x-ai/grok-4.1-fast";
+const PLANNER_MODEL = "x-ai/grok-4.1-fast";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
