@@ -201,12 +201,32 @@ export function useBuilderAgent(deps: Deps) {
     let runCompletedNaturally = false;
 
     try {
+      // Track B: opt-in to V2 orchestrator if the user has the flag enabled.
+      // Cached check — first call hits DB, subsequent are instant.
+      // Server-side enforces the actual gate; this just decides which URL to hit.
+      const { getFeatureFlagCached, refreshFeatureFlag } = await import(
+        "@/hooks/useFeatureFlag"
+      );
+      // Warm cache on first run; subsequent calls are sync.
+      if (!getFeatureFlagCached("orchestrator_v2")) {
+        await refreshFeatureFlag("orchestrator_v2").catch(() => false);
+      }
+      const useV2 = getFeatureFlagCached("orchestrator_v2");
+
       await runAgent(
         {
           projectId: workingProject.id,
           message: agentMessage,
           history: agentHistoryRef.current,
           resumedHistory,
+          useV2,
+          // V2 needs file list for the planner to reason about scratch vs edit.
+          files: useV2
+            ? (workingProject.files ?? []).map((f: any) => ({
+                path: f.path,
+                content: "",
+              }))
+            : undefined,
         },
         (event) => {
           if (event.type === "iteration") {
