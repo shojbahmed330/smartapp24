@@ -233,7 +233,24 @@ async function runExecutor(opts: {
         continue;
       }
       const { value, done } = chunk.result;
-      if (done) break;
+      if (done) {
+        if (buffer.trim()) {
+          const trimmed = buffer.trim();
+          if (trimmed.startsWith("data:")) {
+            const payload = trimmed.slice(5).trim();
+            try {
+              const evt = JSON.parse(payload);
+              await opts.publish(evt);
+              if (evt.type === "error") {
+                sawError = true;
+                errorMsg = evt.message ?? "executor error";
+              }
+              if (evt.type === "done" || evt.type === "paused") sawTerminal = true;
+            } catch { /* ignore incomplete trailing frame */ }
+          }
+        }
+        break;
+      }
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
