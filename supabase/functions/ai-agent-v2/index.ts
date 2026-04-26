@@ -28,19 +28,24 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const PLANNER_MODEL = "moonshotai/kimi-k2.6";
+const PRIMARY_MODEL = "moonshotai/kimi-k2.6";
+const FALLBACK_EXECUTOR_MODEL = "deepseek/deepseek-v3.2";
+const PLANNER_MODEL = PRIMARY_MODEL;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 
-const MAX_RETRIES = 0;
+const MAX_RETRIES = 1;
 // Do not abort code-generation at ~2 minutes. The screenshot error
 // "The signal has been aborted" was caused by this local AbortController, not
 // by Kimi itself. Paid Supabase Edge workers can run up to ~400s, so keep a
 // safety margin while still publishing a clean terminal error if it overruns.
 const EXECUTOR_TOTAL_TIMEOUT_MS = 360_000;
 const EXECUTOR_IDLE_HEARTBEAT_MS = 15_000;
+const EXECUTOR_FIRST_EVENT_TIMEOUT_MS = 60_000;
+const PLANNER_TIMEOUT_MS = 8_000;
 
 // ───────────────────────── Plan types ─────────────────────────
 type PlanStep = {
@@ -58,17 +63,23 @@ type Plan = {
   notes: string;
 };
 
+function detectScope(request: string, isEmpty: boolean): Plan["scope"] {
+  const m = request.toLowerCase();
+  const hasExplicitFix = /(^|[\s.,!?])(fix|bug|error|crash|broken|hang|stuck)(?=$|[\s.,!?])|somossa|সমস্যা|ঠিক কর|thik kor/i.test(m);
+  const hasBuildIntent = /(^|[\s.,!?])(create|build|make|generate|new)(?=$|[\s.,!?]).*(app|website|tool|page|screen)|বানাও|তৈরি/i.test(m);
+  if (isEmpty && (hasBuildIntent || !hasExplicitFix)) return "scratch_build";
+  if (hasExplicitFix) return "fix";
+  if (/(^|[\s.,!?])(refactor|cleanup|optimi[sz]e)(?=$|[\s.,!?])/i.test(m)) return "refactor";
+  return "edit";
+}
+
 function generateLocalPlan(opts: {
   userMessage: string;
   fileTree: string[];
   isEmpty: boolean;
 }): Plan {
   const request = opts.userMessage.trim();
-  const scope: Plan["scope"] = /fix|bug|error|somossa|সমস্যা|thik|ঠিক|hang|stuck/i.test(request)
-    ? "fix"
-    : opts.isEmpty
-      ? "scratch_build"
-      : "edit";
+  const scope = detectScope(request, opts.isEmpty);
   const steps: PlanStep[] = scope === "discussion" ? [] : [
     {
       id: "s1",
