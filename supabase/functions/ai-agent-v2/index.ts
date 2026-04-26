@@ -250,6 +250,9 @@ async function runExecutor(opts: {
 }): Promise<{ sawError: boolean; errorMsg?: string }> {
   const url = `${SUPABASE_URL}/functions/v1/ai-agent`;
   let res: Response;
+  const startedAt = Date.now();
+  const ctrl = new AbortController();
+  const totalTimer = setTimeout(() => ctrl.abort(), EXECUTOR_TOTAL_TIMEOUT_MS);
   try {
     res = await fetch(url, {
       method: "POST",
@@ -259,9 +262,11 @@ async function runExecutor(opts: {
         apikey: SUPABASE_ANON_KEY,
       },
       body: JSON.stringify(opts.body),
+      signal: ctrl.signal,
     });
   } catch (e: any) {
-    const msg = `Executor invocation error: ${e?.message ?? e}`;
+    clearTimeout(totalTimer);
+    const msg = `Executor invocation error: ${e?.name === "AbortError" ? "timeout before response" : (e?.message ?? e)}`;
     await opts.publish({ type: "error", message: msg });
     return { sawError: true, errorMsg: msg };
   }
@@ -279,29 +284,50 @@ async function runExecutor(opts: {
   let sawError = false;
   let errorMsg: string | undefined;
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
+  try {
+    while (true) {
+      const remaining = EXECUTOR_TOTAL_TIMEOUT_MS - (Date.now() - startedAt);
+      if (remaining <= 0) throw new Error("Executor exceeded 9-minute limit");
+      let idleTimer: number | undefined;
+      const { value, done } = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => {
+          idleTimer = setTimeout(
+            () => reject(new Error("Executor produced no stream events for 90 seconds")),
+            Math.min(EXECUTOR_IDLE_TIMEOUT_MS, remaining),
+          );
+        }),
+      ]);
+      if (idleTimer !== undefined) clearTimeout(idleTimer);
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
 
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data:")) continue;
-      const payload = trimmed.slice(5).trim();
-      if (!payload) continue;
-      let evt: any;
-      try { evt = JSON.parse(payload); } catch { continue; }
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload) continue;
+        let evt: any;
+        try { evt = JSON.parse(payload); } catch { continue; }
 
-      // Forward every executor event to the run log
-      await opts.publish(evt);
+        // Forward every executor event to the run log
+        await opts.publish(evt);
 
-      if (evt.type === "error") {
-        sawError = true;
-        errorMsg = evt.message ?? "executor error";
+        if (evt.type === "error") {
+          sawError = true;
+          errorMsg = evt.message ?? "executor error";
+        }
       }
     }
+  } catch (e: any) {
+    sawError = true;
+    errorMsg = e?.message ?? "executor stream timeout";
+    await opts.publish({ type: "error", message: errorMsg });
+  } finally {
+    clearTimeout(totalTimer);
+    try { await reader.cancel(); } catch { /* noop */ }
   }
   return { sawError, errorMsg };
 }
