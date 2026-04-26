@@ -2793,6 +2793,9 @@ serve(async (req) => {
                   action: (result as any).action,
                 });
               }
+              if (p.fnName === "bulk_write_files" && (result as any)?.success && Array.isArray((result as any).files)) {
+                for (const f of (result as any).files) send({ type: "file_changed", path: f.path, action: f.action });
+              }
               if (p.fnName === "write_memory" && (result as any)?.saved) {
                 send({ type: "memory_updated", key: (result as any).key });
               }
@@ -2823,6 +2826,9 @@ serve(async (req) => {
                   path: (result as any).path,
                   action: (result as any).action,
                 });
+              }
+              if (p.fnName === "bulk_write_files" && (result as any)?.success && Array.isArray((result as any).files)) {
+                for (const f of (result as any).files) send({ type: "file_changed", path: f.path, action: f.action });
               }
               if (p.fnName === "write_memory" && (result as any)?.saved) {
                 send({ type: "memory_updated", key: (result as any).key });
