@@ -2934,9 +2934,14 @@ serve(async (req) => {
           const wroteAnyFile = writtenThisTurn.length > 0;
           if (wroteAnyFile) {
             consecutiveBulkWriteTurns++;
-            if (consecutiveBulkWriteTurns > MAX_CONSECUTIVE_BULK_WRITES) {
+            const repeatedFileSet = writtenThisTurn.length > 0 &&
+              writtenThisTurn.every((path) => (perFileWriteCount.get(path) ?? 0) >= 2);
+            if (consecutiveBulkWriteTurns > MAX_CONSECUTIVE_BULK_WRITES || repeatedFileSet) {
               const rotated = [...new Set(writtenThisTurn)].slice(0, 5).join(", ");
-              const msg = `Stopped: the model has performed ${consecutiveBulkWriteTurns} consecutive write turns without the project validating cleanly (rotating through: ${rotated}). The output is likely being truncated by the model's token budget. Try a smaller scope or split the request.`;
+              const reason = repeatedFileSet
+                ? "rewrote the same file set again after type-checking"
+                : `performed ${consecutiveBulkWriteTurns} consecutive write turns without the project validating cleanly`;
+              const msg = `Stopped: the model ${reason} (rotating through: ${rotated}). This is a repair loop, likely caused by GPT-4o-mini failing to converge. Try a smaller scope or use a stronger model.`;
               console.warn(`[ai-agent] ${msg}`);
               send({ type: "error", message: msg });
               break;
