@@ -7,6 +7,7 @@ import { FileDiffList, type FileChange } from "./FileDiffCard";
 import { BuildProgressCard } from "./BuildProgressCard";
 import { ResumeBadge, parseResumeMarker } from "./ResumeBadge";
 import { HealBadge, parseHealMarker } from "./HealBadge";
+import { PlanBlock, extractPlan, deriveStatuses } from "./PlanBlock";
 import type { ChatMessage as ChatMessageType } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
