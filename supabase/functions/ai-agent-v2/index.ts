@@ -318,7 +318,10 @@ async function runExecutor(opts: {
             const payload = trimmed.slice(5).trim();
             try {
               const evt = JSON.parse(payload);
-          if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) sawProductiveEvent = true;
+              if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) {
+                sawProductiveEvent = true;
+                lastProductiveEventAt = Date.now();
+              }
               await opts.publish(evt);
               if (evt.type === "error") {
                 sawError = true;
