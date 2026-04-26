@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { cn } from "@/lib/utils";
+import { PathHighlight } from "./PathHighlight";
 
 export type TimelineStep =
   | {
