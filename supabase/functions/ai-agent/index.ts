@@ -2665,16 +2665,38 @@ serve(async (req) => {
                   ? "\nStill waiting for the model to continue…"
                   : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…`,
               });
-            });
+            }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
             textContent = assembled.content;
             toolCalls = assembled.tool_calls;
           } catch (streamErr: any) {
+            if (/^x-ai\/grok-4\.1-fast$/i.test(activeModel) && /No model stream events/i.test(String(streamErr?.message ?? ""))) {
+              send({ type: "thinking", text: "Grok stayed silent, switching executor model…" });
+              activeModel = GROK_FALLBACK_MODEL;
+              const retryResp = await callLLM(conversation, OPENROUTER_API_KEY, activeModel, true, toolsForIter);
+              if (retryResp.ok) {
+                let sawRetryOutput = false;
+                const retryAssembled = await consumeLLMStream(retryResp, (delta) => {
+                  sawRetryOutput = true;
+                  send({ type: "thinking", text: delta });
+                }, (elapsedMs) => {
+                  send({ type: "thinking", text: sawRetryOutput ? "\nStill waiting for the model to continue…" : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…` });
+                }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
+                textContent = retryAssembled.content;
+                toolCalls = retryAssembled.tool_calls;
+              } else {
+                const txt = await retryResp.text().catch(() => "");
+                console.error("Fallback gateway error:", retryResp.status, txt);
+                send({ type: "error", message: `AI gateway error (${retryResp.status})` });
+                break;
+              }
+            } else {
             console.error("stream consume error:", streamErr);
             send({
               type: "error",
               message: `AI stream interrupted: ${streamErr?.message || "unknown"}`,
             });
             break;
+            }
           }
 
           // No tool calls → agent thinks it's done. Run ONE final full-project
