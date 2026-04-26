@@ -2553,9 +2553,18 @@ serve(async (req) => {
           let textContent = "";
           let toolCalls: any[] = [];
           try {
+            let sawVisibleOutput = false;
             const assembled = await consumeLLMStream(resp, (delta) => {
               // Each delta is a small chunk; the UI appends them in order.
+              sawVisibleOutput = true;
               send({ type: "thinking", text: delta });
+            }, (elapsedMs) => {
+              send({
+                type: "thinking",
+                text: sawVisibleOutput
+                  ? "\nWaiting for the next tool call…"
+                  : `Waiting for ${model} to return its first code-generation event (${Math.round(elapsedMs / 1000)}s)…`,
+              });
             });
             textContent = assembled.content;
             toolCalls = assembled.tool_calls;
