@@ -192,7 +192,7 @@ async function runExecutor(opts: {
   try {
     while (true) {
       const remaining = EXECUTOR_TOTAL_TIMEOUT_MS - (Date.now() - startedAt);
-      if (remaining <= 0) throw new Error("Executor exceeded 9-minute limit");
+      if (remaining <= 0) throw new Error("Executor exceeded the Supabase Edge-safe execution window");
       let idleTimer: number | undefined;
       const chunk = await Promise.race([
         reader.read().then((result) => ({ kind: "read" as const, result })),
