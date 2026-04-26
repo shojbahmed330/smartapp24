@@ -341,14 +341,14 @@ async function runAgentV2(
 
   // Poll fallback every 3s in case Realtime drops events
   const pollIntervalMs = 3000;
-  const maxWaitMs = 10 * 60 * 1000; // 10 min hard cap
+  const maxWaitMs = 140 * 1000; // Supabase Edge Functions may stop background work around 150s
   const startedAt = Date.now();
 
   while (!sawTerminal && !aborted) {
     await new Promise((r) => setTimeout(r, pollIntervalMs));
     if (sawTerminal || aborted) break;
     if (Date.now() - startedAt > maxWaitMs) {
-      onEvent({ type: "error", message: "Background job exceeded 10-minute window." });
+      onEvent({ type: "error", message: "Background job exceeded the Edge Function time window." });
       break;
     }
     await fetchOnce();
