@@ -2606,7 +2606,16 @@ serve(async (req) => {
           // model thinks. We still aggregate the full message at the end so
           // the rest of the loop (tool execution, history bookkeeping) sees
           // the same shape it did before.
-          const resp = await callLLM(conversation, OPENROUTER_API_KEY, model, true, toolsForIter);
+          let activeModel = model;
+          let resp = await callLLM(conversation, OPENROUTER_API_KEY, activeModel, true, toolsForIter);
+
+          if (!resp.ok && /^x-ai\/grok-4\.1-fast$/i.test(activeModel)) {
+            const txt = await resp.text().catch(() => "");
+            console.error("Grok gateway error, falling back:", resp.status, txt);
+            send({ type: "thinking", text: "Grok did not start reliably, switching executor model…" });
+            activeModel = GROK_FALLBACK_MODEL;
+            resp = await callLLM(conversation, OPENROUTER_API_KEY, activeModel, true, toolsForIter);
+          }
 
           if (resp.status === 429) {
             send({
@@ -2642,8 +2651,8 @@ serve(async (req) => {
               send({
                 type: "thinking",
                 text: sawVisibleOutput
-                  ? "\nWaiting for the next tool call…"
-                  : `Waiting for ${model} to return its first code-generation event (${Math.round(elapsedMs / 1000)}s)…`,
+                  ? "\nStill waiting for the model to continue…"
+                  : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…`,
               });
             });
             textContent = assembled.content;
