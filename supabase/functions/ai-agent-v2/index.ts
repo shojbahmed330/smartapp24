@@ -369,7 +369,7 @@ async function runJob(opts: {
 
     let plan: Plan;
     try {
-      plan = generateLocalPlan({
+      plan = await generatePlannerPlan({
         userMessage,
         fileTree: files.map((f) => f.path),
         isEmpty,
@@ -396,14 +396,17 @@ async function runJob(opts: {
       const messageForExecutor =
         attempt === 0
           ? augmentedMessage
-          : `${augmentedMessage}\n\n---\n\n## Previous attempt failed\n${lastErr}\n\nFix the issues and complete the work.`;
+          : `${augmentedMessage}\n\n---\n\n## Previous executor stalled\n${lastErr}\n\nContinue the same task, but start by reading/writing files immediately. Do not spend time narrating hidden reasoning.`;
+      const executorModel = attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL;
+      await publish({ type: "thinking", text: `Starting code generation with ${executorModel}…` });
 
       const { sawError, errorMsg } = await runExecutor({
         admin,
         runId,
         authToken: opts.authToken,
-        body: { ...body, message: messageForExecutor, model: PLANNER_MODEL },
+        body: { ...body, message: messageForExecutor, model: executorModel },
         publish,
+        suppressTerminalErrors: attempt < MAX_RETRIES,
       });
 
       if (sawError && attempt < MAX_RETRIES) {
