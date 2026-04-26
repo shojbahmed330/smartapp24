@@ -106,6 +106,65 @@ function generateLocalPlan(opts: {
   };
 }
 
+async function generatePlannerPlan(opts: {
+  userMessage: string;
+  fileTree: string[];
+  isEmpty: boolean;
+}): Promise<Plan> {
+  const fallback = generateLocalPlan(opts);
+  if (!OPENROUTER_API_KEY) return fallback;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), PLANNER_TIMEOUT_MS);
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://lovable.dev",
+        "X-Title": "Lovable Agent Planner",
+      },
+      body: JSON.stringify({
+        model: PLANNER_MODEL,
+        messages: [
+          { role: "system", content: "Return only a compact JSON plan with intent, scope, steps, notes. scope must be one of scratch_build, edit, fix, refactor, discussion. Do not use substring matches: fixed/fixing must not imply fix unless the user asks to repair a bug." },
+          { role: "user", content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 120) }) },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0,
+        max_tokens: 800,
+      }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return fallback;
+    const json = await res.json();
+    const parsed = JSON.parse(json?.choices?.[0]?.message?.content ?? "{}");
+    const scope = ["scratch_build", "edit", "fix", "refactor", "discussion"].includes(parsed.scope)
+      ? parsed.scope as Plan["scope"]
+      : fallback.scope;
+    return {
+      intent: String(parsed.intent || fallback.intent).slice(0, 500),
+      scope,
+      steps: Array.isArray(parsed.steps) && parsed.steps.length > 0
+        ? parsed.steps.slice(0, 5).map((s: any, i: number) => ({
+            id: String(s.id || `s${i + 1}`),
+            title: String(s.title || `Step ${i + 1}`).slice(0, 80),
+            description: String(s.description || "Complete this part of the request.").slice(0, 220),
+            agent: ["frontend", "backend", "design", "general"].includes(s.agent) ? s.agent : "general",
+            parallelizable: Boolean(s.parallelizable),
+            depends_on: Array.isArray(s.depends_on) ? s.depends_on.map(String) : [],
+          }))
+        : fallback.steps,
+      notes: String(parsed.notes || "Planner completed within the fast budget; local fallback remains available.").slice(0, 300),
+    };
+  } catch {
+    return fallback;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function buildPlanPreamble(plan: Plan): string {
   if (plan.scope === "discussion" || plan.steps.length === 0) return "";
   const lines = [
