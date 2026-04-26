@@ -319,10 +319,10 @@ async function runJob(opts: {
         admin,
         runId,
         authToken: opts.authToken,
-        // Force the executor to use the same Kimi model as the planner so the
-        // entire V2 pipeline runs on moonshotai/kimi-k2.6. Client-supplied
-        // `model` is intentionally overridden here.
-        body: { ...body, message: messageForExecutor, model: PLANNER_MODEL },
+        // Executor (v1 ai-agent) only supports Lovable AI Gateway models.
+        // Don't force the planner's OpenRouter model here or it will 400.
+        // Strip any client-supplied model so v1 picks its default.
+        body: (() => { const { model: _m, ...rest } = body; return { ...rest, message: messageForExecutor }; })(),
         publish,
       });
 
