@@ -26,6 +26,9 @@ import {
   Database,
   Regex,
   ChevronRight,
+  Hammer,
+  Stethoscope,
+  Eye,
   type LucideIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
