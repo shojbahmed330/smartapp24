@@ -84,7 +84,7 @@ function generateLocalPlan(opts: {
   userMessage: string;
   fileTree: string[];
   isEmpty: boolean;
-}): Promise<Plan> {
+}): Plan {
   const request = opts.userMessage.trim();
   const scope: Plan["scope"] = /fix|bug|error|somossa|সমস্যা|thik|ঠিক|hang|stuck/i.test(request)
     ? "fix"
@@ -294,7 +294,7 @@ async function runJob(opts: {
 
     let plan: Plan;
     try {
-      plan = await generatePlan({
+      plan = generateLocalPlan({
         userMessage,
         fileTree: files.map((f) => f.path),
         isEmpty,
