@@ -3020,6 +3020,10 @@ serve(async (req) => {
                   return `${sev} ${i.path}: ${i.problem}${hint}`;
                 })
                 .join("\n");
+              // Log full issue list so we can debug repair-loop causes from edge logs.
+              console.log(
+                `[ai-agent] auto-verify FAILED attempt=${autoHealAttempts}/${MAX_AUTO_HEAL} model=${activeModel} issues=${liveIssues.length}:\n${issueText}`,
+              );
               send({
                 type: "auto_verify",
                 ok: false,
