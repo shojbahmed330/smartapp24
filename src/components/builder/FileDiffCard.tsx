@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { FilePlus2, FilePen, ChevronDown, FileStack } from "lucide-react";
 import { getFileIcon } from "./file-icons";
 import { cn } from "@/lib/utils";
+import { PathHighlight } from "./PathHighlight";
 
 export type FileChange = {
   path: string;
@@ -133,8 +134,6 @@ const FileDiffCard = ({
 }) => {
   const { Icon, colorClass } = getFileIcon(change.path);
   const Action = isNew ? FilePlus2 : FilePen;
-  const fileName = change.path.split("/").pop() ?? change.path;
-  const dir = change.path.slice(0, change.path.length - fileName.length).replace(/\/$/, "");
 
   return (
     <motion.button
@@ -143,18 +142,19 @@ const FileDiffCard = ({
       transition={{ duration: 0.18, delay, ease: [0.4, 0, 0.2, 1] }}
       onClick={onOpen}
       className={cn(
-        "group w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md",
-        "hover:bg-[hsl(var(--bg-elevated))]",
+        "group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-full",
+        "backdrop-blur-md border border-transparent",
+        "hover:bg-[hsl(var(--bg-elevated))] hover:border-white/[0.08]",
         "transition-all duration-150 text-left",
-        isActive && "bg-primary/10 ring-1 ring-primary/30",
+        isActive && "bg-primary/10 border-primary/30 ring-1 ring-primary/20",
       )}
     >
       <div
         className={cn(
-          "shrink-0 size-6 rounded-md flex items-center justify-center border",
+          "shrink-0 size-6 rounded-full flex items-center justify-center ring-1",
           isNew
-            ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-            : "bg-amber-500/10 border-amber-500/30 text-amber-400",
+            ? "bg-emerald-500/10 ring-emerald-500/30 text-emerald-400"
+            : "bg-amber-500/10 ring-amber-500/30 text-amber-400",
         )}
         aria-hidden
       >
@@ -163,13 +163,8 @@ const FileDiffCard = ({
 
       <Icon size={13} className={cn("shrink-0", colorClass)} />
 
-      <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
-        <span className="text-[12.5px] font-medium text-foreground truncate">{fileName}</span>
-        {dir && (
-          <span className="text-[10.5px] font-mono text-[hsl(var(--foreground-subtle))] truncate">
-            {dir}
-          </span>
-        )}
+      <div className="flex-1 min-w-0 flex items-baseline">
+        <PathHighlight path={change.path} className="text-[12px]" />
       </div>
 
       <div className="shrink-0 flex items-center gap-1.5 font-mono text-[10.5px]">
