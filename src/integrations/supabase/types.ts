@@ -68,6 +68,144 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_run_steps: {
+        Row: {
+          agent_name: string
+          attempt_count: number
+          created_at: string
+          duration_ms: number | null
+          error_message: string | null
+          finished_at: string | null
+          id: string
+          input: Json
+          output: Json
+          parent_step_id: string | null
+          run_id: string
+          started_at: string | null
+          status: string
+          step_index: number
+          step_type: string
+          tool_name: string | null
+          user_id: string
+        }
+        Insert: {
+          agent_name?: string
+          attempt_count?: number
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          input?: Json
+          output?: Json
+          parent_step_id?: string | null
+          run_id: string
+          started_at?: string | null
+          status?: string
+          step_index: number
+          step_type: string
+          tool_name?: string | null
+          user_id: string
+        }
+        Update: {
+          agent_name?: string
+          attempt_count?: number
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          input?: Json
+          output?: Json
+          parent_step_id?: string | null
+          run_id?: string
+          started_at?: string | null
+          status?: string
+          step_index?: number
+          step_type?: string
+          tool_name?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_run_steps_parent_step_id_fkey"
+            columns: ["parent_step_id"]
+            isOneToOne: false
+            referencedRelation: "agent_run_steps"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_run_steps_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "agent_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_runs: {
+        Row: {
+          completion_tokens: number
+          context_summary: string | null
+          created_at: string
+          error_message: string | null
+          finished_at: string | null
+          id: string
+          mode: string
+          model: string
+          parent_message_id: string | null
+          plan: Json
+          plan_approved: boolean
+          project_id: string
+          prompt_tokens: number
+          started_at: string | null
+          status: string
+          total_tokens: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          completion_tokens?: number
+          context_summary?: string | null
+          created_at?: string
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          mode?: string
+          model?: string
+          parent_message_id?: string | null
+          plan?: Json
+          plan_approved?: boolean
+          project_id: string
+          prompt_tokens?: number
+          started_at?: string | null
+          status?: string
+          total_tokens?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          completion_tokens?: number
+          context_summary?: string | null
+          created_at?: string
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          mode?: string
+          model?: string
+          parent_message_id?: string | null
+          plan?: Json
+          plan_approved?: boolean
+          project_id?: string
+          prompt_tokens?: number
+          started_at?: string | null
+          status?: string
+          total_tokens?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_response_cache: {
         Row: {
           cache_key: string
@@ -413,6 +551,36 @@ export type Database = {
           question?: string
           sort_order?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      feature_flags: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          flag_key: string
+          id: string
+          metadata: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          flag_key: string
+          id?: string
+          metadata?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          flag_key?: string
+          id?: string
+          metadata?: Json
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -1552,6 +1720,10 @@ export type Database = {
           _subject: string
         }
         Returns: string
+      }
+      has_feature_flag: {
+        Args: { _flag_key: string; _user_id: string }
+        Returns: boolean
       }
       has_role: {
         Args: {
