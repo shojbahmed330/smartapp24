@@ -80,89 +80,41 @@ Schema:
   "steps": [{ "id":"s1","title":"","description":"","agent":"...","parallelizable":false,"depends_on":[] }],
   "notes":"" }`;
 
-async function generatePlan(opts: {
+function generateLocalPlan(opts: {
   userMessage: string;
   fileTree: string[];
   isEmpty: boolean;
 }): Promise<Plan> {
-  const ctx = `Project file count: ${opts.fileTree.length}
-Empty project: ${opts.isEmpty ? "YES" : "NO"}
-First 30 files:\n${opts.fileTree.slice(0, 30).join("\n") || "(empty)"}`;
-
-  console.info(`[v2 planner] calling ${USE_OPENROUTER ? "OpenRouter" : "Lovable"} model=${PLANNER_MODEL}`);
-
-  // Hard timeout — OpenRouter calls have been hanging silently. Cap at 90s.
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), PLANNER_FETCH_TIMEOUT_MS);
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${PLANNER_API_KEY}`,
+  const request = opts.userMessage.trim();
+  const scope: Plan["scope"] = /fix|bug|error|somossa|সমস্যা|thik|ঠিক|hang|stuck/i.test(request)
+    ? "fix"
+    : opts.isEmpty
+      ? "scratch_build"
+      : "edit";
+  const steps: PlanStep[] = scope === "discussion" ? [] : [
+    {
+      id: "s1",
+      title: scope === "scratch_build" ? "Build the requested app" : scope === "fix" ? "Find and fix the issue" : "Apply the requested changes",
+      description: "Inspect the existing project context, make the necessary file changes, and keep the implementation complete and verifiable.",
+      agent: "general",
+      parallelizable: false,
+      depends_on: [],
+    },
+    {
+      id: "s2",
+      title: "Validate the result",
+      description: "Run the available project validation/type checks and fix any blocking errors before finishing.",
+      agent: "general",
+      parallelizable: false,
+      depends_on: ["s1"],
+    },
+  ];
+  return {
+    intent: request,
+    scope,
+    steps,
+    notes: "Planner is deterministic to avoid spending the Edge Function time budget before code generation starts.",
   };
-  // OpenRouter recommends these for routing/analytics
-  if (USE_OPENROUTER) {
-    headers["HTTP-Referer"] = "https://lovable.dev";
-    headers["X-Title"] = "OneClick Studio";
-  }
-
-  // NOTE: response_format json_object isn't reliably supported by every
-  // OpenRouter model (kimi-k2.6 returns errors). The system prompt already
-  // instructs JSON-only output, and we have a regex fallback parser.
-  const reqBody: Record<string, unknown> = {
-    model: PLANNER_MODEL,
-    messages: [
-      { role: "system", content: PLANNER_SYSTEM },
-      { role: "user", content: `## User Request\n${opts.userMessage}\n\n## Project Context\n${ctx}\n\nProduce the plan JSON now.` },
-    ],
-    temperature: 0.2,
-  };
-  if (!USE_OPENROUTER) {
-    reqBody.response_format = { type: "json_object" };
-  }
-
-  let res: Response;
-  try {
-    res = await fetch(PLANNER_GATEWAY, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(reqBody),
-      signal: ctrl.signal,
-    });
-  } catch (e: any) {
-    clearTimeout(timer);
-    throw new Error(`planner fetch failed: ${e?.name === "AbortError" ? "timeout after 90s" : (e?.message ?? e)}`);
-  }
-  clearTimeout(timer);
-
-  console.info(`[v2 planner] response status=${res.status}`);
-
-  if (!res.ok) {
-    const txt = await res.text().catch(() => "");
-    throw new Error(`planner failed ${res.status}: ${txt.slice(0, 300)}`);
-  }
-  const txt = await readResponseTextWithTimeout(res, PLANNER_BODY_TIMEOUT_MS, "planner body read");
-  let data: any;
-  try {
-    data = JSON.parse(txt);
-  } catch {
-    throw new Error(`planner returned non-json body: ${txt.slice(0, 300)}`);
-  }
-  const raw = data?.choices?.[0]?.message?.content ?? "{}";
-  let plan: Plan;
-  try { plan = JSON.parse(raw); }
-  catch {
-    const m = raw.match(/\{[\s\S]*\}/);
-    try {
-      plan = m ? JSON.parse(m[0]) : ({ intent: opts.userMessage, scope: "edit", steps: [], notes: "planner parse failed" } as Plan);
-    } catch {
-      plan = { intent: opts.userMessage, scope: "edit", steps: [], notes: "planner parse failed" } as Plan;
-    }
-  }
-  plan.intent ||= opts.userMessage;
-  plan.scope ||= opts.isEmpty ? "scratch_build" : "edit";
-  plan.steps ||= [];
-  plan.notes ||= "";
-  return plan;
 }
 
 function buildPlanPreamble(plan: Plan): string {
