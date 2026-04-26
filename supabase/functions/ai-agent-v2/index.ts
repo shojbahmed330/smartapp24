@@ -84,26 +84,56 @@ async function generatePlan(opts: {
 Empty project: ${opts.isEmpty ? "YES" : "NO"}
 First 30 files:\n${opts.fileTree.slice(0, 30).join("\n") || "(empty)"}`;
 
-  const res = await fetch(PLANNER_GATEWAY, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${PLANNER_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: PLANNER_MODEL,
-      messages: [
-        { role: "system", content: PLANNER_SYSTEM },
-        { role: "user", content: `## User Request\n${opts.userMessage}\n\n## Project Context\n${ctx}\n\nProduce the plan JSON now.` },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.2,
-    }),
-  });
+  console.info(`[v2 planner] calling ${USE_OPENROUTER ? "OpenRouter" : "Lovable"} model=${PLANNER_MODEL}`);
+
+  // Hard timeout — OpenRouter calls have been hanging silently. Cap at 90s.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 90_000);
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${PLANNER_API_KEY}`,
+  };
+  // OpenRouter recommends these for routing/analytics
+  if (USE_OPENROUTER) {
+    headers["HTTP-Referer"] = "https://lovable.dev";
+    headers["X-Title"] = "OneClick Studio";
+  }
+
+  // NOTE: response_format json_object isn't reliably supported by every
+  // OpenRouter model (kimi-k2.6 returns errors). The system prompt already
+  // instructs JSON-only output, and we have a regex fallback parser.
+  const reqBody: Record<string, unknown> = {
+    model: PLANNER_MODEL,
+    messages: [
+      { role: "system", content: PLANNER_SYSTEM },
+      { role: "user", content: `## User Request\n${opts.userMessage}\n\n## Project Context\n${ctx}\n\nProduce the plan JSON now.` },
+    ],
+    temperature: 0.2,
+  };
+  if (!USE_OPENROUTER) {
+    reqBody.response_format = { type: "json_object" };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(PLANNER_GATEWAY, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(reqBody),
+      signal: ctrl.signal,
+    });
+  } catch (e: any) {
+    clearTimeout(timer);
+    throw new Error(`planner fetch failed: ${e?.name === "AbortError" ? "timeout after 90s" : (e?.message ?? e)}`);
+  }
+  clearTimeout(timer);
+
+  console.info(`[v2 planner] response status=${res.status}`);
 
   if (!res.ok) {
     const txt = await res.text().catch(() => "");
-    throw new Error(`planner failed ${res.status}: ${txt.slice(0, 200)}`);
+    throw new Error(`planner failed ${res.status}: ${txt.slice(0, 300)}`);
   }
   const data = await res.json();
   const raw = data?.choices?.[0]?.message?.content ?? "{}";
@@ -289,10 +319,10 @@ async function runJob(opts: {
         admin,
         runId,
         authToken: opts.authToken,
-        // Force the executor to use the same Kimi model as the planner so the
-        // entire V2 pipeline runs on moonshotai/kimi-k2.6. Client-supplied
-        // `model` is intentionally overridden here.
-        body: { ...body, message: messageForExecutor, model: PLANNER_MODEL },
+        // Executor (v1 ai-agent) only supports Lovable AI Gateway models.
+        // Don't force the planner's OpenRouter model here or it will 400.
+        // Strip any client-supplied model so v1 picks its default.
+        body: (() => { const { model: _m, ...rest } = body; return { ...rest, message: messageForExecutor }; })(),
         publish,
       });
 
