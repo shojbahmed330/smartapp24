@@ -308,6 +308,36 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "bulk_write_files",
+      description:
+        "Create or replace multiple files in ONE tool call. Prefer this for scratch builds and multi-file features so code generation finishes before the Edge Function time limit. Each file content must be complete.",
+      parameters: {
+        type: "object",
+        properties: {
+          files: {
+            type: "array",
+            description: "Files to create or replace",
+            minItems: 1,
+            maxItems: 12,
+            items: {
+              type: "object",
+              properties: {
+                path: { type: "string", description: "Project-relative file path, e.g. '/src/App.tsx'" },
+                content: { type: "string", description: "Complete new file content" },
+              },
+              required: ["path", "content"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["files"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "list_files",
       description:
         "List all files currently in the project. Use to discover what exists before making changes. Returns an array of file paths.",
