@@ -10,6 +10,7 @@ import { ChatMessageSkeleton } from "./Skeletons";
 import { type FileChange } from "./FileDiffCard";
 import { AgentTimeline, type TimelineStep } from "./AgentTimeline";
 import { QuestionCard } from "./QuestionCard";
+import { ScrollToBottomFAB } from "./ScrollToBottomFAB";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -393,6 +394,12 @@ export const ChatPanel = ({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Floating "jump to latest" button — appears when scrolled away from
+          the bottom. Sits just above the input. */}
+      <div className="relative">
+        <ScrollToBottomFAB scrollRef={scrollRef} className="-top-10" />
+      </div>
 
       {/* Input */}
       <ChatInput

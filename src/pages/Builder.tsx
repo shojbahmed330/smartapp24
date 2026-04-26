@@ -14,6 +14,7 @@ import { BuilderHeader } from "@/components/builder/BuilderHeader";
 import { BuildLiveBadge } from "@/components/builder/BuildLiveBadge";
 import { useActiveBuild } from "@/hooks/useAppBuilds";
 import { BuilderMobileNav, type MobileView } from "@/components/builder/BuilderMobileNav";
+import { MobilePreviewPill } from "@/components/builder/MobilePreviewPill";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import {
   loadProject,
@@ -112,6 +113,22 @@ const Builder = () => {
   // BuildAPKDialog via onBuildIdChange.
   const [activeBuildId, setActiveBuildId] = useState<string | null>(null);
   const [badgeDismissed, setBadgeDismissed] = useState(false);
+
+  // Mobile "View preview" pill — bumps when files change OR a generation
+  // completes, so the user gets a one-tap shortcut to jump from chat to preview.
+  const [previewPillTrigger, setPreviewPillTrigger] = useState(0);
+  const prevFileCountRef = useRef(0);
+  const prevLoadingRef = useRef(false);
+  useEffect(() => {
+    const fileCount = project?.files.length ?? 0;
+    const justFinished = prevLoadingRef.current && !loading;
+    const filesGrew = fileCount > prevFileCountRef.current;
+    if (filesGrew || justFinished) {
+      setPreviewPillTrigger((n) => n + 1);
+    }
+    prevFileCountRef.current = fileCount;
+    prevLoadingRef.current = loading;
+  }, [project?.files.length, loading]);
 
   // Seed activeBuildId from DB so a page reload mid-build still shows the
   // floating progress badge without requiring the user to reopen the dialog.
@@ -537,6 +554,15 @@ const Builder = () => {
           </motion.div>
 
           <BuilderMobileNav mobileView={mobileView} setMobileView={setMobileView} />
+          <MobilePreviewPill
+            visible={isMobile && mobileView === "chat" && previewPillTrigger > 0}
+            trigger={previewPillTrigger}
+            onOpen={() => {
+              haptic("medium");
+              setMobileView("preview");
+            }}
+          />
+
         </div>
       ) : (
         <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
