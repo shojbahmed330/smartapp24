@@ -2272,7 +2272,13 @@ serve(async (req) => {
       // the same file with truncated output (the "BottomNav.tsx stalled" bug
       // where 5 consecutive bulk_write_files all targeted the same file).
       const perFileWriteCount = new Map<string, number>();
-      const MAX_WRITES_PER_FILE = 4;
+      const MAX_WRITES_PER_FILE = 3;
+      // Global guard: how many bulk_write turns have happened in a row without
+      // the validator going green. Prevents the "endless bulk_write_files"
+      // loop where the LLM rotates through 4-5 files indefinitely (no single
+      // file hits MAX_WRITES_PER_FILE quickly, but the run never converges).
+      let consecutiveBulkWriteTurns = 0;
+      const MAX_CONSECUTIVE_BULK_WRITES = 6;
 
       // Conversation history we feed back to the LLM each turn.
       // Two paths:
