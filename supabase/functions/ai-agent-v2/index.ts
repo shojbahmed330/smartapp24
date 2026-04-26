@@ -132,7 +132,7 @@ async function generatePlannerPlan(opts: {
       body: JSON.stringify({
         model: PLANNER_MODEL,
         messages: [
-          { role: "system", content: "Return only a compact JSON plan with intent, scope, steps, notes. scope must be one of scratch_build, edit, fix, refactor, discussion. Do not use substring matches: fixed/fixing must not imply fix unless the user asks to repair a bug." },
+          { role: "system", content: "Return ONLY a compact JSON plan: { intent, scope, steps:[{id,title,description,agent,parallelizable,depends_on}], notes }. scope ∈ scratch_build|edit|fix|refactor|discussion. EVERY step MUST have a concrete, specific description (min 30 chars) explaining what files/features will be built — never placeholder text. Do not infer 'fix' from words like 'fixed/fixing' unless the user is repairing a bug." },
           { role: "user", content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 120) }) },
         ],
         response_format: { type: "json_object" },
