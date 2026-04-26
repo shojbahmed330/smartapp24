@@ -2359,7 +2359,7 @@ serve(async (req) => {
           const kw = matchDomainByKeyword(userMessage);
           let chosen: DomainTemplate = kw.domain;
           if (kw.ambiguous) {
-            // Pick the top 4 keyword candidates and ask flash-lite to disambiguate.
+            // Pick the top 4 keyword candidates and ask the configured model to disambiguate.
             const text = " " + userMessage.toLowerCase() + " ";
             const candidates = DOMAINS
               .map((d) => ({
@@ -2386,7 +2386,7 @@ serve(async (req) => {
                     "X-Title": "Lovable Agent",
                   },
                   body: JSON.stringify({
-                    model: "google/gemini-2.5-flash-lite",
+                    model,
                     messages: [
                       { role: "system", content: sys },
                       { role: "user", content: usr },
