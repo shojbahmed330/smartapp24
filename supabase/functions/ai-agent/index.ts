@@ -2273,6 +2273,13 @@ serve(async (req) => {
       // where 5 consecutive bulk_write_files all targeted the same file).
       const perFileWriteCount = new Map<string, number>();
       const MAX_WRITES_PER_FILE = 3;
+      // Batch-level guard: GPT-4o-mini can sometimes emit a dozen
+      // bulk_write_files calls in ONE assistant turn. Executing all of them
+      // floods the UI with "bulk_write_files" rows and can burn the whole
+      // Edge Function window before our post-write guards run.
+      const MAX_WRITE_TOOL_CALLS_PER_TURN = 3;
+      const MAX_BULK_WRITE_CALLS_PER_TURN = 2;
+      const MAX_FILE_WRITES_PER_TURN = 24;
       // Global guard: how many bulk_write turns have happened in a row without
       // the validator going green. Prevents the "endless bulk_write_files"
       // loop where the LLM rotates through 4-5 files indefinitely (no single
@@ -2737,6 +2744,27 @@ serve(async (req) => {
             return { tc, callId, fnName, args };
           });
 
+          // Abort pathological single-turn write floods before executing them.
+          // This catches the exact failure mode where the model outputs many
+          // bulk_write_files calls, then the user sees only loading/spam until
+          // the outer V2 watchdog eventually reports a stall.
+          const writePrepared = prepared.filter((p) => p.fnName === "write_file" || p.fnName === "bulk_write_files");
+          const bulkPrepared = prepared.filter((p) => p.fnName === "bulk_write_files");
+          const fileWriteCountThisBatch = writePrepared.reduce((sum, p) => {
+            if (p.fnName === "write_file") return sum + 1;
+            return sum + (Array.isArray(p.args?.files) ? p.args.files.length : 0);
+          }, 0);
+          if (
+            writePrepared.length > MAX_WRITE_TOOL_CALLS_PER_TURN ||
+            bulkPrepared.length > MAX_BULK_WRITE_CALLS_PER_TURN ||
+            fileWriteCountThisBatch > MAX_FILE_WRITES_PER_TURN
+          ) {
+            const msg = `Stopped: the model attempted ${writePrepared.length} write tool calls (${bulkPrepared.length} bulk_write_files, ${fileWriteCountThisBatch} files) in one turn. This is a runaway bulk-write loop, so no more writes were executed. Please retry with a smaller scope or a stronger model.`;
+            console.warn(`[ai-agent] ${msg}`);
+            send({ type: "error", message: msg });
+            break;
+          }
+
           // UI noise guard: models sometimes call read_file for the same path
           // repeatedly (or several times in one batch). The LLM still gets a
           // valid tool result for every tool_call_id, but the timeline only
@@ -2906,9 +2934,14 @@ serve(async (req) => {
           const wroteAnyFile = writtenThisTurn.length > 0;
           if (wroteAnyFile) {
             consecutiveBulkWriteTurns++;
-            if (consecutiveBulkWriteTurns > MAX_CONSECUTIVE_BULK_WRITES) {
+            const repeatedFileSet = writtenThisTurn.length > 0 &&
+              writtenThisTurn.every((path) => (perFileWriteCount.get(path) ?? 0) >= 2);
+            if (consecutiveBulkWriteTurns > MAX_CONSECUTIVE_BULK_WRITES || repeatedFileSet) {
               const rotated = [...new Set(writtenThisTurn)].slice(0, 5).join(", ");
-              const msg = `Stopped: the model has performed ${consecutiveBulkWriteTurns} consecutive write turns without the project validating cleanly (rotating through: ${rotated}). The output is likely being truncated by the model's token budget. Try a smaller scope or split the request.`;
+              const reason = repeatedFileSet
+                ? "rewrote the same file set again after type-checking"
+                : `performed ${consecutiveBulkWriteTurns} consecutive write turns without the project validating cleanly`;
+              const msg = `Stopped: the model ${reason} (rotating through: ${rotated}). This is a repair loop, likely caused by GPT-4o-mini failing to converge. Try a smaller scope or use a stronger model.`;
               console.warn(`[ai-agent] ${msg}`);
               send({ type: "error", message: msg });
               break;
