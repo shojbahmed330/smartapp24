@@ -57,6 +57,32 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   }
 }
 
+async function readResponseTextWithTimeout(res: Response, ms: number, label: string): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let out = "";
+  let timer: number | undefined;
+  try {
+    while (true) {
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+        }),
+      ]);
+      if (timer !== undefined) clearTimeout(timer);
+      if (chunk.done) break;
+      out += decoder.decode(chunk.value, { stream: true });
+    }
+    out += decoder.decode();
+    return out;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    try { await reader.cancel(); } catch { /* noop */ }
+  }
+}
+
 // ───────────────────────── Plan types ─────────────────────────
 type PlanStep = {
   id: string;
@@ -147,7 +173,7 @@ First 30 files:\n${opts.fileTree.slice(0, 30).join("\n") || "(empty)"}`;
     const txt = await res.text().catch(() => "");
     throw new Error(`planner failed ${res.status}: ${txt.slice(0, 300)}`);
   }
-  const txt = await withTimeout(res.text(), 20_000, "planner body read");
+  const txt = await readResponseTextWithTimeout(res, 20_000, "planner body read");
   let data: any;
   try {
     data = JSON.parse(txt);
