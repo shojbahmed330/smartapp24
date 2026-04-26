@@ -276,6 +276,8 @@ async function runExecutor(opts: {
   let errorMsg: string | undefined;
   let sawTerminal = false;
   let sawProductiveEvent = false;
+  let lastProductiveEventAt = startedAt;
+  let lastIdleNoticeAt = 0;
 
   try {
     while (true) {
@@ -294,11 +296,18 @@ async function runExecutor(opts: {
       if (idleTimer !== undefined) clearTimeout(idleTimer);
       if (chunk.kind === "idle") {
         const elapsed = Date.now() - startedAt;
+        const idleFor = Date.now() - lastProductiveEventAt;
         console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round(elapsed / 1000)}s`);
         if (!sawProductiveEvent && elapsed >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
           throw new Error(`No code-generation events after ${Math.round(elapsed / 1000)}s from ${String(opts.body.model ?? "model")}`);
         }
-        await opts.publish({ type: "thinking", text: sawProductiveEvent ? "Waiting for the next code-generation event…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
+        if (sawProductiveEvent && idleFor >= EXECUTOR_NEXT_EVENT_TIMEOUT_MS) {
+          throw new Error(`No further code-generation events for ${Math.round(idleFor / 1000)}s from ${String(opts.body.model ?? "model")}`);
+        }
+        if (Date.now() - lastIdleNoticeAt >= EXECUTOR_IDLE_NOTICE_MS) {
+          lastIdleNoticeAt = Date.now();
+          await opts.publish({ type: "thinking", text: sawProductiveEvent ? "Still waiting for the model to continue…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
+        }
         continue;
       }
       const { value, done } = chunk.result;
@@ -332,7 +341,10 @@ async function runExecutor(opts: {
         if (!payload) continue;
         let evt: any;
         try { evt = JSON.parse(payload); } catch { continue; }
-        if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) sawProductiveEvent = true;
+        if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) {
+          sawProductiveEvent = true;
+          lastProductiveEventAt = Date.now();
+        }
 
         // Forward every executor event to the run log
         await opts.publish(evt);
