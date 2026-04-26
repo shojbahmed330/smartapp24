@@ -43,11 +43,12 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-const MAX_RETRIES = 1;
-const PLANNER_FETCH_TIMEOUT_MS = 90_000;
-const PLANNER_BODY_TIMEOUT_MS = 20_000;
-const EXECUTOR_TOTAL_TIMEOUT_MS = 9 * 60_000;
-const EXECUTOR_IDLE_HEARTBEAT_MS = 30_000;
+const MAX_RETRIES = 0;
+// Supabase Edge Functions can be killed around the 150s wall-clock mark on
+// free projects. Keep V2's nested executor comfortably below that so it can
+// publish a terminal error instead of leaving agent_runs stuck as "running".
+const EXECUTOR_TOTAL_TIMEOUT_MS = 125_000;
+const EXECUTOR_IDLE_HEARTBEAT_MS = 15_000;
 
 async function readResponseTextWithTimeout(res: Response, ms: number, label: string): Promise<string> {
   const reader = res.body?.getReader();
