@@ -46,6 +46,8 @@ const DEFAULT_MODEL = "moonshotai/kimi-k2.6";
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
 const MAX_LOOP_ITERATIONS = 40;
+const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
+const LLM_STREAM_BODY_TIMEOUT_MS = 110_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
 // stop injecting fix prompts and let the agent finish (avoids runaway loops
