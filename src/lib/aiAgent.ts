@@ -66,8 +66,6 @@ export async function runAgent(
   onEvent: (e: AgentEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const fnName = input.useV2 ? "ai-agent-v2" : "ai-agent";
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fnName}`;
   const { data: sess } = await supabase.auth.getSession();
   const token = sess.session?.access_token;
 
@@ -75,6 +73,13 @@ export async function runAgent(
     onEvent({ type: "error", message: "Sign in required to use the agent." });
     return;
   }
+
+  // ───────── V2 path: background job + Realtime subscription ─────────
+  if (input.useV2) {
+    return runAgentV2(input, token, onEvent, signal);
+  }
+
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent`;
 
   let resp: Response;
   try {
@@ -100,13 +105,6 @@ export async function runAgent(
       message: `Connection failed: ${err?.message || "network error"}`,
     });
     return;
-  }
-
-  // V2 fallback: if v2 endpoint rejects (flag disabled / 403), transparently
-  // re-run via v1 so the user never sees a hard failure.
-  if (input.useV2 && resp.status === 403) {
-    console.warn("[aiAgent] v2 disabled for user, falling back to v1");
-    return runAgent({ ...input, useV2: false }, onEvent, signal);
   }
 
   if (!resp.ok || !resp.body) {
