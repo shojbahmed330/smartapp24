@@ -339,6 +339,65 @@ export function useBuilderAgent(deps: Deps) {
               ...prev,
               { kind: "thinking", id: `err-${prev.length}`, text: `❌ ${event.message}` },
             ]);
+          } else if (event.type === "v2_run") {
+            // Initial run id — no UI yet, but log for debugging.
+            console.log("[v2] run started", event.run_id);
+          } else if (event.type === "v2_phase") {
+            // Replace any previous phase pill with the latest one (single
+            // pill at the top of the timeline tracking current phase).
+            setAgentSteps((prev) => {
+              const filtered = prev.filter((s) => s.kind !== "v2_phase");
+              return [
+                ...filtered,
+                {
+                  kind: "v2_phase",
+                  id: `v2-phase-${event.phase}-${Date.now()}`,
+                  phase: event.phase as any,
+                  active: true,
+                },
+              ];
+            });
+          } else if (event.type === "v2_plan") {
+            // Insert/replace the plan card.
+            setAgentSteps((prev) => {
+              const filtered = prev.filter((s) => s.kind !== "v2_plan");
+              return [
+                ...filtered,
+                {
+                  kind: "v2_plan",
+                  id: `v2-plan-${event.run_id}`,
+                  plan: event.plan,
+                  currentStepIndex: 0,
+                  active: true,
+                },
+              ];
+            });
+          } else if (event.type === "v2_summary") {
+            setAgentSteps((prev) => [
+              ...prev,
+              {
+                kind: "v2_summary",
+                id: `v2-summary-${prev.length}`,
+                text: event.text,
+              },
+            ]);
+          } else if (event.type === "v2_complete") {
+            // Mark phase pill + plan as inactive so spinners stop.
+            setAgentSteps((prev) =>
+              prev.map((s) => {
+                if (s.kind === "v2_phase") {
+                  return { ...s, phase: "complete", active: false };
+                }
+                if (s.kind === "v2_plan") {
+                  return {
+                    ...s,
+                    currentStepIndex: s.plan.steps.length,
+                    active: false,
+                  };
+                }
+                return s;
+              }),
+            );
           }
         },
         controller.signal,
