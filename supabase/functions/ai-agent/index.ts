@@ -2273,6 +2273,13 @@ serve(async (req) => {
       // where 5 consecutive bulk_write_files all targeted the same file).
       const perFileWriteCount = new Map<string, number>();
       const MAX_WRITES_PER_FILE = 3;
+      // Batch-level guard: GPT-4o-mini can sometimes emit a dozen
+      // bulk_write_files calls in ONE assistant turn. Executing all of them
+      // floods the UI with "bulk_write_files" rows and can burn the whole
+      // Edge Function window before our post-write guards run.
+      const MAX_WRITE_TOOL_CALLS_PER_TURN = 3;
+      const MAX_BULK_WRITE_CALLS_PER_TURN = 2;
+      const MAX_FILE_WRITES_PER_TURN = 24;
       // Global guard: how many bulk_write turns have happened in a row without
       // the validator going green. Prevents the "endless bulk_write_files"
       // loop where the LLM rotates through 4-5 files indefinitely (no single
