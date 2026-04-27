@@ -510,48 +510,64 @@ async function runJob(opts: {
     await publish({ type: "v2_plan", run_id: runId, plan });
     await publish({ type: "v2_phase", phase: "executing" });
 
-    const planPreamble = buildPlanPreamble(plan);
-    const augmentedMessage = planPreamble
-      ? `${planPreamble}\n\n---\n\n## User Message\n${userMessage}`
-      : userMessage;
+    const stepsToRun = plan.steps.length > 0
+      ? plan.steps
+      : [{ id: "s1", title: "Complete the user request", description: userMessage, agent: "general", parallelizable: false, depends_on: [] } as PlanStep];
+    let finalError: string | null = null;
 
-    let attempt = 0;
-    let lastErr = "";
+    for (let stepIndex = 0; stepIndex < stepsToRun.length; stepIndex++) {
+      await publish({ type: "v2_step", step_index: stepIndex, step_id: stepsToRun[stepIndex].id });
+      let attempt = 0;
+      let lastErr = "";
+      let stepSucceeded = false;
 
-    while (attempt <= MAX_RETRIES) {
-      const messageForExecutor =
-        attempt === 0
-          ? augmentedMessage
-          : `${augmentedMessage}\n\n---\n\n## Previous executor attempt #${attempt} stalled\nError: ${lastErr}\n\nContinue the same task. Start by writing files IMMEDIATELY — do not narrate or plan first.`;
+      while (attempt <= MAX_RETRIES) {
+        const userModel: string | undefined =
+          typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
+        const executorModel = userModel ?? (attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL);
+        await publish({ type: "thinking", text: `Starting step ${stepIndex + 1}/${stepsToRun.length} with ${executorModel} (attempt ${attempt + 1})…` });
 
-      const userModel: string | undefined =
-        typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
-      const executorModel = userModel ?? (attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL);
-      await publish({ type: "thinking", text: `Starting code generation with ${executorModel} (attempt ${attempt + 1})…` });
+        const { sawError, errorMsg } = await runExecutor({
+          admin,
+          runId,
+          authToken: opts.authToken,
+          body: {
+            ...body,
+            message: buildStepExecutionMessage({
+              plan: { ...plan, steps: stepsToRun },
+              step: stepsToRun[stepIndex],
+              stepIndex,
+              originalUserMessage: userMessage,
+              attempt,
+              lastErr,
+            }),
+            model: executorModel,
+          },
+          publish,
+          suppressTerminalErrors: attempt < MAX_RETRIES,
+          summarizeDoneAsV2: stepIndex < stepsToRun.length - 1,
+        });
 
-      const { sawError, errorMsg } = await runExecutor({
-        admin,
-        runId,
-        authToken: opts.authToken,
-        body: { ...body, message: messageForExecutor, model: executorModel },
-        publish,
-        suppressTerminalErrors: attempt < MAX_RETRIES,
-      });
+        if (sawError && attempt < MAX_RETRIES) {
+          attempt++;
+          lastErr = errorMsg ?? "unknown";
+          await publish({ type: "v2_phase", phase: "retrying" });
+          continue;
+        }
 
-      if (sawError && attempt < MAX_RETRIES) {
-        attempt++;
-        lastErr = errorMsg ?? "unknown";
-        await publish({ type: "v2_phase", phase: "retrying" });
-        continue;
+        if (sawError) finalError = errorMsg ?? "executor error";
+        stepSucceeded = !sawError;
+        break;
       }
 
-      await updateRun(admin, runId, {
-        status: sawError ? "error" : "done",
-        error_message: sawError ? (errorMsg ?? null) : null,
-        finished_at: new Date().toISOString(),
-      });
-      break;
+      if (!stepSucceeded) break;
     }
+
+    await updateRun(admin, runId, {
+      status: finalError ? "error" : "done",
+      error_message: finalError,
+      finished_at: new Date().toISOString(),
+    });
 
     await publish({ type: "v2_complete", run_id: runId });
   } catch (err: any) {
