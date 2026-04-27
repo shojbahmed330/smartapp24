@@ -480,7 +480,9 @@ async function runJob(opts: {
           ? augmentedMessage
           : `${augmentedMessage}\n\n---\n\n## Previous executor attempt #${attempt} stalled\nError: ${lastErr}\n\nContinue the same task. Start by writing files IMMEDIATELY — do not narrate or plan first.`;
 
-      const executorModel = attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL;
+      const userModel: string | undefined =
+        typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
+      const executorModel = userModel ?? (attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL);
       await publish({ type: "thinking", text: `Starting code generation with ${executorModel} (attempt ${attempt + 1})…` });
 
       const { sawError, errorMsg } = await runExecutor({
