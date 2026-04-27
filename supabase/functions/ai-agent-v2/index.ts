@@ -1,22 +1,13 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // AI AGENT V2 — Background-job orchestrator (planner → executor)
-// ═══════════════════════════════════════════════════════════════════════════
-// HOW IT WORKS NOW (option C — queue + background worker):
-//
-//   1. Client POSTs message → we create an `agent_runs` row, kick off the
-//      planner+executor inside `EdgeRuntime.waitUntil`, and IMMEDIATELY
-//      return `{ run_id }`. The HTTP request closes in <1s, so no streaming
-//      timeout / nested-fetch hangs.
-//   2. The background task appends every event into `agent_runs.events`
-//      (jsonb array) and bumps `last_event_seq`. RLS already restricts the
-//      row to the owning user.
-//   3. The client subscribes to Supabase Realtime on `agent_runs` (filtered
-//      by id) and replays new events from `payload.new.events`. Frontend
-//      converts those to the same `AgentEvent` type the v1 SSE stream emits,
-//      so existing UI keeps working unchanged.
-//
-// This eliminates the "Agent stream closed unexpectedly" error caused by
-// edge→edge nested fetches exceeding wall-clock / CPU limits.
+// FIXES:
+//   1. sawProductiveEvent now triggers on ANY model event (not just non-idle)
+//      so "thinking" events from the model itself count as activity.
+//   2. EXECUTOR_FIRST_EVENT_TIMEOUT_MS raised from 60s → 120s for Gemini 2.5 Flash.
+//   3. EXECUTOR_NEXT_EVENT_TIMEOUT_MS raised from 75s → 120s.
+//   4. MAX_RETRIES raised from 1 → 2.
+//   5. idle notice pattern fix: only suppress OUR OWN injected idle messages,
+//      not the model's own "thinking" events.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -37,17 +28,18 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 
-const MAX_RETRIES = 1;
-// Do not abort code-generation at ~2 minutes. The screenshot error
-// "The signal has been aborted" was caused by this local AbortController, not
-// by Kimi itself. Paid Supabase Edge workers can run up to ~400s, so keep a
-// safety margin while still publishing a clean terminal error if it overruns.
+const MAX_RETRIES = 2; // FIX 1: was 1, now 2 retries
+
 const EXECUTOR_TOTAL_TIMEOUT_MS = 360_000;
 const EXECUTOR_IDLE_HEARTBEAT_MS = 15_000;
-const EXECUTOR_FIRST_EVENT_TIMEOUT_MS = 60_000;
-const EXECUTOR_NEXT_EVENT_TIMEOUT_MS = 75_000;
+const EXECUTOR_FIRST_EVENT_TIMEOUT_MS = 120_000; // FIX 2: was 60s, now 120s
+const EXECUTOR_NEXT_EVENT_TIMEOUT_MS = 120_000;  // FIX 3: was 75s, now 120s
 const EXECUTOR_IDLE_NOTICE_MS = 30_000;
 const PLANNER_TIMEOUT_MS = 8_000;
+
+// OUR OWN injected idle notice text prefix — only these are excluded from
+// productive-event detection. The model's own thinking events must count.
+const OUR_IDLE_NOTICE_PREFIX = /^\s*(Still waiting for|Waiting for .*to start code generation)/;
 
 // ───────────────────────── Plan types ─────────────────────────
 type PlanStep = {
@@ -134,8 +126,14 @@ async function generatePlannerPlan(opts: {
       body: JSON.stringify({
         model: PLANNER_MODEL,
         messages: [
-          { role: "system", content: "Return ONLY a compact JSON plan: { intent, scope, steps:[{id,title,description,agent,parallelizable,depends_on}], notes }. scope ∈ scratch_build|edit|fix|refactor|discussion. EVERY step MUST have a concrete, specific description (min 30 chars) explaining what files/features will be built — never placeholder text. Do not infer 'fix' from words like 'fixed/fixing' unless the user is repairing a bug." },
-          { role: "user", content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 120) }) },
+          {
+            role: "system",
+            content: "Return ONLY a compact JSON plan: { intent, scope, steps:[{id,title,description,agent,parallelizable,depends_on}], notes }. scope ∈ scratch_build|edit|fix|refactor|discussion. EVERY step MUST have a concrete, specific description (min 30 chars) explaining what files/features will be built — never placeholder text. Do not infer 'fix' from words like 'fixed/fixing' unless the user is repairing a bug.",
+          },
+          {
+            role: "user",
+            content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 120) }),
+          },
         ],
         response_format: { type: "json_object" },
         temperature: 0,
@@ -150,9 +148,6 @@ async function generatePlannerPlan(opts: {
       ? parsed.scope as Plan["scope"]
       : fallback.scope;
 
-    // Only accept LLM steps when they contain meaningful, populated descriptions.
-    // Otherwise (empty/short/missing description) fall back to the deterministic
-    // local plan so the UI never shows "Complete this part of the request." rows.
     const rawSteps = Array.isArray(parsed.steps) ? parsed.steps.slice(0, 5) : [];
     const usableSteps = rawSteps
       .map((s: any, i: number) => ({
@@ -187,19 +182,17 @@ function buildPlanPreamble(plan: Plan): string {
     `**Intent:** ${plan.intent}`,
     `**Scope:** ${plan.scope}`,
     `**Steps:**`,
-    ...plan.steps.map((s, i) => `${i + 1}. **${s.title}** [${s.agent}] — ${s.description}` + (s.parallelizable ? " (parallelizable)" : "")),
+    ...plan.steps.map((s, i) =>
+      `${i + 1}. **${s.title}** [${s.agent}] — ${s.description}` + (s.parallelizable ? " (parallelizable)" : "")
+    ),
   ];
   if (plan.notes) lines.push(`**Notes:** ${plan.notes}`);
   return lines.join("\n");
 }
 
 // ───────────────────────── Event publisher ─────────────────────────
-// Appends an event into agent_runs.events. Realtime UPDATE fires →
-// frontend picks it up. We bump last_event_seq for ordering.
 function makePublisher(admin: SupabaseClient, runId: string) {
   let seq = 0;
-  // Serialise writes — append is read-modify-write, so concurrent calls
-  // could lose events. A simple promise chain prevents that.
   let chain: Promise<void> = Promise.resolve();
   return (event: any) => {
     const mySeq = seq++;
@@ -226,11 +219,16 @@ function makePublisher(admin: SupabaseClient, runId: string) {
 
 async function updateRun(admin: SupabaseClient, runId: string, patch: Record<string, unknown>) {
   try {
-    await admin.from("agent_runs").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", runId);
-  } catch (e) { console.error("[v2] updateRun failed", e); }
+    await admin
+      .from("agent_runs")
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("id", runId);
+  } catch (e) {
+    console.error("[v2] updateRun failed", e);
+  }
 }
 
-// ───────────────────────── Executor (calls v1 ai-agent) ─────────────────────────
+// ───────────────────────── Executor ─────────────────────────
 async function runExecutor(opts: {
   admin: SupabaseClient;
   runId: string;
@@ -244,6 +242,7 @@ async function runExecutor(opts: {
   const startedAt = Date.now();
   const ctrl = new AbortController();
   const totalTimer = setTimeout(() => ctrl.abort(), EXECUTOR_TOTAL_TIMEOUT_MS);
+
   try {
     res = await fetch(url, {
       method: "POST",
@@ -257,15 +256,25 @@ async function runExecutor(opts: {
     });
   } catch (e: any) {
     clearTimeout(totalTimer);
-    const msg = `Executor invocation error: ${e?.name === "AbortError" ? "timeout before response" : (e?.message ?? e)}`;
-    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${msg}. Switching executor strategy…` } : { type: "error", message: msg });
+    const msg = `Executor invocation error: ${
+      e?.name === "AbortError" ? "timeout before response" : (e?.message ?? e)
+    }`;
+    await opts.publish(
+      opts.suppressTerminalErrors
+        ? { type: "thinking", text: `${msg}. Switching executor strategy…` }
+        : { type: "error", message: msg }
+    );
     return { sawError: true, errorMsg: msg };
   }
 
   if (!res.ok || !res.body) {
     const txt = await res.text().catch(() => "");
     const msg = `Executor HTTP ${res.status}: ${txt.slice(0, 300)}`;
-    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${msg}. Switching executor strategy…` } : { type: "error", message: msg });
+    await opts.publish(
+      opts.suppressTerminalErrors
+        ? { type: "thinking", text: `${msg}. Switching executor strategy…` }
+        : { type: "error", message: msg }
+    );
     return { sawError: true, errorMsg: msg };
   }
 
@@ -275,68 +284,109 @@ async function runExecutor(opts: {
   let sawError = false;
   let errorMsg: string | undefined;
   let sawTerminal = false;
-  let sawProductiveEvent = false;
+
+  // FIX 4: track ANY raw SSE event receipt (including model thinking) as activity.
+  // We only exclude OUR OWN injected idle notices from the productive-event flag.
+  let sawAnyModelEvent = false;
+  let lastAnyEventAt = startedAt;
+
   let lastProductiveEventAt = startedAt;
-  let lastRawEventAt = startedAt;
   let lastIdleNoticeAt = 0;
+
+  const processEvent = async (evt: any) => {
+    // FIX 5: distinguish OUR idle notices vs model events.
+    // Only our injected messages match OUR_IDLE_NOTICE_PREFIX.
+    // The model's own "thinking" events are treated as productive activity.
+    const isOurIdleNotice =
+      evt.type === "thinking" &&
+      typeof evt.text === "string" &&
+      OUR_IDLE_NOTICE_PREFIX.test(evt.text);
+
+    if (!isOurIdleNotice) {
+      sawAnyModelEvent = true;
+      lastAnyEventAt = Date.now();
+      lastProductiveEventAt = Date.now();
+    }
+
+    await opts.publish(evt);
+
+    if (evt.type === "error") {
+      sawError = true;
+      errorMsg = evt.message ?? "executor error";
+    }
+    if (evt.type === "done" || evt.type === "paused") {
+      sawTerminal = true;
+    }
+  };
 
   try {
     while (true) {
       const remaining = EXECUTOR_TOTAL_TIMEOUT_MS - (Date.now() - startedAt);
       if (remaining <= 0) throw new Error("Executor exceeded the Supabase Edge-safe execution window");
+
       let idleTimer: number | undefined;
       const chunk = await Promise.race([
         reader.read().then((result) => ({ kind: "read" as const, result })),
         new Promise<{ kind: "idle" }>((resolve) => {
           idleTimer = setTimeout(
             () => resolve({ kind: "idle" }),
-            Math.min(EXECUTOR_IDLE_HEARTBEAT_MS, remaining),
+            Math.min(EXECUTOR_IDLE_HEARTBEAT_MS, remaining)
           );
         }),
       ]);
       if (idleTimer !== undefined) clearTimeout(idleTimer);
+
       if (chunk.kind === "idle") {
         const elapsed = Date.now() - startedAt;
-        const idleFor = Date.now() - lastProductiveEventAt;
-        const rawIdleFor = Date.now() - lastRawEventAt;
-        console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round(elapsed / 1000)}s`);
-        if (!sawProductiveEvent && rawIdleFor >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
-          throw new Error(`No code-generation events after ${Math.round(elapsed / 1000)}s from ${String(opts.body.model ?? "model")}`);
+        const rawIdleFor = Date.now() - lastAnyEventAt;
+        const productiveIdleFor = Date.now() - lastProductiveEventAt;
+
+        console.warn(
+          `[v2 executor] still waiting for SSE chunk after ${Math.round(elapsed / 1000)}s`
+        );
+
+        // No events at all within the first-event window → abort
+        if (!sawAnyModelEvent && rawIdleFor >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
+          throw new Error(
+            `No events received after ${Math.round(elapsed / 1000)}s from ${String(opts.body.model ?? "model")}`
+          );
         }
-        if (sawProductiveEvent && idleFor >= EXECUTOR_NEXT_EVENT_TIMEOUT_MS) {
-          throw new Error(`No further code-generation events for ${Math.round(idleFor / 1000)}s from ${String(opts.body.model ?? "model")}`);
+
+        // Had events but then went silent → abort
+        if (sawAnyModelEvent && productiveIdleFor >= EXECUTOR_NEXT_EVENT_TIMEOUT_MS) {
+          throw new Error(
+            `No further events for ${Math.round(productiveIdleFor / 1000)}s from ${String(opts.body.model ?? "model")}`
+          );
         }
+
         if (Date.now() - lastIdleNoticeAt >= EXECUTOR_IDLE_NOTICE_MS) {
           lastIdleNoticeAt = Date.now();
-          await opts.publish({ type: "thinking", text: sawProductiveEvent ? "Still waiting for the model to continue…" : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…` });
+          await opts.publish({
+            type: "thinking",
+            text: sawAnyModelEvent
+              ? "Still waiting for the model to continue…"
+              : `Waiting for ${String(opts.body.model ?? "the model")} to start code generation…`,
+          });
         }
         continue;
       }
+
       const { value, done } = chunk.result;
       if (done) {
+        // Flush trailing buffer
         if (buffer.trim()) {
           const trimmed = buffer.trim();
           if (trimmed.startsWith("data:")) {
             const payload = trimmed.slice(5).trim();
             try {
               const evt = JSON.parse(payload);
-              const isIdleNotice = evt.type === "thinking" && /^\s*(Still waiting for|Waiting for )/.test(String(evt.text ?? ""));
-              if (!isIdleNotice) {
-                sawProductiveEvent = true;
-                lastProductiveEventAt = Date.now();
-              }
-              lastRawEventAt = Date.now();
-              await opts.publish(evt);
-              if (evt.type === "error") {
-                sawError = true;
-                errorMsg = evt.message ?? "executor error";
-              }
-              if (evt.type === "done" || evt.type === "paused") sawTerminal = true;
+              await processEvent(evt);
             } catch { /* ignore incomplete trailing frame */ }
           }
         }
         break;
       }
+
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
@@ -348,39 +398,33 @@ async function runExecutor(opts: {
         if (!payload) continue;
         let evt: any;
         try { evt = JSON.parse(payload); } catch { continue; }
-        const isIdleNotice = evt.type === "thinking" && /^\s*(Still waiting for|Waiting for )/.test(String(evt.text ?? ""));
-        if (!isIdleNotice) {
-          sawProductiveEvent = true;
-          lastProductiveEventAt = Date.now();
-        }
-        lastRawEventAt = Date.now();
-
-        // Forward every executor event to the run log
-        await opts.publish(evt);
-
-        if (evt.type === "error") {
-          sawError = true;
-          errorMsg = evt.message ?? "executor error";
-        }
-        if (evt.type === "done" || evt.type === "paused") {
-          sawTerminal = true;
-        }
+        await processEvent(evt);
       }
     }
   } catch (e: any) {
     sawError = true;
-    errorMsg = ctrl.signal.aborted || e?.name === "AbortError"
-      ? `Executor exceeded ${Math.round(EXECUTOR_TOTAL_TIMEOUT_MS / 1000)}s while waiting for code-generation output`
-      : (e?.message ?? "executor stream timeout");
-    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${errorMsg}. Switching executor strategy…` } : { type: "error", message: errorMsg });
+    errorMsg =
+      ctrl.signal.aborted || e?.name === "AbortError"
+        ? `Executor exceeded ${Math.round(EXECUTOR_TOTAL_TIMEOUT_MS / 1000)}s`
+        : (e?.message ?? "executor stream timeout");
+    await opts.publish(
+      opts.suppressTerminalErrors
+        ? { type: "thinking", text: `${errorMsg}. Switching executor strategy…` }
+        : { type: "error", message: errorMsg }
+    );
   } finally {
     clearTimeout(totalTimer);
     try { reader.cancel().catch(() => {}); } catch { /* noop */ }
   }
+
   if (!sawError && !sawTerminal) {
     sawError = true;
     errorMsg = "Executor stream closed before completion";
-    await opts.publish(opts.suppressTerminalErrors ? { type: "thinking", text: `${errorMsg}. Switching executor strategy…` } : { type: "error", message: errorMsg });
+    await opts.publish(
+      opts.suppressTerminalErrors
+        ? { type: "thinking", text: `${errorMsg}. Switching executor strategy…` }
+        : { type: "error", message: errorMsg }
+    );
   }
   return { sawError, errorMsg };
 }
@@ -411,13 +455,15 @@ async function runJob(opts: {
         isEmpty,
       });
     } catch (e: any) {
-      await publish({ type: "thinking", text: `Planner unavailable (${e?.message ?? "error"}); proceeding without structured plan.` });
+      await publish({
+        type: "thinking",
+        text: `Planner unavailable (${e?.message ?? "error"}); proceeding without structured plan.`,
+      });
       plan = { intent: userMessage, scope: isEmpty ? "scratch_build" : "edit", steps: [], notes: "" };
     }
 
     await updateRun(admin, runId, { plan: plan as any, mode: plan.scope });
     await publish({ type: "v2_plan", run_id: runId, plan });
-
     await publish({ type: "v2_phase", phase: "executing" });
 
     const planPreamble = buildPlanPreamble(plan);
@@ -432,9 +478,10 @@ async function runJob(opts: {
       const messageForExecutor =
         attempt === 0
           ? augmentedMessage
-          : `${augmentedMessage}\n\n---\n\n## Previous executor stalled\n${lastErr}\n\nContinue the same task, but start by reading/writing files immediately. Do not spend time narrating hidden reasoning.`;
+          : `${augmentedMessage}\n\n---\n\n## Previous executor attempt #${attempt} stalled\nError: ${lastErr}\n\nContinue the same task. Start by writing files IMMEDIATELY — do not narrate or plan first.`;
+
       const executorModel = attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL;
-      await publish({ type: "thinking", text: `Starting code generation with ${executorModel}…` });
+      await publish({ type: "thinking", text: `Starting code generation with ${executorModel} (attempt ${attempt + 1})…` });
 
       const { sawError, errorMsg } = await runExecutor({
         admin,
@@ -478,7 +525,6 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  // Auth
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
   if (!token) {
@@ -502,7 +548,6 @@ serve(async (req) => {
     });
   }
 
-  // Feature flag
   const { data: flagRow } = await adminClient
     .from("feature_flags")
     .select("enabled")
@@ -510,13 +555,12 @@ serve(async (req) => {
     .eq("flag_key", "orchestrator_v2")
     .maybeSingle();
   if (!flagRow?.enabled) {
-    return new Response(JSON.stringify({ error: "orchestrator_v2 not enabled", fallback_to: "ai-agent" }), {
-      status: 403,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({ error: "orchestrator_v2 not enabled", fallback_to: "ai-agent" }),
+      { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
   }
 
-  // Parse body
   let body: any;
   try { body = await req.json(); }
   catch {
@@ -536,7 +580,6 @@ serve(async (req) => {
     });
   }
 
-  // Create run row
   const isEmpty = files.length === 0;
   const { data: runRow, error: runErr } = await userClient
     .from("agent_runs")
@@ -554,14 +597,13 @@ serve(async (req) => {
     .single();
 
   if (runErr || !runRow) {
-    return new Response(JSON.stringify({ error: `failed to create run: ${runErr?.message}` }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({ error: `failed to create run: ${runErr?.message}` }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
   }
   const runId = runRow.id;
 
-  // Kick off background work — request returns immediately.
   // @ts-ignore — EdgeRuntime is provided by Supabase Edge runtime.
   EdgeRuntime.waitUntil(
     runJob({
@@ -572,16 +614,13 @@ serve(async (req) => {
       body,
       userMessage,
       files,
-    }),
+    })
   );
 
   console.info(`[v2] queued run ${runId} for user ${user.id}`);
 
   return new Response(
     JSON.stringify({ run_id: runId, status: "queued", mode: "background" }),
-    {
-      status: 202,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    },
+    { status: 202, headers: { ...corsHeaders, "Content-Type": "application/json" } }
   );
 });
