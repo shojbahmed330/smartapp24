@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
 import { BuildAPKDialog } from "@/components/builder/BuildAPKDialog";
+import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
 import { toast } from "sonner";
 import type { Project } from "@/lib/store";
 
@@ -172,6 +173,7 @@ export const BuilderHeader = ({
           <Rocket size={13} />
           <span className="hidden md:inline text-xs ml-1.5">Publish</span>
         </Button>
+        <ModelSettingsMenu />
         <UserMenu variant="compact" />
         <BuildAPKDialog
           open={buildDialogOpen}
