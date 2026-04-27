@@ -506,6 +506,32 @@ async function runJob(opts: {
       plan = { intent: userMessage, scope: isEmpty ? "scratch_build" : "edit", steps: [], notes: "" };
     }
 
+    // ──────────────────────────────────────────────────────────────────
+    // SCRATCH BUILD BYPASS (Solution #1)
+    // Scratch builds need v1's full PROMPT_SCRATCH_BUILD (design decisions,
+    // write_memory('design/guidelines'), bulk_write_files, anti-toy rules,
+    // 10-point quality bar). Step-by-step orchestration drowns these out
+    // and produces toy/edit-mode output. So for scratch builds we collapse
+    // the plan into ONE big step that forwards the original user message
+    // verbatim — v1 will then enter scratch_build mode properly.
+    // ──────────────────────────────────────────────────────────────────
+    const isScratchBuild = isEmpty || plan.scope === "scratch_build";
+    if (isScratchBuild) {
+      plan = {
+        intent: plan.intent || userMessage,
+        scope: "scratch_build",
+        steps: [{
+          id: "scratch_build_full",
+          title: "Build the full app (scratch build — single executor pass)",
+          description: "Generate ALL files, screens, components, design system, and seed data for the requested app in one pass. Follow the full scratch-build quality bar (design/guidelines memory, bulk_write_files, real images, motion, navigation, anti-toy rules).",
+          agent: "frontend",
+          parallelizable: false,
+          depends_on: [],
+        }],
+        notes: plan.notes,
+      };
+    }
+
     await updateRun(admin, runId, { plan: plan as any, mode: plan.scope });
     await publish({ type: "v2_plan", run_id: runId, plan });
     await publish({ type: "v2_phase", phase: "executing" });
