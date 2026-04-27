@@ -50,6 +50,7 @@ const MAX_LOOP_ITERATIONS = 40;
 const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
 const LLM_STREAM_BODY_TIMEOUT_MS = 330_000;
 const LLM_FIRST_EVENT_TIMEOUT_MS = 60_000;
+const LLM_NEXT_EVENT_TIMEOUT_MS = 75_000;
 const LLM_IDLE_NOTICE_MS = 30_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
@@ -2043,6 +2044,7 @@ async function consumeLLMStream(
   let content = "";
   const startedAt = Date.now();
   let sawModelEvent = false;
+  let lastModelEventAt = startedAt;
   let lastIdleNoticeAt = 0;
   // tool_calls arrive as deltas keyed by `index`. We assemble each one then
   // sort by index at the end so the outgoing array matches OpenAI's order.
@@ -2067,6 +2069,9 @@ async function consumeLLMStream(
       const elapsed = Date.now() - startedAt;
       if (!sawModelEvent && elapsed >= (opts?.firstEventTimeoutMs ?? LLM_FIRST_EVENT_TIMEOUT_MS)) {
         throw new Error(`No model stream events after ${Math.round(elapsed / 1000)}s`);
+      }
+      if (sawModelEvent && Date.now() - lastModelEventAt >= LLM_NEXT_EVENT_TIMEOUT_MS) {
+        throw new Error(`No further model stream events for ${Math.round((Date.now() - lastModelEventAt) / 1000)}s`);
       }
       if (elapsed - lastIdleNoticeAt >= (opts?.idleNoticeMs ?? LLM_IDLE_NOTICE_MS)) {
         lastIdleNoticeAt = elapsed;
@@ -2104,6 +2109,7 @@ async function consumeLLMStream(
       const delta = json.choices?.[0]?.delta;
       if (!delta) continue;
       sawModelEvent = true;
+      lastModelEventAt = Date.now();
 
       if (typeof delta.content === "string" && delta.content.length > 0) {
         content += delta.content;
