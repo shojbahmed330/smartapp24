@@ -277,6 +277,7 @@ async function runExecutor(opts: {
   let sawTerminal = false;
   let sawProductiveEvent = false;
   let lastProductiveEventAt = startedAt;
+  let lastRawEventAt = startedAt;
   let lastIdleNoticeAt = 0;
 
   try {
@@ -297,8 +298,9 @@ async function runExecutor(opts: {
       if (chunk.kind === "idle") {
         const elapsed = Date.now() - startedAt;
         const idleFor = Date.now() - lastProductiveEventAt;
+        const rawIdleFor = Date.now() - lastRawEventAt;
         console.warn(`[v2 executor] still waiting for first/next SSE chunk after ${Math.round(elapsed / 1000)}s`);
-        if (!sawProductiveEvent && elapsed >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
+        if (!sawProductiveEvent && rawIdleFor >= EXECUTOR_FIRST_EVENT_TIMEOUT_MS) {
           throw new Error(`No code-generation events after ${Math.round(elapsed / 1000)}s from ${String(opts.body.model ?? "model")}`);
         }
         if (sawProductiveEvent && idleFor >= EXECUTOR_NEXT_EVENT_TIMEOUT_MS) {
@@ -318,10 +320,12 @@ async function runExecutor(opts: {
             const payload = trimmed.slice(5).trim();
             try {
               const evt = JSON.parse(payload);
-              if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) {
+              const isIdleNotice = evt.type === "thinking" && /^\s*(Still waiting for|Waiting for )/.test(String(evt.text ?? ""));
+              if (!isIdleNotice) {
                 sawProductiveEvent = true;
                 lastProductiveEventAt = Date.now();
               }
+              lastRawEventAt = Date.now();
               await opts.publish(evt);
               if (evt.type === "error") {
                 sawError = true;
@@ -344,10 +348,12 @@ async function runExecutor(opts: {
         if (!payload) continue;
         let evt: any;
         try { evt = JSON.parse(payload); } catch { continue; }
-        if (evt.type !== "thinking" || !String(evt.text ?? "").startsWith("Waiting for ")) {
+        const isIdleNotice = evt.type === "thinking" && /^\s*(Still waiting for|Waiting for )/.test(String(evt.text ?? ""));
+        if (!isIdleNotice) {
           sawProductiveEvent = true;
           lastProductiveEventAt = Date.now();
         }
+        lastRawEventAt = Date.now();
 
         // Forward every executor event to the run log
         await opts.publish(evt);
