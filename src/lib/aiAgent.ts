@@ -355,7 +355,7 @@ async function runAgentV2(
   while (!sawTerminal && !aborted) {
     await new Promise((r) => setTimeout(r, pollIntervalMs));
     if (sawTerminal || aborted) break;
-    if (Date.now() - startedAt > maxWaitMs || Date.now() - lastMeaningfulProgressAt > 90 * 1000) {
+    if (Date.now() - startedAt > maxWaitMs || Date.now() - lastMeaningfulProgressAt > 150 * 1000) {
       onEvent({ type: "error", message: "Code generation stalled after several minutes without a new event." });
       break;
     }
