@@ -49,8 +49,10 @@ const GROK_FALLBACK_MODEL = "google/gemini-2.5-flash";
 const MAX_LOOP_ITERATIONS = 40;
 const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
 const LLM_STREAM_BODY_TIMEOUT_MS = 330_000;
-const LLM_FIRST_EVENT_TIMEOUT_MS = 60_000;
-const LLM_NEXT_EVENT_TIMEOUT_MS = 75_000;
+// Raised for Gemini 2.5 Flash — its thinking phase often exceeds 60–75s on
+// large prompts, causing false-positive aborts. 120s gives a safer margin.
+const LLM_FIRST_EVENT_TIMEOUT_MS = 120_000;
+const LLM_NEXT_EVENT_TIMEOUT_MS = 120_000;
 const LLM_IDLE_NOTICE_MS = 30_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
