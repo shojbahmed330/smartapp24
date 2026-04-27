@@ -191,6 +191,37 @@ function buildPlanPreamble(plan: Plan): string {
   return lines.join("\n");
 }
 
+function buildStepExecutionMessage(opts: {
+  plan: Plan;
+  step: PlanStep;
+  stepIndex: number;
+  originalUserMessage: string;
+  attempt: number;
+  lastErr?: string;
+}): string {
+  const planPreamble = buildPlanPreamble(opts.plan);
+  const completedPrefix = opts.stepIndex > 0
+    ? `Steps 1-${opts.stepIndex} are already completed in previous executor runs. Do not redo them unless required by this step.`
+    : "No plan steps have been completed yet.";
+  const retryText = opts.attempt > 0
+    ? `\n\n## Previous attempt stalled\n${opts.lastErr ?? "unknown error"}\nRetry this exact step. Start with file changes/tool calls immediately.`
+    : "";
+
+  return `${planPreamble}\n\n---\n\n## Execute ONLY this plan step now
+Step ${opts.stepIndex + 1}/${opts.plan.steps.length}: ${opts.step.title}
+${opts.step.description}
+
+${completedPrefix}
+
+Important rules:
+- Complete this step with actual file/tool changes when needed.
+- Do not write a final project summary unless this is the last step.
+- When this step is done, return a concise step summary and stop; the orchestrator will start the next step.
+
+## Original User Message
+${opts.originalUserMessage}${retryText}`;
+}
+
 // ───────────────────────── Event publisher ─────────────────────────
 function makePublisher(admin: SupabaseClient, runId: string) {
   let seq = 0;
