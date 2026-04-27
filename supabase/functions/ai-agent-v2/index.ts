@@ -19,9 +19,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const PRIMARY_MODEL = "qwen/qwen3.5-plus-20260420";
-const FALLBACK_EXECUTOR_MODEL = "qwen/qwen3.5-plus-20260420";
-const PLANNER_MODEL = "qwen/qwen3.5-plus-20260420";
+const PRIMARY_MODEL = "google/gemini-2.5-flash";
+const FALLBACK_EXECUTOR_MODEL = "google/gemini-2.5-flash";
+const PLANNER_MODEL = "google/gemini-2.5-flash";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -108,6 +108,7 @@ async function generatePlannerPlan(opts: {
   userMessage: string;
   fileTree: string[];
   isEmpty: boolean;
+  model?: string;
 }): Promise<Plan> {
   const fallback = generateLocalPlan(opts);
   if (!OPENROUTER_API_KEY) return fallback;
@@ -124,7 +125,7 @@ async function generatePlannerPlan(opts: {
         "X-Title": "Lovable Agent Planner",
       },
       body: JSON.stringify({
-        model: PLANNER_MODEL,
+        model: opts.model || PLANNER_MODEL,
         messages: [
           {
             role: "system",
@@ -449,10 +450,13 @@ async function runJob(opts: {
 
     let plan: Plan;
     try {
+      const userModelForPlanner: string | undefined =
+        typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
       plan = await generatePlannerPlan({
         userMessage,
         fileTree: files.map((f) => f.path),
         isEmpty,
+        model: userModelForPlanner,
       });
     } catch (e: any) {
       await publish({
@@ -480,7 +484,9 @@ async function runJob(opts: {
           ? augmentedMessage
           : `${augmentedMessage}\n\n---\n\n## Previous executor attempt #${attempt} stalled\nError: ${lastErr}\n\nContinue the same task. Start by writing files IMMEDIATELY — do not narrate or plan first.`;
 
-      const executorModel = attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL;
+      const userModel: string | undefined =
+        typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
+      const executorModel = userModel ?? (attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL);
       await publish({ type: "thinking", text: `Starting code generation with ${executorModel} (attempt ${attempt + 1})…` });
 
       const { sawError, errorMsg } = await runExecutor({
