@@ -199,6 +199,17 @@ function buildStepExecutionMessage(opts: {
   attempt: number;
   lastErr?: string;
 }): string {
+  // SCRATCH BUILD: forward the original user message almost verbatim so v1's
+  // PROMPT_SCRATCH_BUILD (Step 0 design decision, write_memory, bulk_write,
+  // 10-point quality bar, anti-toy rules) fires correctly. Anything that
+  // smells like "do one tiny step and stop" sabotages design quality here.
+  if (opts.plan.scope === "scratch_build") {
+    const retryText = opts.attempt > 0
+      ? `\n\n## Previous attempt stalled\n${opts.lastErr ?? "unknown error"}\nResume the scratch build. Use bulk_write_files for batches.`
+      : "";
+    return `${opts.originalUserMessage}\n\n---\n\n_(Build mode: full scratch build. Follow ALL scratch-build rules: pick design direction → write_memory('design/guidelines') → bulk_write_files for components → real images → motion → navigation → anti-toy rules → final summary.)_${retryText}`;
+  }
+
   const planPreamble = buildPlanPreamble(opts.plan);
   const completedPrefix = opts.stepIndex > 0
     ? `Steps 1-${opts.stepIndex} are already completed in previous executor runs. Do not redo them unless required by this step.`
