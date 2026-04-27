@@ -226,6 +226,10 @@ async function runAgentV2(
 ): Promise<void> {
   // 1️⃣ Queue the job
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent-v2`;
+  const modelOverride =
+    typeof window !== "undefined"
+      ? (window.localStorage.getItem("lovable_agent_model") || "").trim() || undefined
+      : undefined;
   let resp: Response;
   try {
     resp = await fetch(url, {
@@ -241,6 +245,7 @@ async function runAgentV2(
         messages: input.history ?? [],
         resumedHistory: input.resumedHistory ?? [],
         files: input.files ?? [],
+        ...(modelOverride ? { model: modelOverride } : {}),
       }),
       signal,
     });
