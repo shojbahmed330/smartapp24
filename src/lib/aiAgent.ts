@@ -270,8 +270,11 @@ async function runAgentV2(
   let aborted = false;
   let lastMeaningfulProgressAt = Date.now();
 
+  // Only suppress OUR OWN injected heartbeat notices — the model's own
+  // thinking events must count as productive progress.
   const isIdleNotice = (ev: AgentEvent) =>
-    ev.type === "thinking" && /^\s*(Still waiting for|Waiting for )/.test(String(ev.text ?? ""));
+    ev.type === "thinking" &&
+    /^\s*(Still waiting for the model to continue|Waiting for .*to start code generation)/.test(String(ev.text ?? ""));
 
   const pumpEvents = (events: any[] | null | undefined) => {
     if (sawTerminal || !Array.isArray(events)) return;
