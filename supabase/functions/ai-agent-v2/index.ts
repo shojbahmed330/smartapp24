@@ -19,9 +19,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const PRIMARY_MODEL = "qwen/qwen3.5-plus-20260420";
-const FALLBACK_EXECUTOR_MODEL = "qwen/qwen3.5-plus-20260420";
-const PLANNER_MODEL = "qwen/qwen3.5-plus-20260420";
+const PRIMARY_MODEL = "google/gemini-2.5-flash";
+const FALLBACK_EXECUTOR_MODEL = "google/gemini-2.5-flash";
+const PLANNER_MODEL = "google/gemini-2.5-flash";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
