@@ -3,8 +3,8 @@
 // FIXES:
 //   1. sawProductiveEvent now triggers on ANY model event (not just non-idle)
 //      so "thinking" events from the model itself count as activity.
-//   2. EXECUTOR_FIRST_EVENT_TIMEOUT_MS raised from 60s → 120s for Gemini 2.5 Flash.
-//   3. EXECUTOR_NEXT_EVENT_TIMEOUT_MS raised from 75s → 120s.
+//   2. EXECUTOR_FIRST_EVENT_TIMEOUT_MS raised from 60s → 240s for slower executor models.
+//   3. EXECUTOR_NEXT_EVENT_TIMEOUT_MS raised from 75s → 240s.
 //   4. MAX_RETRIES raised from 1 → 2.
 //   5. idle notice pattern fix: only suppress OUR OWN injected idle messages,
 //      not the model's own "thinking" events.
@@ -30,10 +30,10 @@ const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY");
 
 const MAX_RETRIES = 2; // FIX 1: was 1, now 2 retries
 
-const EXECUTOR_TOTAL_TIMEOUT_MS = 360_000;
+const EXECUTOR_TOTAL_TIMEOUT_MS = 540_000;
 const EXECUTOR_IDLE_HEARTBEAT_MS = 15_000;
-const EXECUTOR_FIRST_EVENT_TIMEOUT_MS = 120_000; // FIX 2: was 60s, now 120s
-const EXECUTOR_NEXT_EVENT_TIMEOUT_MS = 120_000;  // FIX 3: was 75s, now 120s
+const EXECUTOR_FIRST_EVENT_TIMEOUT_MS = 240_000; // slower Claude/Gemini starts can be quiet for several minutes
+const EXECUTOR_NEXT_EVENT_TIMEOUT_MS = 240_000;  // allow long tool-call/code-generation gaps before retrying
 const EXECUTOR_IDLE_NOTICE_MS = 30_000;
 const PLANNER_TIMEOUT_MS = 8_000;
 
