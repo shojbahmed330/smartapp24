@@ -48,11 +48,11 @@ const GROK_FALLBACK_MODEL = "google/gemini-2.5-flash";
 // preventing runaway loops or infinite tool-calling.
 const MAX_LOOP_ITERATIONS = 40;
 const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
-const LLM_STREAM_BODY_TIMEOUT_MS = 330_000;
-// Raised for Gemini 2.5 Flash — its thinking phase often exceeds 60–75s on
-// large prompts, causing false-positive aborts. 120s gives a safer margin.
-const LLM_FIRST_EVENT_TIMEOUT_MS = 120_000;
-const LLM_NEXT_EVENT_TIMEOUT_MS = 120_000;
+const LLM_STREAM_BODY_TIMEOUT_MS = 480_000;
+// Slower OpenRouter models (Claude/Gemini/etc.) can spend multiple minutes in
+// hidden reasoning on large scratch builds before emitting the next stream event.
+const LLM_FIRST_EVENT_TIMEOUT_MS = 240_000;
+const LLM_NEXT_EVENT_TIMEOUT_MS = 240_000;
 const LLM_IDLE_NOTICE_MS = 30_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
@@ -1994,7 +1994,7 @@ async function callLLM(
   }
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), stream ? 330_000 : 60_000);
+  const timer = setTimeout(() => ctrl.abort(), stream ? LLM_STREAM_BODY_TIMEOUT_MS : 60_000);
   try {
     const resp = await fetch(GATEWAY, {
     method: "POST",
