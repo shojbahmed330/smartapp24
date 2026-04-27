@@ -81,6 +81,15 @@ export async function runAgent(
 
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent`;
 
+  // Read user-selected model override from localStorage (set via the
+  // ModelSettingsMenu dropdown in the builder header). Empty/missing →
+  // backend uses its default.
+  const modelOverride =
+    typeof window !== "undefined"
+      ? (window.localStorage.getItem("lovable_agent_model") || "").trim() || undefined
+      : undefined;
+
+
   let resp: Response;
   try {
     resp = await fetch(url, {
@@ -96,6 +105,7 @@ export async function runAgent(
         messages: input.history ?? [],
         resumedHistory: input.resumedHistory ?? [],
         files: input.files ?? [],
+        ...(modelOverride ? { model: modelOverride } : {}),
       }),
       signal,
     });
