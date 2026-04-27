@@ -108,6 +108,7 @@ async function generatePlannerPlan(opts: {
   userMessage: string;
   fileTree: string[];
   isEmpty: boolean;
+  model?: string;
 }): Promise<Plan> {
   const fallback = generateLocalPlan(opts);
   if (!OPENROUTER_API_KEY) return fallback;
@@ -124,7 +125,7 @@ async function generatePlannerPlan(opts: {
         "X-Title": "Lovable Agent Planner",
       },
       body: JSON.stringify({
-        model: PLANNER_MODEL,
+        model: opts.model || PLANNER_MODEL,
         messages: [
           {
             role: "system",
@@ -449,10 +450,13 @@ async function runJob(opts: {
 
     let plan: Plan;
     try {
+      const userModelForPlanner: string | undefined =
+        typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
       plan = await generatePlannerPlan({
         userMessage,
         fileTree: files.map((f) => f.path),
         isEmpty,
+        model: userModelForPlanner,
       });
     } catch (e: any) {
       await publish({
