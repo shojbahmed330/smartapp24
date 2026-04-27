@@ -40,6 +40,7 @@ export type AgentEvent =
   | { type: "v2_run"; run_id: string }
   | { type: "v2_phase"; phase: "planning" | "executing" | "retrying" | "summarizing" }
   | { type: "v2_plan"; run_id: string; plan: any }
+  | { type: "v2_step"; step_index: number; step_id?: string }
   | { type: "v2_summary"; text: string }
   | { type: "v2_complete"; run_id: string };
 

@@ -191,6 +191,37 @@ function buildPlanPreamble(plan: Plan): string {
   return lines.join("\n");
 }
 
+function buildStepExecutionMessage(opts: {
+  plan: Plan;
+  step: PlanStep;
+  stepIndex: number;
+  originalUserMessage: string;
+  attempt: number;
+  lastErr?: string;
+}): string {
+  const planPreamble = buildPlanPreamble(opts.plan);
+  const completedPrefix = opts.stepIndex > 0
+    ? `Steps 1-${opts.stepIndex} are already completed in previous executor runs. Do not redo them unless required by this step.`
+    : "No plan steps have been completed yet.";
+  const retryText = opts.attempt > 0
+    ? `\n\n## Previous attempt stalled\n${opts.lastErr ?? "unknown error"}\nRetry this exact step. Start with file changes/tool calls immediately.`
+    : "";
+
+  return `${planPreamble}\n\n---\n\n## Execute ONLY this plan step now
+Step ${opts.stepIndex + 1}/${opts.plan.steps.length}: ${opts.step.title}
+${opts.step.description}
+
+${completedPrefix}
+
+Important rules:
+- Complete this step with actual file/tool changes when needed.
+- Do not write a final project summary unless this is the last step.
+- When this step is done, return a concise step summary and stop; the orchestrator will start the next step.
+
+## Original User Message
+${opts.originalUserMessage}${retryText}`;
+}
+
 // ───────────────────────── Event publisher ─────────────────────────
 function makePublisher(admin: SupabaseClient, runId: string) {
   let seq = 0;
@@ -237,6 +268,7 @@ async function runExecutor(opts: {
   body: Record<string, unknown>;
   publish: (e: any) => Promise<void>;
   suppressTerminalErrors?: boolean;
+  summarizeDoneAsV2?: boolean;
 }): Promise<{ sawError: boolean; errorMsg?: string }> {
   const url = `${SUPABASE_URL}/functions/v1/ai-agent`;
   let res: Response;
@@ -309,8 +341,6 @@ async function runExecutor(opts: {
       lastProductiveEventAt = Date.now();
     }
 
-    await opts.publish(evt);
-
     if (evt.type === "error") {
       sawError = true;
       errorMsg = evt.message ?? "executor error";
@@ -318,6 +348,16 @@ async function runExecutor(opts: {
     if (evt.type === "done" || evt.type === "paused") {
       sawTerminal = true;
     }
+
+    if (evt.type === "done" && opts.summarizeDoneAsV2) {
+      const text = typeof evt.summary === "string" && evt.summary.trim()
+        ? evt.summary.trim()
+        : "Step completed.";
+      await opts.publish({ type: "v2_summary", text });
+      return;
+    }
+
+    await opts.publish(evt);
   };
 
   try {
@@ -470,48 +510,64 @@ async function runJob(opts: {
     await publish({ type: "v2_plan", run_id: runId, plan });
     await publish({ type: "v2_phase", phase: "executing" });
 
-    const planPreamble = buildPlanPreamble(plan);
-    const augmentedMessage = planPreamble
-      ? `${planPreamble}\n\n---\n\n## User Message\n${userMessage}`
-      : userMessage;
+    const stepsToRun = plan.steps.length > 0
+      ? plan.steps
+      : [{ id: "s1", title: "Complete the user request", description: userMessage, agent: "general", parallelizable: false, depends_on: [] } as PlanStep];
+    let finalError: string | null = null;
 
-    let attempt = 0;
-    let lastErr = "";
+    for (let stepIndex = 0; stepIndex < stepsToRun.length; stepIndex++) {
+      await publish({ type: "v2_step", step_index: stepIndex, step_id: stepsToRun[stepIndex].id });
+      let attempt = 0;
+      let lastErr = "";
+      let stepSucceeded = false;
 
-    while (attempt <= MAX_RETRIES) {
-      const messageForExecutor =
-        attempt === 0
-          ? augmentedMessage
-          : `${augmentedMessage}\n\n---\n\n## Previous executor attempt #${attempt} stalled\nError: ${lastErr}\n\nContinue the same task. Start by writing files IMMEDIATELY — do not narrate or plan first.`;
+      while (attempt <= MAX_RETRIES) {
+        const userModel: string | undefined =
+          typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
+        const executorModel = userModel ?? (attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL);
+        await publish({ type: "thinking", text: `Starting step ${stepIndex + 1}/${stepsToRun.length} with ${executorModel} (attempt ${attempt + 1})…` });
 
-      const userModel: string | undefined =
-        typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
-      const executorModel = userModel ?? (attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL);
-      await publish({ type: "thinking", text: `Starting code generation with ${executorModel} (attempt ${attempt + 1})…` });
+        const { sawError, errorMsg } = await runExecutor({
+          admin,
+          runId,
+          authToken: opts.authToken,
+          body: {
+            ...body,
+            message: buildStepExecutionMessage({
+              plan: { ...plan, steps: stepsToRun },
+              step: stepsToRun[stepIndex],
+              stepIndex,
+              originalUserMessage: userMessage,
+              attempt,
+              lastErr,
+            }),
+            model: executorModel,
+          },
+          publish,
+          suppressTerminalErrors: attempt < MAX_RETRIES,
+          summarizeDoneAsV2: stepIndex < stepsToRun.length - 1,
+        });
 
-      const { sawError, errorMsg } = await runExecutor({
-        admin,
-        runId,
-        authToken: opts.authToken,
-        body: { ...body, message: messageForExecutor, model: executorModel },
-        publish,
-        suppressTerminalErrors: attempt < MAX_RETRIES,
-      });
+        if (sawError && attempt < MAX_RETRIES) {
+          attempt++;
+          lastErr = errorMsg ?? "unknown";
+          await publish({ type: "v2_phase", phase: "retrying" });
+          continue;
+        }
 
-      if (sawError && attempt < MAX_RETRIES) {
-        attempt++;
-        lastErr = errorMsg ?? "unknown";
-        await publish({ type: "v2_phase", phase: "retrying" });
-        continue;
+        if (sawError) finalError = errorMsg ?? "executor error";
+        stepSucceeded = !sawError;
+        break;
       }
 
-      await updateRun(admin, runId, {
-        status: sawError ? "error" : "done",
-        error_message: sawError ? (errorMsg ?? null) : null,
-        finished_at: new Date().toISOString(),
-      });
-      break;
+      if (!stepSucceeded) break;
     }
+
+    await updateRun(admin, runId, {
+      status: finalError ? "error" : "done",
+      error_message: finalError,
+      finished_at: new Date().toISOString(),
+    });
 
     await publish({ type: "v2_complete", run_id: runId });
   } catch (err: any) {
