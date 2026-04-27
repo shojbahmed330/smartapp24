@@ -237,6 +237,7 @@ async function runExecutor(opts: {
   body: Record<string, unknown>;
   publish: (e: any) => Promise<void>;
   suppressTerminalErrors?: boolean;
+  summarizeDoneAsV2?: boolean;
 }): Promise<{ sawError: boolean; errorMsg?: string }> {
   const url = `${SUPABASE_URL}/functions/v1/ai-agent`;
   let res: Response;
@@ -309,8 +310,6 @@ async function runExecutor(opts: {
       lastProductiveEventAt = Date.now();
     }
 
-    await opts.publish(evt);
-
     if (evt.type === "error") {
       sawError = true;
       errorMsg = evt.message ?? "executor error";
@@ -318,6 +317,16 @@ async function runExecutor(opts: {
     if (evt.type === "done" || evt.type === "paused") {
       sawTerminal = true;
     }
+
+    if (evt.type === "done" && opts.summarizeDoneAsV2) {
+      const text = typeof evt.summary === "string" && evt.summary.trim()
+        ? evt.summary.trim()
+        : "Step completed.";
+      await opts.publish({ type: "v2_summary", text });
+      return;
+    }
+
+    await opts.publish(evt);
   };
 
   try {
