@@ -199,6 +199,17 @@ function buildStepExecutionMessage(opts: {
   attempt: number;
   lastErr?: string;
 }): string {
+  // SCRATCH BUILD: forward the original user message almost verbatim so v1's
+  // PROMPT_SCRATCH_BUILD (Step 0 design decision, write_memory, bulk_write,
+  // 10-point quality bar, anti-toy rules) fires correctly. Anything that
+  // smells like "do one tiny step and stop" sabotages design quality here.
+  if (opts.plan.scope === "scratch_build") {
+    const retryText = opts.attempt > 0
+      ? `\n\n## Previous attempt stalled\n${opts.lastErr ?? "unknown error"}\nResume the scratch build. Use bulk_write_files for batches.`
+      : "";
+    return `${opts.originalUserMessage}\n\n---\n\n_(Build mode: full scratch build. Follow ALL scratch-build rules: pick design direction → write_memory('design/guidelines') → bulk_write_files for components → real images → motion → navigation → anti-toy rules → final summary.)_${retryText}`;
+  }
+
   const planPreamble = buildPlanPreamble(opts.plan);
   const completedPrefix = opts.stepIndex > 0
     ? `Steps 1-${opts.stepIndex} are already completed in previous executor runs. Do not redo them unless required by this step.`
@@ -504,6 +515,32 @@ async function runJob(opts: {
         text: `Planner unavailable (${e?.message ?? "error"}); proceeding without structured plan.`,
       });
       plan = { intent: userMessage, scope: isEmpty ? "scratch_build" : "edit", steps: [], notes: "" };
+    }
+
+    // ──────────────────────────────────────────────────────────────────
+    // SCRATCH BUILD BYPASS (Solution #1)
+    // Scratch builds need v1's full PROMPT_SCRATCH_BUILD (design decisions,
+    // write_memory('design/guidelines'), bulk_write_files, anti-toy rules,
+    // 10-point quality bar). Step-by-step orchestration drowns these out
+    // and produces toy/edit-mode output. So for scratch builds we collapse
+    // the plan into ONE big step that forwards the original user message
+    // verbatim — v1 will then enter scratch_build mode properly.
+    // ──────────────────────────────────────────────────────────────────
+    const isScratchBuild = isEmpty || plan.scope === "scratch_build";
+    if (isScratchBuild) {
+      plan = {
+        intent: plan.intent || userMessage,
+        scope: "scratch_build",
+        steps: [{
+          id: "scratch_build_full",
+          title: "Build the full app (scratch build — single executor pass)",
+          description: "Generate ALL files, screens, components, design system, and seed data for the requested app in one pass. Follow the full scratch-build quality bar (design/guidelines memory, bulk_write_files, real images, motion, navigation, anti-toy rules).",
+          agent: "frontend",
+          parallelizable: false,
+          depends_on: [],
+        }],
+        notes: plan.notes,
+      };
     }
 
     await updateRun(admin, runId, { plan: plan as any, mode: plan.scope });
