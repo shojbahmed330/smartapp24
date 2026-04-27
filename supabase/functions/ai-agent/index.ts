@@ -41,8 +41,8 @@ const corsHeaders = {
 
 // OpenRouter gateway.
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
-const DEFAULT_MODEL = "google/gemini-2.5-flash";
-const GROK_FALLBACK_MODEL = "google/gemini-2.5-flash";
+const DEFAULT_MODEL = "qwen/qwen3.5-plus-20260420";
+const GROK_FALLBACK_MODEL = "qwen/qwen3.5-plus-20260420";
 
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
