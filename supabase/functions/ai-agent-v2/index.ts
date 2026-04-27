@@ -518,15 +518,17 @@ async function runJob(opts: {
     }
 
     // ──────────────────────────────────────────────────────────────────
-    // SCRATCH BUILD BYPASS (Solution #1)
-    // Scratch builds need v1's full PROMPT_SCRATCH_BUILD (design decisions,
-    // write_memory('design/guidelines'), bulk_write_files, anti-toy rules,
-    // 10-point quality bar). Step-by-step orchestration drowns these out
-    // and produces toy/edit-mode output. So for scratch builds we collapse
-    // the plan into ONE big step that forwards the original user message
-    // verbatim — v1 will then enter scratch_build mode properly.
+    // SMART MODE DETECTION (authoritative)
+    // `isEmpty` is the ONLY source of truth for scratch vs edit mode.
+    // The planner often mislabels redesign/improve requests as
+    // "scratch_build" even when real code exists, which causes the whole
+    // app to be rewritten. We override that here:
+    //   • isEmpty === true  → scratch_build (single-pass, full quality bar)
+    //   • isEmpty === false → force edit mode (preserve existing code,
+    //                         step-by-step orchestrator, change only what
+    //                         was asked)
     // ──────────────────────────────────────────────────────────────────
-    const isScratchBuild = isEmpty || plan.scope === "scratch_build";
+    const isScratchBuild = isEmpty;
     if (isScratchBuild) {
       plan = {
         intent: plan.intent || userMessage,
@@ -541,6 +543,14 @@ async function runJob(opts: {
         }],
         notes: plan.notes,
       };
+    } else if (plan.scope === "scratch_build") {
+      // Planner wanted scratch_build but real files exist — downgrade to edit
+      // so the executor preserves existing code and only patches what's asked.
+      await publish({
+        type: "thinking",
+        text: "Existing project detected — switching to edit mode (planner suggested scratch_build, overridden to protect existing code).",
+      });
+      plan = { ...plan, scope: "edit" };
     }
 
     await updateRun(admin, runId, { plan: plan as any, mode: plan.scope });
