@@ -372,6 +372,14 @@ export function useBuilderAgent(deps: Deps) {
                 },
               ];
             });
+          } else if (event.type === "v2_step") {
+            setAgentSteps((prev) =>
+              prev.map((s) =>
+                s.kind === "v2_plan"
+                  ? { ...s, currentStepIndex: event.step_index, active: true }
+                  : s,
+              ),
+            );
           } else if (event.type === "v2_summary") {
             setAgentSteps((prev) => [
               ...prev,
