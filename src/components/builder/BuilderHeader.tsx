@@ -2,15 +2,24 @@
 // (Save / Share / Build APK / Publish / UserMenu). Pure presentation; all
 // state is passed in via props so it stays trivially testable.
 
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, Smartphone, FolderOpen, Database } from "lucide-react";
+import { ArrowLeft, FileCode, Eye, Share2, Rocket, Save, Smartphone, FolderOpen, Database, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
-import { BuildAPKDialog } from "@/components/builder/BuildAPKDialog";
 import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
 import { toast } from "sonner";
 import type { Project } from "@/lib/store";
+
+// Heavy dialogs — pulled in only when the user actually opens them. Saves
+// QR code lib + framer-heavy UI from the initial Builder bundle.
+const BuildAPKDialog = lazy(() =>
+  import("@/components/builder/BuildAPKDialog").then((m) => ({ default: m.BuildAPKDialog })),
+);
+const BuildPWADialog = lazy(() =>
+  import("@/components/builder/BuildPWADialog").then((m) => ({ default: m.BuildPWADialog })),
+);
 
 type RightView = "preview" | "code" | "cloud";
 
