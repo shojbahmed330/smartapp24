@@ -23,6 +23,7 @@ import {
   Mic,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import logoMark from "@/assets/oneclick-mark.png";
 
 type Suggestion = {
   label: string;
@@ -77,12 +78,14 @@ export const ChatEmpty = ({ onSelect }: Props) => {
       transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
       className="flex flex-col items-center text-center px-5 pt-10 md:pt-12 pb-6"
     >
-      {/* Hero icon with glow */}
+      {/* Hero icon — OneClick brand mark with glow */}
       <div className="relative mb-5">
-        <div className="absolute inset-0 bg-primary/30 blur-2xl rounded-full" />
-        <div className="relative size-14 rounded-2xl flex items-center justify-center bg-gradient-primary border border-primary/40 shadow-[0_0_32px_-4px_hsl(var(--primary)/0.5)]">
-          <Sparkles size={22} className="text-background" />
-        </div>
+        <div className="absolute inset-0 bg-primary/40 blur-2xl rounded-full animate-pulse" />
+        <img
+          src={logoMark}
+          alt="OneClick Studio"
+          className="relative size-16 rounded-full object-contain drop-shadow-[0_4px_20px_hsl(var(--primary)/0.5)]"
+        />
       </div>
 
       {/* Headline */}

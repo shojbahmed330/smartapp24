@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
 import { Skeleton } from "@/components/motion/Skeleton";
+import logoMark from "@/assets/oneclick-mark.png";
 
 /** Skeleton bubble that mimics a chat message while it streams in. */
 export const ChatMessageSkeleton = forwardRef<
@@ -67,12 +68,12 @@ export const BuilderSkeleton = () => (
       <div className="flex items-center justify-center px-6">
         <div className="flex flex-col items-center text-center max-w-sm">
           <div className="relative mb-6">
-            <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary to-accent blur-2xl opacity-60 animate-pulse" />
-            <div className="relative size-16 rounded-2xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-2xl">
-              <svg viewBox="0 0 24 24" fill="none" className="size-8 text-primary-foreground animate-spin" style={{ animationDuration: "2.4s" }}>
-                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-              </svg>
-            </div>
+            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-primary to-accent blur-2xl opacity-70 animate-pulse" />
+            <img
+              src={logoMark}
+              alt="OneClick Studio"
+              className="relative size-20 rounded-full object-contain drop-shadow-[0_6px_24px_hsl(var(--primary)/0.55)] animate-[spin_6s_linear_infinite]"
+            />
           </div>
           <h2 className="text-lg font-semibold mb-1 bg-gradient-to-r from-foreground to-muted-foreground bg-clip-text text-transparent">
             Preparing your workspace
