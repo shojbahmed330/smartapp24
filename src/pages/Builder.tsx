@@ -365,6 +365,12 @@ const Builder = () => {
         return;
       }
 
+      // Snapshot current state so the user can undo this turn from the chat header.
+      // Skip for self-healing prompts (those are reactive, not user-initiated edits).
+      if (!text.startsWith("The live preview crashed")) {
+        pushSnapshot();
+      }
+
       // Hand off to the agent. The agent hook owns loading state, file
       // persistence, error toasts, and retry — so we just await it here.
       try {
