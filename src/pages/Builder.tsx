@@ -33,6 +33,7 @@ import { haptic } from "@/lib/haptics";
 import { useBuilderHeal } from "@/hooks/useBuilderHeal";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
+import { useBuilderUndo } from "@/hooks/useBuilderUndo";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
