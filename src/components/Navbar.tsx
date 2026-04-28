@@ -6,6 +6,7 @@ import { Logo } from "./Logo";
 import { Button } from "@/components/ui/button";
 import { commandPalette } from "@/components/CommandPalette";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import { InstallAppButton } from "@/components/InstallAppButton";
 
 export const Navbar = () => {
   const location = useLocation();
@@ -58,6 +59,7 @@ export const Navbar = () => {
             <span>Quick jump</span>
             <kbd className="ml-2 px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-mono">⌘K</kbd>
           </button>
+          <InstallAppButton variant="outline" size="sm" label="Install" />
           {onLanding ? (
             <>
               <Link to="/auth">
@@ -119,6 +121,7 @@ export const Navbar = () => {
                 <Command size={14} /> Quick jump
               </button>
               <div className="h-px bg-border/50 my-2" />
+              <InstallAppButton variant="outline" size="default" className="w-full h-11" label="Install app" />
               {onLanding ? (
                 <Link to="/auth" onClick={close}>
                   <Button variant="outline" size="default" className="w-full h-11">Sign in</Button>

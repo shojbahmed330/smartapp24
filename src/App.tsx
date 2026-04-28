@@ -15,6 +15,7 @@ import { MaintenanceGate } from "./components/MaintenanceGate";
 import { Logo } from "./components/Logo";
 import { CommandPalette } from "./components/CommandPalette";
 import { ThemeProvider } from "./components/ThemeProvider";
+import { InstallBanner } from "./components/InstallBanner";
 import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
 
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
@@ -89,6 +90,7 @@ const App = () => (
           <PageTransition>
             <MaintenanceGate>
               <CommandPalette />
+              <InstallBanner />
               <Routes>
                 <Route path="/" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
