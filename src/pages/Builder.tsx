@@ -608,6 +608,9 @@ const Builder = () => {
               onSend={handlePanelSend}
               loading={loading}
               onStop={handleStop}
+              onNewChat={handleNewChat}
+              onUndo={handleUndo}
+              canUndo={canUndo}
               existingPaths={new Set(project.files.map((f) => f.path))}
               activePath={activePath}
               onOpenFile={(path) => {
