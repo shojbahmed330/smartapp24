@@ -167,6 +167,17 @@ export const BuilderHeader = ({
         </Button>
         <Button
           size="sm"
+          variant="secondary"
+          className="h-8 px-2 md:px-3"
+          disabled={!project || project.files.length === 0}
+          onClick={() => setPwaDialogOpen(true)}
+          title="Export as installable PWA"
+        >
+          <Globe size={13} />
+          <span className="hidden md:inline text-xs ml-1.5">PWA</span>
+        </Button>
+        <Button
+          size="sm"
           variant="primary"
           className="h-8 px-2 md:px-3"
           disabled={!project || project.files.length === 0}
@@ -184,13 +195,26 @@ export const BuilderHeader = ({
         </Button>
         <ModelSettingsMenu />
         <UserMenu variant="compact" />
-        <BuildAPKDialog
-          open={buildDialogOpen}
-          onOpenChange={setBuildDialogOpen}
-          projectId={project.id}
-          initialBuildId={activeBuildId ?? null}
-          onBuildIdChange={onBuildIdChange}
-        />
+        {buildDialogOpen && (
+          <Suspense fallback={null}>
+            <BuildAPKDialog
+              open={buildDialogOpen}
+              onOpenChange={setBuildDialogOpen}
+              projectId={project.id}
+              initialBuildId={activeBuildId ?? null}
+              onBuildIdChange={onBuildIdChange}
+            />
+          </Suspense>
+        )}
+        {pwaDialogOpen && (
+          <Suspense fallback={null}>
+            <BuildPWADialog
+              open={pwaDialogOpen}
+              onOpenChange={setPwaDialogOpen}
+              project={project}
+            />
+          </Suspense>
+        )}
       </div>
     </header>
   );
