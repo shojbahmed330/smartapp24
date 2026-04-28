@@ -12,6 +12,7 @@ import { ShowcaseGallery } from "@/components/landing/ShowcaseGallery";
 import { SocialProof } from "@/components/landing/SocialProof";
 import { PricingSection } from "@/components/landing/PricingSection";
 import { FaqSection } from "@/components/landing/FaqSection";
+import heroLockup from "@/assets/oneclick-hero-lockup.png";
 
 const features = [
   { icon: Bot, title: "Plan Mode", desc: "AI architects your app with screens, features and data models before writing a single line.", color: "from-cyan-400 to-blue-500" },
@@ -44,6 +45,21 @@ const Index = () => {
         <AuroraBackground />
 
         <div className="relative max-w-5xl mx-auto text-center">
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.7, ease: "easeOut" }}
+            className="relative mx-auto mb-6 sm:mb-8 w-full max-w-[520px] sm:max-w-[640px]"
+          >
+            <div className="absolute inset-0 bg-gradient-primary opacity-30 blur-3xl rounded-full pointer-events-none" />
+            <img
+              src={heroLockup}
+              alt="OneClick Studio — No-code mobile app builder"
+              className="relative w-full h-auto select-none drop-shadow-[0_8px_40px_hsl(var(--primary)/0.35)] mix-blend-screen"
+              loading="eager"
+            />
+          </motion.div>
+
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
