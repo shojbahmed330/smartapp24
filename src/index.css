@@ -196,9 +196,97 @@
     --sidebar-accent: 240 14% 96%;
     --sidebar-accent-foreground: 240 10% 6%;
     --sidebar-border: 240 6% 90%;
+
+    /* Gradients re-tuned for light backgrounds */
+    --gradient-text: linear-gradient(135deg, hsl(240 10% 8%) 0%, hsl(240 8% 28%) 100%);
+    --gradient-accent-text: linear-gradient(135deg, hsl(270 91% 50%), hsl(195 90% 42%));
+    --gradient-border: linear-gradient(135deg, hsl(240 10% 20% / 0.18), hsl(240 10% 20% / 0.06) 40%, hsl(240 10% 20% / 0.03));
+    --gradient-border-accent: linear-gradient(135deg, hsl(270 91% 58% / 0.55), hsl(188 86% 45% / 0.35) 50%, hsl(240 10% 20% / 0.06));
+
+    /* Shadow tints for glow effects on light bg */
+    --shadow-glow: 0 0 32px hsl(270 91% 58% / 0.22);
+    --shadow-glow-lg: 0 0 60px hsl(270 91% 58% / 0.28);
+    --shadow-elegant:
+      0 1px 0 0 hsl(240 10% 100% / 0.6) inset,
+      0 24px 64px -16px hsl(240 10% 20% / 0.18);
   }
   .light body { color-scheme: light; }
-  .light * { border-color: hsl(240 6% 90%); }
+  /* DO NOT force a global border color here — it overrides every component's
+     intentional borders (incl. transparent ones) and breaks chips/badges/inputs.
+     Components rely on the `--border` token via Tailwind's `border-border` class. */
+
+  /* ─── Light-mode overrides for hardcoded white-on-dark utilities ────
+     Many helpers below were originally written assuming a dark background
+     (`hsl(0 0% 100% / X)` for borders, grids, scrollbars). On a white
+     light-mode background those are invisible. Re-skin them here. */
+  .light * {
+    border-color: hsl(var(--border));
+  }
+  .light .border-subtle  { border-color: hsl(240 10% 20% / 0.08); }
+  .light .border-default { border-color: hsl(240 10% 20% / 0.12); }
+  .light .border-strong  { border-color: hsl(240 10% 20% / 0.20); }
+
+  .light .card-surface,
+  .light .card-interactive,
+  .light .gradient-border,
+  .light .gradient-border-accent {
+    background: hsl(0 0% 100%);
+    border-color: hsl(240 6% 90%);
+  }
+  .light .card-interactive:hover {
+    border-color: hsl(270 91% 58% / 0.35);
+  }
+  .light .interactive-card:hover {
+    border-color: hsl(270 91% 58% / 0.4);
+  }
+
+  .light .grid-bg,
+  .light .grid-bg-fade {
+    background-image:
+      linear-gradient(hsl(240 10% 20% / 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(240 10% 20% / 0.06) 1px, transparent 1px);
+  }
+
+  .light ::-webkit-scrollbar-thumb {
+    background: hsl(240 6% 70% / 0.5);
+  }
+  .light ::-webkit-scrollbar-thumb:hover {
+    background: hsl(240 6% 50% / 0.65);
+  }
+  .light .scrollbar-thin:hover {
+    scrollbar-color: hsl(240 6% 50% / 0.5) transparent;
+  }
+  .light .scrollbar-thin:hover::-webkit-scrollbar-thumb {
+    background: hsl(240 6% 50% / 0.5);
+  }
+  .light .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: hsl(240 6% 35% / 0.65);
+  }
+
+  /* Glass surfaces — flip to white-translucent + dark border */
+  .light .glass,
+  .light .glass-strong,
+  .light .glass-nav,
+  .light .glass-overlay {
+    border-color: hsl(240 6% 88%);
+  }
+  @media (max-width: 767px) {
+    .light .glass        { background: hsl(0 0% 100% / 0.92); }
+    .light .glass-strong { background: hsl(0 0% 100% / 0.96); }
+    .light .glass-nav    { background: hsl(0 0% 100% / 0.94); }
+    .light .glass-overlay{ background: hsl(0 0% 100% / 0.97); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .light .glass, .light .glass-strong, .light .glass-nav, .light .glass-overlay {
+      background: hsl(0 0% 100% / 0.98) !important;
+    }
+  }
+
+  /* Selection */
+  .light ::selection {
+    background: hsl(270 91% 58% / 0.22);
+    color: hsl(240 10% 8%);
+  }
 }
 
 @layer base {
