@@ -33,6 +33,7 @@ import { haptic } from "@/lib/haptics";
 import { useBuilderHeal } from "@/hooks/useBuilderHeal";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
+import { useBuilderUndo } from "@/hooks/useBuilderUndo";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
@@ -292,6 +293,32 @@ const Builder = () => {
     },
   });
 
+  // ─── Undo stack: snapshot files+messages before each agent run ───
+  const { pushSnapshot, undo, canUndo, clear: clearUndo } = useBuilderUndo(project, setProject);
+
+  const handleNewChat = useCallback(() => {
+    if (loading) {
+      toast.info("Wait for the current run to finish before starting a new chat.");
+      return;
+    }
+    haptic("light");
+    clearUndo();
+    autoPromptFiredRef.current = false;
+    navigate("/dashboard", { replace: false });
+  }, [loading, navigate, clearUndo]);
+
+  const handleUndo = useCallback(async () => {
+    if (loading) {
+      toast.info("Can't undo while a run is in progress.");
+      return;
+    }
+    if (!canUndo) return;
+    haptic("medium");
+    const ok = await undo();
+    if (ok) toast.success("Reverted to the previous version.");
+    else toast.error("Nothing to undo.");
+  }, [loading, canUndo, undo]);
+
   // Chat mode removed — agent-only.
 
   // ─── Unified send pipeline (agent-only) ───
@@ -336,6 +363,12 @@ const Builder = () => {
           description: "It'll send automatically when your connection returns.",
         });
         return;
+      }
+
+      // Snapshot current state so the user can undo this turn from the chat header.
+      // Skip for self-healing prompts (those are reactive, not user-initiated edits).
+      if (!text.startsWith("The live preview crashed")) {
+        pushSnapshot();
       }
 
       // Hand off to the agent. The agent hook owns loading state, file
@@ -497,6 +530,9 @@ const Builder = () => {
                     onSend={handlePanelSend}
                     loading={loading}
                     onStop={handleStop}
+                    onNewChat={handleNewChat}
+                    onUndo={handleUndo}
+                    canUndo={canUndo}
                     existingPaths={new Set(project.files.map((f) => f.path))}
                     activePath={activePath}
                     onOpenFile={(path) => {
@@ -572,6 +608,9 @@ const Builder = () => {
               onSend={handlePanelSend}
               loading={loading}
               onStop={handleStop}
+              onNewChat={handleNewChat}
+              onUndo={handleUndo}
+              canUndo={canUndo}
               existingPaths={new Set(project.files.map((f) => f.path))}
               activePath={activePath}
               onOpenFile={(path) => {

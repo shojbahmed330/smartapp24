@@ -1,11 +1,13 @@
-import { Plus, History } from "lucide-react";
+import { Plus, Undo2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type Props = {
   onNewChat?: () => void;
-  onOpenHistory?: () => void;
+  onUndo?: () => void;
+  canUndo?: boolean;
 };
 
-export const ChatHeader = ({ onNewChat, onOpenHistory }: Props) => (
+export const ChatHeader = ({ onNewChat, onUndo, canUndo = false }: Props) => (
   <>
     {/* Thin gradient line at the very top */}
     <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent pointer-events-none z-10" />
@@ -22,13 +24,19 @@ export const ChatHeader = ({ onNewChat, onOpenHistory }: Props) => (
         <span>New</span>
       </button>
       <button
-        onClick={onOpenHistory}
-        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-2.5 md:p-1.5 rounded-md text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] active:bg-[hsl(0_0%_100%/0.08)] transition-colors"
-        aria-label="History"
-        title="History"
+        onClick={canUndo ? onUndo : undefined}
+        disabled={!canUndo}
+        className={cn(
+          "inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-2.5 md:p-1.5 rounded-md transition-colors",
+          canUndo
+            ? "text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] active:bg-[hsl(0_0%_100%/0.08)] cursor-pointer"
+            : "text-[hsl(var(--foreground-subtle))] opacity-40 cursor-not-allowed",
+        )}
+        aria-label="Undo last update"
+        title={canUndo ? "Undo last update" : "Nothing to undo"}
       >
-        <History size={18} className="md:hidden" />
-        <History size={12} className="hidden md:block" />
+        <Undo2 size={18} className="md:hidden" />
+        <Undo2 size={12} className="hidden md:block" />
       </button>
     </div>
   </>

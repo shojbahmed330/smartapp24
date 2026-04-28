@@ -23,6 +23,8 @@ type Props = {
   onStop?: () => void;
   onRegenerate?: (messageId: string) => void;
   onNewChat?: () => void;
+  onUndo?: () => void;
+  canUndo?: boolean;
   existingPaths?: Set<string>;
   activePath?: string;
   onOpenFile?: (path: string) => void;
@@ -75,6 +77,8 @@ export const ChatPanel = ({
   onStop,
   onRegenerate,
   onNewChat,
+  onUndo,
+  canUndo = false,
   existingPaths,
   activePath,
   onOpenFile,
@@ -172,7 +176,7 @@ export const ChatPanel = ({
         aria-hidden
       />
 
-      <ChatHeader onNewChat={onNewChat} />
+      <ChatHeader onNewChat={onNewChat} onUndo={onUndo} canUndo={canUndo} />
 
       {/* Messages */}
       <div
