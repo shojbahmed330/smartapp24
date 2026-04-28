@@ -31,7 +31,7 @@ export const AuroraBackground = () => {
   ];
 
   return (
-    <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
+    <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none [.light_&]:opacity-50" aria-hidden>
       {/* Subtle grid */}
       <div
         className="absolute inset-0 opacity-[0.18]"
