@@ -293,6 +293,32 @@ const Builder = () => {
     },
   });
 
+  // ─── Undo stack: snapshot files+messages before each agent run ───
+  const { pushSnapshot, undo, canUndo, clear: clearUndo } = useBuilderUndo(project, setProject);
+
+  const handleNewChat = useCallback(() => {
+    if (loading) {
+      toast.info("Wait for the current run to finish before starting a new chat.");
+      return;
+    }
+    haptic("light");
+    clearUndo();
+    autoPromptFiredRef.current = false;
+    navigate("/dashboard", { replace: false });
+  }, [loading, navigate, clearUndo]);
+
+  const handleUndo = useCallback(async () => {
+    if (loading) {
+      toast.info("Can't undo while a run is in progress.");
+      return;
+    }
+    if (!canUndo) return;
+    haptic("medium");
+    const ok = await undo();
+    if (ok) toast.success("Reverted to the previous version.");
+    else toast.error("Nothing to undo.");
+  }, [loading, canUndo, undo]);
+
   // Chat mode removed — agent-only.
 
   // ─── Unified send pipeline (agent-only) ───
