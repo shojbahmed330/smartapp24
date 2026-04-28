@@ -77,7 +77,7 @@ export const AnnouncementsBar = () => {
     load();
 
     const channel = (supabase as any)
-      .channel("announcements-public")
+      .channel(`announcements-public-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, load)
       .subscribe();
     return () => {

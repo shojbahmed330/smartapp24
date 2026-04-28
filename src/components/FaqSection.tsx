@@ -33,7 +33,7 @@ export const FaqSection = () => {
     load();
 
     const channel = (supabase as any)
-      .channel("faqs-public")
+      .channel(`faqs-public-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "faqs" }, load)
       .subscribe();
     return () => {
