@@ -16,6 +16,8 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Inngest } from "npm:inngest@3.27.4";
+import { serve as inngestServe } from "npm:inngest@3.27.4/deno/fresh";
 import { corsHeaders } from "./cors.ts";
 import {
   PLANNER_MODEL,
@@ -23,6 +25,65 @@ import {
   SUPABASE_SERVICE_KEY,
   SUPABASE_URL,
 } from "./config.ts";
+import { runJob } from "./worker.ts";
+
+// ─────────────────────────────────────────────────────────────────────
+// Inngest durable function — receives "agent/run.requested" events and
+// runs the full planner→executor pipeline. Lives in the SAME edge function
+// as the enqueue handler because Supabase bundles each function in
+// isolation (cross-function imports aren't allowed). We route by URL path:
+// the enqueue endpoint is the function root, the Inngest endpoint is at
+// `/ai-agent-v2/inngest`.
+// ─────────────────────────────────────────────────────────────────────
+const inngest = new Inngest({ id: "lovable-ai-agent" });
+
+const processAgentRun = inngest.createFunction(
+  {
+    id: "process-agent-run",
+    retries: 1,
+    concurrency: { limit: 20 },
+    timeouts: { start: "1m", finish: "30m" },
+  },
+  { event: "agent/run.requested" },
+  async ({ event, logger }) => {
+    const { runId, userId, authToken, body, userMessage, files } = event.data as {
+      runId: string;
+      userId: string;
+      authToken: string;
+      body: any;
+      userMessage: string;
+      files: Array<{ path: string; content: string }>;
+    };
+    if (!runId || !userId) throw new Error("runId and userId required");
+
+    logger.info(`[worker] start run ${runId} user ${userId}`);
+    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+
+    try {
+      await runJob({ admin, runId, userId, authToken, body, userMessage, files });
+      return { runId, status: "done" };
+    } catch (err: any) {
+      logger.error(`[worker] runJob crashed for ${runId}: ${err?.message}`);
+      await admin
+        .from("agent_runs")
+        .update({
+          status: "error",
+          error_message: err?.message ?? "worker crashed",
+          finished_at: new Date().toISOString(),
+        })
+        .eq("id", runId);
+      throw err;
+    }
+  },
+);
+
+const inngestHandler = inngestServe({
+  client: inngest,
+  functions: [processAgentRun],
+  // Inngest needs to know the URL it can ping. Hard-coded so the SDK
+  // generates correct introspection responses.
+  servePath: `/ai-agent-v2/inngest`,
+});
 
 // ─────────────────────────────────────────────────────────────────────
 // Inngest gateway — dispatches "agent/run.requested" events that the
