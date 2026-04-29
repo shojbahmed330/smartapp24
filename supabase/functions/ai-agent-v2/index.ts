@@ -23,7 +23,35 @@ import {
   SUPABASE_SERVICE_KEY,
   SUPABASE_URL,
 } from "./config.ts";
-import { runJob } from "./worker.ts";
+
+// ─────────────────────────────────────────────────────────────────────
+// Inngest gateway — dispatches "agent/run.requested" events that the
+// `ai-agent-worker` durable function picks up. The gateway proxies the
+// event to Inngest using LOVABLE_API_KEY + INNGEST_API_KEY (proxy key).
+// ─────────────────────────────────────────────────────────────────────
+const INNGEST_GATEWAY = "https://connector-gateway.lovable.dev/inngest";
+
+async function dispatchAgentRunEvent(payload: Record<string, unknown>) {
+  const lovableKey = Deno.env.get("LOVABLE_API_KEY");
+  const inngestKey = Deno.env.get("INNGEST_API_KEY");
+  if (!lovableKey) throw new Error("LOVABLE_API_KEY is not configured");
+  if (!inngestKey) throw new Error("INNGEST_API_KEY is not configured");
+
+  const resp = await fetch(`${INNGEST_GATEWAY}/e/`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${lovableKey}`,
+      "X-Connection-Api-Key": inngestKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ name: "agent/run.requested", data: payload }),
+  });
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`Inngest dispatch failed [${resp.status}]: ${text}`);
+  }
+  return resp.json();
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -42,7 +70,6 @@ serve(async (req) => {
   const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
-  const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 
   const { data: userRes } = await userClient.auth.getUser();
   const user = userRes?.user;
@@ -51,29 +78,6 @@ serve(async (req) => {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-  }
-
-  // Admins always have v2 access (for testing/comparison). Non-admins need the flag.
-  const { data: isAdmin } = await adminClient.rpc("has_role", {
-    _user_id: user.id,
-    _role: "admin",
-  });
-
-  let v2Allowed = !!isAdmin;
-  if (!v2Allowed) {
-    const { data: flagRow } = await adminClient
-      .from("feature_flags")
-      .select("enabled")
-      .eq("user_id", user.id)
-      .eq("flag_key", "orchestrator_v2")
-      .maybeSingle();
-    v2Allowed = !!flagRow?.enabled;
-  }
-  if (!v2Allowed) {
-    return new Response(
-      JSON.stringify({ error: "orchestrator_v2 not enabled", fallback_to: "ai-agent" }),
-      { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
   }
 
   let body: any;
@@ -95,6 +99,7 @@ serve(async (req) => {
     });
   }
 
+  // 1. Create the run row immediately so the frontend can subscribe.
   const isEmpty = files.length === 0;
   const { data: runRow, error: runErr } = await userClient
     .from("agent_runs")
@@ -102,7 +107,7 @@ serve(async (req) => {
       user_id: user.id,
       project_id: projectId,
       mode: isEmpty ? "scratch_build" : "edit",
-      status: "running",
+      status: "queued",
       model: PLANNER_MODEL,
       started_at: new Date().toISOString(),
       events: [],
@@ -119,20 +124,37 @@ serve(async (req) => {
   }
   const runId = runRow.id;
 
-  // @ts-ignore — EdgeRuntime is provided by Supabase Edge runtime.
-  EdgeRuntime.waitUntil(
-    runJob({
-      admin: adminClient,
+  // 2. Dispatch the durable Inngest event. The worker picks it up
+  //    asynchronously (typically within a few hundred ms) and is allowed to
+  //    run for up to 30 minutes — well beyond the 150s edge function limit.
+  try {
+    await dispatchAgentRunEvent({
       runId,
       userId: user.id,
       authToken: token,
       body,
       userMessage,
       files,
-    })
-  );
+    });
+  } catch (err: any) {
+    console.error("[ai-agent-v2] Inngest dispatch failed:", err);
+    // Mark the run as errored so the UI doesn't hang.
+    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+    await adminClient
+      .from("agent_runs")
+      .update({
+        status: "error",
+        error_message: `queue dispatch failed: ${err?.message ?? "unknown"}`,
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", runId);
+    return new Response(
+      JSON.stringify({ error: `queue dispatch failed: ${err?.message ?? "unknown"}` }),
+      { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
 
-  console.info(`[v2] queued run ${runId} for user ${user.id}`);
+  console.info(`[ai-agent-v2] queued run ${runId} for user ${user.id} via Inngest`);
 
   return new Response(
     JSON.stringify({ run_id: runId, status: "queued", mode: "background" }),
