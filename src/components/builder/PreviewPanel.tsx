@@ -296,8 +296,7 @@ const SandpackErrorBridge = ({
         /* cross-origin — fall back to status-based ready */
       }
       if (attempts >= maxAttempts) {
-        readyFiredRef.current = true;
-        onReady();
+        onStartupTimeout();
         return;
       }
       timeoutId = window.setTimeout(tick, 200);
@@ -308,7 +307,7 @@ const SandpackErrorBridge = ({
       window.clearTimeout(startId);
       if (timeoutId !== null) window.clearTimeout(timeoutId);
     };
-  }, [status, onReady, sandpack.error]);
+  }, [status, onReady, onStartupTimeout, sandpack.error]);
 
   useEffect(() => {
     readyFiredRef.current = false;
