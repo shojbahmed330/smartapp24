@@ -172,10 +172,49 @@ function shortenPath(path: string): string {
   return `…/${parts.slice(-2).join("/")}`;
 }
 
-// Format a tool result for the inline preview. Strings show up to ~600 chars,
-// arrays show count + first few items, objects pretty-print with truncation.
-function previewResult(result: any): string {
+// Format a tool result for the inline preview.
+// IMPORTANT: For write_file / edit_file / bulk_write_files / read_file we
+// deliberately DO NOT dump the full file content into the timeline — the user
+// can already see those files in the editor / preview. Echoing them here
+// (a) wastes screen space, (b) makes it look like the agent is "writing the
+// code into chat", and (c) caused the bug where huge raw {"path":...,"content":...}
+// blobs filled the chat.
+function previewResult(result: any, toolName?: string): string {
   if (result == null) return "";
+
+  // File-write style results: keep it to a single concise line.
+  if (
+    toolName === "write_file" ||
+    toolName === "edit_file" ||
+    toolName === "bulk_write_files" ||
+    toolName === "delete_file"
+  ) {
+    if (typeof result === "string") {
+      // Show only the first line (e.g. "Wrote /src/App.tsx (3.2 KB)").
+      const firstLine = result.split("\n")[0]?.trim();
+      return firstLine ? firstLine.slice(0, 160) : "Done";
+    }
+    if (typeof result === "object") {
+      const r: any = result;
+      if (r.path) return `${r.path}${r.bytes ? ` · ${r.bytes} bytes` : ""}`;
+      if (Array.isArray(r.files)) return `${r.files.length} file${r.files.length === 1 ? "" : "s"} written`;
+    }
+    return "Done";
+  }
+
+  // read_file: just show size — full content is noise in the timeline.
+  if (toolName === "read_file") {
+    if (typeof result === "string") {
+      const lines = result.split("\n").length;
+      return `${result.length} chars · ${lines} line${lines === 1 ? "" : "s"}`;
+    }
+    if (typeof result === "object" && result && typeof (result as any).content === "string") {
+      const c = (result as any).content as string;
+      const lines = c.split("\n").length;
+      return `${c.length} chars · ${lines} line${lines === 1 ? "" : "s"}`;
+    }
+  }
+
   if (typeof result === "string") {
     return result.length > 600 ? result.slice(0, 600) + "\n…" : result;
   }
@@ -359,7 +398,7 @@ const ToolRow = memo(function ToolRow({
                         : "bg-black/30 text-foreground/85",
                     )}
                   >
-                    {previewResult(step.result)}
+                    {previewResult(step.result, step.name)}
                   </pre>
                 </div>
               )}
