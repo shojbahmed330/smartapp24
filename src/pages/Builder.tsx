@@ -18,6 +18,7 @@ import { MobilePreviewPill } from "@/components/builder/MobilePreviewPill";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import {
   loadProject,
+  deleteMessage,
   type Project,
   type ChatMessage,
   type ProjectFile,
