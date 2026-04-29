@@ -2736,6 +2736,32 @@ async function execTool(
         }
       }
 
+      case "auto_fix_file": {
+        if (!Array.isArray(args.paths) || args.paths.length === 0) {
+          return { result: { error: "paths[] required" } };
+        }
+        const paths = args.paths.filter((p: any) => typeof p === "string");
+        if (paths.length === 0) return { result: { error: "paths must be strings" } };
+        const af = await autoFixBatch(ctx, paths);
+        // Re-run validation on the same files so the model sees what's left.
+        const v = await validateProject(ctx, paths);
+        const errors = v.issues.filter((i) => i.severity !== "warn");
+        return {
+          result: {
+            ok: v.ok,
+            fixes_applied: af.fixes.length,
+            changed_paths: af.changedPaths,
+            fixes: af.fixes.slice(0, 30),
+            remaining_issue_count: errors.length,
+            remaining_issues: v.issues.slice(0, 20).map((i) => ({
+              path: i.path,
+              severity: i.severity ?? "error",
+              problem: i.problem,
+              hint: i.hint,
+            })),
+          },
+        };
+      }
 
       // ── Phase 5: Database integration tools ─────────────────────────
       case "list_tables": {
