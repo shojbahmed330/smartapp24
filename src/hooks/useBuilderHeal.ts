@@ -413,8 +413,19 @@ export function useBuilderHeal({
       const readonlyDomHint = isReadonlyDomMutationError(message)
         ? `\n\n═══ READ-ONLY DOM/EVENT MUTATION HINT ═══\nThis error usually means code is assigning to browser-owned read-only fields such as event.message, error.message, mutation.attributeName, or element.attributes.message. Fix by creating a new plain object instead (for example { message: String(value) }) and never mutating Event, Error, MutationRecord, NamedNodeMap, or DOM attribute objects.`
         : "";
+
+      // Detect "Failed to resolve import 'x' from 'y.tsx'" style failures and
+      // tell the AI explicitly: this is a missing-dep / wrong-import problem,
+      // not a runtime crash inside the file. Without this hint the AI tries to
+      // patch the file in place and gets stuck because the package itself is
+      // unavailable in the sandbox.
+      const importIssue = parseImportResolutionError(message, stack);
+      const importResolutionHint = importIssue
+        ? `\n\n═══ MISSING IMPORT — IMPORTANT ═══\nThe import "${importIssue.pkg}"${importIssue.fromPath ? ` in ${importIssue.fromPath}` : ""} cannot be resolved. This is NOT a runtime bug — the module is either:\n  (a) not installed / not available in the preview sandbox, or\n  (b) the wrong package name / wrong path.\n\nPick ONE of these fixes (in order of preference):\n  1. If "${importIssue.pkg}" is a well-known npm package the project already lists in package.json, double-check the spelling and casing of the import path.\n  2. If the package is NOT in package.json, REMOVE the import and rewrite the affected code using libraries that ARE already available (check package.json before choosing). For charts prefer "recharts" only if it's already a dep, otherwise build a lightweight CSS/SVG fallback.\n  3. NEVER leave the broken import in place. NEVER add a new top-level dependency that isn't already in package.json — the sandbox cannot install it.\n\nEdit the importing file (and any consumers) accordingly.`
+        : "";
+
       const targetBlock = culprit.path
-        ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})${culprit.line ? "" : "\n(line guessed from error keywords — verify before editing)"}\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file. Do NOT touch any other file. Do NOT re-plan the project.`
+        ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})${culprit.line ? "" : "\n(line guessed from error keywords — verify before editing)"}\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file (plus directly-affected importers if absolutely necessary). Do NOT re-plan the project.`
         : `\n\n(Could not pinpoint the culprit file — fix the most likely file based on the error message keywords. Do NOT scan unrelated files.)`;
 
       toast.info(
