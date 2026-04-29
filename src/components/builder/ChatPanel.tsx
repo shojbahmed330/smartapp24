@@ -10,6 +10,7 @@ import { ChatMessageSkeleton } from "./Skeletons";
 import { type FileChange } from "./FileDiffCard";
 import { AgentTimeline, type TimelineStep } from "./AgentTimeline";
 import { QuestionCard } from "./QuestionCard";
+import { SecretRequestCard } from "./SecretRequestCard";
 import { ScrollToBottomFAB } from "./ScrollToBottomFAB";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -282,14 +283,22 @@ export const ChatPanel = ({
               steps={agentSteps}
               activeQuestion={
                 agentQuestion && onAgentAnswer ? (
-                  <QuestionCard
-                    question={agentQuestion.question}
-                    options={agentQuestion.options}
-                    allowOther={agentQuestion.allowOther}
-                    onAnswer={onAgentAnswer}
-                    lastError={agentAnswerError}
-                    onRetry={onRetryAgentAnswer}
-                  />
+                  /^__SECRET_(REQUEST|DELETE)__:/.test(agentQuestion.question) ? (
+                    <SecretRequestCard
+                      question={agentQuestion.question}
+                      options={agentQuestion.options}
+                      onAnswer={onAgentAnswer}
+                    />
+                  ) : (
+                    <QuestionCard
+                      question={agentQuestion.question}
+                      options={agentQuestion.options}
+                      allowOther={agentQuestion.allowOther}
+                      onAnswer={onAgentAnswer}
+                      lastError={agentAnswerError}
+                      onRetry={onRetryAgentAnswer}
+                    />
+                  )
                 ) : undefined
               }
             />
