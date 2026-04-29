@@ -2180,6 +2180,11 @@ const TOOL_CATEGORY: Record<string, string> = {
   list_secrets: "backend",
   generate_image: "assets",
   read_edge_function_logs: "debug",
+  // Phase 5 — database integration tools
+  list_tables: "backend",
+  introspect_schema: "backend",
+  read_query: "backend",
+  suggest_rls_policy: "backend",
 };
 
 type Intent = {
