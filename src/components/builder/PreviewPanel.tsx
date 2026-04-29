@@ -292,10 +292,12 @@ export const PreviewPanel = ({
   files,
   appDescription,
   onAutoFix,
+  projectId,
 }: {
   files: ProjectFile[];
   appDescription?: string;
   onAutoFix?: (prompt: string) => void;
+  projectId?: string;
 }) => {
   const [device, setDevice] = useState<DeviceId>("iphone15");
   const [orientation, setOrientation] = useState<Orientation>("portrait");
@@ -311,9 +313,35 @@ export const PreviewPanel = ({
   const [visualIssues, setVisualIssues] = useState<VisualIssue[] | null>(null);
   const [visualSummary, setVisualSummary] = useState<string>("");
   const [showVisual, setShowVisual] = useState(false);
+  const [supabaseCreds, setSupabaseCreds] = useState<SupabaseCreds>(null);
   const previewWrapRef = useRef<HTMLDivElement>(null);
 
-  const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
+  // Fetch the user's linked Supabase credentials so generated apps that use
+  // `import.meta.env.VITE_SUPABASE_*` or import `@supabase/supabase-js` work
+  // out of the box in the live preview.
+  useEffect(() => {
+    if (!projectId) { setSupabaseCreds(null); return; }
+    let alive = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke(
+          "get-project-supabase-creds",
+          { body: { project_id: projectId } },
+        );
+        if (!alive) return;
+        if (error || !data?.linked) { setSupabaseCreds(null); return; }
+        setSupabaseCreds({ api_url: data.api_url, anon_key: data.anon_key });
+      } catch {
+        if (alive) setSupabaseCreds(null);
+      }
+    })();
+    return () => { alive = false; };
+  }, [projectId]);
+
+  const sandpackFiles = useMemo(
+    () => buildSandpackFiles(files, supabaseCreds),
+    [files, supabaseCreds],
+  );
 
   // Reset transient state when files change or user manually reloads.
   useEffect(() => {
