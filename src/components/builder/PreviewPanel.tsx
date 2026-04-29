@@ -477,7 +477,7 @@ export const PreviewPanel = ({
     readyTimerRef.current = window.setTimeout(() => {
       setIsReady(true);
       readyTimerRef.current = null;
-    }, 700);
+    }, 1200);
   }, []);
   useEffect(() => () => {
     if (readyTimerRef.current !== null) window.clearTimeout(readyTimerRef.current);
