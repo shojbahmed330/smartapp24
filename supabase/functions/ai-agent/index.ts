@@ -3749,7 +3749,7 @@ serve(async (req) => {
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...truncatedPrior,
-          { role: "user", content: `${contextBlock}\n\n${userMessage}` },
+          buildUserMessage(`${contextBlock}\n\n${userMessage}${attachmentTextBlock}`, imageAttachments),
         ];
       }
 
