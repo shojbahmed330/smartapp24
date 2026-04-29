@@ -138,6 +138,60 @@ export const ChatEmpty = ({ onSelect }: Props) => {
         </div>
       </div>
 
+      {/* ─── Example prompts: refine / iterate / fix ─── */}
+      <div className="mt-6 w-full max-w-[460px]">
+        <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[hsl(var(--foreground-subtle))] mb-2.5 text-left">
+          ✨ Try saying
+        </div>
+        <div className="flex flex-col gap-1.5">
+          {[
+            "Add a dark mode toggle to my app",
+            "Make the homepage more modern and minimal",
+            "Connect Supabase auth with email login",
+            "Fix all TypeScript errors in the project",
+          ].map((p, i) => (
+            <motion.button
+              key={p}
+              initial={{ opacity: 0, x: -6 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.25, delay: 0.28 + i * 0.04, ease: [0.4, 0, 0.2, 1] }}
+              onClick={() => onSelect(p)}
+              className={cn(
+                "group w-full text-left flex items-center gap-2.5",
+                "px-3 py-2 rounded-lg",
+                "bg-[hsl(var(--bg-muted))]/60 border border-[hsl(0_0%_100%/0.06)]",
+                "text-[12.5px] text-[hsl(var(--foreground-muted))]",
+                "hover:bg-primary/8 hover:border-primary/25 hover:text-foreground",
+                "transition-colors duration-150",
+              )}
+            >
+              <Sparkles size={12} className="shrink-0 text-primary/70 group-hover:text-primary transition-colors" />
+              <span className="truncate">{p}</span>
+            </motion.button>
+          ))}
+        </div>
+      </div>
+
+      {/* ─── Capability chips ─── */}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5 max-w-[460px]">
+        {[
+          "🎨 Beautiful UI",
+          "⚡ Live preview",
+          "🔌 Supabase ready",
+          "🤖 AI agent",
+          "📱 Mobile-first",
+        ].map((c, i) => (
+          <motion.span
+            key={c}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.5 + i * 0.05 }}
+            className="inline-flex items-center px-2 py-1 rounded-full text-[10.5px] font-medium text-[hsl(var(--foreground-muted))] bg-[hsl(var(--bg-elevated))]/60 border border-[hsl(0_0%_100%/0.06)]"
+          >
+            {c}
+          </motion.span>
+        ))}
+      </div>
     </motion.div>
   );
 };
