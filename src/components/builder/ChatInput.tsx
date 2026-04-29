@@ -574,6 +574,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
             value={value}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
             onFocus={(e) => {
               setFocused(true);
               // On mobile, when keyboard opens, scroll the input into view above the keyboard.
