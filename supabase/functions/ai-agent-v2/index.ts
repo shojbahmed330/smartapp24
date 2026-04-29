@@ -132,37 +132,38 @@ serve(async (req) => {
   }
   const runId = runRow.id;
 
-  // 2. Dispatch the durable Inngest event. The worker picks it up
-  //    asynchronously (typically within a few hundred ms) and is allowed to
-  //    run for up to 30 minutes — well beyond the 150s edge function limit.
+  // 2. Kick off the worker as a background task. The HTTP response returns
+  //    immediately; runJob keeps executing for up to ~10 minutes and writes
+  //    progress into agent_runs.events for the frontend Realtime subscription.
   try {
-    await dispatchAgentRunEvent({
-      runId,
-      userId: user.id,
-      authToken: token,
-      body,
-      userMessage,
-      files,
-    });
+    EdgeRuntime.waitUntil(
+      startBackgroundRun({
+        runId,
+        userId: user.id,
+        authToken: token,
+        body,
+        userMessage,
+        files,
+      }),
+    );
   } catch (err: any) {
-    console.error("[ai-agent-v2] Inngest dispatch failed:", err);
-    // Mark the run as errored so the UI doesn't hang.
+    console.error("[ai-agent-v2] background dispatch failed:", err);
     const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
     await adminClient
       .from("agent_runs")
       .update({
         status: "error",
-        error_message: `queue dispatch failed: ${err?.message ?? "unknown"}`,
+        error_message: `background dispatch failed: ${err?.message ?? "unknown"}`,
         finished_at: new Date().toISOString(),
       })
       .eq("id", runId);
     return new Response(
-      JSON.stringify({ error: `queue dispatch failed: ${err?.message ?? "unknown"}` }),
+      JSON.stringify({ error: `background dispatch failed: ${err?.message ?? "unknown"}` }),
       { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 
-  console.info(`[ai-agent-v2] queued run ${runId} for user ${user.id} via Inngest`);
+  console.info(`[ai-agent-v2] started background run ${runId} for user ${user.id}`);
 
   return new Response(
     JSON.stringify({ run_id: runId, status: "queued", mode: "background" }),
