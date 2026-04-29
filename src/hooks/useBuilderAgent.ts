@@ -16,7 +16,12 @@ import {
 import { addMessage, createProject, loadProject, type Project } from "@/lib/store";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
 import { mergeProjectSnapshot } from "./useBuilderResume";
-import { scoreVisualReview, waitForPreviewReady } from "@/lib/visualReview";
+import {
+  scoreVisualReview,
+  waitForPreviewReady,
+  collectPreviewConsoleErrors,
+  clearPreviewConsoleErrors,
+} from "@/lib/visualReview";
 
 // Phase 2 — Visual Review Auto-loop config.
 // Now runs after BOTH scratch builds AND edits, but with different caps:
