@@ -273,6 +273,13 @@ type Props = {
   onRegenerate?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  onBranch?: () => void;
+  /** Active in-chat search query — used to highlight matches inside the bubble. */
+  searchQuery?: string;
+  /** When true, this message contains at least one match. */
+  isSearchHit?: boolean;
+  /** When true, this is the currently focused match (slightly stronger ring). */
+  isActiveHit?: boolean;
 };
 
 export const ChatMessage = ({
@@ -286,6 +293,10 @@ export const ChatMessage = ({
   onRegenerate,
   onEdit,
   onDelete,
+  onBranch,
+  searchQuery,
+  isSearchHit,
+  isActiveHit,
 }: Props) => {
   const isUser = message.role === "user";
 
