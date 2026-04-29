@@ -491,17 +491,15 @@ const Builder = () => {
   const activeFile = project.files.find((f) => normalizePath(f.path) === normalizePath(activePath)) ?? null;
   const hasProjectFiles = project.files.length > 0;
   const previewNode = hasProjectFiles ? (
-    <Suspense fallback={<PreviewFallback filesReady />}>
-      <LazyPreviewPanel
-        files={project.files}
-        appDescription={project.description || project.name}
-        projectId={project.id}
-        isBuilding={loading}
-        onAutoFix={(prompt) => {
-          void handleSend(prompt);
-        }}
-      />
-    </Suspense>
+    <PreviewPanel
+      files={project.files}
+      appDescription={project.description || project.name}
+      projectId={project.id}
+      isBuilding={loading}
+      onAutoFix={(prompt) => {
+        void handleSend(prompt);
+      }}
+    />
   ) : (
     <PreviewFallback />
   );
