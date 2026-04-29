@@ -20,6 +20,22 @@ async function fetchFlag(key: string): Promise<boolean> {
       const userId = sess.session?.user?.id;
       if (!userId) return false;
 
+      // Admins implicitly have every flag enabled (so they can test v2, etc.)
+      try {
+        const { data: adminRow } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", userId)
+          .eq("role", "admin")
+          .maybeSingle();
+        if (adminRow) {
+          cache.set(key, true);
+          return true;
+        }
+      } catch (e) {
+        console.warn(`[feature-flag] admin check failed`, e);
+      }
+
       const { data, error } = await supabase
         .from("feature_flags")
         .select("enabled")

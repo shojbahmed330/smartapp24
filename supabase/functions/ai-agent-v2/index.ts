@@ -53,13 +53,23 @@ serve(async (req) => {
     });
   }
 
-  const { data: flagRow } = await adminClient
-    .from("feature_flags")
-    .select("enabled")
-    .eq("user_id", user.id)
-    .eq("flag_key", "orchestrator_v2")
-    .maybeSingle();
-  if (!flagRow?.enabled) {
+  // Admins always have v2 access (for testing/comparison). Non-admins need the flag.
+  const { data: isAdmin } = await adminClient.rpc("has_role", {
+    _user_id: user.id,
+    _role: "admin",
+  });
+
+  let v2Allowed = !!isAdmin;
+  if (!v2Allowed) {
+    const { data: flagRow } = await adminClient
+      .from("feature_flags")
+      .select("enabled")
+      .eq("user_id", user.id)
+      .eq("flag_key", "orchestrator_v2")
+      .maybeSingle();
+    v2Allowed = !!flagRow?.enabled;
+  }
+  if (!v2Allowed) {
     return new Response(
       JSON.stringify({ error: "orchestrator_v2 not enabled", fallback_to: "ai-agent" }),
       { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
