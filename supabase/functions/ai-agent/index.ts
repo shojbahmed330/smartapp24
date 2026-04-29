@@ -2474,6 +2474,14 @@ interface ToolContext {
   // appended as labeled fences. The agent can also call `read_attachment`
   // to inspect them on demand.
   attachments?: Array<{ id: string; name: string; kind: "file" | "image"; size: number; mime: string; content: string }>;
+  // Phase 11: outbound event channel — lets in-tool code emit progress
+  // updates (and other transient events) to the client without pausing the
+  // loop. Set by the request handler before invoking execTool.
+  send?: (event: any) => void;
+  // Phase 11: progress tracking. The agent declares total steps once via
+  // report_progress({ total }), then emits per-step updates. The client
+  // shows a determinate progress bar with ETA.
+  progress?: { total: number; current: number; startedAt: number; label?: string } | null;
 }
 
 async function execTool(
