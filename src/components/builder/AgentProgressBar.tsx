@@ -75,9 +75,15 @@ export const AgentProgressBar = memo(function AgentProgressBar({
                 animate={{ width: `${Math.max(2, Math.min(100, progress.percent))}%` }}
                 transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
               />
-              {/* Shimmer (subtle, paused under reduced-motion) */}
+              {/* Subtle moving sheen — uses the existing CSS `shimmer` keyframe (background-position based). */}
               <div
-                className="pointer-events-none absolute inset-0 -translate-x-full motion-reduce:hidden animate-[shimmer_1.8s_ease-in-out_infinite] bg-[linear-gradient(90deg,transparent,hsl(0_0%_100%/0.18),transparent)]"
+                className="pointer-events-none absolute inset-0 rounded-full motion-reduce:hidden"
+                style={{
+                  background:
+                    "linear-gradient(90deg, transparent 0%, hsl(0 0% 100% / 0.22) 50%, transparent 100%)",
+                  backgroundSize: "200% 100%",
+                  animation: "shimmer 1.8s linear infinite",
+                }}
                 aria-hidden
               />
             </div>
