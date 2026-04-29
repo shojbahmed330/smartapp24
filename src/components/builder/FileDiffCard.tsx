@@ -68,9 +68,9 @@ export const FileDiffList = forwardRef<HTMLDivElement, Props>(
             "bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.06)]",
             "hover:bg-[hsl(var(--bg-elevated))] hover:border-primary/30 transition-all",
             "text-[11.5px] font-mono text-[hsl(var(--foreground-muted))]",
-            !collapsed && "rounded-b-none border-b-0",
+            !effectiveCollapsed && "rounded-b-none border-b-0",
           )}
-          aria-expanded={!collapsed}
+          aria-expanded={!effectiveCollapsed}
         >
           <FileStack size={12} className="text-primary/80 shrink-0" />
           <span className="font-semibold text-foreground">
@@ -88,14 +88,14 @@ export const FileDiffList = forwardRef<HTMLDivElement, Props>(
               size={13}
               className={cn(
                 "text-[hsl(var(--foreground-subtle))] transition-transform duration-200",
-                collapsed && "-rotate-90",
+                effectiveCollapsed && "-rotate-90",
               )}
             />
           </span>
         </button>
 
         <AnimatePresence initial={false}>
-          {!collapsed && (
+          {!effectiveCollapsed && (
             <motion.div
               key="diff-list"
               initial={{ height: 0, opacity: 0 }}
