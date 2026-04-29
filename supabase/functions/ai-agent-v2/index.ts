@@ -41,7 +41,7 @@ const processAgentRun = inngest.createFunction(
   {
     id: "process-agent-run",
     retries: 1,
-    concurrency: { limit: 20 },
+    concurrency: { limit: 5 },
     timeouts: { start: "1m", finish: "30m" },
   },
   { event: "agent/run.requested" },
