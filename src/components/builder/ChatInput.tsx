@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Paperclip,
@@ -62,12 +62,24 @@ type Props = {
   projectFiles?: ProjectFile[];
 };
 
+/** Imperative handle exposed to the parent so external drop-zones (or any
+ *  outside-the-input file source) can push files into the attachment tray. */
+export type ChatInputHandle = {
+  /** Push files into the attachment tray, auto-bucketed by MIME type. */
+  addFiles: (files: FileList | File[]) => void;
+  /** Programmatically focus the textarea. */
+  focus: () => void;
+};
+
 // Speech Recognition (vendor-prefixed)
 const SpeechRecognition: any =
   typeof window !== "undefined" &&
   ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
-export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props) => {
+export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
+  { value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props,
+  forwardedRef,
+) {
   const mode: ChatMode = "agent";
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
@@ -262,6 +274,47 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
 
   const removeAttachment = (id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  // Auto-bucket files by MIME → "image" vs "file" so a single drop/paste call
+  // can mix screenshots and docs in one go.
+  const ingestFiles = async (files: File[] | FileList) => {
+    const arr = Array.from(files);
+    const images = arr.filter((f) => f.type.startsWith("image/"));
+    const others = arr.filter((f) => !f.type.startsWith("image/"));
+    if (images.length) {
+      const dt = new DataTransfer();
+      images.forEach((f) => dt.items.add(f));
+      await handleFiles(dt.files, "image");
+    }
+    if (others.length) {
+      const dt = new DataTransfer();
+      others.forEach((f) => dt.items.add(f));
+      await handleFiles(dt.files, "file");
+    }
+  };
+
+  // Expose imperative API to the parent (for chat-area drag&drop overlay).
+  useImperativeHandle(forwardedRef, () => ({
+    addFiles: (files) => { void ingestFiles(files); },
+    focus: () => taRef.current?.focus(),
+  }));
+
+  // ── Paste handler: pull images out of the clipboard ─────────
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items || items.length === 0) return;
+    const files: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === "file") {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length) {
+      e.preventDefault(); // suppress the (binary) text paste fallback
+      void ingestFiles(files);
+    }
   };
 
   // ── @ button: insert @ at caret to open picker ─────────────
@@ -482,37 +535,88 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
         )}
       >
         <div className="rounded-[15px] bg-[hsl(var(--bg-muted))] shadow-inner shadow-black/20 overflow-hidden">
-          {/* Attachment chips */}
+          {/* ── Attachment preview tray ──────────────────────────────
+              Image attachments render as 56px thumbnails with a hover dim +
+              an X corner-button. Files render as a richer card with type
+              badge, name, size, and a "parsed text" indicator for PDF/DOCX
+              that were converted to text in handleFiles(). */}
           {attachments.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 px-3 pt-3">
-              {attachments.map((a) => (
-                <div
-                  key={a.id}
-                  className="group/chip flex items-center gap-1.5 pl-1.5 pr-1 py-1 rounded-md bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.08)] text-[11.5px]"
-                >
-                  {a.kind === "image" ? (
-                    <img
-                      src={a.content}
-                      alt={a.name}
-                      className="size-5 rounded object-cover"
-                    />
-                  ) : (
-                    <FileText size={12} className="text-[hsl(var(--foreground-subtle))]" />
-                  )}
-                  <span className="font-medium text-foreground truncate max-w-[140px]">{a.name}</span>
-                  <span className="text-[10px] font-mono text-[hsl(var(--foreground-subtle))]">
-                    {formatBytes(a.size)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeAttachment(a.id)}
-                    className="ml-0.5 p-0.5 rounded hover:bg-[hsl(0_0%_100%/0.08)] text-[hsl(var(--foreground-subtle))] hover:text-foreground transition-colors"
-                    aria-label={`Remove ${a.name}`}
+            <div className="flex flex-wrap gap-2 px-3 pt-3">
+              {attachments.map((a) => {
+                const isImage = a.kind === "image";
+                // PDF/DOCX get parsed to text → mime is "text/plain" but the
+                // original filename still ends in .pdf/.docx. We surface that
+                // so the user knows the content is going to the AI as text.
+                const isParsedDoc =
+                  a.kind === "file" &&
+                  /\.(pdf|docx)$/i.test(a.name) &&
+                  a.mime === "text/plain";
+                const ext = a.name.split(".").pop()?.toUpperCase().slice(0, 4);
+                if (isImage) {
+                  return (
+                    <div
+                      key={a.id}
+                      className="group/att relative size-14 rounded-lg overflow-hidden border border-[hsl(0_0%_100%/0.10)] bg-[hsl(var(--bg-subtle))] shadow-sm"
+                      title={`${a.name} · ${formatBytes(a.size)}`}
+                    >
+                      <img
+                        src={a.content}
+                        alt={a.name}
+                        className="size-full object-cover transition-transform duration-200 group-hover/att:scale-110"
+                      />
+                      {/* Bottom gradient with name */}
+                      <div className="absolute inset-x-0 bottom-0 px-1 py-0.5 bg-gradient-to-t from-black/80 to-transparent text-[9px] text-white truncate font-medium">
+                        {a.name}
+                      </div>
+                      {/* Remove */}
+                      <button
+                        type="button"
+                        onClick={() => removeAttachment(a.id)}
+                        className="absolute top-0.5 right-0.5 size-5 rounded-full grid place-items-center bg-black/70 text-white hover:bg-destructive transition-colors opacity-0 group-hover/att:opacity-100 focus:opacity-100"
+                        aria-label={`Remove ${a.name}`}
+                      >
+                        <X size={11} />
+                      </button>
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={a.id}
+                    className="group/att relative flex items-center gap-2 pl-2 pr-1.5 py-1.5 rounded-lg bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.08)] hover:border-primary/30 transition-colors max-w-[220px]"
                   >
-                    <X size={11} />
-                  </button>
-                </div>
-              ))}
+                    <div className="shrink-0 size-8 rounded-md bg-gradient-primary-soft border border-primary/20 grid place-items-center">
+                      <FileText size={14} className="text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[12px] font-medium text-foreground truncate">{a.name}</span>
+                        {ext && (
+                          <span className="shrink-0 px-1 py-[1px] rounded text-[9px] font-bold tracking-wider bg-primary/15 text-primary border border-primary/20">
+                            {ext}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[10px] text-[hsl(var(--foreground-subtle))]">
+                        <span className="font-mono">{formatBytes(a.size)}</span>
+                        {isParsedDoc && (
+                          <span className="inline-flex items-center gap-0.5 text-[9.5px] text-success font-medium">
+                            • parsed
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachment(a.id)}
+                      className="shrink-0 p-1 rounded hover:bg-destructive/15 text-[hsl(var(--foreground-subtle))] hover:text-destructive transition-colors"
+                      aria-label={`Remove ${a.name}`}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -521,6 +625,7 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
             value={value}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
             onFocus={(e) => {
               setFocused(true);
               // On mobile, when keyboard opens, scroll the input into view above the keyboard.
@@ -633,7 +738,7 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
       </div>
     </div>
   );
-};
+});
 
 
 function readAsText(file: File): Promise<string> {

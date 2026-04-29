@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { RotateCcw, AlertCircle, Sparkles, Clock } from "lucide-react";
+import { RotateCcw, AlertCircle, Sparkles, Clock, UploadCloud } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
-import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
+import { ChatInput, type ChatMode, type Attachment, type ChatInputHandle } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
 import { ChatHeader } from "./ChatHeader";
 import { ChatMessage } from "./ChatMessage";
@@ -100,8 +100,11 @@ export const ChatPanel = ({
 }: Props) => {
   const [input, setInput] = useState("");
   const [idleTooLong, setIdleTooLong] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const dragDepthRef = useRef(0); // counts dragenter/leave to handle nested elements
   const scrollRef = useRef<HTMLDivElement>(null);
   const questionAnchorRef = useRef<HTMLDivElement>(null);
+  const chatInputRef = useRef<ChatInputHandle>(null);
 
   const isFirst = useMemo(
     () => messages.filter((m) => m.role === "user").length === 0,
@@ -198,8 +201,72 @@ export const ChatPanel = ({
     setInput("");
   };
 
+  // ── Drag & drop: chat-area-wide file drop overlay ─────────────
+  // Uses a depth counter so nested dragenter/leave events from children
+  // don't flicker the overlay on/off. Accepts any files DataTransfer offers
+  // and forwards them to ChatInput's imperative `addFiles`.
+  const onDragEnter = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  };
+  const onDragLeave = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragActive(false);
+  };
+  const onDrop = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.files || e.dataTransfer.files.length === 0) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    chatInputRef.current?.addFiles(e.dataTransfer.files);
+    chatInputRef.current?.focus();
+  };
+
   return (
-    <div className="relative flex flex-col h-full bg-[hsl(var(--bg-subtle))]">
+    <div
+      className="relative flex flex-col h-full bg-[hsl(var(--bg-subtle))]"
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      {/* ── Drag & drop overlay ────────────────────────────────────
+          Full-pane visual feedback while files are being dragged
+          anywhere over the chat panel. Inert (pointer-events: none)
+          so it doesn't intercept the actual drop event. */}
+      <AnimatePresence>
+        {dragActive && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="pointer-events-none absolute inset-2 z-40 rounded-2xl border-2 border-dashed border-primary/60 bg-[hsl(var(--bg-subtle))]/85 backdrop-blur-sm flex items-center justify-center"
+          >
+            <div className="flex flex-col items-center gap-3 text-center px-6">
+              <div className="size-14 rounded-2xl bg-gradient-primary-soft border border-primary/30 flex items-center justify-center shadow-[0_0_24px_hsl(var(--primary)/0.35)]">
+                <UploadCloud size={26} className="text-primary" />
+              </div>
+              <div>
+                <div className="text-[15px] font-semibold text-foreground">Drop files to attach</div>
+                <div className="text-[12px] text-[hsl(var(--foreground-muted))] mt-0.5">
+                  Images, PDF, DOCX, code or text · up to 10 files
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Subtle radial depth — top-left primary glow */}
       <div
         className="pointer-events-none absolute inset-0"
@@ -460,6 +527,7 @@ export const ChatPanel = ({
 
       {/* Input */}
       <ChatInput
+        ref={chatInputRef}
         value={input}
         onChange={setInput}
         onSubmit={handleSubmit}
