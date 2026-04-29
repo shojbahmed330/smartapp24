@@ -226,7 +226,7 @@ const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - **FIRST step for any UI change**: call \`read_memory\` with key \`design/guidelines\` to load the project's locked-in palette, mood, typography, and signature interaction. Match these exactly so new screens feel like the same app. Skip this only for pure logic/data fixes that touch no JSX.
 - Prefer \`edit_file\` for small targeted changes (rename a variable, change a string, add an import) — much cheaper than rewriting.
 - Use \`write_file\` for large rewrites or new files. Use \`delete_file\` to remove obsolete files.
-- For backend: \`db_migration\` (always include RLS for user-scoped tables), \`deploy_edge_function\`, \`add_dependency\`.
+- For backend: BEFORE writing a migration call \`list_tables\` (cached schema) or \`introspect_schema\` (live) to see what already exists. For new tables, call \`suggest_rls_policy\` to get a vetted RLS template, then paste it into \`db_migration\`. Use \`read_query\` (SELECT-only) to inspect data when debugging. Also: \`deploy_edge_function\`, \`add_dependency\`.
 - When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.
 - If the user explicitly asks to redesign or change theme, UPDATE \`design/guidelines\` with \`write_memory\` BEFORE writing files.`;
 
