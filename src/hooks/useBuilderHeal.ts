@@ -63,6 +63,36 @@ function isReadonlyDomMutationError(errorMessage: string): boolean {
     /\b(message|attributeName|attributes|MutationRecord|Event)\b/i.test(errorMessage);
 }
 
+// Vite/esbuild import-resolution failures look like:
+//   [plugin:vite:import-analysis] Failed to resolve import "recharts" from "src/screens/Analytics.tsx"
+//   Failed to resolve module specifier "foo"
+//   Cannot find module 'bar' or its corresponding type declarations
+// We extract { pkg, fromPath } so the heal prompt can tell the AI exactly
+// which package is missing and which file imports it.
+function parseImportResolutionError(
+  errorMessage: string,
+  errorStack: string,
+): { pkg: string; fromPath: string | null } | null {
+  const text = `${errorMessage}\n${errorStack}`;
+  const patterns = [
+    /Failed to resolve import\s+["']([^"']+)["'](?:\s+from\s+["']([^"']+)["'])?/i,
+    /Failed to resolve module specifier\s+["']([^"']+)["']/i,
+    /Cannot find module\s+["']([^"']+)["']/i,
+    /Module not found:.*?["']([^"']+)["']/i,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) {
+      const pkg = m[1];
+      const fromPath = m[2] || null;
+      // Skip relative imports — those are file issues, handled elsewhere.
+      if (pkg.startsWith(".") || pkg.startsWith("/")) continue;
+      return { pkg, fromPath };
+    }
+  }
+  return null;
+}
+
 function extractKeywords(errorMessage: string): string[] {
   if (!errorMessage) return [];
   // Pull quoted identifiers and `.property` accesses out of error messages.
