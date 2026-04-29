@@ -77,6 +77,14 @@ export function useBuilderAgent(deps: Deps) {
   const [agentAnswerError, setAgentAnswerError] = useState<{ answer: string; message: string } | null>(null);
   // Live iteration counter so the UI can show "Step 3" while the agent loops.
   const [agentIteration, setAgentIteration] = useState<number>(0);
+  // Phase 11: determinate progress (set by `report_progress` tool calls).
+  const [agentProgress, setAgentProgress] = useState<{
+    current: number;
+    total: number;
+    percent: number;
+    label?: string;
+    eta_seconds?: number | null;
+  } | null>(null);
 
   const agentHistoryRef = useRef<AgentMessage[]>([]);
   const agentResumedHistoryRef = useRef<any[]>([]);
