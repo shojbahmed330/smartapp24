@@ -101,8 +101,20 @@ export async function runExecutor(opts: {
     }
 
     if (evt.type === "done" && opts.summarizeDoneAsV2) {
-      const text = typeof evt.summary === "string" && evt.summary.trim()
-        ? evt.summary.trim()
+      const raw = typeof evt.summary === "string" ? evt.summary.trim() : "";
+      // Strip noise the model sometimes echoes back into the final text:
+      //  • raw {"path":"…","content":"…"} blobs (it just repeated the tool call)
+      //  • triple-backtick code fences (full file dumps)
+      //  • leading "Assistant:" labels
+      // and collapse to a short single-line step summary.
+      const cleaned = raw
+        .replace(/```[\s\S]*?```/g, "")                         // fenced code blocks
+        .replace(/\{\s*"path"\s*:[\s\S]*?"content"\s*:[\s\S]*?\}/g, "") // raw tool-call dumps
+        .replace(/^\s*Assistant\s*:\s*/i, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      const text = cleaned.length > 0
+        ? (cleaned.length > 240 ? cleaned.slice(0, 240) + "…" : cleaned)
         : "Step completed.";
       await opts.publish({ type: "v2_summary", text });
       return;
