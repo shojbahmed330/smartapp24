@@ -4195,6 +4195,31 @@ serve(async (req) => {
           }
 
           if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+            // ── Phase 7: Self-Healing — apply deterministic auto-fixes
+            // BEFORE asking the LLM to repair. This handles the most common
+            // failure modes (missing imports, @/ aliases, missing default
+            // export) without burning a costly LLM round-trip.
+            let autoFixed: AutoFix[] = [];
+            try {
+              const af = await autoFixBatch(ctx, writtenThisTurn);
+              autoFixed = af.fixes;
+              if (autoFixed.length > 0) {
+                console.log(
+                  `[ai-agent] auto-fix applied ${autoFixed.length} repair(s) across ${af.changedPaths.length} file(s):\n${
+                    autoFixed.map((f) => `  ✓ ${f.path}: ${f.fix}`).join("\n")
+                  }`,
+                );
+                send({
+                  type: "auto_fix",
+                  count: autoFixed.length,
+                  changed_paths: af.changedPaths,
+                  fixes: autoFixed.slice(0, 20),
+                });
+              }
+            } catch (afErr) {
+              console.warn("[ai-agent] auto-fix engine failed:", afErr);
+            }
+
             const v = await validateProject(ctx, writtenThisTurn);
             // Drop issues for files we've already given up on (false positives).
             const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
@@ -4218,6 +4243,34 @@ serve(async (req) => {
                   return `${sev} ${i.path}: ${i.problem}${hint}`;
                 })
                 .join("\n");
+
+              // Pull recent runtime errors and translate to actionable hints.
+              let runtimeHintBlock = "";
+              try {
+                const { data: recentErrs } = await ctx.supabase
+                  .from("project_error_history")
+                  .select("file_path, error_message")
+                  .eq("project_id", ctx.projectId)
+                  .order("created_at", { ascending: false })
+                  .limit(5);
+                const hints: string[] = [];
+                for (const e of (recentErrs ?? []) as any[]) {
+                  const hint = classifyRuntimeError(e.error_message);
+                  if (hint) hints.push(`  • ${(e.file_path || "?")}: ${hint}`);
+                }
+                if (hints.length > 0) {
+                  runtimeHintBlock =
+                    "\n\nRuntime/console errors detected — actionable hints:\n" +
+                    hints.join("\n");
+                }
+              } catch (_) { /* non-fatal */ }
+
+              const fixedBlock = autoFixed.length > 0
+                ? `\n\n✅ Auto-fix engine already applied ${autoFixed.length} repair(s):\n${
+                    autoFixed.slice(0, 8).map((f) => `  • ${f.path}: ${f.fix}`).join("\n")
+                  }\n(These are saved — do not re-do them.)`
+                : "";
+
               // Log full issue list so we can debug repair-loop causes from edge logs.
               console.log(
                 `[ai-agent] auto-verify FAILED attempt=${autoHealAttempts}/${MAX_AUTO_HEAL} model=${activeModel} issues=${liveIssues.length}:\n${issueText}`,
@@ -4228,6 +4281,7 @@ serve(async (req) => {
                 checked: v.checked,
                 issue_count: liveIssues.length,
                 attempt: autoHealAttempts,
+                auto_fixes_applied: autoFixed.length,
                 issues: liveIssues.slice(0, 12).map((i) => ({
                   path: i.path,
                   problem: i.problem,
@@ -4238,8 +4292,9 @@ serve(async (req) => {
                 role: "user",
                 content:
                   `[Auto-verify failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
-                  `${liveIssues.length} issue(s) in files you just wrote:\n\n${issueText}\n\n` +
-                  `Read the affected file(s) if needed, then fix all issues with write_file. ` +
+                  `${liveIssues.length} issue(s) remaining in files you just wrote:\n\n${issueText}` +
+                  `${fixedBlock}${runtimeHintBlock}\n\n` +
+                  `Read the affected file(s) if needed, then fix all REMAINING issues with write_file/edit_file. ` +
                   `Do NOT write a final summary until validation passes.]`,
               });
               continue;
@@ -4252,6 +4307,7 @@ serve(async (req) => {
                 ok: true,
                 checked: v.checked,
                 issue_count: 0,
+                auto_fixes_applied: autoFixed.length,
               });
             }
           }
