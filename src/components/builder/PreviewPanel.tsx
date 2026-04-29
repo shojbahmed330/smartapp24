@@ -520,7 +520,11 @@ export const PreviewPanel = ({
     }
   }, [isReady, appDescription, files]);
 
-  const sandpackKey = `${reloadKey}-${files.length}`;
+  // Key only on manual reload — NOT on file count. Adding/removing a file
+  // should hot-update inside the same Sandpack instance, not restart the
+  // entire Vite dev server (which is what causes the "VITE v4.2.0 ready in…"
+  // terminal output to flash on every agent edit).
+  const sandpackKey = `sp-${reloadKey}`;
 
   const previewArea = (
     <SandpackProvider
