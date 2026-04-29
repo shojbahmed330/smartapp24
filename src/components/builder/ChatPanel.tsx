@@ -527,6 +527,7 @@ export const ChatPanel = ({
 
       {/* Input */}
       <ChatInput
+        ref={chatInputRef}
         value={input}
         onChange={setInput}
         onSubmit={handleSubmit}
