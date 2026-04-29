@@ -51,20 +51,20 @@ export interface ValidationIssue {
 
 // ── Quality-gate finding/result (lint, a11y, security, tests) ──────────────
 export type GateFinding = {
-  path?: string;
+  path: string;
   line?: number;
-  severity: "error" | "warn" | "info";
   rule: string;
-  message: string;
+  severity: "error" | "warn" | "info";
+  problem: string;
   hint?: string;
 };
 
 export type GateResult = {
-  gate: string;
-  passed: boolean;
+  name: string;
+  ok: boolean;
   findings: GateFinding[];
-  summary: string;
-  durationMs?: number;
+  checked: number;
+  skipped?: string;
 };
 
 export interface AutoFix {
