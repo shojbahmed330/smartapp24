@@ -384,6 +384,7 @@ export const ChatPanel = ({
                 </div>
               );
             })()}
+            <AgentProgressBar progress={agentProgress} className="-mx-1" />
             <AgentTimeline
               steps={agentSteps}
               activeQuestion={
