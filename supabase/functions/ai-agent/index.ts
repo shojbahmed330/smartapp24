@@ -508,6 +508,27 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "auto_fix_file",
+      description:
+        "Run the deterministic self-healing engine on one or more files. Automatically: (1) adds missing lucide-react icon imports and React hook imports based on usage, (2) rewrites `@/` alias imports to relative paths when resolvable, (3) strips forbidden react-router imports, (4) appends a missing `export default` when a clear component identifier exists, (5) removes truncation placeholder comments. Returns the list of fixes applied. Use this BEFORE attempting manual edits when you see typical 'Cannot find name' or 'unresolved import' errors — it's free and fast.",
+      parameters: {
+        type: "object",
+        properties: {
+          paths: {
+            type: "array",
+            description: "File paths to auto-fix",
+            items: { type: "string" },
+            minItems: 1,
+          },
+        },
+        required: ["paths"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "edit_file",
       description:
         "Make a small, targeted edit to an existing file using literal search-and-replace. MUCH cheaper than write_file when changing only a few lines — use this for small tweaks (rename a variable, change a string, add an import). The `search` text must appear EXACTLY ONCE in the file (use enough surrounding context to make it unique). For large rewrites or new files, use write_file instead.",
