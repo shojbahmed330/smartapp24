@@ -2915,6 +2915,7 @@ async function execTool(
         };
       }
 
+      case "run_typecheck": {
         const v = await validateProject(ctx);
         const errors = v.issues.filter((i) => i.severity !== "warn");
         const warnings = v.issues.filter((i) => i.severity === "warn");
