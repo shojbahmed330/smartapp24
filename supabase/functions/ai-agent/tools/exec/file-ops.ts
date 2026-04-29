@@ -85,7 +85,7 @@ const { data: existing } = await ctx.supabase
   .eq("path", args.path)
   .maybeSingle();
 const action = existing ? "updated" : "created";
-const { error } = await ctx.supabase.from("project_files").upsert(
+const { error } = await (ctx.supabase.from("project_files") as any).upsert(
   {
     project_id: ctx.projectId,
     user_id: ctx.userId,
@@ -225,7 +225,7 @@ const replacement = match.search !== args.search || match.flexible
   ? unescapeCommonLiterals(decodeHtmlEntities(args.replace)).replace(/\r\n/g, "\n")
   : args.replace;
 const updated = original.slice(0, idx) + replacement + original.slice(idx + match.length);
-const { error: writeErr } = await ctx.supabase.from("project_files").upsert(
+const { error: writeErr } = await (ctx.supabase.from("project_files") as any).upsert(
   {
     project_id: ctx.projectId,
     user_id: ctx.userId,
