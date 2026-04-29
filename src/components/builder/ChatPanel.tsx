@@ -80,6 +80,7 @@ export const ChatPanel = ({
   loading,
   onStop,
   onRegenerate,
+  onDeleteMessage,
   onNewChat,
   onUndo,
   canUndo = false,
