@@ -313,7 +313,6 @@ const SandpackErrorBridge = ({
   }, [status, onReady, onStartupTimeout, sandpack.error]);
 
   useEffect(() => {
-    readyFiredRef.current = false;
     const t = window.setTimeout(() => {
       if (!readyFiredRef.current && !erroredRef.current) onStartupTimeout();
     }, startupTimeoutMs);
@@ -324,6 +323,7 @@ const SandpackErrorBridge = ({
     const error = sandpack.error;
     if (!error) return;
     erroredRef.current = true;
+    readyFiredRef.current = false;
     const message = error.message || "Unknown preview error";
     const path = (error as any).path || "";
     const line = (error as any).line ?? "";
@@ -351,6 +351,7 @@ const SandpackErrorBridge = ({
       const message: string = payload?.message || payload?.title || data?.message || "";
       if (!isErr && !(message && /error|read-only|is not defined|unexpected token|cannot find/i.test(message))) return;
       erroredRef.current = true;
+      readyFiredRef.current = false;
       const path: string = payload?.path || "";
       const line = payload?.line ?? "";
       const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}`;
@@ -403,6 +404,7 @@ export const PreviewPanel = ({
   const [supabaseCreds, setSupabaseCreds] = useState<SupabaseCreds>(null);
   const previewWrapRef = useRef<HTMLDivElement>(null);
   const readyTimerRef = useRef<number | null>(null);
+  const isReadyRef = useRef(false);
 
   const cancelPendingReady = useCallback(() => {
     if (readyTimerRef.current !== null) {
@@ -452,6 +454,12 @@ export const PreviewPanel = ({
   }
   const effectiveFiles = isBuilding && frozenFilesRef.current ? frozenFilesRef.current : files;
 
+  useEffect(() => {
+    if (!isBuilding) return;
+    cancelPendingReady();
+    setStartupFailed(false);
+  }, [isBuilding, cancelPendingReady]);
+
   const sandpackFiles = useMemo(
     () => buildSandpackFiles(effectiveFiles, supabaseCreds),
     [effectiveFiles, supabaseCreds],
@@ -464,6 +472,7 @@ export const PreviewPanel = ({
   // and Vite boot logs on every keystroke from the agent).
   useEffect(() => {
     cancelPendingReady();
+    isReadyRef.current = false;
     setErrorMsg(null);
     setIsReady(false);
     setStartupFailed(false);
@@ -566,12 +575,14 @@ export const PreviewPanel = ({
   // terminal/black preview state.
   const handleReady = useCallback(() => {
     cancelPendingReady();
+    isReadyRef.current = true;
     setStartupFailed(false);
     setAutoRetries(0);
     setIsReady(true);
   }, [cancelPendingReady]);
 
   const handleStartupTimeout = useCallback(() => {
+    if (isReadyRef.current) return;
     if (autoRetries < MAX_AUTO_RETRIES) {
       setAutoRetries((n) => n + 1);
       setReloadKey((v) => v + 1); // silent retry
@@ -582,6 +593,7 @@ export const PreviewPanel = ({
 
   const handleManualReload = useCallback(() => {
     haptic("light");
+    isReadyRef.current = false;
     setAutoRetries(0);
     setStartupFailed(false);
     setReloadKey((v) => v + 1);
@@ -685,6 +697,7 @@ export const PreviewPanel = ({
       <SandpackErrorBridge
         onError={(msg) => {
           cancelPendingReady();
+            isReadyRef.current = false;
           setErrorMsg(msg);
           setIsReady(false);
         }}
@@ -820,7 +833,7 @@ export const PreviewPanel = ({
           <div className="w-px h-5 bg-[hsl(0_0%_100%/0.06)] mx-0.5" />
 
           <button
-            onClick={() => setReloadKey((v) => v + 1)}
+            onClick={handleManualReload}
             title="Reload preview"
             aria-label="Reload preview"
             className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
