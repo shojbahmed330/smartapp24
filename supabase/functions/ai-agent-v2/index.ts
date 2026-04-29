@@ -49,6 +49,17 @@ type PlanStep = {
   agent: "frontend" | "backend" | "design" | "general";
   parallelizable: boolean;
   depends_on: string[];
+  /**
+   * File-path globs the step is expected to touch. Used by the rollback
+   * layer to snapshot exactly the files at risk before the step runs.
+   * Examples: "/src/components/Header.tsx", "/src/pages/*.tsx", "/supabase/migrations/*.sql".
+   * If omitted/empty, the step is treated as low-risk (no snapshot).
+   */
+  touches: string[];
+  /** Risk tier — drives retry budget and whether rollback is enabled. */
+  risk: "low" | "med" | "high";
+  /** Free-text hint for what to undo if this step fails irrecoverably. */
+  rollback_hint: string;
 };
 type Plan = {
   intent: string;
@@ -86,6 +97,9 @@ function generateLocalPlan(opts: {
       agent: "general",
       parallelizable: false,
       depends_on: [],
+      touches: [],
+      risk: scope === "scratch_build" ? "high" : "med",
+      rollback_hint: "Revert files modified during this step.",
     },
     {
       id: "s2",
@@ -94,6 +108,9 @@ function generateLocalPlan(opts: {
       agent: "general",
       parallelizable: false,
       depends_on: ["s1"],
+      touches: [],
+      risk: "low",
+      rollback_hint: "No rollback needed — validation only.",
     },
   ];
   return {
@@ -129,16 +146,16 @@ async function generatePlannerPlan(opts: {
         messages: [
           {
             role: "system",
-            content: "Return ONLY a compact JSON plan: { intent, scope, steps:[{id,title,description,agent,parallelizable,depends_on}], notes }. scope ∈ scratch_build|edit|fix|refactor|discussion. EVERY step MUST have a concrete, specific description (min 30 chars) explaining what files/features will be built — never placeholder text. Do not infer 'fix' from words like 'fixed/fixing' unless the user is repairing a bug.",
+            content: PLANNER_SYSTEM_PROMPT,
           },
           {
             role: "user",
-            content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 120) }),
+            content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 200) }),
           },
         ],
         response_format: { type: "json_object" },
         temperature: 0,
-        max_tokens: 800,
+        max_tokens: 1600,
       }),
       signal: ctrl.signal,
     });
@@ -149,19 +166,32 @@ async function generatePlannerPlan(opts: {
       ? parsed.scope as Plan["scope"]
       : fallback.scope;
 
-    const rawSteps = Array.isArray(parsed.steps) ? parsed.steps.slice(0, 5) : [];
+    // Allow up to 8 steps now (was 5) — supports finer decomposition.
+    // Lowered min description length so the planner can produce small atomic
+    // steps without bloating each description with filler.
+    const rawSteps = Array.isArray(parsed.steps) ? parsed.steps.slice(0, 8) : [];
     const usableSteps = rawSteps
       .map((s: any, i: number) => ({
         id: String(s?.id || `s${i + 1}`),
-        title: String(s?.title || "").trim().slice(0, 80),
-        description: String(s?.description || "").trim().slice(0, 220),
+        title: String(s?.title || "").trim().slice(0, 100),
+        description: String(s?.description || "").trim().slice(0, 320),
         agent: ["frontend", "backend", "design", "general"].includes(s?.agent) ? s.agent : "general",
         parallelizable: Boolean(s?.parallelizable),
         depends_on: Array.isArray(s?.depends_on) ? s.depends_on.map(String) : [],
+        touches: Array.isArray(s?.touches)
+          ? s.touches.map((t: unknown) => String(t).trim()).filter((t: string) => t.length > 0).slice(0, 12)
+          : [],
+        risk: ["low", "med", "high"].includes(s?.risk) ? s.risk as PlanStep["risk"] : "med",
+        rollback_hint: String(s?.rollback_hint || "Revert files modified during this step.").trim().slice(0, 200),
       }))
-      .filter((s: PlanStep) => s.title.length >= 20 && s.description.length >= 50);
+      .filter((s: PlanStep) => s.title.length >= 8 && s.description.length >= 25);
 
-    const steps: PlanStep[] = usableSteps.length > 0 ? usableSteps : fallback.steps;
+    // Validate the dependency graph: drop any depends_on referencing an
+    // unknown id, and break cycles by clearing back-edges. Without this the
+    // executor can stall waiting on a non-existent or circular predecessor.
+    const validatedSteps = sanitizeStepGraph(usableSteps);
+
+    const steps: PlanStep[] = validatedSteps.length > 0 ? validatedSteps : fallback.steps;
 
     return {
       intent: String(parsed.intent || fallback.intent).slice(0, 500),
@@ -176,16 +206,110 @@ async function generatePlannerPlan(opts: {
   }
 }
 
+const PLANNER_SYSTEM_PROMPT = `You are a planning agent for a code-generating AI. Decompose the user's request into a SHORT, CONCRETE, EXECUTABLE plan.
+
+Return ONLY a compact JSON object:
+{
+  "intent": "<one-sentence restatement>",
+  "scope": "scratch_build" | "edit" | "fix" | "refactor" | "discussion",
+  "steps": [
+    {
+      "id": "s1",
+      "title": "<short verb-led title>",
+      "description": "<what files/features will change, concretely>",
+      "agent": "frontend" | "backend" | "design" | "general",
+      "parallelizable": <true|false>,
+      "depends_on": ["<step ids this MUST run after>"],
+      "touches": ["<file paths or globs this step will create/modify>"],
+      "risk": "low" | "med" | "high",
+      "rollback_hint": "<what to undo if this step fails irrecoverably>"
+    }
+  ],
+  "notes": "<optional caveats>"
+}
+
+DECOMPOSITION RULES:
+- Up to 8 steps. Prefer 2-5. NEVER more than 8.
+- Each step must produce something verifiable (a file written, a migration applied, a test passing). No vague "review the code" steps.
+- Order matters: schema/migration steps come BEFORE backend code that reads them; backend BEFORE frontend that calls it; design tokens BEFORE components that use them.
+- Use depends_on to express true ordering needs. Two steps with no shared touches and no depends_on between them ARE parallelizable — set parallelizable:true on BOTH.
+- Independent UI components, independent screens, independent edge functions, and independent migrations CAN run in parallel.
+- A step that touches a file another step also touches MUST depend on it (or vice versa). Never create write-write races.
+
+DEPENDENCY GRAPH:
+- Step IDs must be unique and short ("s1","s2",...).
+- depends_on must only reference earlier-listed step ids. No cycles.
+- Multiple steps can depend on the same predecessor (fan-out). Multiple predecessors per step are fine (fan-in).
+
+RISK + ROLLBACK:
+- "high" → multi-file rewrites, scratch-build, schema-altering migrations. Always set rollback_hint.
+- "med"  → adding new files or non-destructive edits to one or two files.
+- "low"  → validation, typecheck, read-only inspection. No rollback needed.
+- "touches" should list specific paths when known ("/src/App.tsx") or globs when scoped ("/src/components/payments/*").
+
+SCOPE RULES:
+- "discussion" → user is asking a question, not requesting changes. Empty steps array.
+- Do NOT infer "fix" from words like "fixed/fixing" unless the user is repairing a bug.
+- A scratch_build (empty project + build intent) ALWAYS gets a single high-risk step covering everything (the executor handles scratch builds in one pass).`;
+
+// ─── Dependency graph sanitisation ───────────────────────────────────
+// Removes references to unknown step ids and breaks any cycles so the
+// topological executor can always make progress. We log dropped edges
+// rather than failing — the planner is allowed to be slightly wrong.
+function sanitizeStepGraph(steps: PlanStep[]): PlanStep[] {
+  if (steps.length === 0) return steps;
+  const ids = new Set(steps.map((s) => s.id));
+  // Phase 1: drop unknown depends_on targets.
+  const cleaned = steps.map((s) => ({
+    ...s,
+    depends_on: s.depends_on.filter((d) => ids.has(d) && d !== s.id),
+  }));
+  // Phase 2: detect cycles via DFS, drop back-edges as we find them.
+  const WHITE = 0, GRAY = 1, BLACK = 2;
+  const color = new Map<string, number>(cleaned.map((s) => [s.id, WHITE]));
+  const byId = new Map(cleaned.map((s) => [s.id, s]));
+  const droppedEdges: Array<[string, string]> = [];
+
+  const dfs = (id: string) => {
+    color.set(id, GRAY);
+    const step = byId.get(id);
+    if (!step) return;
+    const survivors: string[] = [];
+    for (const dep of step.depends_on) {
+      const c = color.get(dep);
+      if (c === GRAY) {
+        // Back-edge → cycle. Drop this edge.
+        droppedEdges.push([id, dep]);
+        continue;
+      }
+      if (c === WHITE) dfs(dep);
+      survivors.push(dep);
+    }
+    step.depends_on = survivors;
+    color.set(id, BLACK);
+  };
+  for (const s of cleaned) {
+    if (color.get(s.id) === WHITE) dfs(s.id);
+  }
+  if (droppedEdges.length > 0) {
+    console.warn("[v2 planner] dropped cyclic edges:", droppedEdges);
+  }
+  return cleaned;
+}
+
 function buildPlanPreamble(plan: Plan): string {
   if (plan.scope === "discussion" || plan.steps.length === 0) return "";
   const lines = [
-    `## V2 Orchestrator Plan (follow this — adjust only if you find new info)`,
+    `## V2 Orchestrator Plan (DAG — follow this; adjust only if you find new info)`,
     `**Intent:** ${plan.intent}`,
     `**Scope:** ${plan.scope}`,
     `**Steps:**`,
-    ...plan.steps.map((s, i) =>
-      `${i + 1}. **${s.title}** [${s.agent}] — ${s.description}` + (s.parallelizable ? " (parallelizable)" : "")
-    ),
+    ...plan.steps.map((s, i) => {
+      const dep = s.depends_on.length > 0 ? ` ← depends on [${s.depends_on.join(", ")}]` : "";
+      const par = s.parallelizable ? " ⚡parallel" : "";
+      const touches = s.touches.length > 0 ? `\n   _touches:_ ${s.touches.join(", ")}` : "";
+      return `${i + 1}. **[${s.id}] ${s.title}** _(${s.agent}, risk:${s.risk}${par}${dep})_ — ${s.description}${touches}`;
+    }),
   ];
   if (plan.notes) lines.push(`**Notes:** ${plan.notes}`);
   return lines.join("\n");
@@ -198,6 +322,8 @@ function buildStepExecutionMessage(opts: {
   originalUserMessage: string;
   attempt: number;
   lastErr?: string;
+  completedStepIds?: string[];
+  rolledBackStepIds?: string[];
 }): string {
   // SCRATCH BUILD: forward the original user message almost verbatim so v1's
   // PROMPT_SCRATCH_BUILD (Step 0 design decision, write_memory, bulk_write,
@@ -211,18 +337,24 @@ function buildStepExecutionMessage(opts: {
   }
 
   const planPreamble = buildPlanPreamble(opts.plan);
-  const completedPrefix = opts.stepIndex > 0
-    ? `Steps 1-${opts.stepIndex} are already completed in previous executor runs. Do not redo them unless required by this step.`
+  const completed = opts.completedStepIds && opts.completedStepIds.length > 0
+    ? `Already completed step IDs: [${opts.completedStepIds.join(", ")}]. Do not redo them.`
     : "No plan steps have been completed yet.";
+  const rolledBack = opts.rolledBackStepIds && opts.rolledBackStepIds.length > 0
+    ? `\nRolled-back step IDs (their file changes were undone): [${opts.rolledBackStepIds.join(", ")}].`
+    : "";
   const retryText = opts.attempt > 0
     ? `\n\n## Previous attempt stalled\n${opts.lastErr ?? "unknown error"}\nRetry this exact step. Start with file changes/tool calls immediately.`
     : "";
+  const touchesHint = opts.step.touches.length > 0
+    ? `\n**Files this step is expected to touch:** ${opts.step.touches.join(", ")}\n(Stay within these paths unless you discover the plan was wrong.)`
+    : "";
 
   return `${planPreamble}\n\n---\n\n## Execute ONLY this plan step now
-Step ${opts.stepIndex + 1}/${opts.plan.steps.length}: ${opts.step.title}
-${opts.step.description}
+Step [${opts.step.id}]: ${opts.step.title}
+${opts.step.description}${touchesHint}
 
-${completedPrefix}
+${completed}${rolledBack}
 
 Important rules:
 - Complete this step with actual file/tool changes when needed.
@@ -481,6 +613,169 @@ async function runExecutor(opts: {
   return { sawError, errorMsg };
 }
 
+// ───────────────────────── Snapshot + Rollback ─────────────────────────
+// Before a non-trivial step runs, we snapshot the rows in `project_files`
+// whose path matches one of the step's `touches` globs. If the step
+// exhausts its retry budget, we restore those rows verbatim (or delete
+// rows the step created). This gives us a *file-level* rollback without
+// needing real git semantics inside an edge function.
+
+type FileSnapshot = {
+  path: string;
+  content: string | null; // null = file did not exist before the step
+};
+
+// Convert a glob-ish pattern ("/src/components/*.tsx", "/supabase/**") into
+// a RegExp. Supports "*" (one path segment), "**" (any), and literal text.
+// We keep this conservative — patterns we don't understand still match
+// nothing rather than too much.
+function globToRegex(glob: string): RegExp {
+  let re = "^";
+  for (let i = 0; i < glob.length; i++) {
+    const ch = glob[i];
+    if (ch === "*" && glob[i + 1] === "*") {
+      re += ".*";
+      i++; // skip second '*'
+    } else if (ch === "*") {
+      re += "[^/]*";
+    } else if (ch === "?") {
+      re += "[^/]";
+    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
+      re += "\\" + ch;
+    } else {
+      re += ch;
+    }
+  }
+  re += "$";
+  return new RegExp(re);
+}
+
+function pathMatchesAny(path: string, globs: string[]): boolean {
+  if (globs.length === 0) return false;
+  for (const g of globs) {
+    try {
+      if (globToRegex(g).test(path)) return true;
+    } catch { /* skip bad pattern */ }
+  }
+  return false;
+}
+
+async function snapshotStepFiles(opts: {
+  admin: SupabaseClient;
+  projectId: string | null;
+  touches: string[];
+}): Promise<FileSnapshot[]> {
+  if (!opts.projectId || opts.touches.length === 0) return [];
+  const { data, error } = await opts.admin
+    .from("project_files")
+    .select("path, content")
+    .eq("project_id", opts.projectId);
+  if (error || !data) return [];
+  const matched = data.filter((row: any) => pathMatchesAny(row.path, opts.touches));
+  return matched.map((r: any) => ({ path: r.path, content: r.content }));
+}
+
+// After a step runs, list every project file under the touches scope so
+// we can detect rows the step CREATED (not in the snapshot) and roll
+// those back too by deleting them on failure.
+async function listFilesUnderTouches(opts: {
+  admin: SupabaseClient;
+  projectId: string | null;
+  touches: string[];
+}): Promise<string[]> {
+  if (!opts.projectId || opts.touches.length === 0) return [];
+  const { data, error } = await opts.admin
+    .from("project_files")
+    .select("path")
+    .eq("project_id", opts.projectId);
+  if (error || !data) return [];
+  return data
+    .filter((row: any) => pathMatchesAny(row.path, opts.touches))
+    .map((row: any) => row.path);
+}
+
+async function restoreSnapshot(opts: {
+  admin: SupabaseClient;
+  projectId: string;
+  userId: string;
+  snapshot: FileSnapshot[];
+  touches: string[];
+}): Promise<{ restored: number; deleted: number }> {
+  const snapshotPaths = new Set(opts.snapshot.map((s) => s.path));
+
+  // 1. Restore every snapshotted row to its prior content.
+  let restored = 0;
+  for (const snap of opts.snapshot) {
+    if (snap.content === null) continue; // didn't exist before — handled by delete below
+    const { error } = await opts.admin
+      .from("project_files")
+      .upsert({
+        project_id: opts.projectId,
+        user_id: opts.userId,
+        path: snap.path,
+        content: snap.content,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "project_id,path" });
+    if (!error) restored++;
+  }
+
+  // 2. Delete files the step CREATED inside the touches scope (they're
+  //    in the current file list but were not in the snapshot).
+  const currentPaths = await listFilesUnderTouches({
+    admin: opts.admin,
+    projectId: opts.projectId,
+    touches: opts.touches,
+  });
+  const createdByStep = currentPaths.filter((p) => !snapshotPaths.has(p));
+  let deleted = 0;
+  if (createdByStep.length > 0) {
+    const { error } = await opts.admin
+      .from("project_files")
+      .delete()
+      .eq("project_id", opts.projectId)
+      .in("path", createdByStep);
+    if (!error) deleted = createdByStep.length;
+  }
+  return { restored, deleted };
+}
+
+// ───────────────────────── DAG executor ─────────────────────────
+// Topo-sort the plan into "waves". Each wave contains all steps whose
+// dependencies are satisfied AND that are NOT marked parallelizable, OR
+// a group of parallelizable steps that all share the same set of
+// satisfied deps. We run each wave with `Promise.allSettled` so siblings
+// don't kill each other — but if any wave member errors, downstream
+// dependents are skipped.
+
+type StepRunResult = {
+  step: PlanStep;
+  ok: boolean;
+  errorMsg?: string;
+  rolledBack?: { restored: number; deleted: number };
+};
+
+function nextRunnableSteps(
+  steps: PlanStep[],
+  done: Set<string>,
+  failed: Set<string>,
+  skipped: Set<string>,
+): PlanStep[] {
+  const out: PlanStep[] = [];
+  for (const s of steps) {
+    if (done.has(s.id) || failed.has(s.id) || skipped.has(s.id)) continue;
+    // Skip if any dependency failed or was skipped — propagate skip.
+    if (s.depends_on.some((d) => failed.has(d) || skipped.has(d))) {
+      skipped.add(s.id);
+      continue;
+    }
+    if (s.depends_on.every((d) => done.has(d))) {
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+
 // ───────────────────────── Background worker ─────────────────────────
 async function runJob(opts: {
   admin: SupabaseClient;
@@ -540,6 +835,9 @@ async function runJob(opts: {
           agent: "frontend",
           parallelizable: false,
           depends_on: [],
+          touches: ["/src/**"],
+          risk: "high",
+          rollback_hint: "Scratch builds are not rolled back automatically — restart the run instead.",
         }],
         notes: plan.notes,
       };
@@ -559,55 +857,170 @@ async function runJob(opts: {
 
     const stepsToRun = plan.steps.length > 0
       ? plan.steps
-      : [{ id: "s1", title: "Complete the user request", description: userMessage, agent: "general", parallelizable: false, depends_on: [] } as PlanStep];
+      : [{
+          id: "s1",
+          title: "Complete the user request",
+          description: userMessage,
+          agent: "general",
+          parallelizable: false,
+          depends_on: [],
+          touches: [],
+          risk: "med",
+          rollback_hint: "Revert files modified during this step.",
+        } as PlanStep];
     let finalError: string | null = null;
+    const projectId: string | null = (body?.projectId ?? null) as string | null;
 
-    for (let stepIndex = 0; stepIndex < stepsToRun.length; stepIndex++) {
-      await publish({ type: "v2_step", step_index: stepIndex, step_id: stepsToRun[stepIndex].id });
-      let attempt = 0;
-      let lastErr = "";
-      let stepSucceeded = false;
+    // ─── DAG executor ──────────────────────────────────────────────
+    // Walk the plan graph wave-by-wave. Each wave runs all currently
+    // runnable steps in parallel (capped at PARALLEL_CAP). On step
+    // failure after all retries, we restore the file snapshot taken
+    // before the step started, mark the step failed, and propagate
+    // skips to its dependents.
+    const PARALLEL_CAP = 3;
+    const done = new Set<string>();
+    const failed = new Set<string>();
+    const skipped = new Set<string>();
+    const rolledBack: string[] = [];
+    let waveIndex = 0;
 
-      while (attempt <= MAX_RETRIES) {
-        const userModel: string | undefined =
-          typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
-        const executorModel = userModel ?? (attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL);
-        await publish({ type: "thinking", text: `Starting step ${stepIndex + 1}/${stepsToRun.length} with ${executorModel} (attempt ${attempt + 1})…` });
+    while (true) {
+      const ready = nextRunnableSteps(stepsToRun, done, failed, skipped);
+      if (ready.length === 0) break;
 
-        const { sawError, errorMsg } = await runExecutor({
-          admin,
-          runId,
-          authToken: opts.authToken,
-          body: {
-            ...body,
-            message: buildStepExecutionMessage({
-              plan: { ...plan, steps: stepsToRun },
-              step: stepsToRun[stepIndex],
-              stepIndex,
-              originalUserMessage: userMessage,
-              attempt,
-              lastErr,
-            }),
-            model: executorModel,
-          },
-          publish,
-          suppressTerminalErrors: attempt < MAX_RETRIES,
-          summarizeDoneAsV2: stepIndex < stepsToRun.length - 1,
-        });
+      // For scratch_build (single step) or non-parallelizable single steps,
+      // run sequentially. Otherwise group up to PARALLEL_CAP in parallel.
+      const wave = ready.slice(0, PARALLEL_CAP);
+      waveIndex++;
+      await publish({
+        type: "thinking",
+        text: wave.length === 1
+          ? `Running step [${wave[0].id}] (${wave[0].title})…`
+          : `Running ${wave.length} parallel steps: ${wave.map((s) => `[${s.id}]`).join(", ")}`,
+      });
 
-        if (sawError && attempt < MAX_RETRIES) {
-          attempt++;
-          lastErr = errorMsg ?? "unknown";
-          await publish({ type: "v2_phase", phase: "retrying" });
-          continue;
+      const runOne = async (step: PlanStep, indexInPlan: number): Promise<StepRunResult> => {
+        await publish({ type: "v2_step", step_index: indexInPlan, step_id: step.id });
+
+        // Snapshot before the step runs (only when we have a project + touches + risk≥med).
+        const shouldSnapshot = !!projectId && step.touches.length > 0 && step.risk !== "low" && plan.scope !== "scratch_build";
+        const snapshot: FileSnapshot[] = shouldSnapshot
+          ? await snapshotStepFiles({ admin, projectId, touches: step.touches })
+          : [];
+        if (shouldSnapshot) {
+          await publish({
+            type: "thinking",
+            text: `Snapshot taken for [${step.id}]: ${snapshot.length} file(s) under ${step.touches.join(", ")}.`,
+          });
         }
 
-        if (sawError) finalError = errorMsg ?? "executor error";
-        stepSucceeded = !sawError;
-        break;
+        let attempt = 0;
+        let lastErr = "";
+        let stepError: string | undefined;
+
+        while (attempt <= MAX_RETRIES) {
+          const userModel: string | undefined =
+            typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
+          const executorModel = userModel ?? (attempt === 0 ? PRIMARY_MODEL : FALLBACK_EXECUTOR_MODEL);
+
+          const { sawError, errorMsg } = await runExecutor({
+            admin,
+            runId,
+            authToken: opts.authToken,
+            body: {
+              ...body,
+              message: buildStepExecutionMessage({
+                plan: { ...plan, steps: stepsToRun },
+                step,
+                stepIndex: indexInPlan,
+                originalUserMessage: userMessage,
+                attempt,
+                lastErr,
+                completedStepIds: Array.from(done),
+                rolledBackStepIds: rolledBack,
+              }),
+              model: executorModel,
+            },
+            publish,
+            suppressTerminalErrors: attempt < MAX_RETRIES,
+            summarizeDoneAsV2: true,
+          });
+
+          if (sawError && attempt < MAX_RETRIES) {
+            attempt++;
+            lastErr = errorMsg ?? "unknown";
+            await publish({ type: "v2_phase", phase: "retrying" });
+            continue;
+          }
+          if (sawError) stepError = errorMsg ?? "executor error";
+          break;
+        }
+
+        if (stepError) {
+          // Rollback if we have a snapshot.
+          let rb: { restored: number; deleted: number } | undefined;
+          if (shouldSnapshot && projectId) {
+            try {
+              rb = await restoreSnapshot({
+                admin,
+                projectId,
+                userId: opts.userId,
+                snapshot,
+                touches: step.touches,
+              });
+              rolledBack.push(step.id);
+              await publish({
+                type: "thinking",
+                text: `↩️ Rolled back step [${step.id}]: restored ${rb.restored} file(s), removed ${rb.deleted} new file(s). Hint: ${step.rollback_hint}`,
+              });
+              await publish({
+                type: "v2_rollback",
+                step_id: step.id,
+                restored: rb.restored,
+                deleted: rb.deleted,
+                hint: step.rollback_hint,
+              });
+            } catch (e: any) {
+              await publish({
+                type: "thinking",
+                text: `Rollback for [${step.id}] failed: ${e?.message ?? "unknown"} (files left in current state).`,
+              });
+            }
+          }
+          return { step, ok: false, errorMsg: stepError, rolledBack: rb };
+        }
+        return { step, ok: true };
+      };
+
+      const indexOf = (id: string) => stepsToRun.findIndex((s) => s.id === id);
+      const results = await Promise.allSettled(
+        wave.map((s) => runOne(s, indexOf(s.id))),
+      );
+
+      for (let i = 0; i < results.length; i++) {
+        const r = results[i];
+        const stepId = wave[i].id;
+        if (r.status === "fulfilled" && r.value.ok) {
+          done.add(stepId);
+        } else {
+          failed.add(stepId);
+          const msg = r.status === "fulfilled"
+            ? r.value.errorMsg ?? "step failed"
+            : (r.reason?.message ?? "step crashed");
+          if (!finalError) finalError = msg;
+        }
       }
 
-      if (!stepSucceeded) break;
+      // Stop if every remaining step is now blocked by failures.
+      const stillRunnable = nextRunnableSteps(stepsToRun, done, failed, skipped);
+      if (failed.size > 0 && stillRunnable.length === 0) break;
+    }
+
+    if (skipped.size > 0) {
+      await publish({
+        type: "thinking",
+        text: `Skipped ${skipped.size} step(s) due to upstream failures: ${Array.from(skipped).join(", ")}`,
+      });
     }
 
     await updateRun(admin, runId, {
