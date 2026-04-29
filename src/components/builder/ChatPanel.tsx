@@ -385,6 +385,10 @@ export const ChatPanel = ({
                 projectFiles={projectFiles}
                 onRegenerate={onRegenerate ? () => onRegenerate(msg.id) : undefined}
                 onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
+                onBranch={onBranchMessage ? () => onBranchMessage(msg.id) : undefined}
+                searchQuery={searchOpen ? searchQuery : undefined}
+                isSearchHit={hitSet.has(msg.id)}
+                isActiveHit={activeHitId === msg.id}
               />
             );
           })}
