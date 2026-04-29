@@ -55,7 +55,13 @@ const KEYWORD_BLACKLIST = new Set([
   "array", "react", "component", "props", "state", "render", "error",
   "type", "value", "name", "key", "id", "data", "item", "items",
   "message", "stack", "event", "target", "window", "document", "console",
+  "attribute", "attributes", "attributename", "getter", "setter", "readonly",
 ]);
+
+function isReadonlyDomMutationError(errorMessage: string): boolean {
+  return /read-only|readonly|getter-only|has only a getter|setting getter-only property/i.test(errorMessage) &&
+    /\b(message|attributeName|attributes|MutationRecord|Event)\b/i.test(errorMessage);
+}
 
 function extractKeywords(errorMessage: string): string[] {
   if (!errorMessage) return [];
@@ -119,6 +125,26 @@ export function guessCulpritFromKeywords(
   errorMessage: string,
   files: ProjectFile[],
 ): Culprit | null {
+  if (isReadonlyDomMutationError(errorMessage)) {
+    const readonlyPatterns = [
+      /\b(?:event|ev|e|err|error|record|mutation)\.message\s*=/,
+      /\b(?:record|mutation)\.attributeName\s*=/,
+      /\.attributes\.message\s*=/,
+      /Object\.assign\s*\(\s*(?:event|ev|e|err|error|record|mutation)\b/,
+    ];
+    const direct = files.find(
+      (f) => /\.(tsx?|jsx?)$/.test(f.path) && readonlyPatterns.some((re) => re.test(f.content)),
+    );
+    if (direct) {
+      const idx = direct.content.search(new RegExp(readonlyPatterns.map((re) => re.source).join("|")));
+      return {
+        path: direct.path,
+        line: idx >= 0 ? direct.content.slice(0, idx).split("\n").length : null,
+        column: null,
+      };
+    }
+  }
+
   const keywords = extractKeywords(errorMessage);
   if (keywords.length === 0) return null;
   // Prefer source files; skip generated/config noise.
