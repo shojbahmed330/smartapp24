@@ -1,0 +1,567 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// HANDLER — main agent turn loop
+// ───────────────────────────────────────────────────────────────────────────
+// Owns the iteration loop:
+//   1. Build per-iter system prompt + select tool subset
+//   2. Stream LLM response (with Grok fallback on failure)
+//   3. Execute returned tool calls (parallel when safe, sequential for ask_user)
+//   4. Auto-fix + auto-validate written files; force a heal iteration if dirty
+//   5. Final-validate when LLM stops; emit `done` or another heal cycle
+//
+// All loop-level guards live here:
+//   • per-file write/heal counters → catches truncated-output rewrite loops
+//   • global consecutive-write counter → catches "rotating file set" loops
+//   • per-turn write-tool-call cap → catches single-turn write floods
+//   • forced tool category escalation → never lock the agent out of needed tool
+// ═══════════════════════════════════════════════════════════════════════════
+
+import {
+  GATEWAY,
+  GROK_FALLBACK_MODEL,
+  MAX_LOOP_ITERATIONS,
+  LLM_FIRST_EVENT_TIMEOUT_MS,
+  LLM_IDLE_NOTICE_MS,
+  MAX_AUTO_HEAL,
+} from "../config.ts";
+import { buildSystemPrompt } from "../prompts.ts";
+import type { ToolContext, AutoFix } from "../types.ts";
+import { normalizePath } from "../validation/parsers.ts";
+import { validateProject } from "../validation/checks.ts";
+import { autoFixBatch } from "../autofix.ts";
+import { classifyRuntimeError } from "../quality-gates.ts";
+import { execTool } from "../tools/exec/index.ts";
+import { callLLM, consumeLLMStream } from "../llm/client.ts";
+import { type Intent, classifyIntent, selectTools, TOOL_CATEGORY } from "../llm/tool-selection.ts";
+
+export type TurnLoopOpts = {
+  ctx: ToolContext;
+  conversation: any[];
+  apiKey: string;
+  model: string;
+  userMessage: string;
+  isEmptyProject: boolean;
+  domainHint?: string;
+  resumedHistory: any[];
+  send: (event: any) => void;
+};
+
+export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
+  const { ctx, conversation, apiKey, model, userMessage, isEmptyProject, domainHint, resumedHistory, send } = opts;
+
+  // Per-run heal/write counters
+  let autoHealAttempts = 0;
+  const perFileHealCount = new Map<string, number>();
+  const suppressedFiles = new Set<string>();
+  const perFileWriteCount = new Map<string, number>();
+  const MAX_WRITES_PER_FILE = 3;
+  const MAX_WRITE_TOOL_CALLS_PER_TURN = 3;
+  const MAX_BULK_WRITE_CALLS_PER_TURN = 2;
+  const MAX_FILE_WRITES_PER_TURN = 24;
+  let consecutiveBulkWriteTurns = 0;
+  const MAX_CONSECUTIVE_BULK_WRITES = 6;
+
+  // Classify the user's intent ONCE — drives tool subsetting per iter.
+  const intent: Intent = classifyIntent(userMessage);
+  const forcedCategories = new Set<string>();
+  console.log(
+    `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly}`,
+  );
+
+  // ── Priority 3: Context block lifecycle ─────────────────────────
+  // The big context block (file tree + memory + error history) was
+  // injected into the first user message of this turn. It can be
+  // 2-5k tokens and gets re-sent on every iteration. After the model
+  // has had a few iterations to absorb it, we replace that first user
+  // message with a slim stub and append a fresh DELTA refresh listing
+  // only what changed (new files written, new auto-heal issues seen).
+  const isFreshTurn = resumedHistory.length === 0;
+  const firstUserIdx = conversation.length - 1; // last entry pushed
+  const originalFirstUser = isFreshTurn ? conversation[firstUserIdx] : null;
+  let contextStripped = false;
+  let lastRefreshedFileCount = 0;
+  const REFRESH_EVERY = 3;
+
+  for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
+    send({ type: "iteration", n: iter + 1 });
+
+    const toolsForIter = selectTools(intent, iter, ctx, forcedCategories);
+
+    // Per-iter system prompt (Priority 2): full guidance only on iter 0;
+    // middle iters carry just CORE+MEMORY; only re-add FINAL_FORMAT in
+    // the last few iters so wrap-up rules are present.
+    // IMPORTANT: keep this DETERMINISTIC (function of `iter` only) so the
+    // system prompt prefix stays byte-identical across mid-iters → Claude
+    // cache_control prefix stays valid → cache_read_input_tokens > 0.
+    const finalLikely = iter >= MAX_LOOP_ITERATIONS - 3;
+    conversation[0] = {
+      role: "system",
+      content: buildSystemPrompt({
+        iter,
+        isEmpty: isEmptyProject,
+        finalLikely,
+        domainHint,
+        hasAttachments: Array.isArray(ctx.attachments) && ctx.attachments.length > 0,
+      }),
+    };
+
+    // Priority 3: At iter==REFRESH_EVERY, strip the original context block
+    // from the first user message. At every multiple of REFRESH_EVERY
+    // thereafter, append a small delta refresh if anything changed.
+    if (isFreshTurn && originalFirstUser && iter > 0 && iter % REFRESH_EVERY === 0) {
+      if (!contextStripped) {
+        conversation[firstUserIdx] = {
+          role: "user",
+          content:
+            `[Context block (file tree + memory + error history) shown earlier in this turn — trimmed to save tokens. The original request follows.]\n\n${userMessage}`,
+        };
+        contextStripped = true;
+        console.log(`[ai-agent] iter ${iter}: stripped context block from first user message`);
+      }
+      const newChanges = ctx.filesChanged.slice(lastRefreshedFileCount);
+      if (newChanges.length > 0) {
+        const lines = newChanges.slice(0, 30).map((c) => `  • ${c.action}: ${c.path}`);
+        const more = newChanges.length > 30 ? `\n  … +${newChanges.length - 30} more` : "";
+        conversation.push({
+          role: "user",
+          content:
+            `[Context refresh — files changed since the last refresh (${newChanges.length} total):\n${lines.join("\n")}${more}]`,
+        });
+        lastRefreshedFileCount = ctx.filesChanged.length;
+        console.log(`[ai-agent] iter ${iter}: injected delta refresh (${newChanges.length} file changes)`);
+      }
+    }
+
+    // Stream this iteration so token-level deltas reach the UI as the
+    // model thinks. We still aggregate the full message at the end so
+    // the rest of the loop sees the same shape it did before.
+    let activeModel = model;
+    let resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+
+    if (!resp.ok && /^x-ai\/grok-4\.1-fast$/i.test(activeModel)) {
+      const txt = await resp.text().catch(() => "");
+      console.error("Grok gateway error, falling back:", resp.status, txt);
+      send({ type: "thinking", text: "Grok did not start reliably, switching executor model…" });
+      activeModel = GROK_FALLBACK_MODEL;
+      resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+    }
+
+    if (resp.status === 429) {
+      send({ type: "error", message: "Rate limit reached. Please wait a moment and try again." });
+      break;
+    }
+    if (resp.status === 402) {
+      send({ type: "error", message: "AI credits exhausted. Top up at Lovable workspace settings." });
+      break;
+    }
+    if (!resp.ok) {
+      const txt = await resp.text();
+      console.error("LLM gateway error:", resp.status, txt);
+      send({ type: "error", message: `AI gateway error (${resp.status})` });
+      break;
+    }
+
+    let textContent = "";
+    let toolCalls: any[] = [];
+    try {
+      let sawVisibleOutput = false;
+      const assembled = await consumeLLMStream(resp, (delta) => {
+        sawVisibleOutput = true;
+        send({ type: "thinking", text: delta });
+      }, (elapsedMs) => {
+        send({
+          type: "thinking",
+          text: sawVisibleOutput
+            ? "\nStill waiting for the model to continue…"
+            : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…`,
+        });
+      }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
+      textContent = assembled.content;
+      toolCalls = assembled.tool_calls;
+    } catch (streamErr: any) {
+      if (/^x-ai\/grok-4\.1-fast$/i.test(activeModel) && /No model stream events/i.test(String(streamErr?.message ?? ""))) {
+        send({ type: "thinking", text: "Grok stayed silent, switching executor model…" });
+        activeModel = GROK_FALLBACK_MODEL;
+        const retryResp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+        if (retryResp.ok) {
+          let sawRetryOutput = false;
+          const retryAssembled = await consumeLLMStream(retryResp, (delta) => {
+            sawRetryOutput = true;
+            send({ type: "thinking", text: delta });
+          }, (elapsedMs) => {
+            send({ type: "thinking", text: sawRetryOutput ? "\nStill waiting for the model to continue…" : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…` });
+          }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
+          textContent = retryAssembled.content;
+          toolCalls = retryAssembled.tool_calls;
+        } else {
+          const txt = await retryResp.text().catch(() => "");
+          console.error("Fallback gateway error:", retryResp.status, txt);
+          send({ type: "error", message: `AI gateway error (${retryResp.status})` });
+          break;
+        }
+      } else {
+        console.error("stream consume error:", streamErr);
+        send({ type: "error", message: `AI stream interrupted: ${streamErr?.message || "unknown"}` });
+        break;
+      }
+    }
+
+    // No tool calls → agent thinks it's done. Run ONE final full-project
+    // validation as a safety net. If issues remain and we still have
+    // self-heal budget, force one more iteration.
+    if (toolCalls.length === 0) {
+      if (ctx.filesChanged.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+        const finalCheck = await validateProject(ctx);
+        const liveIssues = finalCheck.issues.filter((i) => !suppressedFiles.has(i.path));
+        if (!finalCheck.ok && liveIssues.length > 0) {
+          for (const i of liveIssues) {
+            const next = (perFileHealCount.get(i.path) ?? 0) + 1;
+            perFileHealCount.set(i.path, next);
+            if (next >= MAX_AUTO_HEAL) {
+              suppressedFiles.add(i.path);
+              console.log(`[ai-agent] suppressing validator for ${i.path} after ${next} failed heal attempts (likely false positive)`);
+            }
+          }
+          autoHealAttempts++;
+          const issueText = liveIssues
+            .slice(0, 12)
+            .map((i) => {
+              const sev = i.severity === "warn" ? "⚠️" : "❌";
+              const hint = i.hint ? `\n   → ${i.hint}` : "";
+              return `${sev} ${i.path}: ${i.problem}${hint}`;
+            })
+            .join("\n");
+          send({
+            type: "auto_verify",
+            ok: false,
+            checked: finalCheck.checked,
+            issue_count: liveIssues.length,
+            attempt: autoHealAttempts,
+            final: true,
+            issues: liveIssues.slice(0, 12).map((i) => ({ path: i.path, problem: i.problem, severity: i.severity })),
+          });
+          conversation.push({ role: "assistant", content: textContent });
+          conversation.push({
+            role: "user",
+            content:
+              `[Final validation failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
+              `${liveIssues.length} issue(s) across the project:\n\n${issueText}\n\n` +
+              `Fix these now with write_file before finishing. Do NOT write a final summary yet.]`,
+          });
+          continue;
+        }
+      }
+      conversation.push({ role: "assistant", content: textContent });
+      send({ type: "done", summary: textContent, files_changed: ctx.filesChanged });
+      break;
+    }
+
+    // Push the assistant's tool-call message into the conversation EXACTLY as
+    // the LLM returned it (required by the OpenAI tool-calling spec — tool
+    // results must reference these tool_call ids).
+    conversation.push({ role: "assistant", content: textContent || null, tool_calls: toolCalls });
+
+    // Pre-compute call ids + parsed args so we can fire the safe ones in
+    // parallel. ask_user is the only tool that pauses the loop, so it MUST
+    // run alone — if any tool call in this batch is ask_user, fall back to
+    // sequential execution to preserve correctness.
+    const prepared = toolCalls.map((tc) => {
+      const callId: string = tc.id ?? crypto.randomUUID();
+      const fnName: string = tc.function?.name ?? "";
+      let args: any = {};
+      try {
+        args = JSON.parse(tc.function?.arguments ?? "{}");
+      } catch (e) {
+        console.error("tool args parse error", e, tc.function?.arguments);
+      }
+      return { tc, callId, fnName, args };
+    });
+
+    // Abort pathological single-turn write floods before executing them.
+    const writePrepared = prepared.filter((p) => p.fnName === "write_file" || p.fnName === "bulk_write_files");
+    const bulkPrepared = prepared.filter((p) => p.fnName === "bulk_write_files");
+    const fileWriteCountThisBatch = writePrepared.reduce((sum, p) => {
+      if (p.fnName === "write_file") return sum + 1;
+      return sum + (Array.isArray(p.args?.files) ? p.args.files.length : 0);
+    }, 0);
+    if (
+      writePrepared.length > MAX_WRITE_TOOL_CALLS_PER_TURN ||
+      bulkPrepared.length > MAX_BULK_WRITE_CALLS_PER_TURN ||
+      fileWriteCountThisBatch > MAX_FILE_WRITES_PER_TURN
+    ) {
+      const msg = `Stopped: the model attempted ${writePrepared.length} write tool calls (${bulkPrepared.length} bulk_write_files, ${fileWriteCountThisBatch} files) in one turn. This is a runaway bulk-write loop, so no more writes were executed. Please retry with a smaller scope or a stronger model.`;
+      console.warn(`[ai-agent] ${msg}`);
+      send({ type: "error", message: msg });
+      break;
+    }
+
+    // UI noise guard: models sometimes call read_file for the same path
+    // repeatedly. The LLM still gets a valid tool result for every call_id,
+    // but the timeline only shows the first visible read per path.
+    const visibleToolIds = new Set<string>();
+    const batchReadPaths = new Set<string>();
+    let hasDuplicateReadPath = false;
+    for (const p of prepared) {
+      if (p.fnName !== "read_file" || typeof p.args?.path !== "string") {
+        visibleToolIds.add(p.callId);
+        continue;
+      }
+      const norm = normalizePath(p.args.path);
+      if (batchReadPaths.has(norm)) hasDuplicateReadPath = true;
+      const alreadyRead = ctx.readCache.has(norm) || batchReadPaths.has(norm);
+      if (!alreadyRead) visibleToolIds.add(p.callId);
+      batchReadPaths.add(norm);
+    }
+
+    // Escalation: if the model invoked any tool whose category was NOT
+    // exposed this iteration, add that category to forcedCategories so
+    // subsequent iterations include it.
+    for (const p of prepared) {
+      const cat = TOOL_CATEGORY[p.fnName];
+      if (cat && !forcedCategories.has(cat)) {
+        const exposed = toolsForIter.some((t) => t.function.name === p.fnName);
+        if (!exposed) {
+          forcedCategories.add(cat);
+          console.log(`[ai-agent] escalating tool category "${cat}" (model called ${p.fnName})`);
+        }
+      }
+    }
+
+    // Any tool that pauses the loop must run alone.
+    const PAUSING_TOOLS = new Set([
+      "ask_user",
+      "request_file_upload",
+      "request_confirmation",
+      "request_secret",
+      "delete_secret",
+    ]);
+    const hasAskUser = prepared.some((p) => PAUSING_TOOLS.has(p.fnName));
+    let pausedForUser = false;
+
+    if (!hasAskUser && prepared.length > 1 && !hasDuplicateReadPath) {
+      // Parallel path — emit all tool_call events first so the UI shows
+      // every pending row, then run them concurrently.
+      for (const p of prepared) {
+        if (visibleToolIds.has(p.callId)) {
+          send({ type: "tool_call", id: p.callId, name: p.fnName, args: p.args });
+        }
+      }
+      const results = await Promise.all(
+        prepared.map((p) => execTool(p.fnName, p.args, ctx, p.callId)),
+      );
+      for (let i = 0; i < prepared.length; i++) {
+        const p = prepared[i];
+        const { result } = results[i];
+        if (visibleToolIds.has(p.callId)) {
+          send({ type: "tool_result", id: p.callId, name: p.fnName, result });
+        }
+        conversation.push({ role: "tool", tool_call_id: p.callId, content: JSON.stringify(result) });
+        emitFileChangedEvents(p.fnName, result, send);
+      }
+    } else {
+      // Sequential path — preserves ask_user pause semantics.
+      for (const p of prepared) {
+        if (visibleToolIds.has(p.callId)) {
+          send({ type: "tool_call", id: p.callId, name: p.fnName, args: p.args });
+        }
+        const { result, askUser } = await execTool(p.fnName, p.args, ctx, p.callId);
+        if (visibleToolIds.has(p.callId)) {
+          send({ type: "tool_result", id: p.callId, name: p.fnName, result });
+        }
+        conversation.push({ role: "tool", tool_call_id: p.callId, content: JSON.stringify(result) });
+        emitFileChangedEvents(p.fnName, result, send);
+        if (askUser && ctx.pendingAsk) {
+          send({
+            type: "ask_user",
+            id: ctx.pendingAsk.id,
+            question: ctx.pendingAsk.question,
+            options: ctx.pendingAsk.options,
+            allow_other: ctx.pendingAsk.allow_other,
+          });
+          pausedForUser = true;
+          break;
+        }
+      }
+    }
+
+    if (pausedForUser) {
+      // Echo the full conversation (minus system prompt) so the client can
+      // pass it back verbatim on resume. Preserves all tool_call_ids and
+      // prevents the LLM from "forgetting" what it already did.
+      const historyEcho = conversation.slice(1);
+      console.log(`[ai-agent] PAUSED for ask_user, echoing ${historyEcho.length} messages`);
+      send({ type: "paused", reason: "ask_user", files_changed: ctx.filesChanged, history: historyEcho });
+      break;
+    }
+
+    // ── Auto-verify written files (silent self-heal) ───────────────
+    const writtenThisTurn = prepared
+      .flatMap((p) => p.fnName === "write_file"
+        ? [p.args?.path]
+        : p.fnName === "bulk_write_files" && Array.isArray(p.args?.files)
+        ? p.args.files.map((f: any) => f?.path)
+        : [])
+      .filter((x): x is string => typeof x === "string");
+
+    // Track per-file write count and abort runaway loops where the LLM
+    // keeps re-writing the same file (truncated output / endless retry).
+    let runawayFile: string | null = null;
+    for (const path of writtenThisTurn) {
+      const next = (perFileWriteCount.get(path) ?? 0) + 1;
+      perFileWriteCount.set(path, next);
+      if (next > MAX_WRITES_PER_FILE) runawayFile = path;
+    }
+    if (runawayFile) {
+      const msg = `Stopped: the model rewrote ${runawayFile} ${perFileWriteCount.get(runawayFile)} times without progress. The file output is likely being truncated. Try a smaller scope, or split the file.`;
+      console.warn(`[ai-agent] ${msg}`);
+      send({ type: "error", message: msg });
+      break;
+    }
+
+    // Global rotation guard — increments on EVERY turn that wrote any file.
+    // Reset when validator returns ok. If we exceed the cap, abort with an
+    // actionable error instead of letting the loop spin.
+    const wroteAnyFile = writtenThisTurn.length > 0;
+    if (wroteAnyFile) {
+      consecutiveBulkWriteTurns++;
+      const repeatedFileSet = writtenThisTurn.length >= 3 &&
+        writtenThisTurn.every((path) => (perFileWriteCount.get(path) ?? 0) >= 3);
+      if (consecutiveBulkWriteTurns > MAX_CONSECUTIVE_BULK_WRITES || repeatedFileSet) {
+        const rotated = [...new Set(writtenThisTurn)].slice(0, 5).join(", ");
+        const reason = repeatedFileSet
+          ? "rewrote the same file set repeatedly after type-checking"
+          : `performed ${consecutiveBulkWriteTurns} consecutive write turns without the project validating cleanly`;
+        const msg = `Stopped: the model ${reason} (rotating through: ${rotated}) using ${activeModel}. This is a repair loop. Try a smaller scope or switch model.`;
+        console.warn(`[ai-agent] ${msg}`);
+        send({ type: "error", message: msg });
+        break;
+      }
+    }
+
+    if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+      // Phase 7 — Self-Healing: deterministic auto-fixes BEFORE asking the
+      // LLM to repair. Handles missing imports, @/ aliases, missing default
+      // export — without burning a costly LLM round-trip.
+      let autoFixed: AutoFix[] = [];
+      try {
+        const af = await autoFixBatch(ctx, writtenThisTurn);
+        autoFixed = af.fixes;
+        if (autoFixed.length > 0) {
+          console.log(
+            `[ai-agent] auto-fix applied ${autoFixed.length} repair(s) across ${af.changedPaths.length} file(s):\n${
+              autoFixed.map((f) => `  ✓ ${f.path}: ${f.fix}`).join("\n")
+            }`,
+          );
+          send({ type: "auto_fix", count: autoFixed.length, changed_paths: af.changedPaths, fixes: autoFixed.slice(0, 20) });
+        }
+      } catch (afErr) {
+        console.warn("[ai-agent] auto-fix engine failed:", afErr);
+      }
+
+      const v = await validateProject(ctx, writtenThisTurn);
+      const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
+      if (!v.ok && liveIssues.length > 0) {
+        for (const i of liveIssues) {
+          const next = (perFileHealCount.get(i.path) ?? 0) + 1;
+          perFileHealCount.set(i.path, next);
+          if (next >= MAX_AUTO_HEAL) {
+            suppressedFiles.add(i.path);
+            console.log(`[ai-agent] suppressing validator for ${i.path} after ${next} failed heal attempts (likely false positive)`);
+          }
+        }
+        autoHealAttempts++;
+        const issueText = liveIssues
+          .slice(0, 12)
+          .map((i) => {
+            const sev = i.severity === "warn" ? "⚠️" : "❌";
+            const hint = i.hint ? `\n   → ${i.hint}` : "";
+            return `${sev} ${i.path}: ${i.problem}${hint}`;
+          })
+          .join("\n");
+
+        // Pull recent runtime errors and translate to actionable hints.
+        let runtimeHintBlock = "";
+        try {
+          const { data: recentErrs } = await ctx.supabase
+            .from("project_error_history")
+            .select("file_path, error_message")
+            .eq("project_id", ctx.projectId)
+            .order("created_at", { ascending: false })
+            .limit(5);
+          const hints: string[] = [];
+          for (const e of (recentErrs ?? []) as any[]) {
+            const hint = classifyRuntimeError(e.error_message);
+            if (hint) hints.push(`  • ${(e.file_path || "?")}: ${hint}`);
+          }
+          if (hints.length > 0) {
+            runtimeHintBlock = "\n\nRuntime/console errors detected — actionable hints:\n" + hints.join("\n");
+          }
+        } catch (_) { /* non-fatal */ }
+
+        const fixedBlock = autoFixed.length > 0
+          ? `\n\n✅ Auto-fix engine already applied ${autoFixed.length} repair(s):\n${
+              autoFixed.slice(0, 8).map((f) => `  • ${f.path}: ${f.fix}`).join("\n")
+            }\n(These are saved — do not re-do them.)`
+          : "";
+
+        console.log(
+          `[ai-agent] auto-verify FAILED attempt=${autoHealAttempts}/${MAX_AUTO_HEAL} model=${activeModel} issues=${liveIssues.length}:\n${issueText}`,
+        );
+        send({
+          type: "auto_verify",
+          ok: false,
+          checked: v.checked,
+          issue_count: liveIssues.length,
+          attempt: autoHealAttempts,
+          auto_fixes_applied: autoFixed.length,
+          issues: liveIssues.slice(0, 12).map((i) => ({ path: i.path, problem: i.problem, severity: i.severity })),
+        });
+        conversation.push({
+          role: "user",
+          content:
+            `[Auto-verify failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
+            `${liveIssues.length} issue(s) remaining in files you just wrote:\n\n${issueText}` +
+            `${fixedBlock}${runtimeHintBlock}\n\n` +
+            `Read the affected file(s) if needed, then fix all REMAINING issues with write_file/edit_file. ` +
+            `Do NOT write a final summary until validation passes.]`,
+        });
+        continue;
+      } else {
+        // Validation green — reset the consecutive-write counter so the next
+        // batch of legitimate writes isn't punished.
+        consecutiveBulkWriteTurns = 0;
+        send({
+          type: "auto_verify",
+          ok: true,
+          checked: v.checked,
+          issue_count: 0,
+          auto_fixes_applied: autoFixed.length,
+        });
+      }
+    }
+
+    if (iter === MAX_LOOP_ITERATIONS - 1) {
+      send({
+        type: "error",
+        message: `Agent loop hit the safety limit of ${MAX_LOOP_ITERATIONS} iterations without finishing.`,
+      });
+      break;
+    }
+  }
+}
+
+// Helper: emit file_changed / memory_updated events from a tool result.
+// Keeps the loop body lean by deduplicating the parallel/sequential branches.
+function emitFileChangedEvents(fnName: string, result: any, send: (event: any) => void): void {
+  if (fnName === "write_file" && result?.success) {
+    send({ type: "file_changed", path: result.path, action: result.action });
+  }
+  if (fnName === "bulk_write_files" && result?.success && Array.isArray(result.files)) {
+    for (const f of result.files) send({ type: "file_changed", path: f.path, action: f.action });
+  }
+  if (fnName === "write_memory" && result?.saved) {
+    send({ type: "memory_updated", key: result.key });
+  }
+}
+
+// Re-export GATEWAY so callers needing it (e.g. domain matching) keep working.
+export { GATEWAY };
