@@ -464,6 +464,7 @@ export const ChatMessage = ({
             existingPaths={existingPaths ?? new Set()}
             activePath={activePath}
             onOpen={onOpenFile}
+            projectFiles={projectFiles}
           />
         )}
         {!isStreaming && !resume && !heal && message.content.length > 0 && (
