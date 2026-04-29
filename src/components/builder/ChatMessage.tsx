@@ -312,14 +312,11 @@ export const ChatMessage = ({
               transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
               className="overflow-hidden"
             >
-              <div className="prose prose-sm prose-invert max-w-none prose-p:my-2 prose-p:text-[15px] md:prose-p:text-[14.5px] prose-p:leading-[1.75] md:prose-p:leading-[1.7] prose-li:my-1 prose-li:leading-[1.7] prose-headings:my-2.5 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
-                <ReactMarkdown components={markdownComponents}>{rawContent}</ReactMarkdown>
-                {isStreaming && (
-                  <span
-                    className="inline-block w-[7px] h-[14px] -mb-[2px] ml-0.5 align-middle bg-primary/80 animate-pulse rounded-[1px]"
-                    aria-hidden
-                  />
-                )}
+              <div className="chat-prose max-w-none">
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                  {rawContent}
+                </ReactMarkdown>
+                {isStreaming && <span className="streaming-caret" aria-hidden />}
               </div>
               {collapsible && expanded && (
                 <button
