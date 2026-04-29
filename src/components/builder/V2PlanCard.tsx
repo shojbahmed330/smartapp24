@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   Circle,
   Loader2,
+  Undo2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -79,9 +80,12 @@ type Props = {
   currentStepIndex?: number;
   /** True while the executor is still running. */
   active?: boolean;
+  /** IDs of steps that were rolled back after exhausting their retry budget. */
+  rolledBackStepIds?: string[];
 };
 
-export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true }: Props) => {
+export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledBackStepIds = [] }: Props) => {
+  const rolledBackSet = new Set(rolledBackStepIds);
   if (plan.scope === "discussion" || plan.steps.length === 0) {
     // Collapsed mode for discussion-only intents
     return (
@@ -153,9 +157,10 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true }: Props
         {plan.steps.map((step, idx) => {
           const meta = AGENT_META[step.agent] ?? AGENT_META.general;
           const AgentIcon = meta.icon;
-          const isDone = idx < completed;
-          const isRunning = idx === completed && active;
-          const isPending = idx > completed || (!active && idx >= completed);
+          const wasRolledBack = rolledBackSet.has(step.id);
+          const isDone = idx < completed && !wasRolledBack;
+          const isRunning = idx === completed && active && !wasRolledBack;
+          const isPending = !wasRolledBack && (idx > completed || (!active && idx >= completed));
 
           return (
             <motion.li
@@ -167,11 +172,14 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true }: Props
               className={cn(
                 "flex items-start gap-2 rounded-md px-2 py-1.5 transition-colors",
                 isRunning && "bg-white/5",
+                wasRolledBack && "bg-amber-500/5 ring-1 ring-amber-500/20",
               )}
             >
               {/* Status icon */}
               <div className="mt-0.5 shrink-0">
-                {isDone ? (
+                {wasRolledBack ? (
+                  <Undo2 className="h-3.5 w-3.5 text-amber-400" />
+                ) : isDone ? (
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                 ) : isRunning ? (
                   <Loader2 className="h-3.5 w-3.5 text-sky-300 animate-spin" />
@@ -189,6 +197,7 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true }: Props
                       isDone && "text-white/50 line-through decoration-white/30",
                       isRunning && "text-white",
                       isPending && "text-white/70",
+                      wasRolledBack && "text-amber-200/80 line-through decoration-amber-400/40",
                     )}
                   >
                     {step.title}
@@ -208,15 +217,26 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true }: Props
                       parallel
                     </span>
                   )}
+                  {wasRolledBack && (
+                    <span className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-amber-300 bg-amber-500/15 ring-1 ring-amber-400/40">
+                      <Undo2 className="h-2.5 w-2.5" />
+                      rolled back
+                    </span>
+                  )}
                 </div>
                 {step.description && (
                   <p
                     className={cn(
                       "text-[11px] mt-0.5 leading-snug line-clamp-2",
-                      isDone ? "text-white/30" : "text-white/55",
+                      isDone ? "text-white/30" : wasRolledBack ? "text-amber-200/50" : "text-white/55",
                     )}
                   >
                     {step.description}
+                  </p>
+                )}
+                {wasRolledBack && step.rollback_hint && (
+                  <p className="text-[10px] mt-0.5 leading-snug text-amber-300/70 italic">
+                    ↩ {step.rollback_hint}
                   </p>
                 )}
               </div>
