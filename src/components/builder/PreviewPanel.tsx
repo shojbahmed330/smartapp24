@@ -172,9 +172,12 @@ function extractPackageDependencies(files: Record<string, { code: string }>): Re
   if (!raw) return {};
   try {
     const pkg = JSON.parse(raw);
-    return {
+    const deps = {
       ...(pkg.dependencies && typeof pkg.dependencies === "object" ? pkg.dependencies : {}),
       ...(pkg.devDependencies && typeof pkg.devDependencies === "object" ? pkg.devDependencies : {}),
+    };
+    return {
+      ...Object.fromEntries(Object.entries(deps).filter((entry): entry is [string, string] => typeof entry[1] === "string")),
     };
   } catch {
     return {};
@@ -293,7 +296,7 @@ const SandpackErrorBridge = ({
           return;
         }
       } catch {
-        /* cross-origin — fall back to status-based ready */
+        /* detached/cross-origin iframe — keep polling until paint or timeout */
       }
       if (attempts >= maxAttempts) {
         onStartupTimeout();
