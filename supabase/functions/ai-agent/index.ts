@@ -5207,7 +5207,16 @@ serve(async (req) => {
             }
           }
 
-          const hasAskUser = prepared.some((p) => p.fnName === "ask_user");
+          // Any tool that pauses the loop must run alone (ask_user, request_file_upload,
+          // request_confirmation — and the secret_request/delete pause channels too).
+          const PAUSING_TOOLS = new Set([
+            "ask_user",
+            "request_file_upload",
+            "request_confirmation",
+            "request_secret",
+            "delete_secret",
+          ]);
+          const hasAskUser = prepared.some((p) => PAUSING_TOOLS.has(p.fnName));
           let pausedForUser = false;
 
           if (!hasAskUser && prepared.length > 1 && !hasDuplicateReadPath) {
