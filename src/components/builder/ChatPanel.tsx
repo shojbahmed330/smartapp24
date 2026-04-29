@@ -283,14 +283,22 @@ export const ChatPanel = ({
               steps={agentSteps}
               activeQuestion={
                 agentQuestion && onAgentAnswer ? (
-                  <QuestionCard
-                    question={agentQuestion.question}
-                    options={agentQuestion.options}
-                    allowOther={agentQuestion.allowOther}
-                    onAnswer={onAgentAnswer}
-                    lastError={agentAnswerError}
-                    onRetry={onRetryAgentAnswer}
-                  />
+                  /^__SECRET_(REQUEST|DELETE)__:/.test(agentQuestion.question) ? (
+                    <SecretRequestCard
+                      question={agentQuestion.question}
+                      options={agentQuestion.options}
+                      onAnswer={onAgentAnswer}
+                    />
+                  ) : (
+                    <QuestionCard
+                      question={agentQuestion.question}
+                      options={agentQuestion.options}
+                      allowOther={agentQuestion.allowOther}
+                      onAnswer={onAgentAnswer}
+                      lastError={agentAnswerError}
+                      onRetry={onRetryAgentAnswer}
+                    />
+                  )
                 ) : undefined
               }
             />
