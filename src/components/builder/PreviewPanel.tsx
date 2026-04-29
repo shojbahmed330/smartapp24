@@ -315,6 +315,62 @@ export const PreviewPanel = ({
     return () => { window.clearInterval(id); window.clearTimeout(stop); };
   }, [scheme, reloadKey, isReady]);
 
+  // Capture runtime errors from inside the preview iframe so the agent can
+  // see "did this actually work?" — broken renders, undefined access, failed
+  // imports, network failures inside the app. Recorded into a module-level
+  // buffer that the auto-polish loop reads after each build.
+  useEffect(() => {
+    if (!isReady) return;
+    const wrap = previewWrapRef.current;
+    if (!wrap) return;
+    const iframe = wrap.querySelector("iframe") as HTMLIFrameElement | null;
+    const win = iframe?.contentWindow;
+    if (!win) return;
+
+    const onError = (ev: ErrorEvent) => {
+      const msg = ev.message || (ev.error && String(ev.error)) || "Unknown runtime error";
+      const where = ev.filename ? ` (${ev.filename}:${ev.lineno || 0})` : "";
+      recordPreviewConsoleError(`Runtime: ${msg}${where}`);
+    };
+    const onRejection = (ev: PromiseRejectionEvent) => {
+      const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason);
+      recordPreviewConsoleError(`UnhandledRejection: ${reason}`);
+    };
+    // Wrap console.error inside the iframe.
+    let originalConsoleError: typeof console.error | null = null;
+    try {
+      const c = (win as any).console;
+      if (c && typeof c.error === "function") {
+        originalConsoleError = c.error.bind(c);
+        c.error = (...args: unknown[]) => {
+          try {
+            const text = args
+              .map((a) => (a instanceof Error ? a.message : typeof a === "string" ? a : JSON.stringify(a)))
+              .join(" ")
+              .slice(0, 500);
+            recordPreviewConsoleError(`Console: ${text}`);
+          } catch { /* swallow */ }
+          originalConsoleError?.(...args);
+        };
+      }
+    } catch { /* cross-origin or detached */ }
+
+    try {
+      win.addEventListener("error", onError);
+      win.addEventListener("unhandledrejection", onRejection);
+    } catch { /* cross-origin */ }
+
+    return () => {
+      try {
+        win.removeEventListener("error", onError);
+        win.removeEventListener("unhandledrejection", onRejection);
+        if (originalConsoleError) {
+          (win as any).console.error = originalConsoleError;
+        }
+      } catch { /* ignore */ }
+    };
+  }, [isReady, reloadKey]);
+
   useEffect(() => {
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
