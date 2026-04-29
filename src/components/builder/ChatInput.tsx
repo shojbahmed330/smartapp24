@@ -62,12 +62,24 @@ type Props = {
   projectFiles?: ProjectFile[];
 };
 
+/** Imperative handle exposed to the parent so external drop-zones (or any
+ *  outside-the-input file source) can push files into the attachment tray. */
+export type ChatInputHandle = {
+  /** Push files into the attachment tray, auto-bucketed by MIME type. */
+  addFiles: (files: FileList | File[]) => void;
+  /** Programmatically focus the textarea. */
+  focus: () => void;
+};
+
 // Speech Recognition (vendor-prefixed)
 const SpeechRecognition: any =
   typeof window !== "undefined" &&
   ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
-export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props) => {
+export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
+  { value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props,
+  forwardedRef,
+) {
   const mode: ChatMode = "agent";
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
