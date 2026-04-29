@@ -276,6 +276,47 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   };
 
+  // Auto-bucket files by MIME → "image" vs "file" so a single drop/paste call
+  // can mix screenshots and docs in one go.
+  const ingestFiles = async (files: File[] | FileList) => {
+    const arr = Array.from(files);
+    const images = arr.filter((f) => f.type.startsWith("image/"));
+    const others = arr.filter((f) => !f.type.startsWith("image/"));
+    if (images.length) {
+      const dt = new DataTransfer();
+      images.forEach((f) => dt.items.add(f));
+      await handleFiles(dt.files, "image");
+    }
+    if (others.length) {
+      const dt = new DataTransfer();
+      others.forEach((f) => dt.items.add(f));
+      await handleFiles(dt.files, "file");
+    }
+  };
+
+  // Expose imperative API to the parent (for chat-area drag&drop overlay).
+  useImperativeHandle(forwardedRef, () => ({
+    addFiles: (files) => { void ingestFiles(files); },
+    focus: () => taRef.current?.focus(),
+  }));
+
+  // ── Paste handler: pull images out of the clipboard ─────────
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items || items.length === 0) return;
+    const files: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === "file") {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length) {
+      e.preventDefault(); // suppress the (binary) text paste fallback
+      void ingestFiles(files);
+    }
+  };
+
   // ── @ button: insert @ at caret to open picker ─────────────
   const triggerMention = () => {
     const ta = taRef.current;
