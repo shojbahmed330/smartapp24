@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Eye, MessageSquare } from "lucide-react";
@@ -10,6 +10,7 @@ import { ChatPanel } from "@/components/builder/ChatPanel";
 import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
 import { CodeEditor } from "@/components/builder/CodeEditor";
+import { PreviewPanel } from "@/components/builder/PreviewPanel";
 import { BuilderHeader } from "@/components/builder/BuilderHeader";
 import { BuildLiveBadge } from "@/components/builder/BuildLiveBadge";
 import { useActiveBuild } from "@/hooks/useAppBuilds";
@@ -39,10 +40,6 @@ import { useBuilderUndo } from "@/hooks/useBuilderUndo";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
-
-const LazyPreviewPanel = lazy(() =>
-  import("@/components/builder/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
-);
 
 const WorkspaceLoader = ({ label }: { label: string }) => {
   // After 12s without project data, show a soft "still loading" hint with a
