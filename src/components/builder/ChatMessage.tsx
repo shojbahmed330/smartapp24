@@ -2,6 +2,7 @@ import { forwardRef, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { CodeBlock } from "@/components/ui/code-block";
 import { FileDiffList, type FileChange } from "./FileDiffCard";
 import { BuildProgressCard } from "./BuildProgressCard";
