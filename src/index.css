@@ -957,3 +957,209 @@
   from { transform: scaleX(1); }
   to   { transform: scaleX(0); }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   Chat Prose — Premium markdown typography for assistant messages
+   ════════════════════════════════════════════════════════════════
+   Applied via the `.chat-prose` class. Uses an 8px vertical-rhythm
+   grid, a tight type scale, and refined treatments for tables,
+   blockquotes, lists, links, headings, hr, kbd and inline code. */
+.chat-prose {
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: hsl(var(--foreground));
+  --chat-rhythm: 0.5rem; /* 8px base unit */
+}
+.chat-prose > * + * { margin-top: calc(var(--chat-rhythm) * 2); }   /* 16px */
+.chat-prose p       { margin: 0; }
+.chat-prose strong  { color: hsl(var(--foreground)); font-weight: 600; }
+.chat-prose em      { color: hsl(var(--foreground)); font-style: italic; }
+
+/* Headings — clear hierarchy, tight tracking */
+.chat-prose h1,
+.chat-prose h2,
+.chat-prose h3,
+.chat-prose h4,
+.chat-prose h5,
+.chat-prose h6 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: hsl(var(--foreground));
+  scroll-margin-top: 80px;
+}
+.chat-prose > h1:first-child,
+.chat-prose > h2:first-child,
+.chat-prose > h3:first-child { margin-top: 0; }
+.chat-prose h1 { font-size: 1.5rem;   margin-top: calc(var(--chat-rhythm) * 4); margin-bottom: calc(var(--chat-rhythm) * 1.5); letter-spacing: -0.025em; }
+.chat-prose h2 { font-size: 1.25rem;  margin-top: calc(var(--chat-rhythm) * 3.5); margin-bottom: calc(var(--chat-rhythm) * 1.25); padding-bottom: 0.35rem; border-bottom: 1px solid hsl(0 0% 100% / 0.06); }
+.chat-prose h3 { font-size: 1.0625rem;margin-top: calc(var(--chat-rhythm) * 3); margin-bottom: calc(var(--chat-rhythm) * 1); }
+.chat-prose h4 { font-size: 0.95rem;  margin-top: calc(var(--chat-rhythm) * 2.5); margin-bottom: calc(var(--chat-rhythm) * 0.75); color: hsl(var(--foreground-muted)); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* Lists — tight, well-aligned bullets, custom marker */
+.chat-prose ul,
+.chat-prose ol { padding-left: 1.4rem; margin: 0; }
+.chat-prose ul { list-style: none; }
+.chat-prose ul > li { position: relative; }
+.chat-prose ul > li::before {
+  content: "";
+  position: absolute;
+  left: -0.95rem;
+  top: 0.7em;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: hsl(var(--primary) / 0.7);
+}
+.chat-prose ol { list-style: decimal; }
+.chat-prose ol > li::marker { color: hsl(var(--primary)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.chat-prose li + li { margin-top: calc(var(--chat-rhythm) * 0.75); }
+.chat-prose li > p   { margin: 0; }
+.chat-prose li > ul,
+.chat-prose li > ol  { margin-top: calc(var(--chat-rhythm) * 0.75); }
+.chat-prose li > ul > li::before { background: hsl(var(--foreground-muted) / 0.55); width: 4px; height: 4px; }
+
+/* Task-list checkboxes (GFM) */
+.chat-prose input[type="checkbox"] {
+  appearance: none;
+  width: 14px; height: 14px;
+  margin-right: 0.5rem;
+  border-radius: 4px;
+  border: 1.5px solid hsl(0 0% 100% / 0.25);
+  background: hsl(var(--bg-elevated));
+  vertical-align: -2px;
+  position: relative;
+}
+.chat-prose input[type="checkbox"]:checked {
+  background: hsl(var(--primary));
+  border-color: hsl(var(--primary));
+}
+.chat-prose input[type="checkbox"]:checked::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; color: hsl(var(--primary-foreground)); font-weight: 800;
+}
+
+/* Links — accent color, animated underline */
+.chat-prose a {
+  color: hsl(var(--primary-glow));
+  font-weight: 500;
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0 1px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  transition: background-size 200ms var(--transition-smooth, ease);
+}
+.chat-prose a:hover { background-size: 100% 1px; }
+
+/* Blockquotes — left rule + subtle bg */
+.chat-prose blockquote {
+  margin: 0;
+  padding: 0.65rem 0.95rem;
+  border-left: 3px solid hsl(var(--primary) / 0.6);
+  background: linear-gradient(90deg, hsl(var(--primary) / 0.07), transparent 60%);
+  border-radius: 0 6px 6px 0;
+  color: hsl(var(--foreground-muted));
+  font-style: italic;
+}
+.chat-prose blockquote > * + * { margin-top: 0.5rem; }
+.chat-prose blockquote p { margin: 0; }
+
+/* Horizontal rule — gradient hairline */
+.chat-prose hr {
+  border: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, hsl(0 0% 100% / 0.12), transparent);
+  margin: calc(var(--chat-rhythm) * 3) 0;
+}
+
+/* Inline code — refined */
+.chat-prose :not(pre) > code {
+  display: inline;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.85em;
+  font-family: 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
+  background: hsl(var(--primary) / 0.08);
+  color: hsl(var(--primary-glow));
+  border: 1px solid hsl(var(--primary) / 0.18);
+  border-radius: 5px;
+  white-space: break-spaces;
+  word-break: break-word;
+}
+
+/* kbd — keyboard key */
+.chat-prose kbd {
+  display: inline-block;
+  padding: 0.1rem 0.42rem;
+  font-size: 0.78em;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+  background: hsl(var(--bg-elevated));
+  border: 1px solid hsl(0 0% 100% / 0.14);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  box-shadow: 0 1px 0 hsl(0 0% 0% / 0.4);
+  vertical-align: 1px;
+}
+
+/* Tables — striped, sticky header look */
+.chat-prose .chat-table-wrap {
+  overflow-x: auto;
+  border: 1px solid hsl(0 0% 100% / 0.08);
+  border-radius: 10px;
+  background: hsl(var(--bg-muted));
+  -webkit-overflow-scrolling: touch;
+}
+.chat-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  margin: 0;
+}
+.chat-prose thead { background: hsl(0 0% 100% / 0.03); }
+.chat-prose th,
+.chat-prose td {
+  text-align: left;
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid hsl(0 0% 100% / 0.06);
+  vertical-align: top;
+}
+.chat-prose th {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--foreground-muted));
+}
+.chat-prose tbody tr:last-child td { border-bottom: 0; }
+.chat-prose tbody tr:hover { background: hsl(0 0% 100% / 0.02); }
+
+/* Images in chat — rounded with subtle border */
+.chat-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid hsl(0 0% 100% / 0.08);
+  margin: 0;
+}
+
+/* Streaming caret (assistant response) */
+.chat-prose .streaming-caret {
+  display: inline-block;
+  width: 7px; height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: hsl(var(--primary));
+  border-radius: 1px;
+  animation: caret-blink 1s steps(2, start) infinite;
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+
+/* Reduced motion — disable caret blink */
+@media (prefers-reduced-motion: reduce) {
+  .chat-prose .streaming-caret { animation: none; opacity: 0.6; }
+}
