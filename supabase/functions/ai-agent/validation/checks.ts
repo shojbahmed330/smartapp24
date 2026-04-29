@@ -20,6 +20,8 @@ import {
   requiresDefaultExport,
   isComponentFile,
   scanRuntimeSafety,
+  fileExports,
+  parseImportNames,
 } from "./parsers.ts";
 
 
