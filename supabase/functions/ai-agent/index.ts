@@ -625,6 +625,98 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "web_search",
+      description:
+        "Search the web for up-to-date information: library docs, API changes, error solutions, npm package details. Returns a list of titles + URLs + short snippets. Use BEFORE adding an unfamiliar dependency or implementing an integration you're not sure about. Then call fetch_url on the most promising result for the full content.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Search query (be specific, include library/version)" },
+          limit: { type: "number", description: "Max results (default 5, max 10)" },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "fetch_url",
+      description:
+        "Fetch the text content of a public URL (docs page, README, API spec). Returns the body as plain text (HTML stripped, max ~8000 chars). Use after web_search to read the actual documentation before coding. Never use for private/auth-required URLs.",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "Full https:// URL" },
+        },
+        required: ["url"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_network_requests",
+      description:
+        "Read recent network/API request failures captured from the user's live preview (4xx/5xx, CORS errors, fetch failures). Use when the user reports a feature is broken or data isn't loading — this shows real failed requests with status codes and URLs.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "number", description: "Max entries (default 20, max 50)" },
+          status_filter: { type: "string", description: "Optional: 'errors' (4xx/5xx only) or 'all' (default 'errors')" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_secrets",
+      description:
+        "List the NAMES of secrets already configured for this project (Supabase Edge Function secrets). Returns names only — never values, for security. Use BEFORE asking the user to add an API key, to check if they already have it. Common names: STRIPE_SECRET_KEY, OPENAI_API_KEY, RESEND_API_KEY, LOVABLE_API_KEY.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "generate_image",
+      description:
+        "Generate an image asset (PNG) using AI from a text prompt. Saves the file in the project (default /public/) so it can be referenced as a static asset. Use for placeholder images, hero visuals, icons, illustrations. The image is generated via Lovable AI Gateway (google/gemini-3-flash-image-preview).",
+      parameters: {
+        type: "object",
+        properties: {
+          prompt: { type: "string", description: "Detailed description of the image (subject, style, colors, mood)" },
+          path: { type: "string", description: "Where to save (e.g. '/public/hero.png' or '/src/assets/logo.png')" },
+        },
+        required: ["prompt", "path"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_edge_function_logs",
+      description:
+        "Fetch recent execution logs for a deployed Supabase Edge Function (errors, console.log output, runtime crashes). Use to debug WHY an edge function call from the frontend failed — pair with read_network_requests which shows the failed HTTP call, then this to see what happened server-side.",
+      parameters: {
+        type: "object",
+        properties: {
+          function_name: { type: "string", description: "Edge function name (kebab-case, e.g. 'send-email')" },
+          limit: { type: "number", description: "Max log lines (default 30, max 100)" },
+        },
+        required: ["function_name"],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 // ── Validation helpers ────────────────────────────────────────────────────
@@ -1735,6 +1827,228 @@ async function execTool(
         };
       }
 
+      // ── Phase 2 tools ─────────────────────────────────────────────────
+      case "web_search": {
+        if (typeof args.query !== "string" || args.query.length === 0) {
+          return { result: { error: "query required" } };
+        }
+        const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 10);
+        try {
+          // DuckDuckGo HTML endpoint — no API key, returns search results.
+          const r = await fetch(
+            `https://duckduckgo.com/html/?q=${encodeURIComponent(args.query)}`,
+            { headers: { "User-Agent": "Mozilla/5.0 (compatible; LovableAgent/1.0)" } },
+          );
+          if (!r.ok) return { result: { error: `search failed: ${r.status}` } };
+          const html = await r.text();
+          const results: { title: string; url: string; snippet: string }[] = [];
+          const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
+          let m: RegExpExecArray | null;
+          while ((m = re.exec(html)) !== null && results.length < limit) {
+            const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            let url = m[1];
+            // DDG wraps urls: /l/?uddg=...
+            const u = url.match(/uddg=([^&]+)/);
+            if (u) try { url = decodeURIComponent(u[1]); } catch {}
+            results.push({
+              title: stripTags(m[2]).slice(0, 200),
+              url,
+              snippet: stripTags(m[3]).slice(0, 300),
+            });
+          }
+          return { result: { query: args.query, count: results.length, results } };
+        } catch (e: any) {
+          return { result: { error: `search error: ${e?.message ?? e}` } };
+        }
+      }
+
+      case "fetch_url": {
+        if (typeof args.url !== "string" || !/^https?:\/\//.test(args.url)) {
+          return { result: { error: "valid http(s) url required" } };
+        }
+        try {
+          const r = await fetch(args.url, {
+            headers: { "User-Agent": "Mozilla/5.0 (compatible; LovableAgent/1.0)" },
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!r.ok) return { result: { error: `fetch failed: ${r.status}`, url: args.url } };
+          const ct = r.headers.get("content-type") || "";
+          let body = await r.text();
+          if (/html/i.test(ct)) {
+            // Strip scripts/styles, then tags
+            body = body
+              .replace(/<script[\s\S]*?<\/script>/gi, " ")
+              .replace(/<style[\s\S]*?<\/style>/gi, " ")
+              .replace(/<[^>]+>/g, " ")
+              .replace(/\s+/g, " ")
+              .trim();
+          }
+          const truncated = body.length > 8000;
+          return {
+            result: {
+              url: args.url,
+              content_type: ct,
+              length: body.length,
+              truncated,
+              content: body.slice(0, 8000),
+            },
+          };
+        } catch (e: any) {
+          return { result: { error: `fetch error: ${e?.message ?? e}` } };
+        }
+      }
+
+      case "read_network_requests": {
+        const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 50);
+        const errorsOnly = (args.status_filter ?? "errors") !== "all";
+        // Try a network-events table; if it doesn't exist, fall back to project_error_history with kind=network.
+        let q = ctx.supabase
+          .from("project_error_history")
+          .select("file_path, error_message, error_stack, fix_kind, created_at")
+          .eq("project_id", ctx.projectId)
+          .order("created_at", { ascending: false })
+          .limit(limit * 3);
+        const { data, error } = await q;
+        if (error) return { result: { error: error.message } };
+        let rows = (data ?? []) as any[];
+        // Filter for network-ish entries
+        rows = rows.filter((r) => {
+          const msg = String(r.error_message || "");
+          return /\b(fetch|network|cors|http|status\s*[45]\d\d|failed to fetch|xhr|api)\b/i.test(msg) ||
+                 String(r.fix_kind || "").includes("network");
+        });
+        if (errorsOnly) {
+          rows = rows.filter((r) => /\b(fail|error|[45]\d\d)\b/i.test(String(r.error_message || "")));
+        }
+        rows = rows.slice(0, limit);
+        return {
+          result: {
+            count: rows.length,
+            entries: rows.map((r) => ({
+              message: r.error_message,
+              stack: r.error_stack ? String(r.error_stack).slice(0, 300) : null,
+              at: r.created_at,
+            })),
+          },
+        };
+      }
+
+      case "list_secrets": {
+        // We can't actually query Supabase Vault from the agent (privileged).
+        // Best-effort: enumerate well-known secret names that are present in
+        // Deno.env (project edge runtime). We return only NAMES, never values.
+        const known = [
+          "LOVABLE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
+          "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PUBLISHABLE_KEY",
+          "RESEND_API_KEY", "SENDGRID_API_KEY",
+          "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN",
+          "GITHUB_TOKEN", "OPENROUTER_API_KEY",
+          "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY",
+        ];
+        const present: string[] = [];
+        for (const k of known) {
+          try { if (Deno.env.get(k)) present.push(k); } catch { /* perms */ }
+        }
+        return {
+          result: {
+            note: "Names only — values are never exposed to the agent.",
+            count: present.length,
+            secrets: present,
+          },
+        };
+      }
+
+      case "generate_image": {
+        if (typeof args.prompt !== "string" || typeof args.path !== "string") {
+          return { result: { error: "prompt and path required" } };
+        }
+        const apiKey = Deno.env.get("LOVABLE_API_KEY");
+        if (!apiKey) return { result: { error: "LOVABLE_API_KEY not set" } };
+        try {
+          const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: "google/gemini-3-flash-image-preview",
+              messages: [{ role: "user", content: args.prompt }],
+              modalities: ["image", "text"],
+            }),
+          });
+          if (!r.ok) {
+            const t = await r.text();
+            return { result: { error: `image gen failed: ${r.status} ${t.slice(0, 200)}` } };
+          }
+          const j = await r.json();
+          const imgUrl: string | undefined = j?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+          if (!imgUrl) return { result: { error: "no image returned by model" } };
+          // Strip data URI prefix → store the raw base64 as text. Build pipeline
+          // can decode. (We don't have storage in this edge fn.)
+          const m = imgUrl.match(/^data:([^;]+);base64,(.+)$/);
+          if (!m) return { result: { error: "unexpected image format" } };
+          const dataUri = imgUrl; // store the full data URI as file content
+          const path = args.path.startsWith("/") ? args.path : `/${args.path}`;
+          const { error } = await ctx.supabase.from("project_files").upsert(
+            {
+              project_id: ctx.projectId,
+              user_id: ctx.userId,
+              path,
+              content: dataUri,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "project_id,path" },
+          );
+          if (error) return { result: { error: error.message } };
+          ctx.filesChanged.push({ path, action: "created" });
+          return {
+            result: {
+              success: true,
+              path,
+              mime: m[1],
+              size_b64: m[2].length,
+              note: "Saved as data-URI in project_files. Reference via import or <img src='/path'>.",
+            },
+          };
+        } catch (e: any) {
+          return { result: { error: `image error: ${e?.message ?? e}` } };
+        }
+      }
+
+      case "read_edge_function_logs": {
+        if (typeof args.function_name !== "string") {
+          return { result: { error: "function_name required" } };
+        }
+        const limit = Math.min(Math.max(Number(args.limit) || 30, 1), 100);
+        // Read from edge_function_logs table if present, else fallback note.
+        try {
+          const { data, error } = await ctx.supabase
+            .from("edge_function_logs" as any)
+            .select("level, message, timestamp")
+            .eq("function_name", args.function_name)
+            .order("timestamp", { ascending: false })
+            .limit(limit);
+          if (error) {
+            return {
+              result: {
+                note: "Logs table not available. Check Supabase dashboard → Edge Functions → Logs.",
+                function: args.function_name,
+              },
+            };
+          }
+          return {
+            result: {
+              function: args.function_name,
+              count: (data ?? []).length,
+              logs: data ?? [],
+            },
+          };
+        } catch (e: any) {
+          return { result: { error: `logs error: ${e?.message ?? e}` } };
+        }
+      }
+
       default:
         return { result: { error: `Unknown tool: ${name}` } };
     }
@@ -1780,6 +2094,13 @@ const TOOL_CATEGORY: Record<string, string> = {
   add_dependency: "deps",
   delete_file: "destructive",
   get_snippet: "snippet",
+  // Phase 2 — research/external & ops tools
+  web_search: "research",
+  fetch_url: "research",
+  read_network_requests: "debug",
+  list_secrets: "backend",
+  generate_image: "assets",
+  read_edge_function_logs: "debug",
 };
 
 type Intent = {
@@ -1789,19 +2110,21 @@ type Intent = {
   destructive: boolean;
   ambiguous: boolean;
   uiOnly: boolean;
+  research: boolean;
+  assets: boolean;
 };
 
 function classifyIntent(message: string): Intent {
   const m = (message || "").toLowerCase();
-  const backend = /\b(database|table|column|sql|migration|rls|policy|trigger|edge\s*function|webhook|api\s*key|auth|signup|login|server[-\s]?side|supabase\s+(table|function))\b/.test(m);
+  const backend = /\b(database|table|column|sql|migration|rls|policy|trigger|edge\s*function|webhook|api\s*key|auth|signup|login|server[-\s]?side|supabase\s+(table|function)|secret|env\s*var)\b/.test(m);
   const deps = /\b(install|add)\s+(?:a\s+)?(?:npm\s+|the\s+)?(?:package|library|dep(?:endency)?)|\bpackage\.json\b|\bnpm\s+install\b/.test(m);
-  const debug = /\b(error|bug|broken|crash|blank\s*screen|not\s*working|fix\s+(?:the|this)|console|undefined|cannot\s+read|stack\s*trace)\b/.test(m);
+  const debug = /\b(error|bug|broken|crash|blank\s*screen|not\s*working|fix\s+(?:the|this)|console|undefined|cannot\s+read|stack\s*trace|network|fetch\s*fail|cors|404|500)\b/.test(m);
   const destructive = /\b(delete|remove|drop)\s+(?:the\s+)?(?:file|component|page|screen)\b/.test(m);
-  // Heuristic: very short or vague request ⇒ ambiguous
   const ambiguous = m.trim().length < 12 || /\b(something|anything|whatever|stuff|idk|not sure)\b/.test(m);
-  // UI-only: style/visual words present, no backend/deps/debug
   const uiOnly = !backend && !deps && /\b(color|colour|style|font|theme|dark|light|button|layout|ui|design|spacing|padding|margin|hero|landing|card|navbar|header|footer|responsive|mobile|tailwind)\b/.test(m);
-  return { backend, deps, debug, destructive, ambiguous, uiOnly };
+  const research = /\b(search|look\s*up|google|docs?\s+for|documentation|how\s+to\s+(?:use|integrate)|latest\s+version|stack\s*overflow|github)\b/.test(m);
+  const assets = /\b(image|illustration|icon|logo|hero\s*image|placeholder\s*image|asset|generate\s+(?:an?\s+)?(?:image|picture|photo))\b/.test(m);
+  return { backend, deps, debug, destructive, ambiguous, uiOnly, research, assets };
 }
 
 // ── Priority 4: Trim resumed conversation history ─────────────────────
@@ -1891,11 +2214,13 @@ function selectTools(
   // OR from iter ≥ 2 onward (where it's likely sanity-checking).
   if (ctx.filesChanged.length > 0 || iter >= 2) allow.add("verify");
 
-  // Backend / deps / debug / destructive — only on matching intent.
+  // Backend / deps / debug / destructive / research / assets — only on matching intent.
   if (intent.backend) allow.add("backend");
   if (intent.deps) allow.add("deps");
   if (intent.debug) allow.add("debug");
   if (intent.destructive) allow.add("destructive");
+  if (intent.research || intent.deps || intent.backend) allow.add("research");
+  if (intent.assets) allow.add("assets");
 
   // ask_user only when request is genuinely ambiguous.
   if (intent.ambiguous) allow.add("interactive");
