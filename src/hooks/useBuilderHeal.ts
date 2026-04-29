@@ -63,6 +63,36 @@ function isReadonlyDomMutationError(errorMessage: string): boolean {
     /\b(message|attributeName|attributes|MutationRecord|Event)\b/i.test(errorMessage);
 }
 
+// Vite/esbuild import-resolution failures look like:
+//   [plugin:vite:import-analysis] Failed to resolve import "recharts" from "src/screens/Analytics.tsx"
+//   Failed to resolve module specifier "foo"
+//   Cannot find module 'bar' or its corresponding type declarations
+// We extract { pkg, fromPath } so the heal prompt can tell the AI exactly
+// which package is missing and which file imports it.
+function parseImportResolutionError(
+  errorMessage: string,
+  errorStack: string,
+): { pkg: string; fromPath: string | null } | null {
+  const text = `${errorMessage}\n${errorStack}`;
+  const patterns = [
+    /Failed to resolve import\s+["']([^"']+)["'](?:\s+from\s+["']([^"']+)["'])?/i,
+    /Failed to resolve module specifier\s+["']([^"']+)["']/i,
+    /Cannot find module\s+["']([^"']+)["']/i,
+    /Module not found:.*?["']([^"']+)["']/i,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) {
+      const pkg = m[1];
+      const fromPath = m[2] || null;
+      // Skip relative imports — those are file issues, handled elsewhere.
+      if (pkg.startsWith(".") || pkg.startsWith("/")) continue;
+      return { pkg, fromPath };
+    }
+  }
+  return null;
+}
+
 function extractKeywords(errorMessage: string): string[] {
   if (!errorMessage) return [];
   // Pull quoted identifiers and `.property` accesses out of error messages.
@@ -96,8 +126,12 @@ export function extractCulprit(text: string, files: ProjectFile[]): Culprit {
     const needle = p.replace(/^\//, "");
     const idx = text.indexOf(needle);
     if (idx === -1) continue;
-    const tail = text.slice(idx + needle.length, idx + needle.length + 32);
-    const m = tail.match(/^:(\d+)(?::(\d+))?/);
+    // Look for "path:line:col" anywhere within the next ~120 chars (covers
+    // Vite overlays where the location appears on the next line, e.g.
+    //   Failed to resolve import "x" from "src/screens/Analytics.tsx"
+    //   /nodebox/src/screens/Analytics.tsx:4:7
+    const tail = text.slice(idx + needle.length, idx + needle.length + 160);
+    const m = tail.match(/[:\s](\d+)(?::(\d+))?/);
     const line = m ? parseInt(m[1], 10) : null;
     const column = m && m[2] ? parseInt(m[2], 10) : null;
     bestMatch = { path: p, line, column };
@@ -379,8 +413,19 @@ export function useBuilderHeal({
       const readonlyDomHint = isReadonlyDomMutationError(message)
         ? `\n\n═══ READ-ONLY DOM/EVENT MUTATION HINT ═══\nThis error usually means code is assigning to browser-owned read-only fields such as event.message, error.message, mutation.attributeName, or element.attributes.message. Fix by creating a new plain object instead (for example { message: String(value) }) and never mutating Event, Error, MutationRecord, NamedNodeMap, or DOM attribute objects.`
         : "";
+
+      // Detect "Failed to resolve import 'x' from 'y.tsx'" style failures and
+      // tell the AI explicitly: this is a missing-dep / wrong-import problem,
+      // not a runtime crash inside the file. Without this hint the AI tries to
+      // patch the file in place and gets stuck because the package itself is
+      // unavailable in the sandbox.
+      const importIssue = parseImportResolutionError(message, stack);
+      const importResolutionHint = importIssue
+        ? `\n\n═══ MISSING IMPORT — IMPORTANT ═══\nThe import "${importIssue.pkg}"${importIssue.fromPath ? ` in ${importIssue.fromPath}` : ""} cannot be resolved. This is NOT a runtime bug — the module is either:\n  (a) not installed / not available in the preview sandbox, or\n  (b) the wrong package name / wrong path.\n\nPick ONE of these fixes (in order of preference):\n  1. If "${importIssue.pkg}" is a well-known npm package the project already lists in package.json, double-check the spelling and casing of the import path.\n  2. If the package is NOT in package.json, REMOVE the import and rewrite the affected code using libraries that ARE already available (check package.json before choosing). For charts prefer "recharts" only if it's already a dep, otherwise build a lightweight CSS/SVG fallback.\n  3. NEVER leave the broken import in place. NEVER add a new top-level dependency that isn't already in package.json — the sandbox cannot install it.\n\nEdit the importing file (and any consumers) accordingly.`
+        : "";
+
       const targetBlock = culprit.path
-        ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})${culprit.line ? "" : "\n(line guessed from error keywords — verify before editing)"}\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file. Do NOT touch any other file. Do NOT re-plan the project.`
+        ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})${culprit.line ? "" : "\n(line guessed from error keywords — verify before editing)"}\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file (plus directly-affected importers if absolutely necessary). Do NOT re-plan the project.`
         : `\n\n(Could not pinpoint the culprit file — fix the most likely file based on the error message keywords. Do NOT scan unrelated files.)`;
 
       toast.info(
@@ -389,7 +434,7 @@ export function useBuilderHeal({
         }…`,
       );
 
-      const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${readonlyDomHint}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- Add optional chaining / default values to fix the runtime crash.\n- Never assign to read-only DOM/Event/Error/MutationRecord fields; copy into a plain object instead.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
+      const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${readonlyDomHint}${importResolutionHint}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- For missing-import errors: remove or replace the broken import; do NOT try to "install" packages from inside the file.\n- For runtime crashes: add optional chaining / default values.\n- Never assign to read-only DOM/Event/Error/MutationRecord fields; copy into a plain object instead.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
 
       await onHealPrompt(prompt);
 
