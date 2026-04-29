@@ -197,6 +197,7 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
                       isDone && "text-white/50 line-through decoration-white/30",
                       isRunning && "text-white",
                       isPending && "text-white/70",
+                      wasRolledBack && "text-amber-200/80 line-through decoration-amber-400/40",
                     )}
                   >
                     {step.title}
@@ -216,15 +217,26 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
                       parallel
                     </span>
                   )}
+                  {wasRolledBack && (
+                    <span className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-amber-300 bg-amber-500/15 ring-1 ring-amber-400/40">
+                      <Undo2 className="h-2.5 w-2.5" />
+                      rolled back
+                    </span>
+                  )}
                 </div>
                 {step.description && (
                   <p
                     className={cn(
                       "text-[11px] mt-0.5 leading-snug line-clamp-2",
-                      isDone ? "text-white/30" : "text-white/55",
+                      isDone ? "text-white/30" : wasRolledBack ? "text-amber-200/50" : "text-white/55",
                     )}
                   >
                     {step.description}
+                  </p>
+                )}
+                {wasRolledBack && step.rollback_hint && (
+                  <p className="text-[10px] mt-0.5 leading-snug text-amber-300/70 italic">
+                    ↩ {step.rollback_hint}
                   </p>
                 )}
               </div>
