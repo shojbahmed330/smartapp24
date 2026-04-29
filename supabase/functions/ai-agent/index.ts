@@ -301,6 +301,10 @@ function buildSystemPrompt(opts: {
     if (opts.isEmpty && opts.domainHint) {
       parts.push(opts.domainHint);
     }
+    // Multi-modal / research guidance — only when actually needed (saves tokens).
+    if (opts.hasAttachments) {
+      parts.push(PROMPT_MULTIMODAL_RESEARCH);
+    }
   }
   if (opts.finalLikely) {
     parts.push(PROMPT_FINAL_FORMAT);
