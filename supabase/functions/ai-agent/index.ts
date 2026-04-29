@@ -713,7 +713,35 @@ const TOOLS = [
   {
     type: "function",
     function: {
-      name: "read_network_requests",
+      name: "lookup_npm_package",
+      description:
+        "Look up a package on the npm registry. Returns the latest version, description, homepage, repository, license, and a link to the README. Use BEFORE asking the user to install a dependency, to verify the package actually exists, see what it does, and confirm the latest version. Much more reliable than web_search for package metadata.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Exact npm package name (e.g. 'zod', '@tanstack/react-query')" },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_attachment",
+      description:
+        "List or read the user's chat attachments for this turn. Without arguments, returns a list of all attachments (name, kind, size). Pass `name` to read the full text content of a specific text/code attachment. Images are already injected into your view at the top of this conversation — you can REFERENCE them directly (e.g. 'the screenshot you shared'); use this tool only for text/code/PDF/document files.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Optional: attachment name to read in full. Omit to list all." },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
       description:
         "Read recent network/API request failures captured from the user's live preview (4xx/5xx, CORS errors, fetch failures). Use when the user reports a feature is broken or data isn't loading — this shows real failed requests with status codes and URLs.",
       parameters: {
