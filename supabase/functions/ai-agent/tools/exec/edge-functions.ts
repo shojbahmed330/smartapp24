@@ -72,9 +72,6 @@ return {
     note: `Edge function ${action}. The build pipeline will deploy it.${configNote}`,
   },
 };
-      }
-
-      // ── Phase 2 tools ─────────────────────────────────────────────────
 };
 
 export const exec_list_edge_functions: ToolHandler = async (args, ctx, callId) => {
@@ -216,9 +213,6 @@ try {
 } catch (e: any) {
   return { result: { error: `logs error: ${e?.message ?? e}` } };
 }
-      }
-
-      // ── Phase 6: Backend awareness — secret & function ops ────────────
 };
 
 export const exec_add_dependency: ToolHandler = async (args, ctx, callId) => {

@@ -29,9 +29,6 @@ ctx.pendingAsk = {
 };
 // The agent loop will pause and yield this to the client.
 return { result: { pending: true }, askUser: true };
-      }
-
-      // ── Phase 11: Richer user interaction ───────────────────────────
 };
 
 export const exec_request_file_upload: ToolHandler = async (args, ctx, callId) => {

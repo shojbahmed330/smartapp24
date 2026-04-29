@@ -88,9 +88,6 @@ return {
     })),
   },
 };
-      }
-
-      // ── Phase 10: Quality Gates ─────────────────────────────────────
 };
 
 export const exec_run_quality_gates: ToolHandler = async (args, ctx, callId) => {
@@ -171,9 +168,6 @@ return {
     findings: g.findings.slice(0, 30),
   },
 };
-      }
-
-      // ── Phase 5: Database integration tools ─────────────────────────
 };
 
 export const VALIDATION_EXEC: Record<string, ToolHandler> = {
