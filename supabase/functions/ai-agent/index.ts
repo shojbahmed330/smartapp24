@@ -2492,6 +2492,68 @@ async function execTool(
         }
       }
 
+      case "lookup_npm_package": {
+        if (typeof args.name !== "string" || !args.name.trim()) {
+          return { result: { error: "name (string) required" } };
+        }
+        try {
+          const r = await fetch(`https://registry.npmjs.org/${encodeURIComponent(args.name)}`, {
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!r.ok) return { result: { error: `npm registry: ${r.status}`, name: args.name } };
+          const j: any = await r.json();
+          const latest = j["dist-tags"]?.latest;
+          const meta = latest ? j.versions?.[latest] : null;
+          return {
+            result: {
+              name: j.name,
+              latest_version: latest,
+              description: j.description ?? meta?.description ?? null,
+              homepage: j.homepage ?? null,
+              repository: typeof j.repository === "object" ? j.repository?.url : j.repository,
+              license: j.license ?? meta?.license ?? null,
+              keywords: (j.keywords ?? []).slice(0, 12),
+              readme_url: `https://www.npmjs.com/package/${j.name}`,
+              types: meta?.types || meta?.typings || null,
+              dependencies: meta?.dependencies ? Object.keys(meta.dependencies).slice(0, 20) : [],
+            },
+          };
+        } catch (e: any) {
+          return { result: { error: `lookup failed: ${e?.message ?? e}` } };
+        }
+      }
+
+      case "read_attachment": {
+        const list = ctx.attachments ?? [];
+        if (!args.name) {
+          return {
+            result: {
+              count: list.length,
+              attachments: list.map((a) => ({ name: a.name, kind: a.kind, size: a.size, mime: a.mime })),
+              note: list.some((a) => a.kind === "image")
+                ? "Image attachments are already visible in your context — describe/use them directly without calling this tool."
+                : undefined,
+            },
+          };
+        }
+        const found = list.find((a) => a.name === args.name);
+        if (!found) {
+          return { result: { error: `Attachment "${args.name}" not found.`, available: list.map((a) => a.name) } };
+        }
+        if (found.kind === "image") {
+          return { result: { name: found.name, kind: "image", note: "Image already visible in context — reference it directly." } };
+        }
+        return {
+          result: {
+            name: found.name,
+            kind: found.kind,
+            size: found.size,
+            mime: found.mime,
+            content: found.content,
+          },
+        };
+      }
+
       case "read_network_requests": {
         const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 50);
         const errorsOnly = (args.status_filter ?? "errors") !== "all";
