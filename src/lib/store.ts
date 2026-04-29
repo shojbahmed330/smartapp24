@@ -261,6 +261,7 @@ export const loadProject = async (id: string): Promise<Project | null> => {
     description: (p as any).description || "",
     createdAt: new Date((p as any).created_at).getTime(),
     updatedAt: new Date((p as any).updated_at).getTime(),
+    pinned: !!(p as any).pinned,
     messages: ((msgs as any[]) || [])
       // Filter legacy build-log rows ("Will create…", "Writing…", "Chunk 2/4 done", etc.)
       // saved by older versions of the builder. Keeps chat history clean and prevents
