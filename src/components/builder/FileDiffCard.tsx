@@ -40,6 +40,10 @@ export const FileDiffList = forwardRef<HTMLDivElement, Props>(
 
     const startsCollapsed = list.length > collapseThreshold;
     const [collapsed, setCollapsed] = useState(startsCollapsed);
+    // If ANY file in this group is mid-stream, force the list open so the
+    // user actually sees the typewriter animation playing.
+    const anyStreaming = useAnyStreaming(list.map((c) => c.path));
+    const effectiveCollapsed = anyStreaming ? false : collapsed;
 
     if (list.length === 0) return null;
 
