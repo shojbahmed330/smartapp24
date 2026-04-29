@@ -1,11 +1,15 @@
-import { forwardRef, useState } from "react";
+import { forwardRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FilePlus2, FilePen, ChevronDown, FileStack, Eye } from "lucide-react";
 import { getFileIcon } from "./file-icons";
 import { cn } from "@/lib/utils";
 import { PathHighlight } from "./PathHighlight";
 import { StreamingFileWrite } from "./StreamingFileWrite";
-import { useStreamingFile } from "@/lib/streamingFiles";
+import {
+  useStreamingFile,
+  subscribeStreaming,
+  getStreaming,
+} from "@/lib/streamingFiles";
 import type { ProjectFile } from "@/lib/store";
 
 export type FileChange = {
