@@ -3666,7 +3666,7 @@ async function execTool(
         };
       }
 
-
+      // ── Phase 5: Database integration tools ─────────────────────────
       case "list_tables": {
         const includeColumns = args.include_columns !== false;
         const { data: link, error: linkErr } = await ctx.supabase
