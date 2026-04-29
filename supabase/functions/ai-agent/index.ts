@@ -4045,6 +4045,7 @@ serve(async (req) => {
               isEmpty: isEmptyProject,
               finalLikely,
               domainHint,
+              hasAttachments: Array.isArray(ctx.attachments) && ctx.attachments.length > 0,
             }),
           };
 
