@@ -605,6 +605,7 @@ const Builder = () => {
                     onStop={handleStop}
                     onRegenerate={handleRegenerate}
                     onDeleteMessage={handleDeleteMessage}
+                    onBranchMessage={handleBranchMessage}
                     onNewChat={handleNewChat}
                     onUndo={handleUndo}
                     canUndo={canUndo}
