@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, FolderOpen, Plus, Sparkles, Loader2, Clock } from "lucide-react";
+import { ArrowLeft, FolderOpen, Plus, Sparkles, Loader2, Clock, Pin, PinOff } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/UserMenu";
-import { listProjects, type Project } from "@/lib/store";
+import { listProjects, setProjectPinned, type Project } from "@/lib/store";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 // Shown at /dashboard when no project id is in the URL — lets the user pick
 // one of their existing projects to open in the workspace, or jump to the
@@ -23,6 +24,31 @@ export const BuilderProjectPicker = () => {
         setProjects([]);
       });
   }, []);
+
+  const togglePin = async (e: React.MouseEvent, p: Project) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const next = !p.pinned;
+    // Optimistic: update + resort (pinned first, then by updatedAt desc).
+    setProjects((prev) =>
+      (prev ?? [])
+        .map((x) => (x.id === p.id ? { ...x, pinned: next } : x))
+        .sort((a, b) => {
+          if (!!b.pinned !== !!a.pinned) return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+          return b.updatedAt - a.updatedAt;
+        }),
+    );
+    try {
+      await setProjectPinned(p.id, next);
+      toast.success(next ? "Pinned to top" : "Unpinned");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not update pin");
+      // Roll back.
+      setProjects((prev) =>
+        (prev ?? []).map((x) => (x.id === p.id ? { ...x, pinned: !next } : x)),
+      );
+    }
+  };
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-background">
