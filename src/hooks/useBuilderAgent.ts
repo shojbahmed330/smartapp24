@@ -174,14 +174,14 @@ export function useBuilderAgent(deps: Deps) {
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
       agentHistoryRef.current = [];
-      setAgentSteps([]);
+      setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
     } else if (!isResumeAnswer) {
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
       agentHistoryRef.current = [];
-      setAgentSteps([]);
+      setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
       // Phase 2 — only the user's first turn counts as a scratch build. Project
       // is "empty" if it had no files at the moment they hit send. Polish loop
@@ -375,7 +375,7 @@ export function useBuilderAgent(deps: Deps) {
               setRightView("preview");
               if (isMobile) setMobileView("preview");
             }
-            setAgentSteps([]);
+            setAgentSteps([]); setAgentProgress(null);
             setAgentIteration(0);
             agentHistoryRef.current = [];
             agentResumedHistoryRef.current = [];
