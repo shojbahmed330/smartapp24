@@ -258,6 +258,13 @@ const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.
 - If the user explicitly asks to redesign or change theme, UPDATE \`design/guidelines\` with \`write_memory\` BEFORE writing files.`;
 
+const PROMPT_MULTIMODAL_RESEARCH = `## Multi-modal input & external research
+- **Images** (screenshots, mockups, Figma exports, photos) attached by the user are passed directly to your vision. Look at them. Replicate the layout, colors, typography, spacing, and component hierarchy you see. Don't ask "what does the image show" — describe what you observe and start building.
+- **Documents/code** attached as text (PDF/DOCX are pre-parsed client-side; raw .ts/.tsx/.json/.md/.csv arrive verbatim) appear inline in the user message under "===== ATTACHMENT: name =====" fences. Read them before acting. Use the \`read_attachment\` tool only if you need to re-read a large attachment that was truncated.
+- **Cloning a UI from a screenshot**: identify the design system first (palette → typography → spacing scale → component primitives), THEN scaffold pages. Match exact colors with hex/HSL pulled from the image. Use real images via Unsplash/picsum, not gray boxes.
+- **New / unfamiliar libraries**: BEFORE \`add_dependency\`, call \`lookup_npm_package\` to verify the package exists, see the latest version, and read the description. If you still need API details, \`web_search\` for "<package> getting started" → \`fetch_url\` on the official docs page. Never guess an API.
+- **\`web_search\` provider**: Tavily is used when \`TAVILY_API_KEY\` secret is set (reliable). DuckDuckGo fallback is often bot-blocked — if you get a "warning" field saying so, tell the user to add the Tavily key.`;
+
 const PROMPT_FINAL_FORMAT = `## Final Response Format
 When you're done, write a markdown summary with:
 - ✅ **What changed** — bullet list of files created/modified
@@ -274,6 +281,7 @@ const AGENT_SYSTEM_PROMPT = [
   PROMPT_SCRATCH_BUILD,
   PROMPT_EDIT_EXISTING,
   PROMPT_MEMORY_RULES,
+  PROMPT_MULTIMODAL_RESEARCH,
   PROMPT_FINAL_FORMAT,
 ].join("\n\n");
 
@@ -282,6 +290,7 @@ function buildSystemPrompt(opts: {
   isEmpty: boolean;
   finalLikely: boolean;
   domainHint?: string;
+  hasAttachments?: boolean;
 }): string {
   const parts: string[] = [PROMPT_CORE, PROMPT_MEMORY_RULES];
   if (opts.iter === 0) {
@@ -291,6 +300,10 @@ function buildSystemPrompt(opts: {
     // Domain-specific blueprint — only on iter 0 of a scratch build.
     if (opts.isEmpty && opts.domainHint) {
       parts.push(opts.domainHint);
+    }
+    // Multi-modal / research guidance — only when actually needed (saves tokens).
+    if (opts.hasAttachments) {
+      parts.push(PROMPT_MULTIMODAL_RESEARCH);
     }
   }
   if (opts.finalLikely) {
@@ -2427,13 +2440,53 @@ async function execTool(
           return { result: { error: "query required" } };
         }
         const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 10);
+
+        // ── 1. Tavily (preferred — proper search API, no bot blocks) ──
+        const tavilyKey = Deno.env.get("TAVILY_API_KEY");
+        if (tavilyKey) {
+          try {
+            const r = await fetch("https://api.tavily.com/search", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                api_key: tavilyKey,
+                query: args.query,
+                max_results: limit,
+                search_depth: "basic",
+                include_answer: false,
+              }),
+              signal: AbortSignal.timeout(15000),
+            });
+            if (r.ok) {
+              const data = await r.json();
+              const results = (data.results || []).slice(0, limit).map((it: any) => ({
+                title: String(it.title || "").slice(0, 200),
+                url: it.url,
+                snippet: String(it.content || "").slice(0, 300),
+              }));
+              return {
+                result: { query: args.query, count: results.length, results, provider: "tavily" },
+              };
+            }
+            console.warn("[web_search] tavily failed", r.status, "— falling back to DDG");
+          } catch (e: any) {
+            console.warn("[web_search] tavily error", e?.message, "— falling back to DDG");
+          }
+        }
+
+        // ── 2. DuckDuckGo HTML fallback (often bot-blocked) ──
         try {
-          // DuckDuckGo HTML endpoint — no API key, returns search results.
           const r = await fetch(
             `https://duckduckgo.com/html/?q=${encodeURIComponent(args.query)}`,
             { headers: { "User-Agent": "Mozilla/5.0 (compatible; LovableAgent/1.0)" } },
           );
-          if (!r.ok) return { result: { error: `search failed: ${r.status}` } };
+          if (!r.ok) {
+            return {
+              result: {
+                error: `search failed: ${r.status}. Set TAVILY_API_KEY secret for reliable web search.`,
+              },
+            };
+          }
           const html = await r.text();
           const results: { title: string; url: string; snippet: string }[] = [];
           const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
@@ -2441,7 +2494,6 @@ async function execTool(
           while ((m = re.exec(html)) !== null && results.length < limit) {
             const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
             let url = m[1];
-            // DDG wraps urls: /l/?uddg=...
             const u = url.match(/uddg=([^&]+)/);
             if (u) try { url = decodeURIComponent(u[1]); } catch {}
             results.push({
@@ -2450,7 +2502,17 @@ async function execTool(
               snippet: stripTags(m[3]).slice(0, 300),
             });
           }
-          return { result: { query: args.query, count: results.length, results } };
+          if (results.length === 0) {
+            return {
+              result: {
+                query: args.query,
+                count: 0,
+                results: [],
+                warning: "DuckDuckGo returned no parseable results (likely bot-blocked). Add TAVILY_API_KEY secret for reliable search.",
+              },
+            };
+          }
+          return { result: { query: args.query, count: results.length, results, provider: "duckduckgo" } };
         } catch (e: any) {
           return { result: { error: `search error: ${e?.message ?? e}` } };
         }
@@ -3983,6 +4045,7 @@ serve(async (req) => {
               isEmpty: isEmptyProject,
               finalLikely,
               domainHint,
+              hasAttachments: Array.isArray(ctx.attachments) && ctx.attachments.length > 0,
             }),
           };
 
