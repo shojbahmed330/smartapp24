@@ -294,6 +294,32 @@ export function useBuilderAgent(deps: Deps) {
                 { kind: "tool", id: event.id, name: event.name, args: event.args, status: "running" },
               ];
             });
+            // Kick off the typewriter animation as soon as we see a write tool
+            // — UX-wise this feels like the AI is "typing" the file in real time.
+            // Backend still writes atomically; this is a frontend illusion.
+            try {
+              const a: any = event.args ?? {};
+              if (event.name === "write_file" && typeof a.path === "string" && typeof a.content === "string") {
+                import("@/lib/streamingFiles").then(({ startStreaming }) => {
+                  startStreaming(a.path, a.content);
+                });
+              } else if (event.name === "bulk_write_files" && Array.isArray(a.files)) {
+                import("@/lib/streamingFiles").then(({ startStreaming }) => {
+                  for (const f of a.files) {
+                    if (typeof f?.path === "string" && typeof f?.content === "string") {
+                      startStreaming(f.path, f.content);
+                    }
+                  }
+                });
+              } else if (event.name === "edit_file" && typeof a.path === "string" && typeof a.replace === "string") {
+                // For surgical edits, animate just the replacement snippet.
+                import("@/lib/streamingFiles").then(({ startStreaming }) => {
+                  startStreaming(a.path, a.replace);
+                });
+              }
+            } catch {
+              /* streaming is purely cosmetic — never break the run */
+            }
           } else if (event.type === "tool_result") {
             const idx = toolIndex.get(event.id);
             if (idx === undefined) return;
