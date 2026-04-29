@@ -796,6 +796,69 @@ const TOOLS = [
       },
     },
   },
+  // ── Phase 6: Backend awareness — secret management & function ops ─────
+  {
+    type: "function",
+    function: {
+      name: "request_secret",
+      description:
+        "Ask the user to add or update a secret (API key, token) for an integration. NEVER includes the value — emits a UI banner the user clicks to enter it securely. Use BEFORE calling list_secrets confirms the key is missing AND the user clearly wants this integration. After this call returns, the agent loop pauses; the user is prompted out-of-band, and on resume the secret will be present in list_secrets.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Secret env-var name (UPPER_SNAKE_CASE), e.g. 'STRIPE_SECRET_KEY'" },
+          purpose: { type: "string", description: "1-line plain-English reason shown to the user, e.g. 'Required to charge customers via Stripe.'" },
+          docs_url: { type: "string", description: "Optional URL where the user can find this secret in the provider's dashboard" },
+        },
+        required: ["name", "purpose"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "delete_secret",
+      description:
+        "Delete a user-managed secret. Use ONLY when the user explicitly asks to remove an integration (e.g. 'remove Stripe', 'I no longer use Resend'). Refuses to delete platform-managed secrets (LOVABLE_*, SUPABASE_*).",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Secret env-var name to delete" },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_edge_functions",
+      description:
+        "List all edge functions in the project (deployed or pending) with their file paths. Use to see what backend functions exist before adding/modifying one — avoids accidental name collisions.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "invoke_edge_function",
+      description:
+        "Invoke a deployed Supabase Edge Function with a JSON body and return the response (status, body). Use AFTER deploy_edge_function to verify it works end-to-end. Auth is forwarded automatically (the user's JWT). Returns parsed JSON when possible, otherwise raw text. Times out after 15s.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Function name (kebab-case)" },
+          method: { type: "string", description: "HTTP method (default POST). One of GET, POST, PUT, DELETE, PATCH." },
+          body: { type: "object", description: "Optional JSON body for POST/PUT/PATCH" },
+          query: { type: "object", description: "Optional query string params, e.g. {id:'123'}" },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 // ── Validation helpers ────────────────────────────────────────────────────
