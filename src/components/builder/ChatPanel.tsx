@@ -339,7 +339,25 @@ export const ChatPanel = ({
         aria-hidden
       />
 
-      <ChatHeader onNewChat={onNewChat} onUndo={onUndo} canUndo={canUndo} />
+      <ChatHeader onNewChat={onNewChat} onUndo={onUndo} canUndo={canUndo} onSearch={() => setSearchOpen(true)} />
+
+      <ChatSearchBar
+        open={searchOpen}
+        query={searchQuery}
+        total={searchHits.length}
+        index={searchIdx}
+        onChange={setSearchQuery}
+        onClose={() => {
+          setSearchOpen(false);
+          setSearchQuery("");
+        }}
+        onPrev={() =>
+          setSearchIdx((i) => (searchHits.length === 0 ? 0 : (i - 1 + searchHits.length) % searchHits.length))
+        }
+        onNext={() =>
+          setSearchIdx((i) => (searchHits.length === 0 ? 0 : (i + 1) % searchHits.length))
+        }
+      />
 
       {/* Messages */}
       <div
