@@ -293,11 +293,13 @@ export const PreviewPanel = ({
   appDescription,
   onAutoFix,
   projectId,
+  isBuilding = false,
 }: {
   files: ProjectFile[];
   appDescription?: string;
   onAutoFix?: (prompt: string) => void;
   projectId?: string;
+  isBuilding?: boolean;
 }) => {
   const [device, setDevice] = useState<DeviceId>("iphone15");
   const [orientation, setOrientation] = useState<Orientation>("portrait");
@@ -338,9 +340,26 @@ export const PreviewPanel = ({
     return () => { alive = false; };
   }, [projectId]);
 
+  // ─── Mid-build flicker fix ────────────────────────────────────────────
+  // While the agent is actively writing files, freeze the Sandpack input to
+  // the last "stable" snapshot (the files as they were when the build
+  // started). Without this, every partial file write — especially
+  // index.css / tailwind.config.ts — hot-reloads into the preview and the
+  // user sees the theme flicker between half-written states.
+  // The frozen snapshot is released the moment `isBuilding` flips back to
+  // false, so the final result appears in one clean swap.
+  const frozenFilesRef = useRef<ProjectFile[] | null>(null);
+  if (isBuilding && frozenFilesRef.current === null) {
+    frozenFilesRef.current = files;
+  }
+  if (!isBuilding && frozenFilesRef.current !== null) {
+    frozenFilesRef.current = null;
+  }
+  const effectiveFiles = isBuilding && frozenFilesRef.current ? frozenFilesRef.current : files;
+
   const sandpackFiles = useMemo(
-    () => buildSandpackFiles(files, supabaseCreds),
-    [files, supabaseCreds],
+    () => buildSandpackFiles(effectiveFiles, supabaseCreds),
+    [effectiveFiles, supabaseCreds],
   );
 
   // Reset transient state ONLY on manual reload — NOT on every file change.
