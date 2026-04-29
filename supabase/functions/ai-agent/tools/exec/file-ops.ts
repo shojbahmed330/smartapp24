@@ -85,7 +85,7 @@ const { data: existing } = await ctx.supabase
   .eq("path", args.path)
   .maybeSingle();
 const action = existing ? "updated" : "created";
-const { error } = await ctx.supabase.from("project_files").upsert(
+const { error } = await (ctx.supabase.from("project_files") as any).upsert(
   {
     project_id: ctx.projectId,
     user_id: ctx.userId,
@@ -144,11 +144,39 @@ const decodeHtmlEntities = (value: string): string =>
     return entity;
   });
 
+const unescapeCommonLiterals = (value: string): string =>
+  value
+    .replace(/\\r\\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\\t/g, "\t")
+    .replace(/\\"/g, '"')
+    .replace(/\\'/g, "'")
+    .replace(/\\\\/g, "\\");
+
 const candidateSearches = (search: string): string[] => {
   const decoded = decodeHtmlEntities(search);
-  const normalizedOriginal = search.replace(/\r\n/g, "\n");
-  const normalizedDecoded = decoded.replace(/\r\n/g, "\n");
-  return [...new Set([search, decoded, normalizedOriginal, normalizedDecoded])];
+  const unescaped = unescapeCommonLiterals(search);
+  const unescapedDecoded = unescapeCommonLiterals(decoded);
+  return [...new Set([search, decoded, unescaped, unescapedDecoded].map((value) => value.replace(/\r\n/g, "\n")))];
+};
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const findFlexibleWhitespaceMatch = (
+  original: string,
+  searches: string[],
+): { search: string; idx: number; length: number } | null => {
+  for (const search of searches) {
+    const trimmed = search.trim();
+    if (trimmed.length < 24 || !/\s/.test(trimmed)) continue;
+    const pattern = escapeRegExp(trimmed).replace(/\s+/g, "\\s+");
+    const re = new RegExp(pattern, "g");
+    const matches = [...original.matchAll(re)];
+    if (matches.length === 1 && typeof matches[0].index === "number") {
+      return { search, idx: matches[0].index, length: matches[0][0].length };
+    }
+  }
+  return null;
 };
 
 export const exec_edit_file: ToolHandler = async (args, ctx, callId) => {
@@ -175,19 +203,29 @@ if (readErr) return { result: { error: readErr.message } };
 const file = ((row ?? []) as { path: string; content: string }[])[0] ?? null;
 if (!file) return { result: { error: `File not found: ${requestedPath}` } };
 const original = file.content as string;
-const matches = candidateSearches(args.search)
-  .map((search) => ({ search, idx: original.indexOf(search) }))
+const searches = candidateSearches(args.search);
+const matches = searches
+  .map((search) => ({ search, idx: original.indexOf(search), length: search.length, flexible: false }))
   .filter((match) => match.idx !== -1);
-const match = matches[0];
+const exactMatch = matches[0];
+const flexibleMatch = exactMatch ? null : findFlexibleWhitespaceMatch(original, searches);
+const match = exactMatch ?? (flexibleMatch ? { ...flexibleMatch, flexible: true } : undefined);
 const idx = match?.idx ?? -1;
 if (idx === -1) {
-  return { result: { error: "search text not found in file — read_file and retry with exact raw source context (not HTML-escaped)" } };
+  const cached = ctx.readCache.get(path);
+  const hint = cached?.result?.content
+    ? "Use the read_file content already returned this turn. Copy an exact, unique block from that raw content; do not invent context or paste JSX escaped as HTML/JSON."
+    : "Call read_file once, then retry with an exact, unique block copied from raw source; do not invent context or paste JSX escaped as HTML/JSON.";
+  return { result: { error: "search text not found in file", hint, path: file.path } };
 }
-if (original.indexOf(match.search, idx + 1) !== -1) {
+if (!match.flexible && original.indexOf(match.search, idx + 1) !== -1) {
   return { result: { error: "search text appears multiple times — add more surrounding context to make it unique" } };
 }
-const updated = original.slice(0, idx) + args.replace + original.slice(idx + match.search.length);
-const { error: writeErr } = await ctx.supabase.from("project_files").upsert(
+const replacement = match.search !== args.search || match.flexible
+  ? unescapeCommonLiterals(decodeHtmlEntities(args.replace)).replace(/\r\n/g, "\n")
+  : args.replace;
+const updated = original.slice(0, idx) + replacement + original.slice(idx + match.length);
+const { error: writeErr } = await (ctx.supabase.from("project_files") as any).upsert(
   {
     project_id: ctx.projectId,
     user_id: ctx.userId,
@@ -205,8 +243,9 @@ return {
     success: true,
     path: file.path,
     action: "updated",
-    bytes_delta: args.replace.length - match.search.length,
-    normalized_search: match.search !== args.search,
+    bytes_delta: replacement.length - match.length,
+    normalized_search: match.search !== args.search || match.flexible,
+    match_mode: match.flexible ? "flexible_whitespace" : "exact",
   },
 };
 };

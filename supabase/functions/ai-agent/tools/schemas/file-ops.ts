@@ -86,13 +86,13 @@ export const FILE_OPS_TOOLS: ToolSchema[] = [
     function: {
       name: "edit_file",
       description:
-        "Make a small, targeted edit to an existing file using literal search-and-replace. MUCH cheaper than write_file when changing only a few lines — use this for small tweaks (rename a variable, change a string, add an import). The `search` text must appear EXACTLY ONCE in the file (use enough surrounding context to make it unique). For large rewrites or new files, use write_file instead.",
+        "Make a small, targeted edit to an existing file using literal search-and-replace. MUCH cheaper than write_file when changing only a few lines. You MUST read_file first and copy `search` from the raw file content exactly. Do not invent stale context, do not HTML/JSON-escape JSX, and do not reuse snippets from previous failed edits. The `search` text must appear EXACTLY ONCE in the file (use enough surrounding context to make it unique). If this fails, read_file once and retry with a fresh exact raw block; for large rewrites use write_file instead.",
       parameters: {
         type: "object",
         properties: {
           path: { type: "string", description: "Project-relative file path, e.g. '/src/App.tsx'" },
-          search: { type: "string", description: "Exact existing text to replace (must match once)" },
-          replace: { type: "string", description: "New text to put in its place" },
+          search: { type: "string", description: "Exact existing raw source text copied from read_file (must match once; no escaped JSX/HTML)" },
+          replace: { type: "string", description: "New raw source text to put in its place (no JSON/HTML escaping beyond normal tool-call string encoding)" },
         },
         required: ["path", "search", "replace"],
         additionalProperties: false,
