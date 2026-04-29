@@ -19,10 +19,13 @@ import { mergeProjectSnapshot } from "./useBuilderResume";
 import { scoreVisualReview, waitForPreviewReady } from "@/lib/visualReview";
 
 // Phase 2 — Visual Review Auto-loop config.
-// Runs ONLY after a scratch build (empty project at start) — not on edits.
-// Caps at 2 polish iterations to prevent runaway cost/loops.
+// Now runs after BOTH scratch builds AND edits, but with different caps:
+//   - scratch build → up to 2 polish passes (bigger surface, needs more love)
+//   - edit run      → up to 1 polish pass (focused, don't over-iterate)
+// Console runtime errors ALWAYS trigger a polish pass regardless of score.
 const POLISH_THRESHOLD = 35;          // 35/50 — anything below triggers a polish pass
-const MAX_POLISH_ITERATIONS = 2;
+const MAX_POLISH_ITERATIONS_SCRATCH = 2;
+const MAX_POLISH_ITERATIONS_EDIT = 1;
 
 type AgentQuestion = {
   id: string;
