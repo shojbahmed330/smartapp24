@@ -2427,13 +2427,53 @@ async function execTool(
           return { result: { error: "query required" } };
         }
         const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 10);
+
+        // ── 1. Tavily (preferred — proper search API, no bot blocks) ──
+        const tavilyKey = Deno.env.get("TAVILY_API_KEY");
+        if (tavilyKey) {
+          try {
+            const r = await fetch("https://api.tavily.com/search", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                api_key: tavilyKey,
+                query: args.query,
+                max_results: limit,
+                search_depth: "basic",
+                include_answer: false,
+              }),
+              signal: AbortSignal.timeout(15000),
+            });
+            if (r.ok) {
+              const data = await r.json();
+              const results = (data.results || []).slice(0, limit).map((it: any) => ({
+                title: String(it.title || "").slice(0, 200),
+                url: it.url,
+                snippet: String(it.content || "").slice(0, 300),
+              }));
+              return {
+                result: { query: args.query, count: results.length, results, provider: "tavily" },
+              };
+            }
+            console.warn("[web_search] tavily failed", r.status, "— falling back to DDG");
+          } catch (e: any) {
+            console.warn("[web_search] tavily error", e?.message, "— falling back to DDG");
+          }
+        }
+
+        // ── 2. DuckDuckGo HTML fallback (often bot-blocked) ──
         try {
-          // DuckDuckGo HTML endpoint — no API key, returns search results.
           const r = await fetch(
             `https://duckduckgo.com/html/?q=${encodeURIComponent(args.query)}`,
             { headers: { "User-Agent": "Mozilla/5.0 (compatible; LovableAgent/1.0)" } },
           );
-          if (!r.ok) return { result: { error: `search failed: ${r.status}` } };
+          if (!r.ok) {
+            return {
+              result: {
+                error: `search failed: ${r.status}. Set TAVILY_API_KEY secret for reliable web search.`,
+              },
+            };
+          }
           const html = await r.text();
           const results: { title: string; url: string; snippet: string }[] = [];
           const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
@@ -2441,7 +2481,6 @@ async function execTool(
           while ((m = re.exec(html)) !== null && results.length < limit) {
             const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
             let url = m[1];
-            // DDG wraps urls: /l/?uddg=...
             const u = url.match(/uddg=([^&]+)/);
             if (u) try { url = decodeURIComponent(u[1]); } catch {}
             results.push({
@@ -2450,7 +2489,17 @@ async function execTool(
               snippet: stripTags(m[3]).slice(0, 300),
             });
           }
-          return { result: { query: args.query, count: results.length, results } };
+          if (results.length === 0) {
+            return {
+              result: {
+                query: args.query,
+                count: 0,
+                results: [],
+                warning: "DuckDuckGo returned no parseable results (likely bot-blocked). Add TAVILY_API_KEY secret for reliable search.",
+              },
+            };
+          }
+          return { result: { query: args.query, count: results.length, results, provider: "duckduckgo" } };
         } catch (e: any) {
           return { result: { error: `search error: ${e?.message ?? e}` } };
         }
