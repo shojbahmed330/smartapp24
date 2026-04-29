@@ -42,6 +42,7 @@ export type AgentEvent =
   | { type: "v2_plan"; run_id: string; plan: any }
   | { type: "v2_step"; step_index: number; step_id?: string }
   | { type: "v2_summary"; text: string }
+  | { type: "v2_rollback"; step_id: string; restored: number; deleted: number; hint?: string }
   | { type: "v2_complete"; run_id: string };
 
 export type AgentRunInput = {
