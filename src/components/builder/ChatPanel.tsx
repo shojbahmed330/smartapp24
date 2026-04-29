@@ -201,6 +201,36 @@ export const ChatPanel = ({
     setInput("");
   };
 
+  // ── Drag & drop: chat-area-wide file drop overlay ─────────────
+  // Uses a depth counter so nested dragenter/leave events from children
+  // don't flicker the overlay on/off. Accepts any files DataTransfer offers
+  // and forwards them to ChatInput's imperative `addFiles`.
+  const onDragEnter = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  };
+  const onDragLeave = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragActive(false);
+  };
+  const onDrop = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.files || e.dataTransfer.files.length === 0) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    chatInputRef.current?.addFiles(e.dataTransfer.files);
+    chatInputRef.current?.focus();
+  };
+
   return (
     <div className="relative flex flex-col h-full bg-[hsl(var(--bg-subtle))]">
       {/* Subtle radial depth — top-left primary glow */}
