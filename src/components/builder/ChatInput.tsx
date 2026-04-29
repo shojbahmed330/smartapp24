@@ -645,7 +645,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
       </div>
     </div>
   );
-};
+});
 
 
 function readAsText(file: File): Promise<string> {
