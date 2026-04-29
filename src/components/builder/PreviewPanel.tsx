@@ -50,6 +50,25 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
   </body>
 </html>`;
 
+const VITE_INDEX_HTML = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      *,*::before,*::after{box-sizing:border-box}
+      html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0}
+      body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
+      #root{display:flex;flex-direction:column;overflow:hidden}
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
+  </body>
+</html>`;
+
 const PREVIEW_RESET_CSS = `
 *,*::before,*::after{box-sizing:border-box}
 html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0}
@@ -162,9 +181,9 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   // Sandpack's react-ts template uses a root entry file, not /src/index.tsx.
   map["/index.tsx"] = { code: ENTRY_INDEX };
   map["/src/preview-reset.css"] = { code: PREVIEW_RESET_CSS };
-  // Inject Tailwind CDN via a custom index.html so generated apps using
-  // Tailwind classes look right out-of-the-box.
-  map["/public/index.html"] = { code: TAILWIND_INDEX_HTML };
+  // Vite template avoids CRA/react-error-overlay crashes in Sandpack such as
+  // `"message" is read-only`, while still injecting Tailwind for generated apps.
+  map["/index.html"] = { code: VITE_INDEX_HTML };
   return map;
 }
 
