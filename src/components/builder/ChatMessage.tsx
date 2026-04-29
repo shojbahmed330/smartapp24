@@ -464,8 +464,14 @@ export const ChatMessage = ({
             onOpen={onOpenFile}
           />
         )}
-        {!isUser && !isStreaming && message.content.length > 0 && (
-          <MessageActions content={message.content} onRegenerate={onRegenerate} onEdit={onEdit} />
+        {!isStreaming && !resume && !heal && message.content.length > 0 && (
+          <MessageActions
+            content={message.content}
+            isUser={isUser}
+            onRegenerate={!isUser ? onRegenerate : undefined}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
         )}
       </div>
     </motion.div>
