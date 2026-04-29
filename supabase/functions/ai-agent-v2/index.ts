@@ -64,20 +64,7 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  // ─── Inngest sync + invocation requests ──────────────────────────
-  // Inngest pings `/ai-agent-v2/inngest` for introspection (PUT) and
-  // function execution (POST). Detect by URL path or by Inngest headers
-  // and delegate to the SDK's serve handler. These requests do NOT carry
-  // a Supabase JWT, so we route them BEFORE the auth check.
-  const url = new URL(req.url);
-  const isInngestRoute =
-    url.pathname.endsWith("/inngest") ||
-    !!req.headers.get("x-inngest-signature") ||
-    !!req.headers.get("x-inngest-sdk") ||
-    url.searchParams.has("fnId"); // GET introspection
-  if (isInngestRoute) {
-    return inngestHandler(req);
-  }
+  // (Inngest routing removed — worker now runs in-process via EdgeRuntime.waitUntil)
 
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
