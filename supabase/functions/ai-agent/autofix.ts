@@ -15,6 +15,7 @@
 import type { ToolContext, AutoFix } from "./types.ts";
 import {
   extractImports,
+  stripStringsAndComments,
   normalizePath,
   resolveRelativeImport,
   parseImportNames,

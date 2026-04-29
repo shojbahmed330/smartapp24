@@ -11,6 +11,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext, GateFinding, GateResult } from "./types.ts";
+import { normalizePath, stripStringsAndComments } from "./validation/parsers.ts";
+import { validateProject } from "./validation/checks.ts";
 import { LUCIDE_ICONS, REACT_NAMED } from "./autofix.ts";
 
 export function lintFile(path: string, content: string): GateFinding[] {
