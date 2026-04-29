@@ -29,7 +29,9 @@ const extractHeadline = (s: string): string => {
   return clean.length > 120 ? clean.slice(0, 117) + "…" : clean;
 };
 
-// Markdown renderer with our CodeBlock for fenced blocks, inline code styled.
+// Markdown renderer with our CodeBlock for fenced blocks + refined styling
+// for inline code, tables, links, blockquotes, kbd, etc. The actual visual
+// rules live in the `.chat-prose` class in `index.css` (8px rhythm + GFM).
 const markdownComponents = {
   code({ inline, className, children, ...props }: any) {
     const match = /language-(\w+)/.exec(className || "");
@@ -37,13 +39,31 @@ const markdownComponents = {
     if (!inline && (match || code.includes("\n"))) {
       return <CodeBlock code={code} language={match?.[1]} className="my-2 not-prose" />;
     }
+    // Inline code is styled by `.chat-prose code` in index.css — keep markup minimal.
+    return <code {...props}>{children}</code>;
+  },
+  // Wrap tables in a horizontally-scrollable container so wide tables don't
+  // blow up the chat layout on mobile.
+  table({ children, ...props }: any) {
     return (
-      <code
-        className="px-1 rounded text-[12.5px] font-mono bg-[hsl(0_0%_100%/0.05)] text-primary"
+      <div className="chat-table-wrap">
+        <table {...props}>{children}</table>
+      </div>
+    );
+  },
+  // External links open in a new tab; security attrs added.
+  a({ href, children, ...props }: any) {
+    const isExternal = typeof href === "string" && /^https?:\/\//.test(href);
+    return (
+      <a
+        href={href}
+        {...(isExternal
+          ? { target: "_blank", rel: "noopener noreferrer" }
+          : {})}
         {...props}
       >
         {children}
-      </code>
+      </a>
     );
   },
 };
