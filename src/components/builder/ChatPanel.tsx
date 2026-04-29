@@ -306,6 +306,7 @@ export const ChatPanel = ({
                 existingPaths={existingPaths}
                 activePath={activePath}
                 onOpenFile={onOpenFile}
+                projectFiles={projectFiles}
                 onRegenerate={onRegenerate ? () => onRegenerate(msg.id) : undefined}
                 onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
               />
