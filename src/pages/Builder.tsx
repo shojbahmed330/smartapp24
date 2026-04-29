@@ -19,6 +19,7 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/componen
 import {
   loadProject,
   deleteMessage,
+  branchProject,
   type Project,
   type ChatMessage,
   type ProjectFile,
