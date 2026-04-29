@@ -666,6 +666,7 @@ export const PreviewPanel = ({
           "recharts": "^2.15.4",
           "date-fns": "^3.6.0",
           "@tanstack/react-query": "^5.83.0",
+          ...packageDependencies,
         },
       }}
       options={{
@@ -682,6 +683,7 @@ export const PreviewPanel = ({
     >
       <SandpackErrorBridge
         onError={(msg) => {
+          cancelPendingReady();
           setErrorMsg(msg);
           setIsReady(false);
         }}
