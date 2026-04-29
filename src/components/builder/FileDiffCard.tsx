@@ -128,6 +128,19 @@ export const FileDiffList = forwardRef<HTMLDivElement, Props>(
 );
 FileDiffList.displayName = "FileDiffList";
 
+// Re-render whenever ANY of the listed paths changes streaming state.
+function useAnyStreaming(paths: string[]): boolean {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const unsubs = paths.map((p) => subscribeStreaming(p, () => force((n) => n + 1)));
+    return () => { for (const u of unsubs) u(); };
+  }, [paths.join("|")]);
+  return paths.some((p) => {
+    const s = getStreaming(p);
+    return !!s && !s.done;
+  });
+}
+
 const FileDiffCard = ({
   change,
   isNew,
