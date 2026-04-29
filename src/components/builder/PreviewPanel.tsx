@@ -453,6 +453,12 @@ export const PreviewPanel = ({
   }
   const effectiveFiles = isBuilding && frozenFilesRef.current ? frozenFilesRef.current : files;
 
+  useEffect(() => {
+    if (!isBuilding) return;
+    cancelPendingReady();
+    setStartupFailed(false);
+  }, [isBuilding, cancelPendingReady]);
+
   const sandpackFiles = useMemo(
     () => buildSandpackFiles(effectiveFiles, supabaseCreds),
     [effectiveFiles, supabaseCreds],
