@@ -88,6 +88,7 @@ export type TimelineStep =
       plan: import("./V2PlanCard").V2Plan;
       currentStepIndex: number;
       active: boolean;
+      rolledBackStepIds?: string[];
     }
   // V2 orchestrator: phase indicator (planning/executing/retrying/summarizing/complete)
   | {
