@@ -236,6 +236,8 @@ export function useBuilderAgent(deps: Deps) {
           history: agentHistoryRef.current,
           resumedHistory,
           useV2,
+          // Phase 9: forward chat attachments (images for vision, text for context).
+          attachments: attachments ?? undefined,
           // V2 needs file list for the planner to reason about scratch vs edit.
           files: useV2
             ? (workingProject.files ?? []).map((f: any) => ({
