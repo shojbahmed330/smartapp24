@@ -568,7 +568,7 @@ export const PreviewPanel = ({
 
       {/* Loading overlay — shown until Sandpack reports ready */}
       {!isReady && !startupFailed && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm pointer-events-none">
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black pointer-events-none">
           <Loader2 className="h-6 w-6 animate-spin text-primary mb-3" />
           <div className="text-xs font-mono text-[hsl(var(--foreground-muted))]">
             Starting live preview…
