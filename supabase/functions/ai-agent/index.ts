@@ -2987,6 +2987,7 @@ const TOOL_CATEGORY: Record<string, string> = {
   ask_user: "interactive",
   run_typecheck: "verify",
   validate_files: "verify",
+  auto_fix_file: "verify",
   read_console_logs: "debug",
   db_migration: "backend",
   deploy_edge_function: "backend",
