@@ -281,6 +281,7 @@ const AGENT_SYSTEM_PROMPT = [
   PROMPT_SCRATCH_BUILD,
   PROMPT_EDIT_EXISTING,
   PROMPT_MEMORY_RULES,
+  PROMPT_MULTIMODAL_RESEARCH,
   PROMPT_FINAL_FORMAT,
 ].join("\n\n");
 
@@ -289,6 +290,7 @@ function buildSystemPrompt(opts: {
   isEmpty: boolean;
   finalLikely: boolean;
   domainHint?: string;
+  hasAttachments?: boolean;
 }): string {
   const parts: string[] = [PROMPT_CORE, PROMPT_MEMORY_RULES];
   if (opts.iter === 0) {
