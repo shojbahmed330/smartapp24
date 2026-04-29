@@ -513,18 +513,13 @@ export const PreviewPanel = ({
   // milliseconds before the actual app paints. Hold the loading overlay over
   // that flash with a short grace delay so the user only ever sees the
   // polished spinner → app, never the raw terminal.
-  const readyTimerRef = useRef<number | null>(null);
+  // handleReady is only called once SandpackErrorBridge has confirmed the
+  // preview iframe's #root has actually painted real content. No grace timer
+  // needed — the overlay drops the instant the app is truly visible.
   const handleReady = useCallback(() => {
     setStartupFailed(false);
     setAutoRetries(0);
-    if (readyTimerRef.current !== null) window.clearTimeout(readyTimerRef.current);
-    readyTimerRef.current = window.setTimeout(() => {
-      setIsReady(true);
-      readyTimerRef.current = null;
-    }, 1200);
-  }, []);
-  useEffect(() => () => {
-    if (readyTimerRef.current !== null) window.clearTimeout(readyTimerRef.current);
+    setIsReady(true);
   }, []);
 
   const handleStartupTimeout = useCallback(() => {
