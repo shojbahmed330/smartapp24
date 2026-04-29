@@ -290,6 +290,28 @@ const Builder = () => {
       .catch((e) => toast.error(e?.message || "Could not delete message"));
   }, []);
 
+  // ─── Branch (fork) the conversation from a given message point ──
+  // Creates a new project containing all messages up to and including
+  // the chosen one, snapshots the current files, and navigates there.
+  const handleBranchMessage = useCallback(
+    (messageId: string) => {
+      const projId = project?.id;
+      if (!projId) return;
+      const t = toast.loading("Creating branch…");
+      branchProject(projId, messageId)
+        .then((newId) => {
+          toast.dismiss(t);
+          toast.success("Branched into a new project");
+          navigate(`/dashboard/${newId}`);
+        })
+        .catch((e) => {
+          toast.dismiss(t);
+          toast.error(e?.message || "Could not branch project");
+        });
+    },
+    [project?.id, navigate],
+  );
+
   // ─── Auto-heal preview crashes (separate hook) ───
   // Layer-2 healed callback: Claude rewrote a file directly via the
   // `heal-claude` edge function. Splice the new content into local state so
