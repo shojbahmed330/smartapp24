@@ -29,90 +29,34 @@ import { runJob } from "./worker.ts";
 declare const EdgeRuntime: { waitUntil: (p: Promise<unknown>) => void };
 
 // ─────────────────────────────────────────────────────────────────────
-// Inngest durable function — receives "agent/run.requested" events and
-// runs the full planner→executor pipeline. Lives in the SAME edge function
-// as the enqueue handler because Supabase bundles each function in
-// isolation (cross-function imports aren't allowed). We route by URL path:
-// the enqueue endpoint is the function root, the Inngest endpoint is at
-// `/ai-agent-v2/inngest`.
+// Background dispatcher — runs runJob() inside EdgeRuntime.waitUntil so
+// the HTTP response returns immediately while the worker keeps executing
+// up to ~10 minutes (Supabase background-task limit). This replaces the
+// previous Inngest-based dispatch which never invoked the worker because
+// the Inngest function was never synced/registered with Inngest Cloud.
 // ─────────────────────────────────────────────────────────────────────
-const inngest = new Inngest({ id: "lovable-ai-agent" });
-
-const processAgentRun = inngest.createFunction(
-  {
-    id: "process-agent-run",
-    retries: 1,
-    concurrency: { limit: 5 },
-    timeouts: { start: "1m", finish: "30m" },
-  },
-  { event: "agent/run.requested" },
-  async ({ event, logger }) => {
-    const { runId, userId, authToken, body, userMessage, files } = event.data as {
-      runId: string;
-      userId: string;
-      authToken: string;
-      body: any;
-      userMessage: string;
-      files: Array<{ path: string; content: string }>;
-    };
-    if (!runId || !userId) throw new Error("runId and userId required");
-
-    logger.info(`[worker] start run ${runId} user ${userId}`);
-    const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
-
-    try {
-      await runJob({ admin, runId, userId, authToken, body, userMessage, files });
-      return { runId, status: "done" };
-    } catch (err: any) {
-      logger.error(`[worker] runJob crashed for ${runId}: ${err?.message}`);
-      await admin
-        .from("agent_runs")
-        .update({
-          status: "error",
-          error_message: err?.message ?? "worker crashed",
-          finished_at: new Date().toISOString(),
-        })
-        .eq("id", runId);
-      throw err;
-    }
-  },
-);
-
-const inngestHandler = inngestServe({
-  client: inngest,
-  functions: [processAgentRun],
-  // Inngest needs to know the URL it can ping. Hard-coded so the SDK
-  // generates correct introspection responses.
-  servePath: `/ai-agent-v2/inngest`,
-});
-
-// ─────────────────────────────────────────────────────────────────────
-// Inngest gateway — dispatches "agent/run.requested" events that the
-// `ai-agent-worker` durable function picks up. The gateway proxies the
-// event to Inngest using LOVABLE_API_KEY + INNGEST_API_KEY (proxy key).
-// ─────────────────────────────────────────────────────────────────────
-const INNGEST_GATEWAY = "https://connector-gateway.lovable.dev/inngest";
-
-async function dispatchAgentRunEvent(payload: Record<string, unknown>) {
-  const lovableKey = Deno.env.get("LOVABLE_API_KEY");
-  const inngestKey = Deno.env.get("INNGEST_API_KEY");
-  if (!lovableKey) throw new Error("LOVABLE_API_KEY is not configured");
-  if (!inngestKey) throw new Error("INNGEST_API_KEY is not configured");
-
-  const resp = await fetch(`${INNGEST_GATEWAY}/e/`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${lovableKey}`,
-      "X-Connection-Api-Key": inngestKey,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ name: "agent/run.requested", data: payload }),
-  });
-  if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(`Inngest dispatch failed [${resp.status}]: ${text}`);
+async function startBackgroundRun(payload: {
+  runId: string;
+  userId: string;
+  authToken: string;
+  body: any;
+  userMessage: string;
+  files: Array<{ path: string; content: string }>;
+}) {
+  const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+  try {
+    await runJob({ admin, ...payload });
+  } catch (err: any) {
+    console.error(`[ai-agent-v2] runJob crashed for ${payload.runId}:`, err?.message ?? err);
+    await admin
+      .from("agent_runs")
+      .update({
+        status: "error",
+        error_message: err?.message ?? "worker crashed",
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", payload.runId);
   }
-  return resp.json();
 }
 
 serve(async (req) => {
