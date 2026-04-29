@@ -345,7 +345,7 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
         type="file"
         multiple
         className="hidden"
-        accept=".txt,.md,.json,.ts,.tsx,.js,.jsx,.css,.html,.svg,.yml,.yaml,.csv,.log"
+        accept=".txt,.md,.json,.ts,.tsx,.js,.jsx,.css,.html,.svg,.yml,.yaml,.csv,.log,.pdf,.docx"
         onChange={(e) => {
           handleFiles(e.target.files, "file");
           e.target.value = "";
