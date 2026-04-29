@@ -318,6 +318,20 @@ export function useBuilderAgent(deps: Deps) {
                 issues: event.issues,
               },
             ]);
+          } else if (event.type === "auto_fix") {
+            // Phase 7: surface deterministic self-healing fixes in the timeline.
+            setAgentSteps((prev) => [
+              ...prev,
+              {
+                kind: "thinking",
+                id: `afx-${prev.length}`,
+                text: `🔧 Auto-fix engine applied ${event.count} repair(s):\n${
+                  event.fixes.slice(0, 6).map((f) => `  • ${f.path}: ${f.fix}`).join("\n")
+                }`,
+              },
+            ]);
+            // Refresh changed file paths so subsequent reads see the fixed content.
+            for (const p of event.changed_paths) filesTouched.add(p);
           } else if (event.type === "paused") {
             agentResumedHistoryRef.current = event.history ?? [];
           } else if (event.type === "done") {
