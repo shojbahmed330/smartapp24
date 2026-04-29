@@ -1763,6 +1763,11 @@ interface ToolContext {
   // User's JWT — needed when the agent calls other Lovable edge functions
   // (e.g. supabase-run-sql) on the user's behalf so RLS + ownership checks pass.
   userJwt?: string;
+  // Phase 9: multi-modal attachments forwarded by the client. Images are
+  // injected into the first user message (vision); text/code files are
+  // appended as labeled fences. The agent can also call `read_attachment`
+  // to inspect them on demand.
+  attachments?: Array<{ id: string; name: string; kind: "file" | "image"; size: number; mime: string; content: string }>;
 }
 
 async function execTool(
