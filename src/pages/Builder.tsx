@@ -449,21 +449,29 @@ const Builder = () => {
   }: {
     text: string;
     mode: string;
-    attachments: { kind: string; name: string; mime?: string; content: string }[];
+    attachments: { kind: string; name: string; mime?: string; content: string; size?: number }[];
   }) => {
-    const attachBlock =
+    // Brief inline summary so the user sees attachments in the conversation,
+    // but the actual rich content is forwarded structurally so the agent can
+    // run vision / read_attachment / lookup_npm_package on it.
+    const summary =
       attachments.length === 0
         ? ""
-        : "\n\n---\n**Attachments:**\n" +
+        : "\n\n---\n**Attachments (" +
+          attachments.length +
+          "):** " +
           attachments
-            .map((a) =>
-              a.kind === "image"
-                ? `- 🖼 \`${a.name}\` (${a.mime || "image"})`
-                : `- 📎 \`${a.name}\`\n\n\`\`\`\n${a.content.slice(0, 4000)}\n\`\`\``,
-            )
-            .join("\n");
-    const fullText = (text || "(see attachments)") + attachBlock;
-    agent.handleAgent(fullText);
+            .map((a) => (a.kind === "image" ? `🖼 ${a.name}` : `📎 ${a.name}`))
+            .join(", ");
+    const fullText = (text || "(see attachments)") + summary;
+    const structured = attachments.map((a) => ({
+      name: a.name,
+      kind: a.kind === "image" ? ("image" as const) : ("file" as const),
+      content: a.content,
+      mime: a.mime,
+      size: a.size,
+    }));
+    agent.handleAgent(fullText, false, false, structured);
   };
 
   return (
