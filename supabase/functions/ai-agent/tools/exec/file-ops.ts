@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // TOOL EXECUTORS — File Ops (5 handlers)
 // ───────────────────────────────────────────────────────────────────────────
-// Each exported handler implements one tool's runtime behaviour. Schemas
-// (the JSON contract the LLM sees) live in ../../tools/schemas/file-ops.ts.
-// The dispatcher in ./index.ts maps tool names to these handlers.
+// Handlers for tools defined in ../schemas/file-ops.ts. Dispatched by
+// ./index.ts → execTool(name, args, ctx, callId).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";

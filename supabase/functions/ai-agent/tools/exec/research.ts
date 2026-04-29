@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // TOOL EXECUTORS — Research (7 handlers)
 // ───────────────────────────────────────────────────────────────────────────
-// Each exported handler implements one tool's runtime behaviour. Schemas
-// (the JSON contract the LLM sees) live in ../../tools/schemas/research.ts.
-// The dispatcher in ./index.ts maps tool names to these handlers.
+// Handlers for tools defined in ../schemas/research.ts. Dispatched by
+// ./index.ts → execTool(name, args, ctx, callId).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";
@@ -101,6 +100,37 @@ try {
 export const exec_fetch_url: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.url !== "string" || !/^https?:\/\//.test(args.url)) {
   return { result: { error: "valid http(s) url required" } };
+}
+try {
+  const r = await fetch(args.url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; LovableAgent/1.0)" },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!r.ok) return { result: { error: `fetch failed: ${r.status}`, url: args.url } };
+  const ct = r.headers.get("content-type") || "";
+  let body = await r.text();
+  if (/html/i.test(ct)) {
+    // Strip scripts/styles, then tags
+    body = body
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  const truncated = body.length > 8000;
+  return {
+    result: {
+      url: args.url,
+      content_type: ct,
+      length: body.length,
+      truncated,
+      content: body.slice(0, 8000),
+    },
+  };
+} catch (e: any) {
+  return { result: { error: `fetch error: ${e?.message ?? e}` } };
+}
 };
 
 export const exec_lookup_npm_package: ToolHandler = async (args, ctx, callId) => {

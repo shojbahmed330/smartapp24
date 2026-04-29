@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // TOOL EXECUTORS — Edge Functions (5 handlers)
 // ───────────────────────────────────────────────────────────────────────────
-// Each exported handler implements one tool's runtime behaviour. Schemas
-// (the JSON contract the LLM sees) live in ../../tools/schemas/edge-functions.ts.
-// The dispatcher in ./index.ts maps tool names to these handlers.
+// Handlers for tools defined in ../schemas/edge-functions.ts. Dispatched by
+// ./index.ts → execTool(name, args, ctx, callId).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";
@@ -73,6 +72,9 @@ return {
     note: `Edge function ${action}. The build pipeline will deploy it.${configNote}`,
   },
 };
+      }
+
+      // ── Phase 2 tools ─────────────────────────────────────────────────
 };
 
 export const exec_list_edge_functions: ToolHandler = async (args, ctx, callId) => {
@@ -214,6 +216,9 @@ try {
 } catch (e: any) {
   return { result: { error: `logs error: ${e?.message ?? e}` } };
 }
+      }
+
+      // ── Phase 6: Backend awareness — secret & function ops ────────────
 };
 
 export const exec_add_dependency: ToolHandler = async (args, ctx, callId) => {

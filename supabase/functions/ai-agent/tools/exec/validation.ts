@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // TOOL EXECUTORS — Validation (8 handlers)
 // ───────────────────────────────────────────────────────────────────────────
-// Each exported handler implements one tool's runtime behaviour. Schemas
-// (the JSON contract the LLM sees) live in ../../tools/schemas/validation.ts.
-// The dispatcher in ./index.ts maps tool names to these handlers.
+// Handlers for tools defined in ../schemas/validation.ts. Dispatched by
+// ./index.ts → execTool(name, args, ctx, callId).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";
@@ -89,6 +88,9 @@ return {
     })),
   },
 };
+      }
+
+      // ── Phase 10: Quality Gates ─────────────────────────────────────
 };
 
 export const exec_run_quality_gates: ToolHandler = async (args, ctx, callId) => {
@@ -169,6 +171,9 @@ return {
     findings: g.findings.slice(0, 30),
   },
 };
+      }
+
+      // ── Phase 5: Database integration tools ─────────────────────────
 };
 
 export const VALIDATION_EXEC: Record<string, ToolHandler> = {

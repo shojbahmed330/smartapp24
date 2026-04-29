@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // TOOL EXECUTORS — User Interaction (4 handlers)
 // ───────────────────────────────────────────────────────────────────────────
-// Each exported handler implements one tool's runtime behaviour. Schemas
-// (the JSON contract the LLM sees) live in ../../tools/schemas/user-interaction.ts.
-// The dispatcher in ./index.ts maps tool names to these handlers.
+// Handlers for tools defined in ../schemas/user-interaction.ts. Dispatched by
+// ./index.ts → execTool(name, args, ctx, callId).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";
@@ -30,6 +29,9 @@ ctx.pendingAsk = {
 };
 // The agent loop will pause and yield this to the client.
 return { result: { pending: true }, askUser: true };
+      }
+
+      // ── Phase 11: Richer user interaction ───────────────────────────
 };
 
 export const exec_request_file_upload: ToolHandler = async (args, ctx, callId) => {
