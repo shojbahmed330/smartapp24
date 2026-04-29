@@ -196,6 +196,17 @@ export function useBuilderAgent(deps: Deps) {
       try {
         const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
+        // Auto-generate a conversation title from the first user message.
+        // Runs in the background; non-blocking.
+        if ((latestProject.messages?.length ?? 0) === 0) {
+          autoTitleProject(workingProject.id, text)
+            .then((title) => {
+              if (title) {
+                setProject((prev) => (prev ? { ...prev, name: title } : prev));
+              }
+            })
+            .catch(() => {/* fallback handled inside */});
+        }
       } catch {
         /* persistence failure shouldn't block the agent */
       }
