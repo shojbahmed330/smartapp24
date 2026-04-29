@@ -742,6 +742,9 @@ const TOOLS = [
     },
   },
   {
+    type: "function",
+    function: {
+      name: "read_network_requests",
       description:
         "Read recent network/API request failures captured from the user's live preview (4xx/5xx, CORS errors, fetch failures). Use when the user reports a feature is broken or data isn't loading — this shows real failed requests with status codes and URLs.",
       parameters: {
