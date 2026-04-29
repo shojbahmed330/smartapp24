@@ -177,6 +177,9 @@ export function useBuilderAgent(deps: Deps) {
       wasScratchBuildRef.current = fileCountAtStart === 0;
       polishIterationsRef.current = 0;
       originalDescriptionRef.current = text;
+      // Wipe any stale runtime errors from a previous run so they don't
+      // pollute this run's "did it actually work?" check.
+      clearPreviewConsoleErrors();
       try {
         const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
