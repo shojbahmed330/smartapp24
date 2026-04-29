@@ -16,8 +16,6 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { Inngest } from "npm:inngest@3.54.1";
-import { serve as inngestServe } from "npm:inngest@3.54.1/deno/fresh";
 import { corsHeaders } from "./cors.ts";
 import {
   PLANNER_MODEL,
@@ -26,6 +24,9 @@ import {
   SUPABASE_URL,
 } from "./config.ts";
 import { runJob } from "./worker.ts";
+
+// EdgeRuntime is provided by Supabase Edge Runtime
+declare const EdgeRuntime: { waitUntil: (p: Promise<unknown>) => void };
 
 // ─────────────────────────────────────────────────────────────────────
 // Inngest durable function — receives "agent/run.requested" events and
