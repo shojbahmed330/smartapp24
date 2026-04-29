@@ -2214,11 +2214,13 @@ function selectTools(
   // OR from iter ≥ 2 onward (where it's likely sanity-checking).
   if (ctx.filesChanged.length > 0 || iter >= 2) allow.add("verify");
 
-  // Backend / deps / debug / destructive — only on matching intent.
+  // Backend / deps / debug / destructive / research / assets — only on matching intent.
   if (intent.backend) allow.add("backend");
   if (intent.deps) allow.add("deps");
   if (intent.debug) allow.add("debug");
   if (intent.destructive) allow.add("destructive");
+  if (intent.research || intent.deps || intent.backend) allow.add("research");
+  if (intent.assets) allow.add("assets");
 
   // ask_user only when request is genuinely ambiguous.
   if (intent.ambiguous) allow.add("interactive");
