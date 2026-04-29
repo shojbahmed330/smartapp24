@@ -207,25 +207,70 @@ function buildSandpackFiles(
 
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
-const SandpackErrorBridge = forwardRef<
-  HTMLDivElement,
-  {
-    onError: (msg: string) => void;
-    onReady: () => void;
-    onStartupTimeout: () => void;
-    startupTimeoutMs?: number;
-  }
->(({ onError, onReady, onStartupTimeout, startupTimeoutMs = 20000 }, _ref) => {
+const SandpackErrorBridge = ({
+  onError,
+  onReady,
+  onStartupTimeout,
+  startupTimeoutMs = 25000,
+}: {
+  onError: (msg: string) => void;
+  onReady: () => void;
+  onStartupTimeout: () => void;
+  startupTimeoutMs?: number;
+}) => {
   const { sandpack } = useSandpack();
   const lastSentRef = useRef<string>("");
   const readyFiredRef = useRef(false);
   const status = (sandpack as any).status;
 
+  // Real readiness = the preview iframe's #root has actually painted real
+  // content (not the Vite terminal placeholder). Polling the iframe DOM is
+  // the only reliable signal — Sandpack's "running"/"idle" fire the moment
+  // Vite boots, well before the app has rendered, which is what causes the
+  // terminal flash + black screen the user is seeing.
   useEffect(() => {
-    if (!readyFiredRef.current && (status === "running" || status === "idle")) {
-      readyFiredRef.current = true;
-      onReady();
-    }
+    if (status !== "running" && status !== "idle") return;
+    if (readyFiredRef.current) return;
+
+    let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 120; // ~24s @ 200ms
+
+    const tick = () => {
+      if (cancelled || readyFiredRef.current) return;
+      attempts++;
+      try {
+        // Sandpack renders the preview into an iframe inside its own wrapper.
+        const iframe = document.querySelector(
+          ".sp-preview-iframe, iframe.sp-preview-iframe, .sp-preview-container iframe"
+        ) as HTMLIFrameElement | null;
+        const doc = iframe?.contentDocument;
+        const root = doc?.getElementById("root");
+        const hasPaint =
+          !!root &&
+          (root.childElementCount > 0 || (root.textContent || "").trim().length > 0);
+        if (hasPaint) {
+          readyFiredRef.current = true;
+          onReady();
+          return;
+        }
+      } catch {
+        /* cross-origin — fall back to status-based ready */
+      }
+      if (attempts >= maxAttempts) {
+        // Last-resort: assume ready so we don't hang forever.
+        readyFiredRef.current = true;
+        onReady();
+        return;
+      }
+      window.setTimeout(tick, 200);
+    };
+    // Small initial delay so Vite has a chance to mount before first poll.
+    const id = window.setTimeout(tick, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(id);
+    };
   }, [status, onReady]);
 
   useEffect(() => {
