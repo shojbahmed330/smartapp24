@@ -262,6 +262,7 @@ type Props = {
   existingPaths?: Set<string>;
   activePath?: string;
   onOpenFile?: (path: string) => void;
+  projectFiles?: import("@/lib/store").ProjectFile[];
   onRegenerate?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -274,6 +275,7 @@ export const ChatMessage = ({
   existingPaths,
   activePath,
   onOpenFile,
+  projectFiles,
   onRegenerate,
   onEdit,
   onDelete,
