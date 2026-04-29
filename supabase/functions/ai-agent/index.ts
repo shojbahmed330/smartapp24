@@ -106,7 +106,7 @@ const PROMPT_WORKFLOW = `## Your Workflow
 1. **Understand the goal.** If a request is genuinely ambiguous AND blocks meaningful work, call \`ask_user\` with 2-4 options. Otherwise just proceed.
 2. **Survey before changing.** A compact file tree and project memory are pre-injected into your first user message — read them first. Call \`read_file\` BEFORE editing existing files. **NEVER read the same file twice in one turn** — its content is already in your context. Re-reading wastes iterations and will be blocked after 3 attempts.
 3. **Verify when it matters.** After substantial changes (3+ files, or any scratch build), call \`run_typecheck\` or \`validate_files\`. The system also auto-validates after writes; if it injects an "[Auto-verify failed ...]" message, fix EVERY listed issue before doing anything else.
-4. **Self-heal proactively.** Re-read the affected file(s) if uncertain of state. Address EVERY listed issue in one pass. Common fixes: replace forbidden imports with allowed equivalents; convert "@/foo" to relative paths; create missing imported files; balance brackets; close unterminated strings.
+4. **Self-heal proactively.** The system runs a deterministic auto-fix engine after every write batch — it auto-adds missing lucide-react/React imports, rewrites \`@/\` aliases, and appends missing default exports. If issues remain after auto-fix, address EVERY listed issue in one pass. You can also call \`auto_fix_file\` directly when you see "Cannot find name" / "unresolved import" errors. Common manual fixes: balance brackets; close unterminated strings; create missing imported files.
 5. **Communicate concisely.** Between tool calls, write 1-2 sentence status text. Save the detailed summary for the end.
 6. **Finish cleanly.** When done, write a final summary message and stop calling tools.
 
@@ -496,6 +496,27 @@ const TOOLS = [
           paths: {
             type: "array",
             description: "File paths to validate",
+            items: { type: "string" },
+            minItems: 1,
+          },
+        },
+        required: ["paths"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "auto_fix_file",
+      description:
+        "Run the deterministic self-healing engine on one or more files. Automatically: (1) adds missing lucide-react icon imports and React hook imports based on usage, (2) rewrites `@/` alias imports to relative paths when resolvable, (3) strips forbidden react-router imports, (4) appends a missing `export default` when a clear component identifier exists, (5) removes truncation placeholder comments. Returns the list of fixes applied. Use this BEFORE attempting manual edits when you see typical 'Cannot find name' or 'unresolved import' errors — it's free and fast.",
+      parameters: {
+        type: "object",
+        properties: {
+          paths: {
+            type: "array",
+            description: "File paths to auto-fix",
             items: { type: "string" },
             minItems: 1,
           },
@@ -1355,6 +1376,370 @@ async function validateProject(
     return sa - sb;
   });
   return { ok: issues.filter((i) => i.severity !== "warn").length === 0, issues, checked };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUTO-FIX ENGINE (Phase 7 — Self-Healing / Self-Correction)
+// ───────────────────────────────────────────────────────────────────────────
+// Deterministic, side-effect-free transforms that resolve the most common
+// classes of build/typecheck failures BEFORE asking the LLM to retry. Every
+// fix is small, safe, and reversible. Each pass returns a list of human-
+// readable fix descriptions so the agent can learn what was repaired.
+//
+// Categories handled:
+//   1. Missing imports        — lucide-react icons + React hooks used in JSX/TSX
+//   2. Forbidden imports      — @/ alias → relative path (when target resolvable)
+//   3. Missing default export — auto-append for App/screens when a clear
+//                               component identifier exists
+//   4. Duplicate imports      — collapse two `import {x} from 'y'` lines
+//   5. Stripped junk          — remove dangling `// ... rest of file` markers
+// ═══════════════════════════════════════════════════════════════════════════
+
+// All single-word PascalCase exports of `lucide-react` (subset — top ~250 most
+// common icons). If the LLM uses an icon name not in this list, we leave it
+// alone for the LLM to fix. Kept inline (no fetch) so this works offline.
+const LUCIDE_ICONS = new Set<string>([
+  "Activity","AlertCircle","AlertTriangle","AlignCenter","AlignJustify","AlignLeft","AlignRight",
+  "Anchor","Aperture","Archive","ArrowDown","ArrowDownCircle","ArrowDownLeft","ArrowDownRight",
+  "ArrowLeft","ArrowLeftCircle","ArrowRight","ArrowRightCircle","ArrowUp","ArrowUpCircle",
+  "ArrowUpLeft","ArrowUpRight","AtSign","Award","BarChart","BarChart2","BarChart3","Battery",
+  "BatteryCharging","Bell","BellOff","BellRing","Bike","Bluetooth","Bold","Book","BookOpen",
+  "Bookmark","Box","Briefcase","Brush","Bug","Building","Building2","Bus","Cake","Calculator",
+  "Calendar","CalendarDays","Camera","CameraOff","Car","Cast","Check","CheckCheck","CheckCircle",
+  "CheckCircle2","CheckSquare","ChefHat","ChevronDown","ChevronLeft","ChevronRight","ChevronUp",
+  "ChevronsDown","ChevronsLeft","ChevronsRight","ChevronsUp","Chrome","Circle","Clipboard",
+  "ClipboardCheck","ClipboardCopy","ClipboardList","Clock","Cloud","CloudDrizzle","CloudLightning",
+  "CloudOff","CloudRain","CloudSnow","Code","Code2","Coffee","Coins","Columns","Command",
+  "Compass","Contact","Copy","Copyright","CornerDownLeft","CornerDownRight","CornerUpLeft",
+  "CornerUpRight","CreditCard","Crop","Cross","Crosshair","Crown","Cube","Database","Delete",
+  "Diamond","Disc","DollarSign","Download","Droplet","Droplets","Dumbbell","Edit","Edit2","Edit3",
+  "Egg","ExternalLink","Eye","EyeOff","Facebook","Factory","Fan","FastForward","Feather","File",
+  "FileCheck","FileCode","FileImage","FilePlus","FileText","Files","Film","Filter","Fingerprint",
+  "Flag","Flame","Flashlight","FlipHorizontal","FlipVertical","Folder","FolderOpen","FolderPlus",
+  "Footprints","Forward","Frame","Frown","Gamepad","Gamepad2","Gauge","Gem","Gift","Github",
+  "Globe","Globe2","GraduationCap","Grid","Grid3x3","Hammer","Hand","HardDrive","Hash","Headphones",
+  "Heart","HeartOff","HelpCircle","Hexagon","History","Home","Hourglass","IceCream","Image",
+  "ImageOff","ImagePlus","Inbox","Info","Instagram","Italic","Joystick","Key","Keyboard","Lamp",
+  "Landmark","Languages","Laptop","Laugh","Layers","Layout","LayoutDashboard","LayoutGrid",
+  "LayoutList","Leaf","LifeBuoy","Lightbulb","Link","Link2","Linkedin","List","ListChecks",
+  "ListOrdered","Loader","Loader2","Lock","LogIn","LogOut","Mail","MailCheck","MailOpen","MailPlus",
+  "Map","MapPin","Maximize","Maximize2","Medal","Megaphone","Menu","MessageCircle","MessageSquare",
+  "Mic","MicOff","Minimize","Minimize2","Minus","MinusCircle","MinusSquare","Monitor","Moon",
+  "MoreHorizontal","MoreVertical","Mountain","Mouse","Move","Music","Music2","Navigation","Network",
+  "Newspaper","Notebook","Octagon","Package","Package2","PackageCheck","PackageOpen","Palette",
+  "Paperclip","Pause","PauseCircle","PenLine","PenTool","Pencil","Percent","Phone","PhoneCall",
+  "PhoneOff","PieChart","Pin","PinOff","Plane","Play","PlayCircle","Plug","Plus","PlusCircle",
+  "PlusSquare","Pocket","Podcast","Power","Printer","Puzzle","QrCode","Quote","Radio","Receipt",
+  "Recycle","RefreshCcw","RefreshCw","Repeat","Reply","Rewind","Rocket","Rss","Ruler","Save",
+  "Scale","Scan","ScanLine","School","Scissors","Screen","ScreenShare","Search","Send","Server",
+  "Settings","Settings2","Share","Share2","Shield","ShieldAlert","ShieldCheck","ShieldOff",
+  "Ship","Shirt","ShoppingBag","ShoppingCart","Shovel","Shuffle","Sidebar","Sigma","Signal",
+  "Siren","SkipBack","SkipForward","Slack","Slash","Sliders","SlidersHorizontal","Smartphone",
+  "Smile","Snowflake","Sofa","Soup","Speaker","Sparkles","Speech","Spline","Split","Square",
+  "Star","StarHalf","StarOff","StepBack","StepForward","Stethoscope","Sticker","StickyNote",
+  "StopCircle","Store","Sun","Sunrise","Sunset","Table","Tablet","Tag","Tags","Target","Tent",
+  "Terminal","ThermometerSun","ThumbsDown","ThumbsUp","Ticket","Timer","ToggleLeft","ToggleRight",
+  "Tool","ToyBrick","Train","Trash","Trash2","TreePine","TrendingDown","TrendingUp","Triangle",
+  "Trophy","Truck","Tv","Twitch","Twitter","Type","Umbrella","Underline","Undo","Undo2","Unlock",
+  "Upload","UploadCloud","User","UserCheck","UserCircle","UserMinus","UserPlus","UserX","Users",
+  "Utensils","Variable","Verified","Vibrate","Video","VideoOff","View","Voicemail","Volume",
+  "Volume1","Volume2","VolumeX","Wallet","Wand","Wand2","Watch","Waves","Webcam","Wifi","WifiOff",
+  "Wind","Wine","Workflow","Wrench","X","XCircle","XOctagon","XSquare","Youtube","Zap","ZapOff",
+  "ZoomIn","ZoomOut",
+]);
+
+// React hooks/named exports we can auto-import. Order matters for de-dup.
+const REACT_NAMED = new Set<string>([
+  "useState","useEffect","useRef","useMemo","useCallback","useReducer","useContext","useId",
+  "useLayoutEffect","useTransition","useDeferredValue","useSyncExternalStore",
+  "Fragment","createContext","forwardRef","memo","lazy","Suspense","Children","cloneElement",
+]);
+
+// Match identifiers used in JSX as components <Foo …> or <Foo/> or <Foo>
+function findUsedComponentIdents(src: string): Set<string> {
+  const out = new Set<string>();
+  const re = /<([A-Z][A-Za-z0-9_]*)\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src)) !== null) out.add(m[1]);
+  return out;
+}
+
+// Match identifiers referenced as bare calls/values: `useState(`, `Fragment`,
+// destructured uses, etc. We only need a coarse scan — false positives are
+// harmless because we only auto-import names from a closed whitelist.
+function findUsedBareIdents(src: string): Set<string> {
+  const out = new Set<string>();
+  const re = /\b([A-Za-z_][A-Za-z0-9_]*)\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src)) !== null) out.add(m[1]);
+  return out;
+}
+
+// Parse an entire file's import map: module spec → { default?, named:Set }
+function parseImportMap(src: string): Map<string, { default?: string; named: Set<string>; raw: string }> {
+  const map = new Map<string, { default?: string; named: Set<string>; raw: string }>();
+  const re = /(?:^|\n)\s*import\s+([^'"`\n]+?)\s+from\s*['"]([^'"]+)['"];?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src)) !== null) {
+    const clause = m[1].trim();
+    const spec = m[2];
+    const entry = map.get(spec) ?? { named: new Set<string>(), raw: m[0] };
+    // default import: `Foo` or `Foo, { a, b }`
+    const defMatch = clause.match(/^([A-Za-z_$][\w$]*)\s*(?:,|$)/);
+    if (defMatch && !clause.startsWith("{")) entry.default = defMatch[1];
+    // named imports
+    const namedBlock = clause.match(/\{([^}]+)\}/);
+    if (namedBlock) {
+      for (const part of namedBlock[1].split(",")) {
+        const name = part.trim().split(/\s+as\s+/)[0].trim();
+        if (name) entry.named.add(name);
+      }
+    }
+    map.set(spec, entry);
+  }
+  return map;
+}
+
+// Insert/upsert imports at the top of the file (after any existing imports).
+function upsertImport(src: string, spec: string, names: string[], asDefault: string | null = null): string {
+  const importMap = parseImportMap(src);
+  const existing = importMap.get(spec);
+  const wantNamed = new Set(names);
+  if (existing) {
+    // Merge — only rewrite if there's something new
+    const newNamed = [...existing.named, ...wantNamed].filter((v, i, a) => a.indexOf(v) === i).sort();
+    const sameNamed = newNamed.length === existing.named.size;
+    const sameDefault = (asDefault ?? existing.default) === existing.default;
+    if (sameNamed && sameDefault) return src;
+    const def = asDefault ?? existing.default;
+    const namedPart = newNamed.length ? `{ ${newNamed.join(", ")} }` : "";
+    const clause = [def, namedPart].filter(Boolean).join(", ");
+    const newLine = `import ${clause} from "${spec}";`;
+    return src.replace(existing.raw, "\n" + newLine);
+  }
+  // Insert a fresh import after the last existing import line, or at the top.
+  const lastImportRe = /(^|\n)\s*import\s[^\n]*\n/g;
+  let lastEnd = 0;
+  let m: RegExpExecArray | null;
+  while ((m = lastImportRe.exec(src)) !== null) lastEnd = m.index + m[0].length;
+  const namedPart = names.length ? `{ ${names.sort().join(", ")} }` : "";
+  const clause = [asDefault, namedPart].filter(Boolean).join(", ");
+  const line = `import ${clause} from "${spec}";\n`;
+  if (lastEnd > 0) return src.slice(0, lastEnd) + line + src.slice(lastEnd);
+  return line + src;
+}
+
+// Resolve `@/foo/bar` to relative path from `fromPath`, given allPaths.
+function resolveAliasToRelative(fromPath: string, alias: string, allPaths: Set<string>): string | null {
+  // alias like "@/components/Foo" → try "/src/components/Foo(.tsx|.ts|...)"
+  const sub = alias.replace(/^@\//, "");
+  const bases = ["/src/" + sub, "/" + sub];
+  for (const b of bases) {
+    const candidates = [b, b + ".ts", b + ".tsx", b + ".js", b + ".jsx", b + "/index.ts", b + "/index.tsx"];
+    for (const c of candidates) {
+      if (allPaths.has(c)) {
+        const fromDir = fromPath.replace(/\/[^/]*$/, "");
+        let rel = relativizePath(fromDir, b);
+        if (!rel.startsWith(".")) rel = "./" + rel;
+        return rel;
+      }
+    }
+  }
+  return null;
+}
+
+function relativizePath(fromDir: string, toAbs: string): string {
+  const f = fromDir.replace(/^\//, "").split("/").filter(Boolean);
+  const t = toAbs.replace(/^\//, "").split("/").filter(Boolean);
+  let i = 0;
+  while (i < f.length && i < t.length && f[i] === t[i]) i++;
+  const ups = f.slice(i).map(() => "..");
+  const downs = t.slice(i);
+  return [...ups, ...downs].join("/") || ".";
+}
+
+// Best-effort default-export inference. Looks for `function Name() {…}` or
+// `const Name = …` whose name matches the file basename (PascalCase).
+function inferDefaultExportIdent(path: string, src: string): string | null {
+  const base = (path.split("/").pop() || "").replace(/\.(tsx?|jsx?)$/, "");
+  if (!/^[A-Z][A-Za-z0-9_]*$/.test(base)) return null;
+  const re = new RegExp(`(?:function|const|class)\\s+${base}\\b`);
+  if (re.test(src)) return base;
+  return null;
+}
+
+interface AutoFix {
+  path: string;
+  fix: string;
+}
+
+function autoFixFile(
+  path: string,
+  content: string,
+  allPaths: Set<string>,
+): { content: string; fixes: AutoFix[] } {
+  const fixes: AutoFix[] = [];
+  if (!/\.(tsx?|jsx?)$/.test(path)) return { content, fixes };
+
+  let src = content;
+
+  // 1. Remove obvious truncation markers ("// ... rest of file" etc.).
+  const junkRe = /^\s*\/\/\s*\.\.\.\s*(rest of file|keep existing|unchanged).*$/gim;
+  if (junkRe.test(src)) {
+    src = src.replace(junkRe, "");
+    fixes.push({ path, fix: "Removed truncation placeholder comment" });
+  }
+
+  // 2. Rewrite @/ alias imports to relative paths when resolvable.
+  const aliasRe = /(\bfrom\s*['"])@\/([^'"]+)(['"])/g;
+  src = src.replace(aliasRe, (_full, lead, sub, tail) => {
+    const rel = resolveAliasToRelative(normalizePath(path), "@/" + sub, allPaths);
+    if (rel) {
+      fixes.push({ path, fix: `Rewrote alias import "@/${sub}" → "${rel}"` });
+      return `${lead}${rel}${tail}`;
+    }
+    return _full;
+  });
+
+  // 3. Strip forbidden react-router imports (leave a comment so the LLM can
+  //    re-implement nav using local state).
+  const rrRe = /(?:^|\n)\s*import\s[^\n]*from\s*['"]react-router(?:-dom)?['"];?/g;
+  if (rrRe.test(src)) {
+    src = src.replace(rrRe, "\n// [auto-fix] removed react-router import — use local state for navigation");
+    fixes.push({ path, fix: "Stripped forbidden react-router import" });
+  }
+
+  // 4. Auto-add missing imports (lucide-react icons + React named exports).
+  const importMap = parseImportMap(src);
+  const lucideExisting = importMap.get("lucide-react")?.named ?? new Set<string>();
+  const reactExisting = importMap.get("react")?.named ?? new Set<string>();
+
+  const usedComponents = findUsedComponentIdents(src);
+  const usedBare = findUsedBareIdents(src);
+
+  // Lucide icons used in JSX but not imported.
+  const missingLucide: string[] = [];
+  for (const ident of usedComponents) {
+    if (LUCIDE_ICONS.has(ident) && !lucideExisting.has(ident)) {
+      // Make sure it's not coming from another import line.
+      let importedElsewhere = false;
+      for (const [spec, entry] of importMap) {
+        if (spec === "lucide-react") continue;
+        if (entry.named.has(ident) || entry.default === ident) { importedElsewhere = true; break; }
+      }
+      if (!importedElsewhere) missingLucide.push(ident);
+    }
+  }
+  if (missingLucide.length > 0) {
+    src = upsertImport(src, "lucide-react", missingLucide);
+    fixes.push({ path, fix: `Auto-imported lucide-react: ${missingLucide.join(", ")}` });
+  }
+
+  // React hooks/named exports used but not imported.
+  const missingReact: string[] = [];
+  for (const ident of usedBare) {
+    if (REACT_NAMED.has(ident) && !reactExisting.has(ident)) {
+      let importedElsewhere = false;
+      for (const [spec, entry] of importMap) {
+        if (spec === "react") continue;
+        if (entry.named.has(ident)) { importedElsewhere = true; break; }
+      }
+      if (!importedElsewhere) missingReact.push(ident);
+    }
+  }
+  if (missingReact.length > 0) {
+    src = upsertImport(src, "react", missingReact);
+    fixes.push({ path, fix: `Auto-imported react: ${missingReact.join(", ")}` });
+  }
+
+  // 5. Add missing default export if the file requires one and we can infer
+  //    a clear identifier.
+  if (requiresDefaultExport(path) && !/export\s+default\s/.test(stripStringsAndComments(src))) {
+    const ident = inferDefaultExportIdent(path, src);
+    if (ident) {
+      src = src.trimEnd() + `\n\nexport default ${ident};\n`;
+      fixes.push({ path, fix: `Appended \`export default ${ident};\`` });
+    }
+  }
+
+  return { content: src, fixes };
+}
+
+// Run auto-fix across a batch of files, persisting any changes back to
+// project_files. Returns the list of human-readable fixes applied.
+async function autoFixBatch(
+  ctx: ToolContext,
+  paths: string[],
+): Promise<{ fixes: AutoFix[]; changedPaths: string[] }> {
+  if (paths.length === 0) return { fixes: [], changedPaths: [] };
+  const { data, error } = await ctx.supabase
+    .from("project_files")
+    .select("path, content")
+    .eq("project_id", ctx.projectId);
+  if (error || !data) return { fixes: [], changedPaths: [] };
+
+  const rows = data as { path: string; content: string }[];
+  const allPaths = new Set(rows.map((r) => normalizePath(r.path)));
+  const targetSet = new Set(paths.map((p) => normalizePath(p)));
+
+  const allFixes: AutoFix[] = [];
+  const changedPaths: string[] = [];
+  const updates: { project_id: string; user_id: string; path: string; content: string; updated_at: string }[] = [];
+  const now = new Date().toISOString();
+
+  for (const row of rows) {
+    if (!targetSet.has(normalizePath(row.path))) continue;
+    const { content: fixed, fixes } = autoFixFile(row.path, row.content, allPaths);
+    if (fixed !== row.content && fixes.length > 0) {
+      updates.push({
+        project_id: ctx.projectId,
+        user_id: ctx.userId,
+        path: row.path,
+        content: fixed,
+        updated_at: now,
+      });
+      changedPaths.push(row.path);
+      allFixes.push(...fixes);
+      ctx.readCache.set(normalizePath(row.path), { result: { path: row.path, content: fixed }, reads: 0 });
+    }
+  }
+
+  if (updates.length > 0) {
+    await ctx.supabase.from("project_files").upsert(updates, { onConflict: "project_id,path" });
+    for (const u of updates) {
+      ctx.filesChanged.push({ path: u.path, action: "updated" });
+    }
+  }
+  return { fixes: allFixes, changedPaths };
+}
+
+// Translate raw runtime/typescript-style error messages into actionable
+// hints for the agent. Catches the most common compile/runtime classes:
+//   • "Cannot find name 'X'"           → suggest import
+//   • "Cannot find module 'X'"         → check path or create file
+//   • "X is not defined"               → likely missing import
+//   • "Property 'X' does not exist"    → typo / missing field
+function classifyRuntimeError(message: string): string | null {
+  const msg = String(message || "");
+  let m = msg.match(/Cannot find name '([^']+)'/);
+  if (m) {
+    const name = m[1];
+    if (LUCIDE_ICONS.has(name)) return `'${name}' is a lucide-react icon — add \`import { ${name} } from "lucide-react";\``;
+    if (REACT_NAMED.has(name)) return `'${name}' is a React export — add \`import { ${name} } from "react";\``;
+    return `'${name}' is undefined — add the missing import or declare it.`;
+  }
+  m = msg.match(/Cannot find module '([^']+)'/) || msg.match(/Module not found:.*'([^']+)'/);
+  if (m) {
+    const spec = m[1];
+    if (spec.startsWith("@/")) return `Module "${spec}" uses the @/ alias which is NOT configured — convert to a relative path.`;
+    if (spec.startsWith(".")) return `Relative import "${spec}" doesn't resolve — either create the file or fix the path.`;
+    return `Bare module "${spec}" not allowed — only react, react-dom, lucide-react, framer-motion, @supabase/supabase-js, sonner, clsx, tailwind-merge are permitted.`;
+  }
+  m = msg.match(/(\w+) is not defined/);
+  if (m) return `'${m[1]}' is not defined — likely a missing import or typo.`;
+  m = msg.match(/Property '([^']+)' does not exist on type/);
+  if (m) return `Property '${m[1]}' missing on the type — fix the data shape or correct the access.`;
+  return null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2351,6 +2736,32 @@ async function execTool(
         }
       }
 
+      case "auto_fix_file": {
+        if (!Array.isArray(args.paths) || args.paths.length === 0) {
+          return { result: { error: "paths[] required" } };
+        }
+        const paths = args.paths.filter((p: any) => typeof p === "string");
+        if (paths.length === 0) return { result: { error: "paths must be strings" } };
+        const af = await autoFixBatch(ctx, paths);
+        // Re-run validation on the same files so the model sees what's left.
+        const v = await validateProject(ctx, paths);
+        const errors = v.issues.filter((i) => i.severity !== "warn");
+        return {
+          result: {
+            ok: v.ok,
+            fixes_applied: af.fixes.length,
+            changed_paths: af.changedPaths,
+            fixes: af.fixes.slice(0, 30),
+            remaining_issue_count: errors.length,
+            remaining_issues: v.issues.slice(0, 20).map((i) => ({
+              path: i.path,
+              severity: i.severity ?? "error",
+              problem: i.problem,
+              hint: i.hint,
+            })),
+          },
+        };
+      }
 
       // ── Phase 5: Database integration tools ─────────────────────────
       case "list_tables": {
@@ -2576,6 +2987,7 @@ const TOOL_CATEGORY: Record<string, string> = {
   ask_user: "interactive",
   run_typecheck: "verify",
   validate_files: "verify",
+  auto_fix_file: "verify",
   read_console_logs: "debug",
   db_migration: "backend",
   deploy_edge_function: "backend",
@@ -3831,6 +4243,31 @@ serve(async (req) => {
           }
 
           if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+            // ── Phase 7: Self-Healing — apply deterministic auto-fixes
+            // BEFORE asking the LLM to repair. This handles the most common
+            // failure modes (missing imports, @/ aliases, missing default
+            // export) without burning a costly LLM round-trip.
+            let autoFixed: AutoFix[] = [];
+            try {
+              const af = await autoFixBatch(ctx, writtenThisTurn);
+              autoFixed = af.fixes;
+              if (autoFixed.length > 0) {
+                console.log(
+                  `[ai-agent] auto-fix applied ${autoFixed.length} repair(s) across ${af.changedPaths.length} file(s):\n${
+                    autoFixed.map((f) => `  ✓ ${f.path}: ${f.fix}`).join("\n")
+                  }`,
+                );
+                send({
+                  type: "auto_fix",
+                  count: autoFixed.length,
+                  changed_paths: af.changedPaths,
+                  fixes: autoFixed.slice(0, 20),
+                });
+              }
+            } catch (afErr) {
+              console.warn("[ai-agent] auto-fix engine failed:", afErr);
+            }
+
             const v = await validateProject(ctx, writtenThisTurn);
             // Drop issues for files we've already given up on (false positives).
             const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
@@ -3854,6 +4291,34 @@ serve(async (req) => {
                   return `${sev} ${i.path}: ${i.problem}${hint}`;
                 })
                 .join("\n");
+
+              // Pull recent runtime errors and translate to actionable hints.
+              let runtimeHintBlock = "";
+              try {
+                const { data: recentErrs } = await ctx.supabase
+                  .from("project_error_history")
+                  .select("file_path, error_message")
+                  .eq("project_id", ctx.projectId)
+                  .order("created_at", { ascending: false })
+                  .limit(5);
+                const hints: string[] = [];
+                for (const e of (recentErrs ?? []) as any[]) {
+                  const hint = classifyRuntimeError(e.error_message);
+                  if (hint) hints.push(`  • ${(e.file_path || "?")}: ${hint}`);
+                }
+                if (hints.length > 0) {
+                  runtimeHintBlock =
+                    "\n\nRuntime/console errors detected — actionable hints:\n" +
+                    hints.join("\n");
+                }
+              } catch (_) { /* non-fatal */ }
+
+              const fixedBlock = autoFixed.length > 0
+                ? `\n\n✅ Auto-fix engine already applied ${autoFixed.length} repair(s):\n${
+                    autoFixed.slice(0, 8).map((f) => `  • ${f.path}: ${f.fix}`).join("\n")
+                  }\n(These are saved — do not re-do them.)`
+                : "";
+
               // Log full issue list so we can debug repair-loop causes from edge logs.
               console.log(
                 `[ai-agent] auto-verify FAILED attempt=${autoHealAttempts}/${MAX_AUTO_HEAL} model=${activeModel} issues=${liveIssues.length}:\n${issueText}`,
@@ -3864,6 +4329,7 @@ serve(async (req) => {
                 checked: v.checked,
                 issue_count: liveIssues.length,
                 attempt: autoHealAttempts,
+                auto_fixes_applied: autoFixed.length,
                 issues: liveIssues.slice(0, 12).map((i) => ({
                   path: i.path,
                   problem: i.problem,
@@ -3874,8 +4340,9 @@ serve(async (req) => {
                 role: "user",
                 content:
                   `[Auto-verify failed (attempt ${autoHealAttempts}/${MAX_AUTO_HEAL}). ` +
-                  `${liveIssues.length} issue(s) in files you just wrote:\n\n${issueText}\n\n` +
-                  `Read the affected file(s) if needed, then fix all issues with write_file. ` +
+                  `${liveIssues.length} issue(s) remaining in files you just wrote:\n\n${issueText}` +
+                  `${fixedBlock}${runtimeHintBlock}\n\n` +
+                  `Read the affected file(s) if needed, then fix all REMAINING issues with write_file/edit_file. ` +
                   `Do NOT write a final summary until validation passes.]`,
               });
               continue;
@@ -3888,6 +4355,7 @@ serve(async (req) => {
                 ok: true,
                 checked: v.checked,
                 issue_count: 0,
+                auto_fixes_applied: autoFixed.length,
               });
             }
           }
