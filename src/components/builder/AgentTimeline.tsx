@@ -601,6 +601,7 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent }: Props)
                 plan={step.plan}
                 currentStepIndex={step.currentStepIndex}
                 active={step.active}
+                rolledBackStepIds={step.rolledBackStepIds}
               />
             );
           }
