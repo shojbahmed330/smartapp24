@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { RotateCcw, AlertCircle, Sparkles, Clock } from "lucide-react";
+import { RotateCcw, AlertCircle, Sparkles, Clock, UploadCloud } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
-import { ChatInput, type ChatMode, type Attachment } from "./ChatInput";
+import { ChatInput, type ChatMode, type Attachment, type ChatInputHandle } from "./ChatInput";
 import { ChatEmpty } from "./ChatEmpty";
 import { ChatHeader } from "./ChatHeader";
 import { ChatMessage } from "./ChatMessage";
