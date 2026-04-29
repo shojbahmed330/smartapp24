@@ -16,13 +16,21 @@ import {
 import { addMessage, createProject, loadProject, type Project } from "@/lib/store";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
 import { mergeProjectSnapshot } from "./useBuilderResume";
-import { scoreVisualReview, waitForPreviewReady } from "@/lib/visualReview";
+import {
+  scoreVisualReview,
+  waitForPreviewReady,
+  collectPreviewConsoleErrors,
+  clearPreviewConsoleErrors,
+} from "@/lib/visualReview";
 
 // Phase 2 — Visual Review Auto-loop config.
-// Runs ONLY after a scratch build (empty project at start) — not on edits.
-// Caps at 2 polish iterations to prevent runaway cost/loops.
+// Now runs after BOTH scratch builds AND edits, but with different caps:
+//   - scratch build → up to 2 polish passes (bigger surface, needs more love)
+//   - edit run      → up to 1 polish pass (focused, don't over-iterate)
+// Console runtime errors ALWAYS trigger a polish pass regardless of score.
 const POLISH_THRESHOLD = 35;          // 35/50 — anything below triggers a polish pass
-const MAX_POLISH_ITERATIONS = 2;
+const MAX_POLISH_ITERATIONS_SCRATCH = 2;
+const MAX_POLISH_ITERATIONS_EDIT = 1;
 
 type AgentQuestion = {
   id: string;
@@ -169,6 +177,9 @@ export function useBuilderAgent(deps: Deps) {
       wasScratchBuildRef.current = fileCountAtStart === 0;
       polishIterationsRef.current = 0;
       originalDescriptionRef.current = text;
+      // Wipe any stale runtime errors from a previous run so they don't
+      // pollute this run's "did it actually work?" check.
+      clearPreviewConsoleErrors();
       try {
         const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
@@ -420,17 +431,22 @@ export function useBuilderAgent(deps: Deps) {
       setLoading(false);
     }
 
-    // ─── Phase 2: Visual Review Auto-loop ───────────────────────────────
-    // Only fires when:
+    // ─── Phase 2: Visual Review Auto-loop (now runs on edits too) ───────
+    // Fires when:
     //   1. The run completed naturally (no abort, no pending question, no error)
-    //   2. This was a scratch build (project was empty when user kicked off)
-    //   3. We haven't exhausted the polish budget (MAX_POLISH_ITERATIONS)
-    //   4. Files were actually written this run
+    //   2. Files were actually written this run
+    //   3. We haven't exhausted the polish budget for this run-mode
+    // Scratch builds get up to 2 polish passes; edit runs get 1.
+    // Runtime console errors detected during the review window also force a
+    // polish pass (so the agent gets a chance to self-fix broken UI).
+    const maxPolish = wasScratchBuildRef.current
+      ? MAX_POLISH_ITERATIONS_SCRATCH
+      : MAX_POLISH_ITERATIONS_EDIT;
+
     if (
       runCompletedNaturally &&
-      wasScratchBuildRef.current &&
       filesTouched.size > 0 &&
-      polishIterationsRef.current < MAX_POLISH_ITERATIONS
+      polishIterationsRef.current < maxPolish
     ) {
       try {
         // Wait for Sandpack to mount + paint after the file writes.
@@ -441,6 +457,11 @@ export function useBuilderAgent(deps: Deps) {
         }
         // Brief settle so animations/images can render before capture.
         await new Promise((r) => setTimeout(r, 800));
+
+        // Capture runtime console errors from the preview iframe BEFORE the
+        // visual review — gives us the "did this actually work?" signal a
+        // pure screenshot cannot. We tap into the iframe's window.console.
+        const consoleErrors = collectPreviewConsoleErrors(previewEl);
 
         toast.info("Reviewing the design…", { duration: 2500 });
         const result = await scoreVisualReview({
@@ -453,9 +474,34 @@ export function useBuilderAgent(deps: Deps) {
           return;
         }
 
+        const attempt = polishIterationsRef.current + 1;
+        const willPolish =
+          (!result.passed && !!result.polishPrompt) || consoleErrors.length > 0;
+
+        // Push a visual step into the timeline so user sees the verification.
+        setAgentSteps((prev) => [
+          ...prev,
+          {
+            kind: "visual",
+            id: `vis-${Date.now()}`,
+            total: result.total,
+            max: result.max,
+            passed: result.passed && consoleErrors.length === 0,
+            summary: result.summary,
+            attempt,
+            polishing: willPolish,
+            consoleErrors: consoleErrors.length,
+          },
+        ]);
+
         // Surface the score in the chat as an assistant info line so the user
-        // can see what the auto-loop decided.
-        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}`;
+        // can see what the auto-loop decided. Include console error count when
+        // present — that's the "did it actually work?" verdict.
+        const errLine =
+          consoleErrors.length > 0
+            ? `\n\n⚠️ Detected ${consoleErrors.length} runtime error${consoleErrors.length === 1 ? "" : "s"} in preview console — will attempt a fix.`
+            : "";
+        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}${errLine}`;
         try {
           const saved = await addMessage(workingProject.id, {
             role: "assistant",
@@ -465,16 +511,27 @@ export function useBuilderAgent(deps: Deps) {
           setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
         } catch { /* non-fatal */ }
 
-        if (result.passed || !result.polishPrompt) {
-          // Above threshold — we're done.
-          return;
-        }
+        if (!willPolish) return;
 
         // Trigger polish iteration. Increment BEFORE recursing to bound depth.
         polishIterationsRef.current += 1;
-        toast.info(`Polishing design (pass ${polishIterationsRef.current}/${MAX_POLISH_ITERATIONS})…`);
+        toast.info(
+          `Polishing design (pass ${polishIterationsRef.current}/${maxPolish})…`,
+        );
+        // Build the combined polish prompt: visual issues + console errors.
+        const errorBlock =
+          consoleErrors.length > 0
+            ? `\n\n[RUNTIME ERRORS FROM PREVIEW CONSOLE — fix these FIRST]\n${consoleErrors
+                .slice(0, 5)
+                .map((e, i) => `${i + 1}. ${e}`)
+                .join("\n")}`
+            : "";
+        const fullPrompt =
+          (result.polishPrompt ?? "[Auto-fix pass — visual review found no design issues, but the preview is throwing runtime errors. Read the failing files and fix them.]") +
+          errorBlock;
+
         // isResumeAnswer=true keeps wasScratchBuildRef + polishIterationsRef intact.
-        await handleAgent(result.polishPrompt, false, true);
+        await handleAgent(fullPrompt, false, true);
       } catch (e: any) {
         console.log("[auto-polish] error:", e?.message);
       }

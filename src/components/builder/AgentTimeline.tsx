@@ -101,6 +101,18 @@ export type TimelineStep =
       kind: "v2_summary";
       id: string;
       text: string;
+    }
+  // Visual feedback loop result — shows the screenshot review score
+  | {
+      kind: "visual";
+      id: string;
+      total: number;
+      max: number;
+      passed: boolean;
+      summary: string;
+      attempt?: number;
+      polishing?: boolean;
+      consoleErrors?: number;
     };
 
 const TOOL_META: Record<
@@ -387,7 +399,55 @@ const MemoryRow = memo(function MemoryRow({
   );
 });
 
-// Markdown renderer tuned for inline thinking text — small spacing, no huge
+// Visual feedback row — screenshot was scored by a vision model after files
+// were written. Shows score out of 50 and whether a polish pass was triggered.
+const VisualRow = memo(function VisualRow({
+  step,
+}: {
+  step: Extract<TimelineStep, { kind: "visual" }>;
+}) {
+  const tone = step.passed
+    ? "border-emerald-500/25 bg-emerald-500/[0.05]"
+    : step.polishing
+      ? "border-violet-500/30 bg-violet-500/[0.06]"
+      : "border-amber-500/30 bg-amber-500/[0.06]";
+  const label = step.passed ? "Looks good" : step.polishing ? "Polishing" : "Reviewed";
+  const labelColor = step.passed
+    ? "text-emerald-300"
+    : step.polishing
+      ? "text-violet-300"
+      : "text-amber-300";
+  const iconColor = step.passed
+    ? "text-emerald-400"
+    : step.polishing
+      ? "text-violet-400"
+      : "text-amber-400";
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -4 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: 0.18 }}
+      className={cn("flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[12px]", tone)}
+      title={step.summary}
+    >
+      <Eye size={13} className={cn("shrink-0", iconColor)} />
+      <span className={cn("shrink-0 font-medium", labelColor)}>{label}</span>
+      <span className="text-[hsl(var(--foreground-muted))]">
+        Visual score {step.total}/{step.max}
+      </span>
+      {step.consoleErrors && step.consoleErrors > 0 ? (
+        <span className="shrink-0 rounded-sm bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-300">
+          {step.consoleErrors} runtime err
+        </span>
+      ) : null}
+      {step.attempt && step.attempt > 1 && (
+        <span className="shrink-0 rounded-sm bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-300">
+          pass {step.attempt}
+        </span>
+      )}
+    </motion.div>
+  );
+});
 // headings, code styled like the rest of the chat.
 function ThinkingMarkdown({ text }: { text: string }) {
   return (
@@ -532,6 +592,7 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent }: Props)
           if (step.kind === "tool") return <ToolRow key={step.id} step={step} />;
           if (step.kind === "verify") return <VerifyRow key={step.id} step={step} />;
           if (step.kind === "memory") return <MemoryRow key={step.id} step={step} />;
+          if (step.kind === "visual") return <VisualRow key={step.id} step={step} />;
           if (step.kind === "v2_plan") {
             return (
               <V2PlanCard

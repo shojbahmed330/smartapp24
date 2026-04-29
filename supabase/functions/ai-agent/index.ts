@@ -108,7 +108,10 @@ const PROMPT_WORKFLOW = `## Your Workflow
 3. **Verify when it matters.** After substantial changes (3+ files, or any scratch build), call \`run_typecheck\` or \`validate_files\`. The system also auto-validates after writes; if it injects an "[Auto-verify failed ...]" message, fix EVERY listed issue before doing anything else.
 4. **Self-heal proactively.** Re-read the affected file(s) if uncertain of state. Address EVERY listed issue in one pass. Common fixes: replace forbidden imports with allowed equivalents; convert "@/foo" to relative paths; create missing imported files; balance brackets; close unterminated strings.
 5. **Communicate concisely.** Between tool calls, write 1-2 sentence status text. Save the detailed summary for the end.
-6. **Finish cleanly.** When done, write a final summary message and stop calling tools.`;
+6. **Finish cleanly.** When done, write a final summary message and stop calling tools.
+
+## Visual feedback (automatic)
+After your run completes with file changes, the system AUTOMATICALLY screenshots the live preview, runs a vision-model design review (0-50 score), AND collects runtime console errors from the iframe. If the score is below 35 OR runtime errors are detected, you will be invoked again with an "[AUTO-POLISH PASS]" prompt that includes both the visual issues AND the actual error messages. **When you receive such a prompt, fix runtime errors FIRST, then address visual polish.** Edit only the files that need fixing — do not rewrite the app.`;
 
 const PROMPT_SCRATCH_BUILD = `## Scratch builds — PRODUCTION QUALITY ONLY
 Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling = FAILURE.
