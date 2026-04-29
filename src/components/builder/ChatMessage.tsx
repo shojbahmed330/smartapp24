@@ -209,6 +209,12 @@ const MessageActions = forwardRef<HTMLDivElement, {
                 Edit
               </DropdownMenuItem>
             )}
+            {onBranch && (
+              <DropdownMenuItem onClick={onBranch}>
+                <GitBranch size={13} className="mr-2" />
+                Branch from here
+              </DropdownMenuItem>
+            )}
             {onDelete && (
               <>
                 <DropdownMenuSeparator />
