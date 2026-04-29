@@ -625,6 +625,98 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "web_search",
+      description:
+        "Search the web for up-to-date information: library docs, API changes, error solutions, npm package details. Returns a list of titles + URLs + short snippets. Use BEFORE adding an unfamiliar dependency or implementing an integration you're not sure about. Then call fetch_url on the most promising result for the full content.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Search query (be specific, include library/version)" },
+          limit: { type: "number", description: "Max results (default 5, max 10)" },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "fetch_url",
+      description:
+        "Fetch the text content of a public URL (docs page, README, API spec). Returns the body as plain text (HTML stripped, max ~8000 chars). Use after web_search to read the actual documentation before coding. Never use for private/auth-required URLs.",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "Full https:// URL" },
+        },
+        required: ["url"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_network_requests",
+      description:
+        "Read recent network/API request failures captured from the user's live preview (4xx/5xx, CORS errors, fetch failures). Use when the user reports a feature is broken or data isn't loading — this shows real failed requests with status codes and URLs.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "number", description: "Max entries (default 20, max 50)" },
+          status_filter: { type: "string", description: "Optional: 'errors' (4xx/5xx only) or 'all' (default 'errors')" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_secrets",
+      description:
+        "List the NAMES of secrets already configured for this project (Supabase Edge Function secrets). Returns names only — never values, for security. Use BEFORE asking the user to add an API key, to check if they already have it. Common names: STRIPE_SECRET_KEY, OPENAI_API_KEY, RESEND_API_KEY, LOVABLE_API_KEY.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "generate_image",
+      description:
+        "Generate an image asset (PNG) using AI from a text prompt. Saves the file in the project (default /public/) so it can be referenced as a static asset. Use for placeholder images, hero visuals, icons, illustrations. The image is generated via Lovable AI Gateway (google/gemini-3-flash-image-preview).",
+      parameters: {
+        type: "object",
+        properties: {
+          prompt: { type: "string", description: "Detailed description of the image (subject, style, colors, mood)" },
+          path: { type: "string", description: "Where to save (e.g. '/public/hero.png' or '/src/assets/logo.png')" },
+        },
+        required: ["prompt", "path"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_edge_function_logs",
+      description:
+        "Fetch recent execution logs for a deployed Supabase Edge Function (errors, console.log output, runtime crashes). Use to debug WHY an edge function call from the frontend failed — pair with read_network_requests which shows the failed HTTP call, then this to see what happened server-side.",
+      parameters: {
+        type: "object",
+        properties: {
+          function_name: { type: "string", description: "Edge function name (kebab-case, e.g. 'send-email')" },
+          limit: { type: "number", description: "Max log lines (default 30, max 100)" },
+        },
+        required: ["function_name"],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 // ── Validation helpers ────────────────────────────────────────────────────
