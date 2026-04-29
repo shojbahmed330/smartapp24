@@ -528,8 +528,14 @@ export const PreviewPanel = ({
         dependencies: {
           "react": "^18.3.1",
           "react-dom": "^18.3.1",
+          "react-router-dom": "^6.26.2",
           "lucide-react": "^0.462.0",
           "framer-motion": "^11.18.2",
+          "@supabase/supabase-js": "^2.45.0",
+          "sonner": "^1.5.0",
+          "clsx": "^2.1.1",
+          "tailwind-merge": "^2.5.2",
+          "zod": "^3.23.8",
         },
       }}
       options={{
