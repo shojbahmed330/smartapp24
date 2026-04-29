@@ -85,6 +85,7 @@ export const ChatPanel = ({
   onStop,
   onRegenerate,
   onDeleteMessage,
+  onBranchMessage,
   onNewChat,
   onUndo,
   canUndo = false,
