@@ -589,6 +589,10 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "run_typecheck",
       description:
         "Run a deep static check across ALL project files. Detects: unbalanced brackets/JSX, forbidden imports (next/*, react-router*, axios, @/), unknown bare packages, unresolved relative imports, missing default exports on App/screens/pages, broken named/default cross-file imports, and runtime-safety patterns (`.map()`/`.length`/`.toFixed()` on potentially-undefined values). Returns issues with severity ('error' | 'warn') and a fix hint per issue. Use as a final sanity gate before declaring done.",
       parameters: {
