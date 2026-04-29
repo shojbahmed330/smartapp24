@@ -1,0 +1,270 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// VALIDATION — Parsers & low-level structural checks
+// ───────────────────────────────────────────────────────────────────────────
+// Best-effort regex/heuristic parsers (no real TS compiler in Deno). Used by
+// the higher-level validators in ./checks.ts and the auto-fix engine in
+// ../autofix.ts. Pure functions only — no I/O, no ToolContext dependency.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import type { ValidationIssue } from "../types.ts";
+
+export const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string; hint: string }[] = [
+  { pattern: /^next(\/|$)/, reason: "next/* not allowed (Vite project, not Next.js)", hint: "Replace with plain React + relative imports." },
+  { pattern: /^react-router/, reason: "react-router* not allowed in this stack", hint: "Use local component state for navigation (single-screen / tab state)." },
+  { pattern: /^react-native/, reason: "react-native not allowed (web project)", hint: "Use plain divs + Tailwind classes." },
+  { pattern: /^axios$/, reason: "axios not allowed — use fetch()", hint: "Swap `axios.get(url)` for `fetch(url).then(r => r.json())`." },
+  { pattern: /^@\//, reason: "@/ path alias not configured — use relative imports", hint: "Convert `@/components/X` to `./components/X` (or `../`)." },
+  { pattern: /^node:/, reason: "node: built-ins not available in browser", hint: "Remove or replace with browser equivalents." },
+  { pattern: /^(fs|path|child_process|crypto|http|https|os|stream)$/, reason: "Node built-in not available in the browser", hint: "Use a browser-native API instead." },
+];
+
+// Bare-module imports are only allowed if they match this whitelist. Anything
+// else means the model invented a package name. Relative imports (./, ../)
+// and node:* / fs / path bypass this and go through forbidden checks above.
+export const ALLOWED_BARE_PACKAGES = new Set<string>([
+  "react",
+  "react-dom",
+  "react/jsx-runtime",
+  "react-dom/client",
+  "lucide-react",
+  "framer-motion",
+  "@supabase/supabase-js",
+  "qrcode.react",
+  "sonner",
+  "clsx",
+  "tailwind-merge",
+]);
+
+export function extractImports(src: string): string[] {
+  const out: string[] = [];
+  const re = /(?:^|\n)\s*(?:import\s[^'"`]*from\s*|import\s*)['"]([^'"]+)['"]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src)) !== null) out.push(m[1]);
+  return out;
+}
+
+export function normalizePath(p: string): string {
+  return p.startsWith("/") ? p : "/" + p;
+}
+
+export function resolveRelativeImport(
+  fromPath: string,
+  spec: string,
+  allPaths: Set<string>,
+): { ok: boolean; resolved: string | null } {
+  const fromDir = fromPath.replace(/\/[^/]*$/, "");
+  const segs = (fromDir + "/" + spec).split("/");
+  const stack: string[] = [];
+  for (const s of segs) {
+    if (s === "" || s === ".") continue;
+    if (s === "..") stack.pop();
+    else stack.push(s);
+  }
+  const base = "/" + stack.join("/");
+  const candidates = [
+    base,
+    base + ".ts",
+    base + ".tsx",
+    base + ".js",
+    base + ".jsx",
+    base + "/index.ts",
+    base + "/index.tsx",
+    base + "/index.js",
+    base + "/index.jsx",
+  ];
+  for (const c of candidates) if (allPaths.has(c)) return { ok: true, resolved: c };
+  return { ok: false, resolved: null };
+}
+
+// (ValidationIssue moved to ./types.ts)
+
+// Strip strings, template literals, regex, line comments and block comments
+// so structural counts (brackets, JSX) aren't confused by content. This is a
+// best-effort scrubber, not a real parser.
+export function stripStringsAndComments(src: string): string {
+  let out = "";
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    const c2 = src[i + 1];
+    // line comment
+    if (c === "/" && c2 === "/") {
+      while (i < n && src[i] !== "\n") i++;
+      continue;
+    }
+    // block comment
+    if (c === "/" && c2 === "*") {
+      i += 2;
+      while (i < n && !(src[i] === "*" && src[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    // strings
+    if (c === '"' || c === "'") {
+      const quote = c;
+      i++;
+      while (i < n && src[i] !== quote) {
+        if (src[i] === "\\") i += 2;
+        else if (src[i] === "\n") break;
+        else i++;
+      }
+      i++;
+      out += " ";
+      continue;
+    }
+    // template literal — keep ${...} brackets so we still count them
+    if (c === "`") {
+      i++;
+      while (i < n && src[i] !== "`") {
+        if (src[i] === "\\") { i += 2; continue; }
+        if (src[i] === "$" && src[i + 1] === "{") {
+          out += "${";
+          i += 2;
+          let depth = 1;
+          while (i < n && depth > 0) {
+            if (src[i] === "{") depth++;
+            else if (src[i] === "}") depth--;
+            if (depth > 0) out += src[i];
+            i++;
+          }
+          out += "}";
+        } else {
+          i++;
+        }
+      }
+      i++;
+      out += " ";
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
+// Count brackets on a string already scrubbed of comments/strings.
+export function bracketDelta(scrubbed: string): { round: number; curly: number; square: number } {
+  let round = 0, curly = 0, square = 0;
+  for (let i = 0; i < scrubbed.length; i++) {
+    const c = scrubbed[i];
+    if (c === "(") round++;
+    else if (c === ")") round--;
+    else if (c === "{") curly++;
+    else if (c === "}") curly--;
+    else if (c === "[") square++;
+    else if (c === "]") square--;
+  }
+  return { round, curly, square };
+}
+
+// Heuristic JSX tag balance check. Counts opening tags vs closing tags vs
+// self-closing on a scrubbed source. Fragments (<> </>) are counted too.
+//
+// IMPORTANT: TypeScript generics in .tsx files look like `<Foo>` too
+// (e.g. `useState<Show | null>(...)`, `Array<T>`, `Map<K, V>`). Those are
+// NOT JSX and must not be counted. Heuristic: a real JSX opener is preceded
+// by start-of-file, whitespace, `(`, `{`, `,`, `>`, `=`, `&&`, `||`, `?`,
+// `:`, `;`, or `return` — i.e. an *expression* position. A TS generic is
+// preceded by an identifier or `)` (function call / type ref position).
+export function jsxTagDelta(scrubbed: string): number {
+  // Match `<Tag` with the preceding character captured so we can filter
+  // out TypeScript generics. We allow "no preceding char" (start of input).
+  const openRe = /(^|[\s(){}\[\],;=+\-*/%!&|?:<>~])<([A-Za-z][\w.-]*)(?=[\s/>])/g;
+  let opens = 0;
+  let m: RegExpExecArray | null;
+  while ((m = openRe.exec(scrubbed)) !== null) {
+    // The lookahead doesn't consume, so manually advance to avoid infinite loop on zero-width.
+    if (m.index === openRe.lastIndex) openRe.lastIndex++;
+    opens++;
+  }
+  const closes = (scrubbed.match(/<\/[A-Za-z][\w.-]*\s*>/g) || []).length;
+  // `/>` for self-closing JSX. Exclude `</` (closing tag) and regex literals
+  // are already stripped by stripStringsAndComments.
+  const selfClose = (scrubbed.match(/(?<!<)\/>/g) || []).length;
+  const fragOpen = (scrubbed.match(/<>/g) || []).length;
+  const fragClose = (scrubbed.match(/<\/>/g) || []).length;
+  return (opens + fragOpen) - (closes + selfClose + fragClose);
+}
+
+// Files that MUST default-export their main component for the runtime loader
+// to mount them. The auto-heal layer also enforces this.
+export function requiresDefaultExport(path: string): boolean {
+  const p = normalizePath(path);
+  return (
+    p === "/src/App.tsx" ||
+    p === "/src/App.jsx" ||
+    /^\/src\/screens\//.test(p) ||
+    /^\/src\/pages\//.test(p)
+  );
+}
+
+// Cheap "looks like a React component file" test for runtime-safety scans.
+export function isComponentFile(path: string, content: string): boolean {
+  const p = normalizePath(path);
+  if (!/\.(tsx|jsx)$/.test(p)) return false;
+  return /<[A-Za-z]/.test(content); // contains JSX
+}
+
+// Patterns the heal layer uses; mirroring them here so issues are caught
+// BEFORE the file ever runs in the preview.
+export const RUNTIME_SAFETY_PATTERNS: { re: RegExp; problem: string; hint: string }[] = [
+  // bare `.map(` on something that isn't obviously safe-guarded
+  {
+    re: /(?<![?.\w])([a-zA-Z_$][\w$]*)\.map\(/g,
+    problem: "Possible unsafe `.map()` on a value that may be undefined",
+    hint: "Use `(value ?? []).map(...)` or default the variable in destructuring.",
+  },
+  {
+    re: /(?<![?.\w])([a-zA-Z_$][\w$]*)\.length(?![\w])/g,
+    problem: "Possible unsafe `.length` on a value that may be undefined",
+    hint: "Use `value?.length ?? 0`.",
+  },
+  {
+    re: /(?<![?.\w])([a-zA-Z_$][\w$]*)\.toFixed\(/g,
+    problem: "Possible unsafe `.toFixed()` on a value that may be undefined",
+    hint: "Use `(value ?? 0).toFixed(n)`.",
+  },
+];
+
+// Names we know are always safe (won't be undefined at runtime) so we don't
+// flag `Math.max`, `JSON.stringify`, etc. as unsafe.
+export const SAFE_GLOBAL_NAMES = new Set([
+  "Math", "JSON", "Object", "Array", "String", "Number", "Boolean", "Date",
+  "console", "window", "document", "navigator", "localStorage", "sessionStorage",
+  "Promise", "Map", "Set", "Symbol", "Error", "RegExp", "Intl", "URL",
+  "React", "props", "this", "self",
+]);
+
+export function scanRuntimeSafety(src: string): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const seen = new Set<string>(); // dedupe by (problem|name)
+  for (const { re, problem, hint } of RUNTIME_SAFETY_PATTERNS) {
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src)) !== null) {
+      const name = m[1];
+      if (SAFE_GLOBAL_NAMES.has(name)) continue;
+      // skip `const { x = [] } = ...` — destructured-with-default values
+      const defaultedDestructure = new RegExp(
+        `\\{[^}]*\\b${name}\\s*=\\s*(?:\\[\\]|\\{\\}|0|""|''|null|false)`,
+      );
+      if (defaultedDestructure.test(src)) continue;
+      const key = `${problem}|${name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      issues.push({
+        path: "",
+        problem: `${problem} (\`${name}\`)`,
+        severity: "warn",
+        hint,
+      });
+      if (seen.size >= 6) return issues; // cap noise
+    }
+  }
+  return issues;
+}
+
+// Verify that a named import actually exists in the target file. We do a
+// shallow scan — looks for `export const X`, `export function X`,
+// `export class/interface/type/enum X`, `export { X }`, `export default ... X`.
