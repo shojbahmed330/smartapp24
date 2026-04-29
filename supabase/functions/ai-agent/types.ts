@@ -69,8 +69,5 @@ export type GateResult = {
 
 export interface AutoFix {
   path: string;
-  changed: boolean;
-  before?: string;
-  after?: string;
-  notes: string[];
+  fix: string;
 }
