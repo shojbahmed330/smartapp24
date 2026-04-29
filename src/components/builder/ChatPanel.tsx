@@ -291,6 +291,16 @@ export const ChatPanel = ({
                       options={agentQuestion.options}
                       onAnswer={onAgentAnswer}
                     />
+                  ) : /^__FILE_REQUEST__:/.test(agentQuestion.question) ? (
+                    <FileRequestCard
+                      question={agentQuestion.question}
+                      onAnswer={onAgentAnswer}
+                    />
+                  ) : /^__CONFIRM__:/.test(agentQuestion.question) ? (
+                    <ConfirmationCard
+                      question={agentQuestion.question}
+                      onAnswer={onAgentAnswer}
+                    />
                   ) : (
                     <QuestionCard
                       question={agentQuestion.question}
