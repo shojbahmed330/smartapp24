@@ -2110,19 +2110,21 @@ type Intent = {
   destructive: boolean;
   ambiguous: boolean;
   uiOnly: boolean;
+  research: boolean;
+  assets: boolean;
 };
 
 function classifyIntent(message: string): Intent {
   const m = (message || "").toLowerCase();
-  const backend = /\b(database|table|column|sql|migration|rls|policy|trigger|edge\s*function|webhook|api\s*key|auth|signup|login|server[-\s]?side|supabase\s+(table|function))\b/.test(m);
+  const backend = /\b(database|table|column|sql|migration|rls|policy|trigger|edge\s*function|webhook|api\s*key|auth|signup|login|server[-\s]?side|supabase\s+(table|function)|secret|env\s*var)\b/.test(m);
   const deps = /\b(install|add)\s+(?:a\s+)?(?:npm\s+|the\s+)?(?:package|library|dep(?:endency)?)|\bpackage\.json\b|\bnpm\s+install\b/.test(m);
-  const debug = /\b(error|bug|broken|crash|blank\s*screen|not\s*working|fix\s+(?:the|this)|console|undefined|cannot\s+read|stack\s*trace)\b/.test(m);
+  const debug = /\b(error|bug|broken|crash|blank\s*screen|not\s*working|fix\s+(?:the|this)|console|undefined|cannot\s+read|stack\s*trace|network|fetch\s*fail|cors|404|500)\b/.test(m);
   const destructive = /\b(delete|remove|drop)\s+(?:the\s+)?(?:file|component|page|screen)\b/.test(m);
-  // Heuristic: very short or vague request ⇒ ambiguous
   const ambiguous = m.trim().length < 12 || /\b(something|anything|whatever|stuff|idk|not sure)\b/.test(m);
-  // UI-only: style/visual words present, no backend/deps/debug
   const uiOnly = !backend && !deps && /\b(color|colour|style|font|theme|dark|light|button|layout|ui|design|spacing|padding|margin|hero|landing|card|navbar|header|footer|responsive|mobile|tailwind)\b/.test(m);
-  return { backend, deps, debug, destructive, ambiguous, uiOnly };
+  const research = /\b(search|look\s*up|google|docs?\s+for|documentation|how\s+to\s+(?:use|integrate)|latest\s+version|stack\s*overflow|github)\b/.test(m);
+  const assets = /\b(image|illustration|icon|logo|hero\s*image|placeholder\s*image|asset|generate\s+(?:an?\s+)?(?:image|picture|photo))\b/.test(m);
+  return { backend, deps, debug, destructive, ambiguous, uiOnly, research, assets };
 }
 
 // ── Priority 4: Trim resumed conversation history ─────────────────────
