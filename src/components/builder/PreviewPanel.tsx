@@ -243,7 +243,7 @@ const SandpackErrorBridge = ({
   onError,
   onReady,
   onStartupTimeout,
-  startupTimeoutMs = 25000,
+  startupTimeoutMs = 60000,
 }: {
   onError: (msg: string) => void;
   onReady: () => void;
