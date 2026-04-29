@@ -396,6 +396,16 @@ export const PreviewPanel = ({
   const [showVisual, setShowVisual] = useState(false);
   const [supabaseCreds, setSupabaseCreds] = useState<SupabaseCreds>(null);
   const previewWrapRef = useRef<HTMLDivElement>(null);
+  const readyTimerRef = useRef<number | null>(null);
+
+  const cancelPendingReady = useCallback(() => {
+    if (readyTimerRef.current !== null) {
+      window.clearTimeout(readyTimerRef.current);
+      readyTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelPendingReady, [cancelPendingReady]);
 
   // Fetch the user's linked Supabase credentials so generated apps that use
   // `import.meta.env.VITE_SUPABASE_*` or import `@supabase/supabase-js` work
@@ -440,16 +450,18 @@ export const PreviewPanel = ({
     () => buildSandpackFiles(effectiveFiles, supabaseCreds),
     [effectiveFiles, supabaseCreds],
   );
+  const packageDependencies = useMemo(() => extractPackageDependencies(sandpackFiles), [sandpackFiles]);
 
   // Reset transient state ONLY on manual reload — NOT on every file change.
   // File edits/additions are hot-applied by Sandpack without remounting the
   // dev server, so we must not reset isReady (would flash the loading overlay
   // and Vite boot logs on every keystroke from the agent).
   useEffect(() => {
+    cancelPendingReady();
     setErrorMsg(null);
     setIsReady(false);
     setStartupFailed(false);
-  }, [reloadKey]);
+  }, [reloadKey, cancelPendingReady]);
 
   // Register the preview wrapper + readiness with the visual-review module so
   // the auto-polish loop in useBuilderAgent can find the live iframe without
@@ -552,10 +564,11 @@ export const PreviewPanel = ({
   // preview iframe's #root has actually painted real content. No grace timer
   // needed — the overlay drops the instant the app is truly visible.
   const handleReady = useCallback(() => {
+    cancelPendingReady();
     setStartupFailed(false);
     setAutoRetries(0);
     setIsReady(true);
-  }, []);
+  }, [cancelPendingReady]);
 
   const handleStartupTimeout = useCallback(() => {
     if (autoRetries < MAX_AUTO_RETRIES) {
