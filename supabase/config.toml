@@ -6,7 +6,10 @@ verify_jwt = false
 [functions.visual-review]
 verify_jwt = false
 
-# Inngest signs its requests with INNGEST_SIGNING_KEY, not a Supabase JWT.
-# The SDK verifies signatures internally inside the function.
-[functions.ai-agent-worker]
+# ai-agent-v2 serves both the user enqueue endpoint AND the Inngest webhook
+# at /inngest. We disable Supabase JWT verification because Inngest pings
+# arrive without a Supabase token; the function performs its own auth check
+# for user-initiated requests and the Inngest SDK verifies signatures with
+# INNGEST_SIGNING_KEY for worker requests.
+[functions.ai-agent-v2]
 verify_jwt = false
