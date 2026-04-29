@@ -573,6 +573,7 @@ export const PreviewPanel = ({
     isReadyRef.current = true;
     setStartupFailed(false);
     setAutoRetries(0);
+    setErrorMsg(null);
     setIsReady(true);
   }, [cancelPendingReady]);
 
