@@ -152,15 +152,31 @@ export const BuilderProjectPicker = () => {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.18, delay: i * 0.025 }}
                 >
-                  <button
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(`/dashboard/${p.id}`)}
-                    className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-[hsl(0_0%_100%/0.04)] active:bg-[hsl(0_0%_100%/0.06)] transition-colors group min-h-[60px]"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        navigate(`/dashboard/${p.id}`);
+                      }
+                    }}
+                    className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-[hsl(0_0%_100%/0.04)] active:bg-[hsl(0_0%_100%/0.06)] transition-colors group min-h-[60px] cursor-pointer outline-none focus-visible:bg-[hsl(0_0%_100%/0.06)]"
                   >
-                    <div className="size-9 rounded-lg bg-gradient-primary-soft border border-primary/20 flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-colors">
+                    <div className="size-9 rounded-lg bg-gradient-primary-soft border border-primary/20 flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-colors relative">
                       <FolderOpen size={15} className="text-primary" />
+                      {p.pinned && (
+                        <span
+                          className="absolute -top-1 -right-1 size-3.5 rounded-full bg-primary border border-background flex items-center justify-center"
+                          aria-hidden
+                        >
+                          <Pin size={8} className="text-background" />
+                        </span>
+                      )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[14px] font-medium text-foreground truncate">
+                      <div className="text-[14px] font-medium text-foreground truncate flex items-center gap-1.5">
                         {p.name}
                       </div>
                       {p.description && (
@@ -176,7 +192,21 @@ export const BuilderProjectPicker = () => {
                         day: "numeric",
                       })}
                     </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => togglePin(e, p)}
+                      className={cn(
+                        "shrink-0 p-2 rounded-md transition-all",
+                        p.pinned
+                          ? "text-primary opacity-100 hover:bg-primary/10"
+                          : "text-[hsl(var(--foreground-subtle))] opacity-0 group-hover:opacity-100 hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] focus-visible:opacity-100",
+                      )}
+                      aria-label={p.pinned ? "Unpin project" : "Pin project"}
+                      title={p.pinned ? "Unpin" : "Pin to top"}
+                    >
+                      {p.pinned ? <Pin size={14} className="fill-current" /> : <PinOff size={14} />}
+                    </button>
+                  </div>
                 </motion.li>
               ))}
             </ul>
