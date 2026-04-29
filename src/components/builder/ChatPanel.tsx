@@ -100,8 +100,11 @@ export const ChatPanel = ({
 }: Props) => {
   const [input, setInput] = useState("");
   const [idleTooLong, setIdleTooLong] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const dragDepthRef = useRef(0); // counts dragenter/leave to handle nested elements
   const scrollRef = useRef<HTMLDivElement>(null);
   const questionAnchorRef = useRef<HTMLDivElement>(null);
+  const chatInputRef = useRef<ChatInputHandle>(null);
 
   const isFirst = useMemo(
     () => messages.filter((m) => m.role === "user").length === 0,
