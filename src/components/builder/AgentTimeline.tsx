@@ -172,6 +172,26 @@ function shortenPath(path: string): string {
   return `…/${parts.slice(-2).join("/")}`;
 }
 
+// Format a tool result for the inline preview. Strings show up to ~600 chars,
+// arrays show count + first few items, objects pretty-print with truncation.
+function previewResult(result: any): string {
+  if (result == null) return "";
+  if (typeof result === "string") {
+    return result.length > 600 ? result.slice(0, 600) + "\n…" : result;
+  }
+  if (Array.isArray(result)) {
+    const head = result.slice(0, 5).map((x) => (typeof x === "string" ? x : JSON.stringify(x)));
+    const more = result.length > 5 ? `\n…and ${result.length - 5} more` : "";
+    return `${result.length} item${result.length === 1 ? "" : "s"}\n${head.join("\n")}${more}`;
+  }
+  try {
+    const json = JSON.stringify(result, null, 2);
+    return json.length > 600 ? json.slice(0, 600) + "\n…" : json;
+  } catch {
+    return String(result);
+  }
+}
+
 const ToolRow = memo(function ToolRow({
   step,
 }: {
@@ -190,16 +210,26 @@ const ToolRow = memo(function ToolRow({
   const displayDetail = isFilePath ? shortenPath(detail) : detail;
   const writtenBadge = isWrite && step.status === "ok";
 
+  // ── Collapsible details (D1) ────────────────────────────────
+  // The row itself stays compact; tapping it reveals the raw args and a
+  // truncated result preview. We only show the chevron when there's actually
+  // something useful to expand (args or result present).
+  const hasArgs = step.args && Object.keys(step.args).length > 0;
+  const hasResult = step.result != null && step.result !== "";
+  const expandable = hasArgs || hasResult;
+  const [open, setOpen] = useState(false);
+
+  const handleToggle = () => {
+    if (expandable) setOpen((v) => !v);
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, x: -4 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.18 }}
-      title={detail || undefined}
       className={cn(
-        "group flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px]",
-        "backdrop-blur-md transition-all duration-200",
-        "hover:translate-x-[1px]",
+        "group rounded-2xl border backdrop-blur-md transition-all duration-200",
         isWrite &&
           "border-primary/30 bg-gradient-to-r from-primary/[0.10] via-primary/[0.06] to-transparent shadow-[0_0_0_1px_hsl(var(--primary)/0.05)]",
         isMemory &&
@@ -209,62 +239,134 @@ const ToolRow = memo(function ToolRow({
           "border-white/[0.07] bg-white/[0.025] hover:bg-white/[0.04] hover:border-white/[0.12]",
       )}
     >
-      <span
+      <button
+        type="button"
+        onClick={handleToggle}
+        title={detail || undefined}
+        aria-expanded={open}
         className={cn(
-          "shrink-0 inline-flex items-center justify-center size-5 rounded-full",
-          isWrite && "bg-primary/15 ring-1 ring-primary/25",
-          isMemory && "bg-violet-500/15 ring-1 ring-violet-500/25",
-          !isWrite && !isMemory && "bg-white/5",
+          "w-full flex items-center gap-2 px-3 py-1.5 text-left text-[12px]",
+          expandable && "cursor-pointer",
+          !expandable && "cursor-default",
         )}
       >
-        <Icon
-          size={11}
+        <span
           className={cn(
-            isWrite && "text-primary",
-            isMemory && "text-violet-300",
-            !isWrite && !isMemory && "text-foreground/70",
+            "shrink-0 inline-flex items-center justify-center size-5 rounded-full",
+            isWrite && "bg-primary/15 ring-1 ring-primary/25",
+            isMemory && "bg-violet-500/15 ring-1 ring-violet-500/25",
+            !isWrite && !isMemory && "bg-white/5",
           )}
-        />
-      </span>
-      <span
-        className={cn(
-          "shrink-0",
-          isWrite && "text-primary font-medium",
-          isMemory && "text-violet-300 font-medium",
-          !isWrite && !isMemory && "text-[hsl(var(--foreground-muted))]",
-        )}
-      >
-        {meta.label}
-      </span>
-      {displayDetail && (
-        isFilePath ? (
-          <PathHighlight path={detail} maxSegments={3} />
-        ) : (
-          <code
+        >
+          <Icon
+            size={11}
             className={cn(
-              "font-mono text-[11.5px] truncate min-w-0",
-              isWrite || isMemory ? "text-foreground font-medium" : "text-foreground",
+              isWrite && "text-primary",
+              isMemory && "text-violet-300",
+              !isWrite && !isMemory && "text-foreground/70",
             )}
-          >
-            {displayDetail}
-          </code>
-        )
-      )}
-      {writtenBadge && (
-        <span className="shrink-0 rounded-full bg-primary/20 px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-primary ring-1 ring-primary/20">
-          Saved
-        </span>
-      )}
-      <span className="ml-auto shrink-0">
-        {step.status === "running" && <Loader2 size={12} className="animate-spin text-primary" />}
-        {step.status === "ok" && !writtenBadge && (
-          <CheckCircle2
-            size={12}
-            className={isMemory ? "text-violet-400" : "text-primary"}
           />
+        </span>
+        <span
+          className={cn(
+            "shrink-0",
+            isWrite && "text-primary font-medium",
+            isMemory && "text-violet-300 font-medium",
+            !isWrite && !isMemory && "text-[hsl(var(--foreground-muted))]",
+          )}
+        >
+          {meta.label}
+        </span>
+        {displayDetail && (
+          isFilePath ? (
+            <PathHighlight path={detail} maxSegments={3} />
+          ) : (
+            <code
+              className={cn(
+                "font-mono text-[11.5px] truncate min-w-0",
+                isWrite || isMemory ? "text-foreground font-medium" : "text-foreground",
+              )}
+            >
+              {displayDetail}
+            </code>
+          )
         )}
-        {step.status === "error" && <AlertCircle size={12} className="text-destructive" />}
-      </span>
+        {writtenBadge && (
+          <span className="shrink-0 rounded-full bg-primary/20 px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-primary ring-1 ring-primary/20">
+            Saved
+          </span>
+        )}
+        <span className="ml-auto shrink-0 flex items-center gap-1.5">
+          {step.status === "running" && <Loader2 size={12} className="animate-spin text-primary" />}
+          {step.status === "ok" && !writtenBadge && (
+            <CheckCircle2
+              size={12}
+              className={isMemory ? "text-violet-400" : "text-primary"}
+            />
+          )}
+          {step.status === "error" && <AlertCircle size={12} className="text-destructive" />}
+          {expandable && (
+            <ChevronRight
+              size={11}
+              className={cn(
+                "text-[hsl(var(--foreground-subtle))] transition-transform duration-150",
+                open && "rotate-90",
+              )}
+              aria-hidden
+            />
+          )}
+        </span>
+      </button>
+
+      {/* Collapsible body — args + result preview */}
+      <AnimatePresence initial={false}>
+        {open && expandable && (
+          <motion.div
+            key="body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="border-t border-white/[0.06] px-3 py-2 space-y-2">
+              {hasArgs && (
+                <div>
+                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[hsl(var(--foreground-subtle))] mb-1">
+                    Arguments
+                  </div>
+                  <pre className="text-[11px] font-mono leading-snug text-foreground/85 bg-black/30 rounded-md p-2 overflow-x-auto whitespace-pre-wrap break-words max-h-44 scrollbar-thin">
+                    {(() => {
+                      try {
+                        return JSON.stringify(step.args, null, 2);
+                      } catch {
+                        return String(step.args);
+                      }
+                    })()}
+                  </pre>
+                </div>
+              )}
+              {hasResult && (
+                <div>
+                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[hsl(var(--foreground-subtle))] mb-1">
+                    {step.status === "error" ? "Error" : "Result"}
+                  </div>
+                  <pre
+                    className={cn(
+                      "text-[11px] font-mono leading-snug rounded-md p-2 overflow-x-auto whitespace-pre-wrap break-words max-h-56 scrollbar-thin",
+                      step.status === "error"
+                        ? "bg-destructive/10 text-destructive/90 border border-destructive/20"
+                        : "bg-black/30 text-foreground/85",
+                    )}
+                  >
+                    {previewResult(step.result)}
+                  </pre>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 });

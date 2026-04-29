@@ -1,9 +1,10 @@
 import { forwardRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { FilePlus2, FilePen, ChevronDown, FileStack } from "lucide-react";
+import { FilePlus2, FilePen, ChevronDown, FileStack, Eye } from "lucide-react";
 import { getFileIcon } from "./file-icons";
 import { cn } from "@/lib/utils";
 import { PathHighlight } from "./PathHighlight";
+import type { ProjectFile } from "@/lib/store";
 
 export type FileChange = {
   path: string;
@@ -19,6 +20,8 @@ type Props = {
   onOpen: (path: string) => void;
   /** Collapse the list when there are more than this many files. Default: 3. */
   collapseThreshold?: number;
+  /** Optional — provides current file content for the inline preview toggle. */
+  projectFiles?: ProjectFile[];
 };
 
 /**
@@ -27,7 +30,7 @@ type Props = {
  * file in the editor; tapping the header expands/collapses the group.
  */
 export const FileDiffList = forwardRef<HTMLDivElement, Props>(
-  ({ changes, existingPaths, activePath, onOpen, collapseThreshold = 3 }, ref) => {
+  ({ changes, existingPaths, activePath, onOpen, collapseThreshold = 3, projectFiles }, ref) => {
     // Dedupe by path (keep last occurrence) — done before any hooks so length is stable.
     const seen = new Map<string, FileChange>();
     for (const c of changes) seen.set(c.path, c);

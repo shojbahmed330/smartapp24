@@ -14,6 +14,7 @@ import { SecretRequestCard } from "./SecretRequestCard";
 import { FileRequestCard } from "./FileRequestCard";
 import { ConfirmationCard } from "./ConfirmationCard";
 import { ScrollToBottomFAB } from "./ScrollToBottomFAB";
+import { AgentProgressBar } from "./AgentProgressBar";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +54,8 @@ type Props = {
   onRetryAgentAnswer?: () => void;
   // Live LLM-loop iteration count (1-indexed). 0 = idle.
   agentIteration?: number;
+  // Phase 11: determinate progress driven by `report_progress` tool calls.
+  agentProgress?: import("./AgentProgressBar").AgentProgress | null;
 };
 
 // Extract file paths mentioned in an assistant message.
@@ -97,6 +100,7 @@ export const ChatPanel = ({
   agentAnswerError,
   onRetryAgentAnswer,
   agentIteration = 0,
+  agentProgress = null,
 }: Props) => {
   const [input, setInput] = useState("");
   const [idleTooLong, setIdleTooLong] = useState(false);
@@ -302,6 +306,7 @@ export const ChatPanel = ({
                 existingPaths={existingPaths}
                 activePath={activePath}
                 onOpenFile={onOpenFile}
+                projectFiles={projectFiles}
                 onRegenerate={onRegenerate ? () => onRegenerate(msg.id) : undefined}
                 onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
               />
@@ -380,6 +385,7 @@ export const ChatPanel = ({
                 </div>
               );
             })()}
+            <AgentProgressBar progress={agentProgress} className="-mx-1" />
             <AgentTimeline
               steps={agentSteps}
               activeQuestion={
