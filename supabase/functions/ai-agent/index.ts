@@ -74,6 +74,14 @@ serve(async (req) => {
     async start(controller) {
       const enc = new TextEncoder();
       let __seq = 0;
+      const heartbeat = setInterval(() => {
+        if (__closed) return;
+        try {
+          controller.enqueue(enc.encode(`: ping ${Date.now()}\n\n`));
+        } catch {
+          __closed = true;
+        }
+      }, 10_000);
       const send = (event: any) => {
         if (__closed) return;
         try {
@@ -164,6 +172,7 @@ serve(async (req) => {
         console.error("agent loop error:", err);
         send({ type: "error", message: err?.message ?? "Agent error" });
       } finally {
+        clearInterval(heartbeat);
         __closed = true;
         try { controller.close(); } catch { /* already closed by client */ }
       }
