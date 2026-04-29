@@ -152,7 +152,12 @@ function normalizePath(path: string): string {
   return next.replace(/\/+/g, "/");
 }
 
-function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string }> {
+type SupabaseCreds = { api_url: string | null; anon_key: string | null } | null;
+
+function buildSandpackFiles(
+  files: ProjectFile[],
+  creds: SupabaseCreds,
+): Record<string, { code: string }> {
   const map: Record<string, { code: string }> = {};
   for (const file of files) {
     map[normalizePath(file.path)] = { code: file.content };
@@ -167,6 +172,36 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   // Vite template avoids CRA/react-error-overlay crashes in Sandpack such as
   // `"message" is read-only`, while still injecting Tailwind for generated apps.
   map["/index.html"] = { code: VITE_INDEX_HTML };
+
+  // ── Supabase env injection ────────────────────────────────────────────
+  // If the user's project is linked, inject the credentials so generated
+  // code that references `import.meta.env.VITE_SUPABASE_*` actually works.
+  // We write a `.env` file (Vite reads it during dev) AND a globally-
+  // accessible `src/lib/lovable-env.ts` as a safety net.
+  const url = creds?.api_url ?? "";
+  const key = creds?.anon_key ?? "";
+  map["/.env"] = {
+    code: `VITE_SUPABASE_URL=${url}\nVITE_SUPABASE_PUBLISHABLE_KEY=${key}\nVITE_SUPABASE_ANON_KEY=${key}\n`,
+  };
+  // Provide a fallback supabase client at the canonical path the AI agent
+  // uses (`src/integrations/supabase/client.ts`) only if the AI hasn't
+  // written one yet. Avoids "Failed to resolve import" crashes when the
+  // app references `@/integrations/supabase/client` before the agent has
+  // generated the file.
+  if (
+    url &&
+    key &&
+    !map["/src/integrations/supabase/client.ts"] &&
+    !map["/src/integrations/supabase/client.tsx"] &&
+    !map["/src/integrations/supabase/client.js"] &&
+    !map["/src/lib/supabase.ts"] &&
+    !map["/src/lib/supabase.js"]
+  ) {
+    const fallback = `import { createClient } from "@supabase/supabase-js";\nexport const supabase = createClient(${JSON.stringify(url)}, ${JSON.stringify(key)});\n`;
+    map["/src/integrations/supabase/client.ts"] = { code: fallback };
+    map["/src/lib/supabase.ts"] = { code: fallback };
+  }
+
   return map;
 }
 
