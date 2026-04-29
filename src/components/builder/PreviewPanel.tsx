@@ -250,74 +250,61 @@ const SandpackErrorBridge = ({
   onStartupTimeout: () => void;
   startupTimeoutMs?: number;
 }) => {
-  const { sandpack } = useSandpack();
+  void startupTimeoutMs;
+  const { sandpack, listen } = useSandpack();
   const lastSentRef = useRef<string>("");
   const readyFiredRef = useRef(false);
   const erroredRef = useRef(false);
   const status = (sandpack as any).status;
 
-  // Real readiness = the preview iframe's #root has actually painted real
-  // content (not the Vite terminal placeholder). Polling the iframe DOM is
-  // the only reliable signal — Sandpack's "running"/"idle" fire the moment
-  // Vite boots, well before the app has rendered, which is what causes the
-  // terminal flash + black screen the user is seeing.
+  // Real readiness = Sandpack's iframe sent a "done" / "success" postMessage.
+  // We CANNOT read iframe.contentDocument because Sandpack hosts the preview
+  // on a different origin (csb.app), so DOM polling silently fails forever
+  // and triggers a false "bundler timed out" overlay on top of a working app.
+  // The `listen()` API is the official channel and is cross-origin safe.
+  useEffect(() => {
+    if (readyFiredRef.current) return;
+    erroredRef.current = false;
+    const unsub = listen((msg: any) => {
+      if (readyFiredRef.current || erroredRef.current) return;
+      if (sandpack.error) return;
+      // Sandpack emits "done" when the bundle has compiled AND the preview
+      // iframe has rendered. "success" / "start" come earlier; ignore them.
+      if (msg?.type === "done") {
+        readyFiredRef.current = true;
+        onReady();
+      }
+    });
+    return () => { try { unsub?.(); } catch { /* noop */ } };
+  }, [listen, onReady, sandpack.error]);
+
+  // Fallback: if Sandpack reports "running"/"idle" status (bundle compiled)
+  // and we still haven't fired ready after 1.5s, fire it. Covers cases where
+  // the "done" message was already dispatched before our listener mounted.
   useEffect(() => {
     if (status !== "running" && status !== "idle") return;
-    if (readyFiredRef.current) return;
-    // If Sandpack already has an error, do NOT start the paint poller —
-    // any DOM content present is from the error overlay or a prior render,
-    // not a successful paint. Polling would falsely fire onReady() and
-    // expose the terminal/black state.
+    if (readyFiredRef.current || erroredRef.current) return;
     if (sandpack.error) return;
-    erroredRef.current = false;
-
-    let cancelled = false;
-    let attempts = 0;
-    const maxAttempts = 120; // ~24s @ 200ms
-    let timeoutId: number | null = null;
-
-    const tick = () => {
-      if (cancelled || readyFiredRef.current || erroredRef.current) return;
-      // Bail mid-poll if an error appears.
+    const t = window.setTimeout(() => {
+      if (readyFiredRef.current || erroredRef.current) return;
       if (sandpack.error) return;
-      attempts++;
-      try {
-        const iframe = document.querySelector(
-          ".sp-preview-iframe, iframe.sp-preview-iframe, .sp-preview-container iframe"
-        ) as HTMLIFrameElement | null;
-        const doc = iframe?.contentDocument;
-        const root = doc?.getElementById("root");
-        const hasPaint =
-          !!root &&
-          (root.childElementCount > 0 || (root.textContent || "").trim().length > 0);
-        if (hasPaint) {
-          readyFiredRef.current = true;
-          onReady();
-          return;
-        }
-      } catch {
-        /* detached/cross-origin iframe — keep polling until paint or timeout */
-      }
-      if (attempts >= maxAttempts) {
-        onStartupTimeout();
-        return;
-      }
-      timeoutId = window.setTimeout(tick, 200);
-    };
-    const startId = window.setTimeout(tick, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(startId);
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
-    };
-  }, [status, onReady, onStartupTimeout, sandpack.error]);
+      readyFiredRef.current = true;
+      onReady();
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [status, onReady, sandpack.error]);
 
+  // Hard startup deadline — only fires if NEITHER ready NOR error happened
+  // within `startupTimeoutMs`. Sandpack downloading dependencies on a cold
+  // CDN can legitimately take 30-45s, so we use a generous window.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      if (!readyFiredRef.current && !erroredRef.current) onStartupTimeout();
+      if (readyFiredRef.current || erroredRef.current) return;
+      if (status === "running" || status === "idle") return; // bundle is healthy
+      onStartupTimeout();
     }, startupTimeoutMs);
     return () => window.clearTimeout(t);
-  }, [onStartupTimeout, startupTimeoutMs]);
+  }, [onStartupTimeout, startupTimeoutMs, status]);
 
   useEffect(() => {
     const error = sandpack.error;
