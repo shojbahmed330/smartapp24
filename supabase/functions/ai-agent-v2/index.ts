@@ -776,6 +776,7 @@ function nextRunnableSteps(
 }
 
 
+// ───────────────────────── Background worker ─────────────────────────
 async function runJob(opts: {
   admin: SupabaseClient;
   runId: string;
