@@ -221,7 +221,10 @@ if (idx === -1) {
 if (!match.flexible && original.indexOf(match.search, idx + 1) !== -1) {
   return { result: { error: "search text appears multiple times — add more surrounding context to make it unique" } };
 }
-const updated = original.slice(0, idx) + args.replace + original.slice(idx + match.length);
+const replacement = match.search !== args.search || match.flexible
+  ? unescapeCommonLiterals(decodeHtmlEntities(args.replace)).replace(/\r\n/g, "\n")
+  : args.replace;
+const updated = original.slice(0, idx) + replacement + original.slice(idx + match.length);
 const { error: writeErr } = await ctx.supabase.from("project_files").upsert(
   {
     project_id: ctx.projectId,
@@ -240,7 +243,7 @@ return {
     success: true,
     path: file.path,
     action: "updated",
-    bytes_delta: args.replace.length - match.search.length,
+    bytes_delta: replacement.length - match.length,
     normalized_search: match.search !== args.search || match.flexible,
     match_mode: match.flexible ? "flexible_whitespace" : "exact",
   },
