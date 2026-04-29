@@ -1,6 +1,6 @@
 import { forwardRef, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight, MoreHorizontal, Trash2, Share2 } from "lucide-react";
+import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight, MoreHorizontal, Trash2, Share2, GitBranch } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
