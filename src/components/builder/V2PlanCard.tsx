@@ -80,9 +80,12 @@ type Props = {
   currentStepIndex?: number;
   /** True while the executor is still running. */
   active?: boolean;
+  /** IDs of steps that were rolled back after exhausting their retry budget. */
+  rolledBackStepIds?: string[];
 };
 
-export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true }: Props) => {
+export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledBackStepIds = [] }: Props) => {
+  const rolledBackSet = new Set(rolledBackStepIds);
   if (plan.scope === "discussion" || plan.steps.length === 0) {
     // Collapsed mode for discussion-only intents
     return (
