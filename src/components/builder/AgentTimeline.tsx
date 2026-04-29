@@ -592,6 +592,7 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent }: Props)
           if (step.kind === "tool") return <ToolRow key={step.id} step={step} />;
           if (step.kind === "verify") return <VerifyRow key={step.id} step={step} />;
           if (step.kind === "memory") return <MemoryRow key={step.id} step={step} />;
+          if (step.kind === "visual") return <VisualRow key={step.id} step={step} />;
           if (step.kind === "v2_plan") {
             return (
               <V2PlanCard
