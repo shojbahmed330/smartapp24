@@ -15,6 +15,7 @@ import { FileRequestCard } from "./FileRequestCard";
 import { ConfirmationCard } from "./ConfirmationCard";
 import { ScrollToBottomFAB } from "./ScrollToBottomFAB";
 import { AgentProgressBar } from "./AgentProgressBar";
+import { ChatSearchBar } from "./ChatSearchBar";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
