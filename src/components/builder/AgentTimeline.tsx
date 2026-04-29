@@ -398,7 +398,7 @@ const ToolRow = memo(function ToolRow({
                         : "bg-black/30 text-foreground/85",
                     )}
                   >
-                    {previewResult(step.result)}
+                    {previewResult(step.result, step.name)}
                   </pre>
                 </div>
               )}
