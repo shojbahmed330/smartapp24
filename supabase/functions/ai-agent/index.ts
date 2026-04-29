@@ -1312,6 +1312,9 @@ interface ToolContext {
   // Matched domain id from the iter-0 keyword classifier (used by get_snippet
   // to suggest valid snippet names when the model passes an unknown one).
   matchedDomainId: string | null;
+  // User's JWT — needed when the agent calls other Lovable edge functions
+  // (e.g. supabase-run-sql) on the user's behalf so RLS + ownership checks pass.
+  userJwt?: string;
 }
 
 async function execTool(
