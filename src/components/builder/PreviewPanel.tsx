@@ -328,8 +328,7 @@ const SandpackErrorBridge = ({
   }, [onError]);
 
   return null;
-});
-SandpackErrorBridge.displayName = "SandpackErrorBridge";
+};
 
 const MAX_AUTO_RETRIES = 2;
 
