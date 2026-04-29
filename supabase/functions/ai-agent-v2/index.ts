@@ -146,16 +146,16 @@ async function generatePlannerPlan(opts: {
         messages: [
           {
             role: "system",
-            content: "Return ONLY a compact JSON plan: { intent, scope, steps:[{id,title,description,agent,parallelizable,depends_on}], notes }. scope ∈ scratch_build|edit|fix|refactor|discussion. EVERY step MUST have a concrete, specific description (min 30 chars) explaining what files/features will be built — never placeholder text. Do not infer 'fix' from words like 'fixed/fixing' unless the user is repairing a bug.",
+            content: PLANNER_SYSTEM_PROMPT,
           },
           {
             role: "user",
-            content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 120) }),
+            content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 200) }),
           },
         ],
         response_format: { type: "json_object" },
         temperature: 0,
-        max_tokens: 800,
+        max_tokens: 1600,
       }),
       signal: ctrl.signal,
     });
@@ -166,19 +166,32 @@ async function generatePlannerPlan(opts: {
       ? parsed.scope as Plan["scope"]
       : fallback.scope;
 
-    const rawSteps = Array.isArray(parsed.steps) ? parsed.steps.slice(0, 5) : [];
+    // Allow up to 8 steps now (was 5) — supports finer decomposition.
+    // Lowered min description length so the planner can produce small atomic
+    // steps without bloating each description with filler.
+    const rawSteps = Array.isArray(parsed.steps) ? parsed.steps.slice(0, 8) : [];
     const usableSteps = rawSteps
       .map((s: any, i: number) => ({
         id: String(s?.id || `s${i + 1}`),
-        title: String(s?.title || "").trim().slice(0, 80),
-        description: String(s?.description || "").trim().slice(0, 220),
+        title: String(s?.title || "").trim().slice(0, 100),
+        description: String(s?.description || "").trim().slice(0, 320),
         agent: ["frontend", "backend", "design", "general"].includes(s?.agent) ? s.agent : "general",
         parallelizable: Boolean(s?.parallelizable),
         depends_on: Array.isArray(s?.depends_on) ? s.depends_on.map(String) : [],
+        touches: Array.isArray(s?.touches)
+          ? s.touches.map((t: unknown) => String(t).trim()).filter((t: string) => t.length > 0).slice(0, 12)
+          : [],
+        risk: ["low", "med", "high"].includes(s?.risk) ? s.risk as PlanStep["risk"] : "med",
+        rollback_hint: String(s?.rollback_hint || "Revert files modified during this step.").trim().slice(0, 200),
       }))
-      .filter((s: PlanStep) => s.title.length >= 20 && s.description.length >= 50);
+      .filter((s: PlanStep) => s.title.length >= 8 && s.description.length >= 25);
 
-    const steps: PlanStep[] = usableSteps.length > 0 ? usableSteps : fallback.steps;
+    // Validate the dependency graph: drop any depends_on referencing an
+    // unknown id, and break cycles by clearing back-edges. Without this the
+    // executor can stall waiting on a non-existent or circular predecessor.
+    const validatedSteps = sanitizeStepGraph(usableSteps);
+
+    const steps: PlanStep[] = validatedSteps.length > 0 ? validatedSteps : fallback.steps;
 
     return {
       intent: String(parsed.intent || fallback.intent).slice(0, 500),
@@ -191,6 +204,97 @@ async function generatePlannerPlan(opts: {
   } finally {
     clearTimeout(timer);
   }
+}
+
+const PLANNER_SYSTEM_PROMPT = `You are a planning agent for a code-generating AI. Decompose the user's request into a SHORT, CONCRETE, EXECUTABLE plan.
+
+Return ONLY a compact JSON object:
+{
+  "intent": "<one-sentence restatement>",
+  "scope": "scratch_build" | "edit" | "fix" | "refactor" | "discussion",
+  "steps": [
+    {
+      "id": "s1",
+      "title": "<short verb-led title>",
+      "description": "<what files/features will change, concretely>",
+      "agent": "frontend" | "backend" | "design" | "general",
+      "parallelizable": <true|false>,
+      "depends_on": ["<step ids this MUST run after>"],
+      "touches": ["<file paths or globs this step will create/modify>"],
+      "risk": "low" | "med" | "high",
+      "rollback_hint": "<what to undo if this step fails irrecoverably>"
+    }
+  ],
+  "notes": "<optional caveats>"
+}
+
+DECOMPOSITION RULES:
+- Up to 8 steps. Prefer 2-5. NEVER more than 8.
+- Each step must produce something verifiable (a file written, a migration applied, a test passing). No vague "review the code" steps.
+- Order matters: schema/migration steps come BEFORE backend code that reads them; backend BEFORE frontend that calls it; design tokens BEFORE components that use them.
+- Use depends_on to express true ordering needs. Two steps with no shared touches and no depends_on between them ARE parallelizable — set parallelizable:true on BOTH.
+- Independent UI components, independent screens, independent edge functions, and independent migrations CAN run in parallel.
+- A step that touches a file another step also touches MUST depend on it (or vice versa). Never create write-write races.
+
+DEPENDENCY GRAPH:
+- Step IDs must be unique and short ("s1","s2",...).
+- depends_on must only reference earlier-listed step ids. No cycles.
+- Multiple steps can depend on the same predecessor (fan-out). Multiple predecessors per step are fine (fan-in).
+
+RISK + ROLLBACK:
+- "high" → multi-file rewrites, scratch-build, schema-altering migrations. Always set rollback_hint.
+- "med"  → adding new files or non-destructive edits to one or two files.
+- "low"  → validation, typecheck, read-only inspection. No rollback needed.
+- "touches" should list specific paths when known ("/src/App.tsx") or globs when scoped ("/src/components/payments/*").
+
+SCOPE RULES:
+- "discussion" → user is asking a question, not requesting changes. Empty steps array.
+- Do NOT infer "fix" from words like "fixed/fixing" unless the user is repairing a bug.
+- A scratch_build (empty project + build intent) ALWAYS gets a single high-risk step covering everything (the executor handles scratch builds in one pass).`;
+
+// ─── Dependency graph sanitisation ───────────────────────────────────
+// Removes references to unknown step ids and breaks any cycles so the
+// topological executor can always make progress. We log dropped edges
+// rather than failing — the planner is allowed to be slightly wrong.
+function sanitizeStepGraph(steps: PlanStep[]): PlanStep[] {
+  if (steps.length === 0) return steps;
+  const ids = new Set(steps.map((s) => s.id));
+  // Phase 1: drop unknown depends_on targets.
+  const cleaned = steps.map((s) => ({
+    ...s,
+    depends_on: s.depends_on.filter((d) => ids.has(d) && d !== s.id),
+  }));
+  // Phase 2: detect cycles via DFS, drop back-edges as we find them.
+  const WHITE = 0, GRAY = 1, BLACK = 2;
+  const color = new Map<string, number>(cleaned.map((s) => [s.id, WHITE]));
+  const byId = new Map(cleaned.map((s) => [s.id, s]));
+  const droppedEdges: Array<[string, string]> = [];
+
+  const dfs = (id: string) => {
+    color.set(id, GRAY);
+    const step = byId.get(id);
+    if (!step) return;
+    const survivors: string[] = [];
+    for (const dep of step.depends_on) {
+      const c = color.get(dep);
+      if (c === GRAY) {
+        // Back-edge → cycle. Drop this edge.
+        droppedEdges.push([id, dep]);
+        continue;
+      }
+      if (c === WHITE) dfs(dep);
+      survivors.push(dep);
+    }
+    step.depends_on = survivors;
+    color.set(id, BLACK);
+  };
+  for (const s of cleaned) {
+    if (color.get(s.id) === WHITE) dfs(s.id);
+  }
+  if (droppedEdges.length > 0) {
+    console.warn("[v2 planner] dropped cyclic edges:", droppedEdges);
+  }
+  return cleaned;
 }
 
 function buildPlanPreamble(plan: Plan): string {
