@@ -214,24 +214,43 @@ export const ChatInput = ({ value, onChange, onSubmit, loading, onStop, isFirst,
     if (!files || files.length === 0) return;
     const next: Attachment[] = [];
     for (const f of Array.from(files)) {
-      if (f.size > MAX_FILE_SIZE) {
-        toast.error(`${f.name} is too large (max 1 MB)`);
+      const { isPdf, isDocx, parsePdf, parseDocx } = await import("@/lib/parseDocument");
+      const isDoc = isPdf(f) || isDocx(f);
+      const sizeLimit = isDoc ? MAX_DOC_SIZE : MAX_FILE_SIZE;
+      if (f.size > sizeLimit) {
+        toast.error(
+          `${f.name} is too large (max ${isDoc ? "20 MB" : "1 MB"})`,
+        );
         continue;
       }
       try {
-        const content =
-          kind === "image"
-            ? await readAsDataURL(f)
-            : await readAsText(f);
+        let content: string;
+        let mime = f.type;
+        if (kind === "image") {
+          content = await readAsDataURL(f);
+        } else if (isPdf(f)) {
+          toast.info(`Parsing ${f.name}…`);
+          const parsed = await parsePdf(f);
+          content = parsed.text;
+          mime = "text/plain";
+        } else if (isDocx(f)) {
+          toast.info(`Parsing ${f.name}…`);
+          const parsed = await parseDocx(f);
+          content = parsed.text;
+          mime = "text/plain";
+        } else {
+          content = await readAsText(f);
+        }
         next.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           name: f.name,
           kind,
           size: f.size,
           content,
-          mime: f.type,
+          mime,
         });
-      } catch {
+      } catch (err) {
+        console.error("attachment parse failed", err);
         toast.error(`Failed to read ${f.name}`);
       }
     }
