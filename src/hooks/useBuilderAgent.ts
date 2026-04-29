@@ -13,7 +13,7 @@ import {
   clearAgentSession,
   purgeExpiredAgentSessions,
 } from "@/lib/agentSession";
-import { addMessage, createProject, loadProject, type Project } from "@/lib/store";
+import { addMessage, createProject, loadProject, autoTitleProject, type Project } from "@/lib/store";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
 import { mergeProjectSnapshot } from "./useBuilderResume";
 import {
