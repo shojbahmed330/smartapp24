@@ -321,6 +321,7 @@ const SandpackErrorBridge = ({
   useEffect(() => {
     const error = sandpack.error;
     if (!error) return;
+    erroredRef.current = true;
     const message = error.message || "Unknown preview error";
     const path = (error as any).path || "";
     const line = (error as any).line ?? "";
@@ -347,6 +348,7 @@ const SandpackErrorBridge = ({
       const payload = data.payload || data;
       const message: string = payload?.message || payload?.title || data?.message || "";
       if (!isErr && !(message && /error|read-only|is not defined|unexpected token|cannot find/i.test(message))) return;
+      erroredRef.current = true;
       const path: string = payload?.path || "";
       const line = payload?.line ?? "";
       const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}`;
