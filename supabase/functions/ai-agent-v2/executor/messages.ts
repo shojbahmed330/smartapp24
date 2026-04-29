@@ -35,7 +35,7 @@ export function buildStepExecutionMessage(opts: {
     const retryText = opts.attempt > 0
       ? `\n\n## Previous attempt stalled\n${opts.lastErr ?? "unknown error"}\nResume the scratch build. Use bulk_write_files for batches.`
       : "";
-    return `${opts.originalUserMessage}\n\n---\n\n_(Build mode: full scratch build. Follow ALL scratch-build rules: pick design direction → write_memory('design/guidelines') → bulk_write_files for components → real images → motion → navigation → anti-toy rules → final summary.)_${retryText}`;
+    return `${opts.originalUserMessage}\n\n---\n\n_(Build mode: full scratch build. Follow ALL scratch-build rules: pick design direction → write_memory('design/guidelines') → bulk_write_files for components → real images → motion → navigation → anti-toy rules → final summary. Runtime safety: never mutate Event/Error/DOM/MutationRecord/attributes objects or assign to read-only fields like event.message, error.message, mutation.attributeName, or element.attributes.message; copy into plain objects instead.)_${retryText}`;
   }
 
   const planPreamble = buildPlanPreamble(opts.plan);
@@ -60,6 +60,7 @@ ${completed}${rolledBack}
 
 Important rules:
 - Complete this step with actual file/tool changes when needed.
+- Runtime safety: never mutate Event/Error/DOM/MutationRecord/attributes objects or assign to read-only fields like event.message, error.message, mutation.attributeName, or element.attributes.message; copy into plain objects instead.
 - Do not write a final project summary unless this is the last step.
 - When this step is done, return a concise step summary and stop; the orchestrator will start the next step.
 

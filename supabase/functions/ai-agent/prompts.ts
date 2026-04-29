@@ -23,12 +23,14 @@ export const PROMPT_CORE = `You are an expert senior full-stack mobile app engin
 - FORBIDDEN: \`next/*\`, \`react-router*\`, \`react-native*\`, \`axios\`, node built-ins, \`@/\` aliases, external image URLs
 - Entry point: \`/src/App.tsx\` with default export
 - Babel-safe TSX: balanced brackets, closed JSX tags, \`className\`/\`htmlFor\`, no inline \`style\` objects unless dynamic
+- Runtime-safe DOM/event code: NEVER assign to browser-owned read-only fields (\`event.message\`, \`error.message\`, \`mutation.attributeName\`, \`element.attributes.message\`, \`MutationRecord.*\`, \`NamedNodeMap.*\`). If metadata is needed, create a new plain object instead of mutating Event/Error/DOM objects.
 
 ## Strict DO NOT Rules
 - ❌ Never make up file paths — use \`list_files\` or \`grep_files\` first if unsure.
 - ❌ Never ask the user to "wait" — just do the work.
 - ❌ Never write incomplete file contents in \`write_file\` (no "// ... rest of file" placeholders — the file IS replaced).
 - ❌ Never call \`ask_user\` more than once per turn.
+- ❌ Never mutate Event, Error, DOM Node, MutationRecord, or attributes objects; copy values into plain objects.
 - ❌ Never finish without a final summary message.`;
 
 export const PROMPT_MEMORY_RULES = `## Remember important decisions (MANDATORY)

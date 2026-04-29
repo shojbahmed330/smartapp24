@@ -55,7 +55,13 @@ const KEYWORD_BLACKLIST = new Set([
   "array", "react", "component", "props", "state", "render", "error",
   "type", "value", "name", "key", "id", "data", "item", "items",
   "message", "stack", "event", "target", "window", "document", "console",
+  "attribute", "attributes", "attributename", "getter", "setter", "readonly",
 ]);
+
+function isReadonlyDomMutationError(errorMessage: string): boolean {
+  return /read-only|readonly|getter-only|has only a getter|setting getter-only property/i.test(errorMessage) &&
+    /\b(message|attributeName|attributes|MutationRecord|Event)\b/i.test(errorMessage);
+}
 
 function extractKeywords(errorMessage: string): string[] {
   if (!errorMessage) return [];
@@ -119,6 +125,26 @@ export function guessCulpritFromKeywords(
   errorMessage: string,
   files: ProjectFile[],
 ): Culprit | null {
+  if (isReadonlyDomMutationError(errorMessage)) {
+    const readonlyPatterns = [
+      /\b(?:event|ev|e|err|error|record|mutation)\.message\s*=/,
+      /\b(?:record|mutation)\.attributeName\s*=/,
+      /\.attributes\.message\s*=/,
+      /Object\.assign\s*\(\s*(?:event|ev|e|err|error|record|mutation)\b/,
+    ];
+    const direct = files.find(
+      (f) => /\.(tsx?|jsx?)$/.test(f.path) && readonlyPatterns.some((re) => re.test(f.content)),
+    );
+    if (direct) {
+      const idx = direct.content.search(new RegExp(readonlyPatterns.map((re) => re.source).join("|")));
+      return {
+        path: direct.path,
+        line: idx >= 0 ? direct.content.slice(0, idx).split("\n").length : null,
+        column: null,
+      };
+    }
+  }
+
   const keywords = extractKeywords(errorMessage);
   if (keywords.length === 0) return null;
   // Prefer source files; skip generated/config noise.
@@ -350,6 +376,9 @@ export function useBuilderHeal({
       const trimmedStack = stack.length > 1500 ? stack.slice(0, 1500) + "…" : stack;
       const trimmedCompStack =
         componentStack.length > 800 ? componentStack.slice(0, 800) + "…" : componentStack;
+      const readonlyDomHint = isReadonlyDomMutationError(message)
+        ? `\n\n═══ READ-ONLY DOM/EVENT MUTATION HINT ═══\nThis error usually means code is assigning to browser-owned read-only fields such as event.message, error.message, mutation.attributeName, or element.attributes.message. Fix by creating a new plain object instead (for example { message: String(value) }) and never mutating Event, Error, MutationRecord, NamedNodeMap, or DOM attribute objects.`
+        : "";
       const targetBlock = culprit.path
         ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})${culprit.line ? "" : "\n(line guessed from error keywords — verify before editing)"}\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file. Do NOT touch any other file. Do NOT re-plan the project.`
         : `\n\n(Could not pinpoint the culprit file — fix the most likely file based on the error message keywords. Do NOT scan unrelated files.)`;
@@ -360,7 +389,7 @@ export function useBuilderHeal({
         }…`,
       );
 
-      const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- Add optional chaining / default values to fix the runtime crash.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
+      const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${readonlyDomHint}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- Add optional chaining / default values to fix the runtime crash.\n- Never assign to read-only DOM/Event/Error/MutationRecord fields; copy into a plain object instead.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
 
       await onHealPrompt(prompt);
 

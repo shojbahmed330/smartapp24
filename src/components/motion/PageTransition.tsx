@@ -8,13 +8,14 @@ import type { ReactNode } from "react";
  * Note: We deliberately drop the exit animation. With `mode="wait"` the old
  * page would block the new page's mount for the full exit duration, which
  * felt like a slow navigation. A short fade-in on the new page keeps the
- * polish without the perceived lag. `popLayout` lets the next page mount
- * immediately while any leftover animations finish in place.
+ * polish without the perceived lag. Keep AnimatePresence in its default mode:
+ * `popLayout` can inject refs into route/provider function components in dev,
+ * which creates noisy React warnings and can mask real preview errors.
  */
 export const PageTransition = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
   return (
-    <AnimatePresence mode="popLayout" initial={false}>
+    <AnimatePresence initial={false}>
       <motion.div
         key={location.pathname}
         initial={{ opacity: 0, y: 4 }}
