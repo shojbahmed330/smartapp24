@@ -17,6 +17,42 @@ type PreviewRegistration = {
 };
 const previewRegistry: PreviewRegistration = { element: null, isReady: false };
 
+// Rolling buffer of recent runtime errors from the preview iframe.
+// PreviewPanel installs listeners on the iframe's window once it loads;
+// this module just exposes the read API used by the agent's auto-polish loop.
+const consoleErrorBuffer: { ts: number; message: string }[] = [];
+const CONSOLE_BUFFER_MAX = 20;
+const CONSOLE_BUFFER_TTL_MS = 30_000; // 30s — only "recent" errors count
+
+export function recordPreviewConsoleError(message: string) {
+  if (!message) return;
+  // De-dupe consecutive identical messages so a render-loop crash doesn't
+  // overflow the buffer with the same line.
+  const last = consoleErrorBuffer[consoleErrorBuffer.length - 1];
+  if (last && last.message === message) return;
+  consoleErrorBuffer.push({ ts: Date.now(), message: message.slice(0, 500) });
+  if (consoleErrorBuffer.length > CONSOLE_BUFFER_MAX) {
+    consoleErrorBuffer.shift();
+  }
+}
+
+export function clearPreviewConsoleErrors() {
+  consoleErrorBuffer.length = 0;
+}
+
+/**
+ * Collect runtime errors recorded from the preview iframe in the last 30s.
+ * Used by the agent's "did this actually work?" check after a build.
+ * The `_el` parameter is accepted for API parity (so callers pass the
+ * preview element they already have) but the buffer is module-global.
+ */
+export function collectPreviewConsoleErrors(_el?: HTMLElement | null): string[] {
+  const cutoff = Date.now() - CONSOLE_BUFFER_TTL_MS;
+  return consoleErrorBuffer
+    .filter((e) => e.ts >= cutoff)
+    .map((e) => e.message);
+}
+
 export function registerPreviewElement(el: HTMLElement | null) {
   previewRegistry.element = el;
 }
