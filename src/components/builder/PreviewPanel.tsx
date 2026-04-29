@@ -146,10 +146,39 @@ type View = "phone" | "desktop";
 
 function normalizePath(path: string): string {
   let next = path.startsWith("/") ? path : `/${path}`;
-  if (!next.startsWith("/src/") && !next.startsWith("/public/") && next !== "/index.html") {
+  const rootFiles = new Set([
+    "/package.json",
+    "/package-lock.json",
+    "/pnpm-lock.yaml",
+    "/yarn.lock",
+    "/bun.lockb",
+    "/index.html",
+    "/vite.config.ts",
+    "/vite.config.js",
+    "/tailwind.config.ts",
+    "/tailwind.config.js",
+    "/postcss.config.js",
+    "/tsconfig.json",
+    "/.env",
+  ]);
+  if (!next.startsWith("/src/") && !next.startsWith("/public/") && !rootFiles.has(next)) {
     next = `/src${next}`;
   }
   return next.replace(/\/+/g, "/");
+}
+
+function extractPackageDependencies(files: Record<string, { code: string }>): Record<string, string> {
+  const raw = files["/package.json"]?.code;
+  if (!raw) return {};
+  try {
+    const pkg = JSON.parse(raw);
+    return {
+      ...(pkg.dependencies && typeof pkg.dependencies === "object" ? pkg.dependencies : {}),
+      ...(pkg.devDependencies && typeof pkg.devDependencies === "object" ? pkg.devDependencies : {}),
+    };
+  } catch {
+    return {};
+  }
 }
 
 type SupabaseCreds = { api_url: string | null; anon_key: string | null } | null;
