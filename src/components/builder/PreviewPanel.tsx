@@ -557,15 +557,10 @@ export const PreviewPanel = ({
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
 
-  // Sandpack reports "running"/"idle" the moment the bundler boots — but the
-  // nodebox iframe still flashes its terminal output ("[3/3] Running vite",
-  // "press h to show help", and any Vite plugin errors) for a few hundred
-  // milliseconds before the actual app paints. Hold the loading overlay over
-  // that flash with a short grace delay so the user only ever sees the
-  // polished spinner → app, never the raw terminal.
   // handleReady is only called once SandpackErrorBridge has confirmed the
-  // preview iframe's #root has actually painted real content. No grace timer
-  // needed — the overlay drops the instant the app is truly visible.
+  // preview iframe's #root has actually painted real content. Any older
+  // pending ready timer is cancelled first so errors cannot re-open a broken
+  // terminal/black preview state.
   const handleReady = useCallback(() => {
     cancelPendingReady();
     setStartupFailed(false);
@@ -707,7 +702,7 @@ export const PreviewPanel = ({
       {/* Loading overlay — fully opaque so the nodebox terminal output
           ("[3/3] Running vite", "press h to show help", any boot-time Vite
           plugin errors) is never visible to the user. Stays up until the
-          grace delay in handleReady elapses. */}
+          app iframe has actually painted. */}
       {!isReady && !startupFailed && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black">
           <Loader2 className="h-6 w-6 animate-spin text-primary mb-3" />
