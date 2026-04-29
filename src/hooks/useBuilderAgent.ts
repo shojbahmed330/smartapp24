@@ -126,7 +126,12 @@ export function useBuilderAgent(deps: Deps) {
     if (session.pendingQuestion) toast.info("Restored your pending agent question.");
   };
 
-  const handleAgent = async (text: string, isResumeAnswer = false, isPolishPass = false) => {
+  const handleAgent = async (
+    text: string,
+    isResumeAnswer = false,
+    isPolishPass = false,
+    attachments?: Array<{ id?: string; name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>,
+  ) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
     if (!online) {
@@ -231,6 +236,8 @@ export function useBuilderAgent(deps: Deps) {
           history: agentHistoryRef.current,
           resumedHistory,
           useV2,
+          // Phase 9: forward chat attachments (images for vision, text for context).
+          attachments: attachments ?? undefined,
           // V2 needs file list for the planner to reason about scratch vs edit.
           files: useV2
             ? (workingProject.files ?? []).map((f: any) => ({

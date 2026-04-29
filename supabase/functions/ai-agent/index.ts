@@ -137,6 +137,34 @@ The preview is a phone shell. The app MUST fill the entire phone viewport edge-t
 - ❌ ANTI-PATTERN (calculator example): \`<div className="min-h-screen flex items-center justify-center p-4"><div className="w-full max-w-xs">…</div></div>\` — this works in the browser preview because the phone shell is narrow, but on a real 400px+ phone it leaves huge empty space top/bottom. ALWAYS use \`h-screen w-full flex flex-col\` on the root and let inner content grow with \`flex-1\`.
 - Test mentally: "If I open this on a real 6-inch phone, does the UI go corner-to-corner with no empty bands?" If no → fix before finishing.
 
+// ═══════════════════════════════════════════════════════════════════════════
+// MULTIMODAL HELPER — build a user message that can include images
+// ───────────────────────────────────────────────────────────────────────────
+// OpenAI/OpenRouter chat-completion content can be either a plain string OR
+// an array of content parts. When the user attaches images we use the array
+// form so vision-capable models (Gemini 2.5 Flash, GPT-4o, Claude Sonnet)
+// can actually SEE the screenshot. When there are no images we keep the
+// cheap string form to avoid extra serialization overhead.
+// ═══════════════════════════════════════════════════════════════════════════
+function buildUserMessage(
+  text: string,
+  imageAttachments: Array<{ name: string; content: string; mime?: string }>,
+): { role: "user"; content: any } {
+  if (!imageAttachments || imageAttachments.length === 0) {
+    return { role: "user", content: text };
+  }
+  const parts: any[] = [{ type: "text", text }];
+  for (const img of imageAttachments) {
+    // `content` is a data URL (data:image/png;base64,…). The OpenAI/OpenRouter
+    // schema accepts both http(s) URLs and data URLs in `image_url.url`.
+    parts.push({
+      type: "image_url",
+      image_url: { url: img.content },
+    });
+  }
+  return { role: "user", content: parts };
+}
+
 
 ### Folder layout
 \`/src/components/{layout,<feature>,ui}/\`, \`/src/data/\`, \`/src/hooks/\`, \`/src/types.ts\`
@@ -678,6 +706,37 @@ const TOOLS = [
           url: { type: "string", description: "Full https:// URL" },
         },
         required: ["url"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "lookup_npm_package",
+      description:
+        "Look up a package on the npm registry. Returns the latest version, description, homepage, repository, license, and a link to the README. Use BEFORE asking the user to install a dependency, to verify the package actually exists, see what it does, and confirm the latest version. Much more reliable than web_search for package metadata.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Exact npm package name (e.g. 'zod', '@tanstack/react-query')" },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_attachment",
+      description:
+        "List or read the user's chat attachments for this turn. Without arguments, returns a list of all attachments (name, kind, size). Pass `name` to read the full text content of a specific text/code attachment. Images are already injected into your view at the top of this conversation — you can REFERENCE them directly (e.g. 'the screenshot you shared'); use this tool only for text/code/PDF/document files.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Optional: attachment name to read in full. Omit to list all." },
+        },
         additionalProperties: false,
       },
     },
@@ -1763,6 +1822,11 @@ interface ToolContext {
   // User's JWT — needed when the agent calls other Lovable edge functions
   // (e.g. supabase-run-sql) on the user's behalf so RLS + ownership checks pass.
   userJwt?: string;
+  // Phase 9: multi-modal attachments forwarded by the client. Images are
+  // injected into the first user message (vision); text/code files are
+  // appended as labeled fences. The agent can also call `read_attachment`
+  // to inspect them on demand.
+  attachments?: Array<{ id: string; name: string; kind: "file" | "image"; size: number; mime: string; content: string }>;
 }
 
 async function execTool(
@@ -2428,6 +2492,68 @@ async function execTool(
         }
       }
 
+      case "lookup_npm_package": {
+        if (typeof args.name !== "string" || !args.name.trim()) {
+          return { result: { error: "name (string) required" } };
+        }
+        try {
+          const r = await fetch(`https://registry.npmjs.org/${encodeURIComponent(args.name)}`, {
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!r.ok) return { result: { error: `npm registry: ${r.status}`, name: args.name } };
+          const j: any = await r.json();
+          const latest = j["dist-tags"]?.latest;
+          const meta = latest ? j.versions?.[latest] : null;
+          return {
+            result: {
+              name: j.name,
+              latest_version: latest,
+              description: j.description ?? meta?.description ?? null,
+              homepage: j.homepage ?? null,
+              repository: typeof j.repository === "object" ? j.repository?.url : j.repository,
+              license: j.license ?? meta?.license ?? null,
+              keywords: (j.keywords ?? []).slice(0, 12),
+              readme_url: `https://www.npmjs.com/package/${j.name}`,
+              types: meta?.types || meta?.typings || null,
+              dependencies: meta?.dependencies ? Object.keys(meta.dependencies).slice(0, 20) : [],
+            },
+          };
+        } catch (e: any) {
+          return { result: { error: `lookup failed: ${e?.message ?? e}` } };
+        }
+      }
+
+      case "read_attachment": {
+        const list = ctx.attachments ?? [];
+        if (!args.name) {
+          return {
+            result: {
+              count: list.length,
+              attachments: list.map((a) => ({ name: a.name, kind: a.kind, size: a.size, mime: a.mime })),
+              note: list.some((a) => a.kind === "image")
+                ? "Image attachments are already visible in your context — describe/use them directly without calling this tool."
+                : undefined,
+            },
+          };
+        }
+        const found = list.find((a) => a.name === args.name);
+        if (!found) {
+          return { result: { error: `Attachment "${args.name}" not found.`, available: list.map((a) => a.name) } };
+        }
+        if (found.kind === "image") {
+          return { result: { name: found.name, kind: "image", note: "Image already visible in context — reference it directly." } };
+        }
+        return {
+          result: {
+            name: found.name,
+            kind: found.kind,
+            size: found.size,
+            mime: found.mime,
+            content: found.content,
+          },
+        };
+      }
+
       case "read_network_requests": {
         const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 50);
         const errorsOnly = (args.status_filter ?? "errors") !== "all";
@@ -2997,6 +3123,8 @@ const TOOL_CATEGORY: Record<string, string> = {
   // Phase 2 — research/external & ops tools
   web_search: "research",
   fetch_url: "research",
+  lookup_npm_package: "research",
+  read_attachment: "core",
   read_network_requests: "debug",
   list_secrets: "backend",
   generate_image: "assets",
@@ -3463,6 +3591,42 @@ serve(async (req) => {
   const resumedHistory = trimResumedHistory(resumedHistoryRaw);
   const model: string = typeof body.model === "string" ? body.model : DEFAULT_MODEL;
 
+  // ── Phase 9: Multi-modal attachments ──────────────────────────────────
+  // The client may pass `attachments: [{name,kind,size,content,mime}]`
+  // where `content` is either plain text (kind="file") or a data URL
+  // (kind="image"). We split them into:
+  //   • imageAttachments → injected as `image_url` parts in the first user
+  //     message so the multimodal model can SEE the screenshot/Figma export.
+  //   • textAttachments  → appended to the text portion as labeled fences
+  //     (PDFs are pre-parsed client-side or kept as raw text excerpts).
+  // Stored on ToolContext so the `read_attachment` tool can list them later.
+  type RawAttachment = { id?: string; name: string; kind: "file" | "image"; size?: number; content: string; mime?: string };
+  const rawAttachments: RawAttachment[] = Array.isArray(body.attachments)
+    ? body.attachments.filter((a: any) => a && typeof a.name === "string" && typeof a.content === "string")
+    : [];
+  // Sanity caps to protect token budget: max 6 attachments, max 200KB text each.
+  const attachments = rawAttachments.slice(0, 6).map((a) => ({
+    id: a.id || crypto.randomUUID(),
+    name: a.name,
+    kind: a.kind === "image" ? "image" : "file",
+    size: a.size ?? a.content.length,
+    mime: a.mime || (a.kind === "image" ? "image/png" : "text/plain"),
+    content: a.kind === "image"
+      ? a.content // keep data URL intact for image_url
+      : (a.content || "").slice(0, 200_000),
+  })) as RawAttachment[];
+  const imageAttachments = attachments.filter((a) => a.kind === "image" && /^data:image\//.test(a.content));
+  const textAttachments = attachments.filter((a) => a.kind !== "image");
+
+  // Build the textual attachment block (file-fenced).
+  const attachmentTextBlock = textAttachments.length > 0
+    ? "\n\n## Attached files\n" + textAttachments.map((a) => {
+        const ext = (a.name.split(".").pop() || "").toLowerCase();
+        const lang = ["ts","tsx","js","jsx","json","css","html","md","py","sql","yaml","yml","sh","bash"].includes(ext) ? ext : "";
+        return `\n### ${a.name} (${a.size} bytes)\n\`\`\`${lang}\n${a.content}\n\`\`\``;
+      }).join("\n")
+    : "";
+
   if (!projectId || !userMessage) {
     return new Response(
       JSON.stringify({ error: "projectId and message are required" }),
@@ -3518,6 +3682,7 @@ serve(async (req) => {
         readCache: new Map(),
         matchedDomainId: null,
         userJwt: token,
+        attachments,
       };
 
       // Tracks how many times we've auto-injected a "fix these errors" prompt
@@ -3566,7 +3731,7 @@ serve(async (req) => {
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...resumedHistory,
-          { role: "user", content: userMessage },
+          buildUserMessage(userMessage + attachmentTextBlock, imageAttachments),
         ];
       } else {
         // ── Fetch full file list (path-only is cheap) so we can build a
@@ -3707,7 +3872,7 @@ serve(async (req) => {
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...truncatedPrior,
-          { role: "user", content: `${contextBlock}\n\n${userMessage}` },
+          buildUserMessage(`${contextBlock}\n\n${userMessage}${attachmentTextBlock}`, imageAttachments),
         ];
       }
 

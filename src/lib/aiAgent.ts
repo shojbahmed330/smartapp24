@@ -68,6 +68,8 @@ export type AgentRunInput = {
   useV2?: boolean;
   // Project files (only forwarded for V2 — v1 fetches them server-side).
   files?: Array<{ path: string; content: string }>;
+  // Phase 9: multi-modal chat attachments (images = data URLs, files = text).
+  attachments?: Array<{ id?: string; name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>;
 };
 
 export async function runAgent(
@@ -114,6 +116,7 @@ export async function runAgent(
         messages: input.history ?? [],
         resumedHistory: input.resumedHistory ?? [],
         files: input.files ?? [],
+        attachments: input.attachments ?? [],
         ...(modelOverride ? { model: modelOverride } : {}),
       }),
       signal,
