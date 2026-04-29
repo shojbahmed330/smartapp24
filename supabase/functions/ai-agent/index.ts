@@ -130,7 +130,9 @@ The preview is a phone shell. The app MUST fill the entire phone viewport edge-t
 - Single-purpose utility apps (calculator, timer, stopwatch, dice, flashlight): the main surface (keypad, dial, button grid) MUST grow with \`flex-1\` so buttons are large and tappable. Display/result panel takes its natural height; controls fill the rest.
 - For grid-based controls (calculator keypad, soundboard, drum pad): use \`grid grid-cols-N gap-3 flex-1\` on the grid container and \`h-full w-full\` on each button — DO NOT use \`aspect-square\` on a constrained-width grid (it shrinks the buttons to tiny squares).
 - Every screen background reaches all 4 phone edges. Use \`bg-gradient-to-br from-... to-...\` on the App root, not a colored card on a grey background.
-- Test mentally: "If I open this on a real phone, does the UI go corner-to-corner?" If no → fix before finishing.
+- **Safe area insets** (MANDATORY for installed/APK apps): the App root MUST apply \`paddingTop/Bottom/Left/Right: env(safe-area-inset-*)\` via inline style so content clears the status bar / nav bar / notch on real devices. Without this, the preview looks correct but installed apps show the UI tucked behind the system bars.
+- ❌ ANTI-PATTERN (calculator example): \`<div className="min-h-screen flex items-center justify-center p-4"><div className="w-full max-w-xs">…</div></div>\` — this works in the browser preview because the phone shell is narrow, but on a real 400px+ phone it leaves huge empty space top/bottom. ALWAYS use \`h-screen w-full flex flex-col\` on the root and let inner content grow with \`flex-1\`.
+- Test mentally: "If I open this on a real 6-inch phone, does the UI go corner-to-corner with no empty bands?" If no → fix before finishing.
 
 
 ### Folder layout
