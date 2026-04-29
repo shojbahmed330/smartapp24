@@ -313,7 +313,6 @@ const SandpackErrorBridge = ({
   }, [status, onReady, onStartupTimeout, sandpack.error]);
 
   useEffect(() => {
-    readyFiredRef.current = false;
     const t = window.setTimeout(() => {
       if (!readyFiredRef.current && !erroredRef.current) onStartupTimeout();
     }, startupTimeoutMs);
