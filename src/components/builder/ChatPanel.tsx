@@ -25,6 +25,7 @@ type Props = {
   loading: boolean;
   onStop?: () => void;
   onRegenerate?: (messageId: string) => void;
+  onDeleteMessage?: (messageId: string) => void;
   onNewChat?: () => void;
   onUndo?: () => void;
   canUndo?: boolean;
@@ -79,6 +80,7 @@ export const ChatPanel = ({
   loading,
   onStop,
   onRegenerate,
+  onDeleteMessage,
   onNewChat,
   onUndo,
   canUndo = false,
@@ -135,8 +137,37 @@ export const ChatPanel = ({
     );
   }, [loading, lastAssistantIdx, messages]);
 
+  // ─── Auto-scroll lock ──────────────────────────────────────────
+  // Only auto-scroll to bottom when the user is already near the bottom
+  // (≤120px). If they scrolled up to read history, respect that and don't
+  // yank them down. The ScrollToBottomFAB shows a "Jump to latest" button.
+  // We also count messages: a brand-new message → smooth scroll; live token
+  // streaming into the same last message → instant scroll (smooth on every
+  // token feels janky at high frequency).
+  const stickToBottomRef = useRef(true);
+  const prevMsgCountRef = useRef(messages.length);
+
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      stickToBottomRef.current = distanceFromBottom <= 120;
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (!stickToBottomRef.current) return; // user scrolled up — don't yank
+    const isNewMessage = messages.length > prevMsgCountRef.current;
+    prevMsgCountRef.current = messages.length;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: isNewMessage ? "smooth" : "auto",
+    });
   }, [messages, loading]);
 
   // Idle/timeout detection: if a question stays unanswered for 5 minutes,
@@ -205,6 +236,7 @@ export const ChatPanel = ({
                 activePath={activePath}
                 onOpenFile={onOpenFile}
                 onRegenerate={onRegenerate ? () => onRegenerate(msg.id) : undefined}
+                onDelete={onDeleteMessage ? () => onDeleteMessage(msg.id) : undefined}
               />
             );
           })}

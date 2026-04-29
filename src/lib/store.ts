@@ -218,6 +218,12 @@ export const addMessage = async (projectId: string, msg: Omit<ChatMessage, "id" 
   } as ChatMessage;
 };
 
+/** Delete a single chat message by id. RLS scopes it to the current user. */
+export const deleteMessage = async (messageId: string) => {
+  const { error } = await supabase.from("chat_messages").delete().eq("id", messageId);
+  if (error) throw error;
+};
+
 export const upsertFiles = async (projectId: string, files: ProjectFile[]) => {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error("Not authenticated");
