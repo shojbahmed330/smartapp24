@@ -345,7 +345,14 @@ export const ChatMessage = ({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-      className={cn("group relative flex gap-2.5", isUser && "flex-row-reverse")}
+      data-message-id={message.id}
+      data-search-hit={isSearchHit ? "1" : undefined}
+      className={cn(
+        "group relative flex gap-2.5 scroll-mt-24 transition-shadow rounded-2xl",
+        isUser && "flex-row-reverse",
+        isSearchHit && "ring-1 ring-primary/40",
+        isActiveHit && "ring-2 ring-primary shadow-[0_0_24px_-4px_hsl(var(--primary)/0.5)]",
+      )}
     >
       <div
         className={cn(
