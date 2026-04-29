@@ -343,12 +343,15 @@ export const PreviewPanel = ({
     [files, supabaseCreds],
   );
 
-  // Reset transient state when files change or user manually reloads.
+  // Reset transient state ONLY on manual reload — NOT on every file change.
+  // File edits/additions are hot-applied by Sandpack without remounting the
+  // dev server, so we must not reset isReady (would flash the loading overlay
+  // and Vite boot logs on every keystroke from the agent).
   useEffect(() => {
     setErrorMsg(null);
     setIsReady(false);
     setStartupFailed(false);
-  }, [files, reloadKey]);
+  }, [reloadKey]);
 
   // Register the preview wrapper + readiness with the visual-review module so
   // the auto-polish loop in useBuilderAgent can find the live iframe without
