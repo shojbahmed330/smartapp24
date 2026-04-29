@@ -49,6 +49,17 @@ type PlanStep = {
   agent: "frontend" | "backend" | "design" | "general";
   parallelizable: boolean;
   depends_on: string[];
+  /**
+   * File-path globs the step is expected to touch. Used by the rollback
+   * layer to snapshot exactly the files at risk before the step runs.
+   * Examples: "/src/components/Header.tsx", "/src/pages/*.tsx", "/supabase/migrations/*.sql".
+   * If omitted/empty, the step is treated as low-risk (no snapshot).
+   */
+  touches: string[];
+  /** Risk tier — drives retry budget and whether rollback is enabled. */
+  risk: "low" | "med" | "high";
+  /** Free-text hint for what to undo if this step fails irrecoverably. */
+  rollback_hint: string;
 };
 type Plan = {
   intent: string;
