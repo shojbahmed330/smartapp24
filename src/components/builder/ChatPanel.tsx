@@ -232,7 +232,41 @@ export const ChatPanel = ({
   };
 
   return (
-    <div className="relative flex flex-col h-full bg-[hsl(var(--bg-subtle))]">
+    <div
+      className="relative flex flex-col h-full bg-[hsl(var(--bg-subtle))]"
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      {/* ── Drag & drop overlay ────────────────────────────────────
+          Full-pane visual feedback while files are being dragged
+          anywhere over the chat panel. Inert (pointer-events: none)
+          so it doesn't intercept the actual drop event. */}
+      <AnimatePresence>
+        {dragActive && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="pointer-events-none absolute inset-2 z-40 rounded-2xl border-2 border-dashed border-primary/60 bg-[hsl(var(--bg-subtle))]/85 backdrop-blur-sm flex items-center justify-center"
+          >
+            <div className="flex flex-col items-center gap-3 text-center px-6">
+              <div className="size-14 rounded-2xl bg-gradient-primary-soft border border-primary/30 flex items-center justify-center shadow-[0_0_24px_hsl(var(--primary)/0.35)]">
+                <UploadCloud size={26} className="text-primary" />
+              </div>
+              <div>
+                <div className="text-[15px] font-semibold text-foreground">Drop files to attach</div>
+                <div className="text-[12px] text-[hsl(var(--foreground-muted))] mt-0.5">
+                  Images, PDF, DOCX, code or text · up to 10 files
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Subtle radial depth — top-left primary glow */}
       <div
         className="pointer-events-none absolute inset-0"
