@@ -142,6 +142,38 @@ export const ModelSettingsMenu = () => {
             Active: {active}
           </div>
         )}
+
+        {isAdmin && (
+          <>
+            <DropdownMenuSeparator className="my-2" />
+            <DropdownMenuLabel className="px-0 pt-0 pb-1 text-xs font-semibold flex items-center gap-1.5">
+              <Sparkles size={12} />
+              Agent version
+              <span className="ml-auto text-[9px] font-normal text-[hsl(var(--foreground-muted))] uppercase tracking-wide">
+                Admin
+              </span>
+            </DropdownMenuLabel>
+            <p className="text-[11px] text-[hsl(var(--foreground-muted))] mb-2 leading-snug">
+              v1 = stable single-pass. v2 = planner-based, experimental.
+            </p>
+            <div className="flex items-center justify-between px-2 py-1.5 rounded bg-[hsl(var(--bg-muted))]">
+              <div className="flex flex-col">
+                <span className="text-[11px] font-medium">
+                  {preferV2 ? "Agent v2" : "Agent v1"}
+                </span>
+                <span className="text-[10px] text-[hsl(var(--foreground-muted))]">
+                  {preferV2 ? "Planner orchestrator" : "Single-pass executor"}
+                </span>
+              </div>
+              <Switch
+                checked={preferV2}
+                disabled={versionLoading || savingVersion}
+                onCheckedChange={toggleVersion}
+                aria-label="Toggle agent version"
+              />
+            </div>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
