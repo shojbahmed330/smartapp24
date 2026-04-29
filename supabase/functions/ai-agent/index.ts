@@ -146,7 +146,7 @@ import { execTool } from "./tools/exec/index.ts";
 // • llm/history.ts        — trimResumedHistory (resume-from-ask_user trim)
 // • llm/client.ts         — callLLM + consumeLLMStream (gateway client)
 // ═══════════════════════════════════════════════════════════════════════════
-import { type Intent, classifyIntent, selectTools } from "./llm/tool-selection.ts";
+import { type Intent, classifyIntent, selectTools, TOOL_CATEGORY } from "./llm/tool-selection.ts";
 import { trimResumedHistory } from "./llm/history.ts";
 import { callLLM, consumeLLMStream } from "./llm/client.ts";
 
