@@ -2094,6 +2094,13 @@ const TOOL_CATEGORY: Record<string, string> = {
   add_dependency: "deps",
   delete_file: "destructive",
   get_snippet: "snippet",
+  // Phase 2 — research/external & ops tools
+  web_search: "research",
+  fetch_url: "research",
+  read_network_requests: "debug",
+  list_secrets: "backend",
+  generate_image: "assets",
+  read_edge_function_logs: "debug",
 };
 
 type Intent = {
