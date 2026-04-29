@@ -576,6 +576,9 @@ export const PreviewPanel = ({
           "clsx": "^2.1.1",
           "tailwind-merge": "^2.5.2",
           "zod": "^3.23.8",
+          "recharts": "^2.15.4",
+          "date-fns": "^3.6.0",
+          "@tanstack/react-query": "^5.83.0",
         },
       }}
       options={{
@@ -591,7 +594,10 @@ export const PreviewPanel = ({
       }}
     >
       <SandpackErrorBridge
-        onError={setErrorMsg}
+        onError={(msg) => {
+          setErrorMsg(msg);
+          setIsReady(false);
+        }}
         onReady={handleReady}
         onStartupTimeout={handleStartupTimeout}
       />
