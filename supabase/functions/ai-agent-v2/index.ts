@@ -97,6 +97,9 @@ function generateLocalPlan(opts: {
       agent: "general",
       parallelizable: false,
       depends_on: [],
+      touches: [],
+      risk: scope === "scratch_build" ? "high" : "med",
+      rollback_hint: "Revert files modified during this step.",
     },
     {
       id: "s2",
@@ -105,6 +108,9 @@ function generateLocalPlan(opts: {
       agent: "general",
       parallelizable: false,
       depends_on: ["s1"],
+      touches: [],
+      risk: "low",
+      rollback_hint: "No rollback needed — validation only.",
     },
   ];
   return {
