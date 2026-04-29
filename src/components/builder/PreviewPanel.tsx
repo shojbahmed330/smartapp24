@@ -463,10 +463,24 @@ export const PreviewPanel = ({
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
 
+  // Sandpack reports "running"/"idle" the moment the bundler boots — but the
+  // nodebox iframe still flashes its terminal output ("[3/3] Running vite",
+  // "press h to show help", and any Vite plugin errors) for a few hundred
+  // milliseconds before the actual app paints. Hold the loading overlay over
+  // that flash with a short grace delay so the user only ever sees the
+  // polished spinner → app, never the raw terminal.
+  const readyTimerRef = useRef<number | null>(null);
   const handleReady = useCallback(() => {
-    setIsReady(true);
     setStartupFailed(false);
     setAutoRetries(0);
+    if (readyTimerRef.current !== null) window.clearTimeout(readyTimerRef.current);
+    readyTimerRef.current = window.setTimeout(() => {
+      setIsReady(true);
+      readyTimerRef.current = null;
+    }, 700);
+  }, []);
+  useEffect(() => () => {
+    if (readyTimerRef.current !== null) window.clearTimeout(readyTimerRef.current);
   }, []);
 
   const handleStartupTimeout = useCallback(() => {
@@ -592,9 +606,12 @@ export const PreviewPanel = ({
         />
       </SandpackLayout>
 
-      {/* Loading overlay — shown until Sandpack reports ready */}
+      {/* Loading overlay — fully opaque so the nodebox terminal output
+          ("[3/3] Running vite", "press h to show help", any boot-time Vite
+          plugin errors) is never visible to the user. Stays up until the
+          grace delay in handleReady elapses. */}
       {!isReady && !startupFailed && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black pointer-events-none">
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black">
           <Loader2 className="h-6 w-6 animate-spin text-primary mb-3" />
           <div className="text-xs font-mono text-[hsl(var(--foreground-muted))]">
             Starting live preview…
