@@ -146,10 +146,42 @@ type View = "phone" | "desktop";
 
 function normalizePath(path: string): string {
   let next = path.startsWith("/") ? path : `/${path}`;
-  if (!next.startsWith("/src/") && !next.startsWith("/public/") && next !== "/index.html") {
+  const rootFiles = new Set([
+    "/package.json",
+    "/package-lock.json",
+    "/pnpm-lock.yaml",
+    "/yarn.lock",
+    "/bun.lockb",
+    "/index.html",
+    "/vite.config.ts",
+    "/vite.config.js",
+    "/tailwind.config.ts",
+    "/tailwind.config.js",
+    "/postcss.config.js",
+    "/tsconfig.json",
+    "/.env",
+  ]);
+  if (!next.startsWith("/src/") && !next.startsWith("/public/") && !rootFiles.has(next)) {
     next = `/src${next}`;
   }
   return next.replace(/\/+/g, "/");
+}
+
+function extractPackageDependencies(files: Record<string, { code: string }>): Record<string, string> {
+  const raw = files["/package.json"]?.code;
+  if (!raw) return {};
+  try {
+    const pkg = JSON.parse(raw);
+    const deps = {
+      ...(pkg.dependencies && typeof pkg.dependencies === "object" ? pkg.dependencies : {}),
+      ...(pkg.devDependencies && typeof pkg.devDependencies === "object" ? pkg.devDependencies : {}),
+    };
+    return {
+      ...Object.fromEntries(Object.entries(deps).filter((entry): entry is [string, string] => typeof entry[1] === "string")),
+    };
+  } catch {
+    return {};
+  }
 }
 
 type SupabaseCreds = { api_url: string | null; anon_key: string | null } | null;
@@ -221,6 +253,7 @@ const SandpackErrorBridge = ({
   const { sandpack } = useSandpack();
   const lastSentRef = useRef<string>("");
   const readyFiredRef = useRef(false);
+  const erroredRef = useRef(false);
   const status = (sandpack as any).status;
 
   // Real readiness = the preview iframe's #root has actually painted real
@@ -236,6 +269,7 @@ const SandpackErrorBridge = ({
     // not a successful paint. Polling would falsely fire onReady() and
     // expose the terminal/black state.
     if (sandpack.error) return;
+    erroredRef.current = false;
 
     let cancelled = false;
     let attempts = 0;
@@ -243,7 +277,7 @@ const SandpackErrorBridge = ({
     let timeoutId: number | null = null;
 
     const tick = () => {
-      if (cancelled || readyFiredRef.current) return;
+      if (cancelled || readyFiredRef.current || erroredRef.current) return;
       // Bail mid-poll if an error appears.
       if (sandpack.error) return;
       attempts++;
@@ -262,11 +296,10 @@ const SandpackErrorBridge = ({
           return;
         }
       } catch {
-        /* cross-origin — fall back to status-based ready */
+        /* detached/cross-origin iframe — keep polling until paint or timeout */
       }
       if (attempts >= maxAttempts) {
-        readyFiredRef.current = true;
-        onReady();
+        onStartupTimeout();
         return;
       }
       timeoutId = window.setTimeout(tick, 200);
@@ -277,12 +310,12 @@ const SandpackErrorBridge = ({
       window.clearTimeout(startId);
       if (timeoutId !== null) window.clearTimeout(timeoutId);
     };
-  }, [status, onReady, sandpack.error]);
+  }, [status, onReady, onStartupTimeout, sandpack.error]);
 
   useEffect(() => {
     readyFiredRef.current = false;
     const t = window.setTimeout(() => {
-      if (!readyFiredRef.current) onStartupTimeout();
+      if (!readyFiredRef.current && !erroredRef.current) onStartupTimeout();
     }, startupTimeoutMs);
     return () => window.clearTimeout(t);
   }, [onStartupTimeout, startupTimeoutMs]);
@@ -290,6 +323,7 @@ const SandpackErrorBridge = ({
   useEffect(() => {
     const error = sandpack.error;
     if (!error) return;
+    erroredRef.current = true;
     const message = error.message || "Unknown preview error";
     const path = (error as any).path || "";
     const line = (error as any).line ?? "";
@@ -316,6 +350,7 @@ const SandpackErrorBridge = ({
       const payload = data.payload || data;
       const message: string = payload?.message || payload?.title || data?.message || "";
       if (!isErr && !(message && /error|read-only|is not defined|unexpected token|cannot find/i.test(message))) return;
+      erroredRef.current = true;
       const path: string = payload?.path || "";
       const line = payload?.line ?? "";
       const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}`;
@@ -367,6 +402,16 @@ export const PreviewPanel = ({
   const [showVisual, setShowVisual] = useState(false);
   const [supabaseCreds, setSupabaseCreds] = useState<SupabaseCreds>(null);
   const previewWrapRef = useRef<HTMLDivElement>(null);
+  const readyTimerRef = useRef<number | null>(null);
+
+  const cancelPendingReady = useCallback(() => {
+    if (readyTimerRef.current !== null) {
+      window.clearTimeout(readyTimerRef.current);
+      readyTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelPendingReady, [cancelPendingReady]);
 
   // Fetch the user's linked Supabase credentials so generated apps that use
   // `import.meta.env.VITE_SUPABASE_*` or import `@supabase/supabase-js` work
@@ -411,16 +456,18 @@ export const PreviewPanel = ({
     () => buildSandpackFiles(effectiveFiles, supabaseCreds),
     [effectiveFiles, supabaseCreds],
   );
+  const packageDependencies = useMemo(() => extractPackageDependencies(sandpackFiles), [sandpackFiles]);
 
   // Reset transient state ONLY on manual reload — NOT on every file change.
   // File edits/additions are hot-applied by Sandpack without remounting the
   // dev server, so we must not reset isReady (would flash the loading overlay
   // and Vite boot logs on every keystroke from the agent).
   useEffect(() => {
+    cancelPendingReady();
     setErrorMsg(null);
     setIsReady(false);
     setStartupFailed(false);
-  }, [reloadKey]);
+  }, [reloadKey, cancelPendingReady]);
 
   // Register the preview wrapper + readiness with the visual-review module so
   // the auto-polish loop in useBuilderAgent can find the live iframe without
@@ -513,20 +560,16 @@ export const PreviewPanel = ({
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
 
-  // Sandpack reports "running"/"idle" the moment the bundler boots — but the
-  // nodebox iframe still flashes its terminal output ("[3/3] Running vite",
-  // "press h to show help", and any Vite plugin errors) for a few hundred
-  // milliseconds before the actual app paints. Hold the loading overlay over
-  // that flash with a short grace delay so the user only ever sees the
-  // polished spinner → app, never the raw terminal.
   // handleReady is only called once SandpackErrorBridge has confirmed the
-  // preview iframe's #root has actually painted real content. No grace timer
-  // needed — the overlay drops the instant the app is truly visible.
+  // preview iframe's #root has actually painted real content. Any older
+  // pending ready timer is cancelled first so errors cannot re-open a broken
+  // terminal/black preview state.
   const handleReady = useCallback(() => {
+    cancelPendingReady();
     setStartupFailed(false);
     setAutoRetries(0);
     setIsReady(true);
-  }, []);
+  }, [cancelPendingReady]);
 
   const handleStartupTimeout = useCallback(() => {
     if (autoRetries < MAX_AUTO_RETRIES) {
@@ -624,6 +667,7 @@ export const PreviewPanel = ({
           "recharts": "^2.15.4",
           "date-fns": "^3.6.0",
           "@tanstack/react-query": "^5.83.0",
+          ...packageDependencies,
         },
       }}
       options={{
@@ -640,6 +684,7 @@ export const PreviewPanel = ({
     >
       <SandpackErrorBridge
         onError={(msg) => {
+          cancelPendingReady();
           setErrorMsg(msg);
           setIsReady(false);
         }}
@@ -660,7 +705,7 @@ export const PreviewPanel = ({
       {/* Loading overlay — fully opaque so the nodebox terminal output
           ("[3/3] Running vite", "press h to show help", any boot-time Vite
           plugin errors) is never visible to the user. Stays up until the
-          grace delay in handleReady elapses. */}
+          app iframe has actually painted. */}
       {!isReady && !startupFailed && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black">
           <Loader2 className="h-6 w-6 animate-spin text-primary mb-3" />
