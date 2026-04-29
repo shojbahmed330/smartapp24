@@ -307,7 +307,16 @@ const SandpackErrorBridge = ({
 
   useEffect(() => {
     const error = sandpack.error;
-    if (!error) return;
+    if (!error) {
+      // Sandpack cleared the error (e.g. AI heal fixed the file). Reset our
+      // dedupe guard so the next "done" message can fire onReady, and so a
+      // future identical error is reported again instead of being swallowed.
+      if (erroredRef.current) {
+        erroredRef.current = false;
+        lastSentRef.current = "";
+      }
+      return;
+    }
     erroredRef.current = true;
     readyFiredRef.current = false;
     const message = error.message || "Unknown preview error";
