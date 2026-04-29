@@ -275,11 +275,7 @@ async function runAgentV2(
     return;
   }
 
-  // Transparent fallback to v1 when v2 is disabled
-  if (resp.status === 403) {
-    console.warn("[aiAgent] v2 disabled for user, falling back to v1");
-    return runAgent({ ...input, useV2: false }, onEvent, signal);
-  }
+  // V2 is now the only path — no more fallback. (Legacy SSE removed.)
 
   if (!resp.ok) {
     let msg = `Agent request failed (${resp.status})`;

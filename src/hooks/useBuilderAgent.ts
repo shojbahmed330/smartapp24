@@ -236,16 +236,11 @@ export function useBuilderAgent(deps: Deps) {
     let runCompletedNaturally = false;
 
     try {
-      // Agent version selection:
-      //   • Non-admin users  → always v1 (server enforces this too)
-      //   • Admins           → v1 by default; can opt into v2 via UI toggle
-      // Preference is stored in Supabase (`feature_flags.prefer_agent_v2`).
-      const { warmAgentVersionCache, getAgentVersionCached } = await import(
-        "@/hooks/useAgentVersion"
-      );
-      await warmAgentVersionCache();
-      const { isAdmin, preferV2 } = getAgentVersionCached();
-      const useV2 = isAdmin && preferV2;
+      // Background-queue architecture (Inngest + agent_runs Realtime).
+      // Always use V2 — the legacy SSE path is deprecated because
+      // edge-function timeouts and proxy idle-kills made it unreliable
+      // for long generation runs.
+      const useV2 = true;
 
       await runAgent(
         {
@@ -256,13 +251,11 @@ export function useBuilderAgent(deps: Deps) {
           useV2,
           // Phase 9: forward chat attachments (images for vision, text for context).
           attachments: attachments ?? undefined,
-          // V2 needs file list for the planner to reason about scratch vs edit.
-          files: useV2
-            ? (workingProject.files ?? []).map((f: any) => ({
-                path: f.path,
-                content: "",
-              }))
-            : undefined,
+          // V2 planner uses the file list to decide scratch vs edit.
+          files: (workingProject.files ?? []).map((f: any) => ({
+            path: f.path,
+            content: "",
+          })),
         },
         (event) => {
           if (event.type === "iteration") {
