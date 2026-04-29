@@ -139,50 +139,80 @@ const FileDiffCard = ({
 }) => {
   const { Icon, colorClass } = getFileIcon(change.path);
   const Action = isNew ? FilePlus2 : FilePen;
+  const streaming = useStreamingFile(change.path);
+  const isStreaming = !!streaming && !streaming.done;
 
   return (
-    <motion.button
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, delay, ease: [0.4, 0, 0.2, 1] }}
-      onClick={onOpen}
-      className={cn(
-        "group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-full",
-        "backdrop-blur-md border border-transparent",
-        "hover:bg-[hsl(var(--bg-elevated))] hover:border-white/[0.08]",
-        "transition-all duration-150 text-left",
-        isActive && "bg-primary/10 border-primary/30 ring-1 ring-primary/20",
-      )}
-    >
-      <div
+    <div className="space-y-1">
+      <motion.button
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.18, delay, ease: [0.4, 0, 0.2, 1] }}
+        onClick={onOpen}
         className={cn(
-          "shrink-0 size-6 rounded-full flex items-center justify-center ring-1",
-          isNew
-            ? "bg-emerald-500/10 ring-emerald-500/30 text-emerald-400"
-            : "bg-amber-500/10 ring-amber-500/30 text-amber-400",
+          "group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-full",
+          "backdrop-blur-md border border-transparent",
+          "hover:bg-[hsl(var(--bg-elevated))] hover:border-white/[0.08]",
+          "transition-all duration-150 text-left",
+          isActive && "bg-primary/10 border-primary/30 ring-1 ring-primary/20",
+          isStreaming && "bg-primary/5 border-primary/20",
         )}
-        aria-hidden
       >
-        <Action size={11} />
-      </div>
+        <div
+          className={cn(
+            "shrink-0 size-6 rounded-full flex items-center justify-center ring-1",
+            isStreaming
+              ? "bg-primary/15 ring-primary/40 text-primary animate-pulse"
+              : isNew
+              ? "bg-emerald-500/10 ring-emerald-500/30 text-emerald-400"
+              : "bg-amber-500/10 ring-amber-500/30 text-amber-400",
+          )}
+          aria-hidden
+        >
+          <Action size={11} />
+        </div>
 
-      <Icon size={13} className={cn("shrink-0", colorClass)} />
+        <Icon size={13} className={cn("shrink-0", colorClass)} />
 
-      <div className="flex-1 min-w-0 flex items-baseline">
-        <PathHighlight path={change.path} className="text-[12px]" />
-      </div>
+        <div className="flex-1 min-w-0 flex items-baseline">
+          <PathHighlight path={change.path} className="text-[12px]" />
+        </div>
 
-      <div className="shrink-0 flex items-center gap-1.5 font-mono text-[10.5px]">
-        {typeof change.additions === "number" && change.additions > 0 && (
-          <span className="text-emerald-400">+{change.additions}</span>
+        <div className="shrink-0 flex items-center gap-1.5 font-mono text-[10.5px]">
+          {isStreaming && (
+            <span className="inline-flex items-center gap-1 text-primary">
+              <span className="size-1.5 rounded-full bg-primary animate-pulse" />
+              writing
+            </span>
+          )}
+          {!isStreaming && typeof change.additions === "number" && change.additions > 0 && (
+            <span className="text-emerald-400">+{change.additions}</span>
+          )}
+          {!isStreaming && typeof change.deletions === "number" && change.deletions > 0 && (
+            <span className="text-rose-400">−{change.deletions}</span>
+          )}
+          {!isStreaming && (
+            <span className="text-[hsl(var(--foreground-subtle))] uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
+              {isNew ? "new" : "edit"}
+            </span>
+          )}
+        </div>
+      </motion.button>
+
+      <AnimatePresence initial={false}>
+        {isStreaming && (
+          <motion.div
+            key="stream"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden px-1"
+          >
+            <StreamingFileWrite path={change.path} />
+          </motion.div>
         )}
-        {typeof change.deletions === "number" && change.deletions > 0 && (
-          <span className="text-rose-400">−{change.deletions}</span>
-        )}
-        <span className="text-[hsl(var(--foreground-subtle))] uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
-          {isNew ? "new" : "edit"}
-        </span>
-      </div>
-    </motion.button>
+      </AnimatePresence>
+    </div>
   );
 };
