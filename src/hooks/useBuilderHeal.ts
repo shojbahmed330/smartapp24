@@ -96,8 +96,12 @@ export function extractCulprit(text: string, files: ProjectFile[]): Culprit {
     const needle = p.replace(/^\//, "");
     const idx = text.indexOf(needle);
     if (idx === -1) continue;
-    const tail = text.slice(idx + needle.length, idx + needle.length + 32);
-    const m = tail.match(/^:(\d+)(?::(\d+))?/);
+    // Look for "path:line:col" anywhere within the next ~120 chars (covers
+    // Vite overlays where the location appears on the next line, e.g.
+    //   Failed to resolve import "x" from "src/screens/Analytics.tsx"
+    //   /nodebox/src/screens/Analytics.tsx:4:7
+    const tail = text.slice(idx + needle.length, idx + needle.length + 160);
+    const m = tail.match(/[:\s](\d+)(?::(\d+))?/);
     const line = m ? parseInt(m[1], 10) : null;
     const column = m && m[2] ? parseInt(m[2], 10) : null;
     bestMatch = { path: p, line, column };
