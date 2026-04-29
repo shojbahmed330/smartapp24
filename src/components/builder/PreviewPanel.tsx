@@ -32,24 +32,6 @@ const DEFAULT_APP = `export default function App() {
   );
 }`;
 
-const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-      *,*::before,*::after{box-sizing:border-box}
-      html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0}
-      body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
-      #root{display:flex;flex-direction:column;overflow:hidden}
-    </style>
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
-</html>`;
-
 const VITE_INDEX_HTML = `<!DOCTYPE html>
 <html lang="en">
   <head>
