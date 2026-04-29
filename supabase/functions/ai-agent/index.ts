@@ -2594,6 +2594,11 @@ const TOOL_CATEGORY: Record<string, string> = {
   introspect_schema: "backend",
   read_query: "backend",
   suggest_rls_policy: "backend",
+  // Phase 6 — backend awareness
+  request_secret: "backend",
+  delete_secret: "backend",
+  list_edge_functions: "backend",
+  invoke_edge_function: "backend",
 };
 
 type Intent = {
