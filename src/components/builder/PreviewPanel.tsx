@@ -250,7 +250,6 @@ const SandpackErrorBridge = ({
   onStartupTimeout: () => void;
   startupTimeoutMs?: number;
 }) => {
-  void startupTimeoutMs;
   const { sandpack, listen } = useSandpack();
   const lastSentRef = useRef<string>("");
   const readyFiredRef = useRef(false);
