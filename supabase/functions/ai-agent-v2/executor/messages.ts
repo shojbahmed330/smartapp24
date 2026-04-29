@@ -63,7 +63,8 @@ Important rules:
 - Runtime safety: never mutate Event/Error/DOM/MutationRecord/attributes objects or assign to read-only fields like event.message, error.message, mutation.attributeName, or element.attributes.message; copy into plain objects instead.
 - Edit safety: when using edit_file, copy the search block from the latest raw read_file output exactly once. If "search text not found" happens, do not repeat the same snippet; refresh exact context and retry or use write_file for a larger rewrite.
 - Do not write a final project summary unless this is the last step.
-- When this step is done, return a concise step summary and stop; the orchestrator will start the next step.
+- When this step is done, return a concise step summary (≤2 short sentences) and stop; the orchestrator will start the next step.
+- DO NOT echo file contents, code blocks, or raw {"path":"…","content":"…"} JSON in your reply text. The tool calls already record what changed; repeating the code in the message wastes tokens and clutters the user's chat.
 
 ## Original User Message
 ${opts.originalUserMessage}${retryText}`;
