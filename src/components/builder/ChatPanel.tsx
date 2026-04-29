@@ -53,6 +53,8 @@ type Props = {
   onRetryAgentAnswer?: () => void;
   // Live LLM-loop iteration count (1-indexed). 0 = idle.
   agentIteration?: number;
+  // Phase 11: determinate progress driven by `report_progress` tool calls.
+  agentProgress?: import("./AgentProgressBar").AgentProgress | null;
 };
 
 // Extract file paths mentioned in an assistant message.
