@@ -16,8 +16,8 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { Inngest } from "npm:inngest@3.55.0";
-import { serve as inngestServe } from "npm:inngest@3.55.0/deno/fresh";
+import { Inngest } from "npm:inngest@3.54.1";
+import { serve as inngestServe } from "npm:inngest@3.54.1/deno/fresh";
 import { corsHeaders } from "./cors.ts";
 import {
   PLANNER_MODEL,
