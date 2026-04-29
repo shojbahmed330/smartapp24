@@ -606,14 +606,25 @@ export function useBuilderAgent(deps: Deps) {
     });
     setAgentQuestion(null);
     try {
+      // Phase 11: decode `__FILES__:` answer back into structured attachments.
+      let resumeAttachments:
+        | Array<{ name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>
+        | undefined;
+      let answerForAgent = answer;
+      if (answer.startsWith("__FILES__:")) {
+        try {
+          resumeAttachments = JSON.parse(answer.replace(/^__FILES__:/, ""));
+          answerForAgent = `Uploaded ${resumeAttachments?.length ?? 0} file(s).`;
+        } catch { /* keep raw answer */ }
+      }
       if (pendingQuestionModeRef.current === "build") {
         const original = agentOriginalMessageRef.current || "";
         const wrapped = original
-          ? `${original}\n\n[Answer to '${questionText}']: ${answer}`
-          : `[Answer to '${questionText}']: ${answer}`;
+          ? `${original}\n\n[Answer to '${questionText}']: ${answerForAgent}`
+          : `[Answer to '${questionText}']: ${answerForAgent}`;
         await onBuildResume(wrapped);
       } else {
-        await handleAgent(answer, true);
+        await handleAgent(answerForAgent, true, false, resumeAttachments);
       }
     } catch (err: any) {
       const message = err?.message || "Network error — please retry.";
