@@ -11,7 +11,7 @@ export const GROK_FALLBACK_MODEL = "google/gemini-2.5-flash";
 // ── Loop safety + streaming timeouts ─────────────────────────────────────
 // Hard safety cap — agent loop will never run more than this many turns,
 // preventing runaway loops or infinite tool-calling.
-export const MAX_LOOP_ITERATIONS = 24;
+export const MAX_LOOP_ITERATIONS = 40;
 export const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
 export const LLM_STREAM_BODY_TIMEOUT_MS = 480_000;
 // Slower OpenRouter models (Claude/Gemini/etc.) can spend multiple minutes in
