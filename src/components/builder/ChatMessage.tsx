@@ -266,7 +266,6 @@ type Props = {
   onEdit?: () => void;
   onDelete?: () => void;
 };
-};
 
 export const ChatMessage = ({
   message,
@@ -277,6 +276,7 @@ export const ChatMessage = ({
   onOpenFile,
   onRegenerate,
   onEdit,
+  onDelete,
 }: Props) => {
   const isUser = message.role === "user";
 
