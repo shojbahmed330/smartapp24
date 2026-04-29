@@ -4049,6 +4049,10 @@ const TOOL_CATEGORY: Record<string, string> = {
   read_memory: "memory_read",
   list_memory: "memory_read",
   ask_user: "interactive",
+  // Phase 11 — richer interaction
+  request_file_upload: "interactive",
+  request_confirmation: "interactive",
+  report_progress: "core",
   run_typecheck: "verify",
   validate_files: "verify",
   auto_fix_file: "verify",
