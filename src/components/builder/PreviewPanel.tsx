@@ -231,16 +231,23 @@ const SandpackErrorBridge = ({
   useEffect(() => {
     if (status !== "running" && status !== "idle") return;
     if (readyFiredRef.current) return;
+    // If Sandpack already has an error, do NOT start the paint poller —
+    // any DOM content present is from the error overlay or a prior render,
+    // not a successful paint. Polling would falsely fire onReady() and
+    // expose the terminal/black state.
+    if (sandpack.error) return;
 
     let cancelled = false;
     let attempts = 0;
     const maxAttempts = 120; // ~24s @ 200ms
+    let timeoutId: number | null = null;
 
     const tick = () => {
       if (cancelled || readyFiredRef.current) return;
+      // Bail mid-poll if an error appears.
+      if (sandpack.error) return;
       attempts++;
       try {
-        // Sandpack renders the preview into an iframe inside its own wrapper.
         const iframe = document.querySelector(
           ".sp-preview-iframe, iframe.sp-preview-iframe, .sp-preview-container iframe"
         ) as HTMLIFrameElement | null;
@@ -258,20 +265,19 @@ const SandpackErrorBridge = ({
         /* cross-origin — fall back to status-based ready */
       }
       if (attempts >= maxAttempts) {
-        // Last-resort: assume ready so we don't hang forever.
         readyFiredRef.current = true;
         onReady();
         return;
       }
-      window.setTimeout(tick, 200);
+      timeoutId = window.setTimeout(tick, 200);
     };
-    // Small initial delay so Vite has a chance to mount before first poll.
-    const id = window.setTimeout(tick, 300);
+    const startId = window.setTimeout(tick, 300);
     return () => {
       cancelled = true;
-      window.clearTimeout(id);
+      window.clearTimeout(startId);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
     };
-  }, [status, onReady]);
+  }, [status, onReady, sandpack.error]);
 
   useEffect(() => {
     readyFiredRef.current = false;
