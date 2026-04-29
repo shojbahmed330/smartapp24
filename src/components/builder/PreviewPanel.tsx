@@ -250,6 +250,7 @@ const SandpackErrorBridge = ({
   const { sandpack } = useSandpack();
   const lastSentRef = useRef<string>("");
   const readyFiredRef = useRef(false);
+  const erroredRef = useRef(false);
   const status = (sandpack as any).status;
 
   // Real readiness = the preview iframe's #root has actually painted real
@@ -265,6 +266,7 @@ const SandpackErrorBridge = ({
     // not a successful paint. Polling would falsely fire onReady() and
     // expose the terminal/black state.
     if (sandpack.error) return;
+    erroredRef.current = false;
 
     let cancelled = false;
     let attempts = 0;
@@ -272,7 +274,7 @@ const SandpackErrorBridge = ({
     let timeoutId: number | null = null;
 
     const tick = () => {
-      if (cancelled || readyFiredRef.current) return;
+      if (cancelled || readyFiredRef.current || erroredRef.current) return;
       // Bail mid-poll if an error appears.
       if (sandpack.error) return;
       attempts++;
@@ -311,7 +313,7 @@ const SandpackErrorBridge = ({
   useEffect(() => {
     readyFiredRef.current = false;
     const t = window.setTimeout(() => {
-      if (!readyFiredRef.current) onStartupTimeout();
+      if (!readyFiredRef.current && !erroredRef.current) onStartupTimeout();
     }, startupTimeoutMs);
     return () => window.clearTimeout(t);
   }, [onStartupTimeout, startupTimeoutMs]);
