@@ -49,7 +49,8 @@ const SLASH_COMMANDS: SlashCmd[] = [
 ];
 
 const TOKEN_LIMIT = 4000;
-const MAX_FILE_SIZE = 1024 * 1024; // 1 MB
+const MAX_FILE_SIZE = 1024 * 1024; // 1 MB for plain text
+const MAX_DOC_SIZE = 20 * 1024 * 1024; // 20 MB for PDF / DOCX (parsed to text client-side)
 
 type Props = {
   value: string;
