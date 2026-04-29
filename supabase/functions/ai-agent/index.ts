@@ -258,6 +258,13 @@ const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.
 - If the user explicitly asks to redesign or change theme, UPDATE \`design/guidelines\` with \`write_memory\` BEFORE writing files.`;
 
+const PROMPT_MULTIMODAL_RESEARCH = `## Multi-modal input & external research
+- **Images** (screenshots, mockups, Figma exports, photos) attached by the user are passed directly to your vision. Look at them. Replicate the layout, colors, typography, spacing, and component hierarchy you see. Don't ask "what does the image show" — describe what you observe and start building.
+- **Documents/code** attached as text (PDF/DOCX are pre-parsed client-side; raw .ts/.tsx/.json/.md/.csv arrive verbatim) appear inline in the user message under "===== ATTACHMENT: name =====" fences. Read them before acting. Use the \`read_attachment\` tool only if you need to re-read a large attachment that was truncated.
+- **Cloning a UI from a screenshot**: identify the design system first (palette → typography → spacing scale → component primitives), THEN scaffold pages. Match exact colors with hex/HSL pulled from the image. Use real images via Unsplash/picsum, not gray boxes.
+- **New / unfamiliar libraries**: BEFORE \`add_dependency\`, call \`lookup_npm_package\` to verify the package exists, see the latest version, and read the description. If you still need API details, \`web_search\` for "<package> getting started" → \`fetch_url\` on the official docs page. Never guess an API.
+- **\`web_search\` provider**: Tavily is used when \`TAVILY_API_KEY\` secret is set (reliable). DuckDuckGo fallback is often bot-blocked — if you get a "warning" field saying so, tell the user to add the Tavily key.`;
+
 const PROMPT_FINAL_FORMAT = `## Final Response Format
 When you're done, write a markdown summary with:
 - ✅ **What changed** — bullet list of files created/modified
