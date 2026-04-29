@@ -463,10 +463,24 @@ export const PreviewPanel = ({
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
 
+  // Sandpack reports "running"/"idle" the moment the bundler boots — but the
+  // nodebox iframe still flashes its terminal output ("[3/3] Running vite",
+  // "press h to show help", and any Vite plugin errors) for a few hundred
+  // milliseconds before the actual app paints. Hold the loading overlay over
+  // that flash with a short grace delay so the user only ever sees the
+  // polished spinner → app, never the raw terminal.
+  const readyTimerRef = useRef<number | null>(null);
   const handleReady = useCallback(() => {
-    setIsReady(true);
     setStartupFailed(false);
     setAutoRetries(0);
+    if (readyTimerRef.current !== null) window.clearTimeout(readyTimerRef.current);
+    readyTimerRef.current = window.setTimeout(() => {
+      setIsReady(true);
+      readyTimerRef.current = null;
+    }, 700);
+  }, []);
+  useEffect(() => () => {
+    if (readyTimerRef.current !== null) window.clearTimeout(readyTimerRef.current);
   }, []);
 
   const handleStartupTimeout = useCallback(() => {
