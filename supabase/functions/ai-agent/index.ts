@@ -3916,6 +3916,12 @@ const TOOL_CATEGORY: Record<string, string> = {
   delete_secret: "backend",
   list_edge_functions: "backend",
   invoke_edge_function: "backend",
+  // Phase 10 — Quality Gates
+  run_quality_gates: "verify",
+  code_quality_lint: "verify",
+  accessibility_scan: "verify",
+  security_audit: "verify",
+  run_tests: "verify",
 };
 
 type Intent = {
