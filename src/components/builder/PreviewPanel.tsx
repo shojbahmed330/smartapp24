@@ -241,6 +241,7 @@ const SandpackErrorBridge = forwardRef<
     const onMessage = (e: MessageEvent) => {
       const data: any = e?.data;
       if (!data || typeof data !== "object") return;
+      if (data.type === "RESET_BLANK_CHECK") return;
       const isErr =
         data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
       const payload = data.payload || data;
@@ -475,7 +476,7 @@ export const PreviewPanel = ({
   const previewArea = (
     <SandpackProvider
       key={sandpackKey}
-      template="react-ts"
+      template="vite-react-ts"
       files={sandpackFiles}
       customSetup={{
         dependencies: {
