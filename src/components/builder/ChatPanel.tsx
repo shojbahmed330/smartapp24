@@ -99,6 +99,7 @@ export const ChatPanel = ({
   agentAnswerError,
   onRetryAgentAnswer,
   agentIteration = 0,
+  agentProgress = null,
 }: Props) => {
   const [input, setInput] = useState("");
   const [idleTooLong, setIdleTooLong] = useState(false);
