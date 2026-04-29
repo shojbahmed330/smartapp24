@@ -32,7 +32,14 @@ export type AgentEvent =
       issue_count: number;
       attempt?: number;
       final?: boolean;
+      auto_fixes_applied?: number;
       issues?: { path: string; problem: string; severity?: "warn" | "error" }[];
+    }
+  | {
+      type: "auto_fix";
+      count: number;
+      changed_paths: string[];
+      fixes: { path: string; fix: string }[];
     }
   | { type: "done"; summary: string; files_changed?: string[] }
   | { type: "error"; message: string }
