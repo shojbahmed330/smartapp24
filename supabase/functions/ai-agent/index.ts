@@ -3608,7 +3608,7 @@ serve(async (req) => {
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...resumedHistory,
-          { role: "user", content: userMessage },
+          buildUserMessage(userMessage + attachmentTextBlock, imageAttachments),
         ];
       } else {
         // ── Fetch full file list (path-only is cheap) so we can build a
