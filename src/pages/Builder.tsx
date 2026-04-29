@@ -248,6 +248,47 @@ const Builder = () => {
     toast.info("Generation stopped. Type 'continue' to resume from where it left off.");
   };
 
+  // ─── Regenerate last assistant response ─────────────────────────
+  // Strategy: find the user message that immediately preceded the targeted
+  // assistant message, drop the assistant message from local state, and
+  // re-send the same user prompt to the agent.
+  const handleRegenerate = useCallback(
+    (messageId: string) => {
+      if (loading) return;
+      setProject((prev) => {
+        if (!prev) return prev;
+        const idx = prev.messages.findIndex((m) => m.id === messageId);
+        if (idx < 0) return prev;
+        const target = prev.messages[idx];
+        if (target.role !== "assistant") return prev;
+        // Find the user message just before it.
+        let userIdx = idx - 1;
+        while (userIdx >= 0 && prev.messages[userIdx].role !== "user") userIdx--;
+        if (userIdx < 0) return prev;
+        const userPrompt = prev.messages[userIdx].content;
+        // Remove the assistant message locally + delete from DB (best-effort).
+        deleteMessage(target.id).catch(() => {/* ignore */});
+        const messages = prev.messages.filter((m) => m.id !== target.id);
+        // Re-fire the prompt on the next tick so state has settled.
+        setTimeout(() => agent.handleAgent(userPrompt, false, false, []), 0);
+        return { ...prev, messages };
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [loading],
+  );
+
+  // ─── Delete a message (with optimistic UI + DB sync) ────────────
+  const handleDeleteMessage = useCallback((messageId: string) => {
+    setProject((prev) => {
+      if (!prev) return prev;
+      return { ...prev, messages: prev.messages.filter((m) => m.id !== messageId) };
+    });
+    deleteMessage(messageId)
+      .then(() => toast.success("Message deleted"))
+      .catch((e) => toast.error(e?.message || "Could not delete message"));
+  }, []);
+
   // ─── Auto-heal preview crashes (separate hook) ───
   // Layer-2 healed callback: Claude rewrote a file directly via the
   // `heal-claude` edge function. Splice the new content into local state so
