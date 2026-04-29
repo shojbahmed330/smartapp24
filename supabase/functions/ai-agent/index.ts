@@ -226,7 +226,7 @@ const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - **FIRST step for any UI change**: call \`read_memory\` with key \`design/guidelines\` to load the project's locked-in palette, mood, typography, and signature interaction. Match these exactly so new screens feel like the same app. Skip this only for pure logic/data fixes that touch no JSX.
 - Prefer \`edit_file\` for small targeted changes (rename a variable, change a string, add an import) — much cheaper than rewriting.
 - Use \`write_file\` for large rewrites or new files. Use \`delete_file\` to remove obsolete files.
-- For backend: \`db_migration\` (always include RLS for user-scoped tables), \`deploy_edge_function\`, \`add_dependency\`.
+- For backend: BEFORE writing a migration call \`list_tables\` (cached schema) or \`introspect_schema\` (live) to see what already exists. For new tables, call \`suggest_rls_policy\` to get a vetted RLS template, then paste it into \`db_migration\`. Use \`read_query\` (SELECT-only) to inspect data when debugging. Also: \`deploy_edge_function\`, \`add_dependency\`.
 - When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.
 - If the user explicitly asks to redesign or change theme, UPDATE \`design/guidelines\` with \`write_memory\` BEFORE writing files.`;
 
@@ -716,6 +716,82 @@ const TOOLS = [
           limit: { type: "number", description: "Max log lines (default 30, max 100)" },
         },
         required: ["function_name"],
+        additionalProperties: false,
+      },
+    },
+  },
+  // ── Database introspection & query tools (Phase 5) ────────────────────
+  {
+    type: "function",
+    function: {
+      name: "list_tables",
+      description:
+        "List all tables in the user's linked Supabase project (public schema) with column names, types, RLS-enabled flag, and row count. Reads from the cached schema snapshot — fast, no SQL roundtrip. Use BEFORE writing migrations or queries to understand existing schema. Returns empty list if Supabase isn't linked yet.",
+      parameters: {
+        type: "object",
+        properties: {
+          include_columns: { type: "boolean", description: "Include column details (default true)" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "introspect_schema",
+      description:
+        "Live schema introspection — runs SELECT queries against information_schema and pg_catalog to fetch tables, columns, indexes, RLS policies, foreign keys, or triggers. More accurate than list_tables (no cache lag). Use `target` to pick what to inspect. Returns structured rows.",
+      parameters: {
+        type: "object",
+        properties: {
+          target: {
+            type: "string",
+            enum: ["tables", "columns", "policies", "indexes", "foreign_keys", "triggers", "functions"],
+            description: "What to introspect",
+          },
+          table_name: { type: "string", description: "Optional: filter to a specific table (public schema)" },
+        },
+        required: ["target"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_query",
+      description:
+        "Run a read-only SELECT query against the user's linked Supabase database. SELECT statements only — INSERT/UPDATE/DELETE/DDL are rejected. Use for inspecting data when debugging (e.g. `SELECT * FROM orders WHERE status='pending' LIMIT 10`). Reserved schemas (auth, storage, etc.) are blocked. Returns rows or an error.",
+      parameters: {
+        type: "object",
+        properties: {
+          sql: { type: "string", description: "A single SELECT statement. No semicolons except a trailing one." },
+          limit: { type: "number", description: "Optional row cap (default 100, max 1000) — appended automatically if missing" },
+        },
+        required: ["sql"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "suggest_rls_policy",
+      description:
+        "Generate a vetted RLS policy template for a table based on the access pattern. Returns ready-to-paste SQL (CREATE POLICY ...) following project conventions: `auth.uid() = user_id` for user-scoped data, `has_role(auth.uid(), 'admin')` for admin overrides, security-definer functions for cross-table checks (avoids recursion). Use BEFORE writing a migration that creates a new table.",
+      parameters: {
+        type: "object",
+        properties: {
+          table_name: { type: "string", description: "Target table name (public schema)" },
+          pattern: {
+            type: "string",
+            enum: ["user_owned", "user_owned_admin_override", "public_read_admin_write", "admin_only", "authenticated_read"],
+            description: "Access pattern: user_owned = each user only sees/edits own rows; user_owned_admin_override = same + admins see all; public_read_admin_write = anyone reads, only admins write; admin_only = admins only; authenticated_read = any logged-in user reads, only admins write.",
+          },
+          user_id_column: { type: "string", description: "Column that holds the owning user's auth.uid (default 'user_id'). Only relevant for user_owned patterns." },
+        },
+        required: ["table_name", "pattern"],
         additionalProperties: false,
       },
     },
@@ -1236,6 +1312,9 @@ interface ToolContext {
   // Matched domain id from the iter-0 keyword classifier (used by get_snippet
   // to suggest valid snippet names when the model passes an unknown one).
   matchedDomainId: string | null;
+  // User's JWT — needed when the agent calls other Lovable edge functions
+  // (e.g. supabase-run-sql) on the user's behalf so RLS + ownership checks pass.
+  userJwt?: string;
 }
 
 async function execTool(
@@ -2052,6 +2131,191 @@ async function execTool(
         }
       }
 
+      // ── Phase 5: Database integration tools ─────────────────────────
+      case "list_tables": {
+        const includeColumns = args.include_columns !== false;
+        const { data: link, error: linkErr } = await ctx.supabase
+          .from("project_supabase_links")
+          .select("schema_cache, schema_cached_at, supabase_project_ref")
+          .eq("project_id", ctx.projectId)
+          .maybeSingle();
+        if (linkErr) return { result: { error: linkErr.message } };
+        if (!link) {
+          return {
+            result: {
+              error: "No Supabase project linked. Ask the user to connect Supabase first (Cloud is auto-linked).",
+            },
+          };
+        }
+        const cache: any = link.schema_cache || {};
+        const tables = Array.isArray(cache.tables) ? cache.tables : [];
+        const out = tables.map((t: any) => ({
+          name: t.name,
+          schema: t.schema || "public",
+          rls_enabled: !!t.rls_enabled,
+          row_count: t.live_rows_estimate ?? t.row_count ?? null,
+          ...(includeColumns
+            ? {
+                columns: (t.columns || []).map((c: any) => ({
+                  name: c.name,
+                  type: c.data_type || c.format,
+                  nullable: c.is_nullable !== false,
+                  default: c.default_value ?? null,
+                })),
+              }
+            : {}),
+        }));
+        return {
+          result: {
+            project_ref: link.supabase_project_ref,
+            cached_at: link.schema_cached_at,
+            count: out.length,
+            tables: out,
+            note: out.length === 0 ? "Schema cache empty. Run a migration or call introspect_schema for live data." : undefined,
+          },
+        };
+      }
+
+      case "introspect_schema": {
+        const target = String(args.target || "");
+        const tableFilter = typeof args.table_name === "string" ? args.table_name.replace(/[^a-z0-9_]/gi, "") : "";
+        const queries: Record<string, string> = {
+          tables: `SELECT table_name, table_type FROM information_schema.tables WHERE table_schema='public' ${tableFilter ? `AND table_name='${tableFilter}'` : ""} ORDER BY table_name`,
+          columns: `SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema='public' ${tableFilter ? `AND table_name='${tableFilter}'` : ""} ORDER BY table_name, ordinal_position`,
+          policies: `SELECT schemaname, tablename, policyname, cmd, roles, qual, with_check FROM pg_policies WHERE schemaname='public' ${tableFilter ? `AND tablename='${tableFilter}'` : ""} ORDER BY tablename, policyname`,
+          indexes: `SELECT schemaname, tablename, indexname, indexdef FROM pg_indexes WHERE schemaname='public' ${tableFilter ? `AND tablename='${tableFilter}'` : ""} ORDER BY tablename, indexname`,
+          foreign_keys: `SELECT tc.table_name, kcu.column_name, ccu.table_name AS foreign_table, ccu.column_name AS foreign_column FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON tc.constraint_name=kcu.constraint_name JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name=tc.constraint_name WHERE tc.constraint_type='FOREIGN KEY' AND tc.table_schema='public' ${tableFilter ? `AND tc.table_name='${tableFilter}'` : ""}`,
+          triggers: `SELECT trigger_name, event_manipulation, event_object_table, action_timing FROM information_schema.triggers WHERE trigger_schema='public' ${tableFilter ? `AND event_object_table='${tableFilter}'` : ""} ORDER BY event_object_table, trigger_name`,
+          functions: `SELECT routine_name, data_type AS return_type, security_type FROM information_schema.routines WHERE routine_schema='public' AND routine_type='FUNCTION' ORDER BY routine_name`,
+        };
+        const sql = queries[target];
+        if (!sql) return { result: { error: `Unknown target: ${target}` } };
+        try {
+          const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+          const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
+          const r = await fetch(`${SUPABASE_URL}/functions/v1/supabase-run-sql`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${ctx.userJwt || ANON}`,
+              apikey: ANON,
+            },
+            body: JSON.stringify({ project_id: ctx.projectId, sql: sql + " LIMIT 500" }),
+          });
+          const json: any = await r.json().catch(() => ({}));
+          if (!json?.ok) {
+            return { result: { error: json?.error || json?.reason || "introspection failed", target } };
+          }
+          // Management API returns array of rows directly.
+          const rows = Array.isArray(json.result) ? json.result : (json.result?.rows ?? []);
+          return { result: { target, count: rows.length, rows } };
+        } catch (e: any) {
+          return { result: { error: `introspect failed: ${e?.message ?? e}` } };
+        }
+      }
+
+      case "read_query": {
+        const sqlRaw = typeof args.sql === "string" ? args.sql.trim() : "";
+        if (!sqlRaw) return { result: { error: "sql required" } };
+        // Strip trailing semicolon for inspection.
+        const probe = sqlRaw.replace(/;+\s*$/, "").trim();
+        // Enforce single SELECT (no semicolons in middle, no DDL/DML keywords at start).
+        if (/;/.test(probe)) {
+          return { result: { error: "Only a single statement is allowed (no inner semicolons)." } };
+        }
+        if (!/^\s*(SELECT|WITH)\b/i.test(probe)) {
+          return { result: { error: "read_query is SELECT-only. Use db_migration for schema changes." } };
+        }
+        // Block any write keywords just in case.
+        if (/\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY)\b/i.test(probe)) {
+          return { result: { error: "Write/DDL keywords not allowed in read_query." } };
+        }
+        const limit = Math.min(Math.max(Number(args.limit) || 100, 1), 1000);
+        const finalSql = /\bLIMIT\s+\d+\s*$/i.test(probe) ? probe : `${probe} LIMIT ${limit}`;
+        try {
+          const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+          const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
+          const r = await fetch(`${SUPABASE_URL}/functions/v1/supabase-run-sql`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${ctx.userJwt || ANON}`,
+              apikey: ANON,
+            },
+            body: JSON.stringify({ project_id: ctx.projectId, sql: finalSql }),
+          });
+          const json: any = await r.json().catch(() => ({}));
+          if (!json?.ok) {
+            return { result: { error: json?.error || json?.reason || "query failed" } };
+          }
+          const rows = Array.isArray(json.result) ? json.result : (json.result?.rows ?? []);
+          return { result: { count: rows.length, rows: rows.slice(0, limit) } };
+        } catch (e: any) {
+          return { result: { error: `query failed: ${e?.message ?? e}` } };
+        }
+      }
+
+      case "suggest_rls_policy": {
+        const tableRaw = typeof args.table_name === "string" ? args.table_name.trim() : "";
+        const table = tableRaw.replace(/[^a-z0-9_]/gi, "");
+        if (!table) return { result: { error: "table_name required" } };
+        const userCol = (typeof args.user_id_column === "string" ? args.user_id_column : "user_id").replace(/[^a-z0-9_]/gi, "") || "user_id";
+        const pattern = String(args.pattern || "");
+        const enableRls = `ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;`;
+        let policies = "";
+        let notes = "";
+        switch (pattern) {
+          case "user_owned":
+            policies = [
+              `CREATE POLICY "Users view own ${table}" ON public.${table} FOR SELECT USING (auth.uid() = ${userCol});`,
+              `CREATE POLICY "Users insert own ${table}" ON public.${table} FOR INSERT WITH CHECK (auth.uid() = ${userCol});`,
+              `CREATE POLICY "Users update own ${table}" ON public.${table} FOR UPDATE USING (auth.uid() = ${userCol});`,
+              `CREATE POLICY "Users delete own ${table}" ON public.${table} FOR DELETE USING (auth.uid() = ${userCol});`,
+            ].join("\n");
+            notes = `Each user only sees/edits rows where ${userCol} = their auth.uid().`;
+            break;
+          case "user_owned_admin_override":
+            policies = [
+              `CREATE POLICY "Users view own ${table}" ON public.${table} FOR SELECT USING (auth.uid() = ${userCol} OR has_role(auth.uid(), 'admin'));`,
+              `CREATE POLICY "Users insert own ${table}" ON public.${table} FOR INSERT WITH CHECK (auth.uid() = ${userCol});`,
+              `CREATE POLICY "Users update own ${table}" ON public.${table} FOR UPDATE USING (auth.uid() = ${userCol} OR has_role(auth.uid(), 'admin'));`,
+              `CREATE POLICY "Admins manage ${table}" ON public.${table} FOR ALL USING (has_role(auth.uid(), 'admin')) WITH CHECK (has_role(auth.uid(), 'admin'));`,
+            ].join("\n");
+            notes = `Users see only their own rows; admins (via has_role) see/edit everything. Requires the existing has_role(uuid, app_role) security-definer function.`;
+            break;
+          case "public_read_admin_write":
+            policies = [
+              `CREATE POLICY "Anyone reads ${table}" ON public.${table} FOR SELECT USING (true);`,
+              `CREATE POLICY "Admins manage ${table}" ON public.${table} FOR ALL USING (has_role(auth.uid(), 'admin')) WITH CHECK (has_role(auth.uid(), 'admin'));`,
+            ].join("\n");
+            notes = `Anyone (including unauthenticated) can read; only admins can insert/update/delete.`;
+            break;
+          case "admin_only":
+            policies = `CREATE POLICY "Admins only ${table}" ON public.${table} FOR ALL USING (has_role(auth.uid(), 'admin')) WITH CHECK (has_role(auth.uid(), 'admin'));`;
+            notes = `Only admins can read/write. No public access at all.`;
+            break;
+          case "authenticated_read":
+            policies = [
+              `CREATE POLICY "Authenticated read ${table}" ON public.${table} FOR SELECT TO authenticated USING (true);`,
+              `CREATE POLICY "Admins write ${table}" ON public.${table} FOR ALL USING (has_role(auth.uid(), 'admin')) WITH CHECK (has_role(auth.uid(), 'admin'));`,
+            ].join("\n");
+            notes = `Any logged-in user reads; only admins write.`;
+            break;
+          default:
+            return { result: { error: `Unknown pattern: ${pattern}` } };
+        }
+        const sql = `${enableRls}\n\n${policies}\n`;
+        return {
+          result: {
+            table,
+            pattern,
+            sql,
+            notes,
+            next_step: `Pass this SQL into db_migration with name like 'add_rls_${table}'.`,
+          },
+        };
+      }
+
       default:
         return { result: { error: `Unknown tool: ${name}` } };
     }
@@ -2104,6 +2368,11 @@ const TOOL_CATEGORY: Record<string, string> = {
   list_secrets: "backend",
   generate_image: "assets",
   read_edge_function_logs: "debug",
+  // Phase 5 — database integration tools
+  list_tables: "backend",
+  introspect_schema: "backend",
+  read_query: "backend",
+  suggest_rls_policy: "backend",
 };
 
 type Intent = {
@@ -2610,6 +2879,7 @@ serve(async (req) => {
         memoryDirty: false,
         readCache: new Map(),
         matchedDomainId: null,
+        userJwt: token,
       };
 
       // Tracks how many times we've auto-injected a "fix these errors" prompt
