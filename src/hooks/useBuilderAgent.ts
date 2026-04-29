@@ -401,8 +401,6 @@ export function useBuilderAgent(deps: Deps) {
                 return { ...s, rolledBackStepIds: [...existing, event.step_id] };
               }),
             );
-          } else if (event.type === "tool_result" && false) {
-            // (placeholder — kept to preserve else-if chain shape)
           } else if (event.type === "v2_summary") {
             setAgentSteps((prev) => [
               ...prev,
