@@ -2165,26 +2165,73 @@ async function execTool(
         if (typeof args.function_name !== "string") {
           return { result: { error: "function_name required" } };
         }
+        const fnName = args.function_name.replace(/[^a-z0-9-]/gi, "");
         const limit = Math.min(Math.max(Number(args.limit) || 30, 1), 100);
-        // Read from edge_function_logs table if present, else fallback note.
+        // Strategy: try Supabase Management API (real Edge Function logs) via the
+        // user's linked OAuth token. If that fails (no link), fall back to the
+        // local edge_function_logs table if it exists.
         try {
+          const { data: link } = await ctx.supabase
+            .from("project_supabase_links")
+            .select("supabase_project_ref")
+            .eq("project_id", ctx.projectId)
+            .maybeSingle();
+          if (link?.supabase_project_ref) {
+            try {
+              const { getValidAccessToken, SBOAUTH_API_BASE } = await import("../_shared/sboauth.ts");
+              const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+              const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+              const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.45.0");
+              const admin = createClient(SUPABASE_URL, SERVICE);
+              const accessToken = await getValidAccessToken(admin, ctx.userId);
+              // Logflare query via Management API analytics endpoint.
+              const sql = `select id, timestamp, event_message, metadata from function_logs where event_message is not null order by timestamp desc limit ${limit}`;
+              const r = await fetch(
+                `${SBOAUTH_API_BASE}/projects/${link.supabase_project_ref}/analytics/endpoints/logs.all?sql=${encodeURIComponent(sql)}`,
+                { headers: { Authorization: `Bearer ${accessToken}` } },
+              );
+              if (r.ok) {
+                const json: any = await r.json().catch(() => ({}));
+                const allRows = Array.isArray(json?.result) ? json.result : [];
+                // Filter client-side by function name (function_id metadata).
+                const filtered = allRows.filter((row: any) => {
+                  const meta = Array.isArray(row?.metadata) ? row.metadata[0] : row?.metadata;
+                  return !fnName || (meta?.function_id || meta?.execution_id || row?.event_message || "").toString().includes(fnName);
+                }).slice(0, limit);
+                return {
+                  result: {
+                    function: fnName,
+                    source: "supabase_management_api",
+                    count: filtered.length,
+                    logs: filtered.map((row: any) => ({
+                      timestamp: row.timestamp,
+                      message: row.event_message,
+                    })),
+                  },
+                };
+              }
+            } catch (_e) { /* fall through to local table */ }
+          }
+          // Fallback: local edge_function_logs table.
           const { data, error } = await ctx.supabase
             .from("edge_function_logs" as any)
             .select("level, message, timestamp")
-            .eq("function_name", args.function_name)
+            .eq("function_name", fnName)
             .order("timestamp", { ascending: false })
             .limit(limit);
           if (error) {
             return {
               result: {
-                note: "Logs table not available. Check Supabase dashboard → Edge Functions → Logs.",
-                function: args.function_name,
+                note: "No live logs available. Link Supabase via the connect button, or check the dashboard manually.",
+                function: fnName,
+                source: "none",
               },
             };
           }
           return {
             result: {
-              function: args.function_name,
+              function: fnName,
+              source: "local_cache",
               count: (data ?? []).length,
               logs: data ?? [],
             },
@@ -2193,6 +2240,117 @@ async function execTool(
           return { result: { error: `logs error: ${e?.message ?? e}` } };
         }
       }
+
+      // ── Phase 6: Backend awareness — secret & function ops ────────────
+      case "request_secret": {
+        if (typeof args.name !== "string" || typeof args.purpose !== "string") {
+          return { result: { error: "name and purpose required" } };
+        }
+        const name = args.name.toUpperCase().replace(/[^A-Z0-9_]/g, "");
+        if (!name) return { result: { error: "invalid secret name" } };
+        if (/^(LOVABLE_|SUPABASE_)/.test(name)) {
+          return {
+            result: {
+              error: `${name} is platform-managed and cannot be set by the agent. Skip request_secret for it.`,
+            },
+          };
+        }
+        // Already present? Tell the agent — no need to bug the user.
+        try {
+          if (Deno.env.get(name)) {
+            return { result: { already_set: true, name, note: "Secret already configured. Use it directly." } };
+          }
+        } catch { /* env perms */ }
+        // Reuse the pendingAsk pause channel — emit a special "secret_request" via askUser flag.
+        // The client will recognise the structured payload and render a secure input.
+        ctx.pendingAsk = {
+          id: callId,
+          question: `__SECRET_REQUEST__:${name}`,
+          options: [args.purpose, args.docs_url || ""],
+          allow_other: false,
+        };
+        return { result: { pending: true, name, purpose: args.purpose }, askUser: true };
+      }
+
+      case "delete_secret": {
+        if (typeof args.name !== "string") return { result: { error: "name required" } };
+        const name = args.name.toUpperCase().replace(/[^A-Z0-9_]/g, "");
+        if (!name) return { result: { error: "invalid secret name" } };
+        if (/^(LOVABLE_|SUPABASE_|OPENROUTER_|SBOAUTH_)/.test(name)) {
+          return { result: { error: `${name} is platform-managed and cannot be deleted by the agent.` } };
+        }
+        // We don't have direct vault write access from the agent; emit a structured
+        // event by reusing pendingAsk — the client surfaces it as a one-tap confirm.
+        ctx.pendingAsk = {
+          id: callId,
+          question: `__SECRET_DELETE__:${name}`,
+          options: ["Confirm delete", "Cancel"],
+          allow_other: false,
+        };
+        return { result: { pending: true, name }, askUser: true };
+      }
+
+      case "list_edge_functions": {
+        const { data, error } = await ctx.supabase
+          .from("project_files")
+          .select("path, updated_at")
+          .eq("project_id", ctx.projectId)
+          .like("path", "/supabase/functions/%/index.ts");
+        if (error) return { result: { error: error.message } };
+        const fns = (data ?? []).map((row: any) => {
+          const m = String(row.path).match(/\/supabase\/functions\/([^/]+)\/index\.ts$/);
+          return { name: m?.[1] ?? row.path, path: row.path, updated_at: row.updated_at };
+        });
+        return { result: { count: fns.length, functions: fns } };
+      }
+
+      case "invoke_edge_function": {
+        if (typeof args.name !== "string") return { result: { error: "name required" } };
+        const fnName = args.name.replace(/[^a-z0-9-]/gi, "");
+        if (!fnName) return { result: { error: "invalid function name" } };
+        const method = (typeof args.method === "string" ? args.method : "POST").toUpperCase();
+        if (!["GET", "POST", "PUT", "DELETE", "PATCH"].includes(method)) {
+          return { result: { error: "method must be GET/POST/PUT/DELETE/PATCH" } };
+        }
+        const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+        const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
+        let url = `${SUPABASE_URL}/functions/v1/${fnName}`;
+        if (args.query && typeof args.query === "object") {
+          const qs = new URLSearchParams();
+          for (const [k, v] of Object.entries(args.query)) qs.set(k, String(v));
+          const s = qs.toString();
+          if (s) url += `?${s}`;
+        }
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15_000);
+        try {
+          const r = await fetch(url, {
+            method,
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${ctx.userJwt || ANON}`,
+              apikey: ANON,
+            },
+            body: method === "GET" ? undefined : JSON.stringify(args.body ?? {}),
+            signal: ctrl.signal,
+          });
+          const text = await r.text();
+          let parsed: any = text;
+          try { parsed = JSON.parse(text); } catch { /* keep raw */ }
+          return {
+            result: {
+              status: r.status,
+              ok: r.ok,
+              body: typeof parsed === "string" ? parsed.slice(0, 4000) : parsed,
+            },
+          };
+        } catch (e: any) {
+          return { result: { error: e?.name === "AbortError" ? "timeout (15s)" : (e?.message ?? String(e)) } };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
 
       // ── Phase 5: Database integration tools ─────────────────────────
       case "list_tables": {
