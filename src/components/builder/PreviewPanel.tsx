@@ -607,6 +607,16 @@ export const PreviewPanel = ({
         </div>
       )}
 
+      {/* Subtle "Building…" badge — shown while the agent is actively writing
+          files. Indicates the preview is intentionally frozen so partial
+          theme/CSS writes don't flicker the UI. */}
+      {isBuilding && isReady && !startupFailed && (
+        <div className="pointer-events-none absolute bottom-3 right-3 z-30 flex items-center gap-2 rounded-full border border-primary/30 bg-black/70 px-3 py-1.5 text-[11px] font-medium text-primary backdrop-blur-md shadow-[0_4px_16px_-4px_hsl(var(--primary)/0.4)]">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span>Building… preview paused</span>
+        </div>
+      )}
+
       {/* Startup failure overlay — replaces "Sorry, we ran into an issue" */}
       {startupFailed && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/90 backdrop-blur-sm p-6 text-center">
