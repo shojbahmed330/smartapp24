@@ -3,7 +3,7 @@
 // Persists to localStorage under `lovable_agent_model`. Empty value means
 // "use backend default" (google/gemini-2.5-flash).
 import { useEffect, useState } from "react";
-import { Settings2, Check, RotateCcw } from "lucide-react";
+import { Settings2, Check, RotateCcw, Sparkles } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +13,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { useAgentVersion } from "@/hooks/useAgentVersion";
 
 const STORAGE_KEY = "lovable_agent_model";
 const DEFAULT_LABEL = "Default (google/gemini-2.5-flash)";
@@ -35,10 +37,30 @@ export function getActiveModel(): string | null {
 export const ModelSettingsMenu = () => {
   const [value, setValue] = useState<string>("");
   const [open, setOpen] = useState(false);
+  const { isAdmin, preferV2, loading: versionLoading, setPreference } = useAgentVersion();
+  const [savingVersion, setSavingVersion] = useState(false);
 
   useEffect(() => {
     setValue(getActiveModel() ?? "");
   }, [open]);
+
+  const toggleVersion = async (next: boolean) => {
+    setSavingVersion(true);
+    try {
+      await setPreference(next);
+      toast.success(next ? "Switched to Agent v2" : "Switched to Agent v1", {
+        description: next
+          ? "Planner-based orchestrator (experimental)"
+          : "Single-pass executor (stable)",
+      });
+    } catch (e: any) {
+      toast.error("Failed to save preference", {
+        description: e?.message || "Try again",
+      });
+    } finally {
+      setSavingVersion(false);
+    }
+  };
 
   const apply = (next: string) => {
     const trimmed = next.trim();
@@ -119,6 +141,38 @@ export const ModelSettingsMenu = () => {
           <div className="mt-2 px-2 py-1.5 rounded bg-[hsl(var(--bg-muted))] text-[10px] font-mono text-[hsl(var(--foreground-muted))] truncate">
             Active: {active}
           </div>
+        )}
+
+        {isAdmin && (
+          <>
+            <DropdownMenuSeparator className="my-2" />
+            <DropdownMenuLabel className="px-0 pt-0 pb-1 text-xs font-semibold flex items-center gap-1.5">
+              <Sparkles size={12} />
+              Agent version
+              <span className="ml-auto text-[9px] font-normal text-[hsl(var(--foreground-muted))] uppercase tracking-wide">
+                Admin
+              </span>
+            </DropdownMenuLabel>
+            <p className="text-[11px] text-[hsl(var(--foreground-muted))] mb-2 leading-snug">
+              v1 = stable single-pass. v2 = planner-based, experimental.
+            </p>
+            <div className="flex items-center justify-between px-2 py-1.5 rounded bg-[hsl(var(--bg-muted))]">
+              <div className="flex flex-col">
+                <span className="text-[11px] font-medium">
+                  {preferV2 ? "Agent v2" : "Agent v1"}
+                </span>
+                <span className="text-[10px] text-[hsl(var(--foreground-muted))]">
+                  {preferV2 ? "Planner orchestrator" : "Single-pass executor"}
+                </span>
+              </div>
+              <Switch
+                checked={preferV2}
+                disabled={versionLoading || savingVersion}
+                onCheckedChange={toggleVersion}
+                aria-label="Toggle agent version"
+              />
+            </div>
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

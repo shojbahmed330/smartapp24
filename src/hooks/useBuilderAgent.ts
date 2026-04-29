@@ -236,17 +236,16 @@ export function useBuilderAgent(deps: Deps) {
     let runCompletedNaturally = false;
 
     try {
-      // Track B: opt-in to V2 orchestrator if the user has the flag enabled.
-      // Cached check — first call hits DB, subsequent are instant.
-      // Server-side enforces the actual gate; this just decides which URL to hit.
-      const { getFeatureFlagCached, refreshFeatureFlag } = await import(
-        "@/hooks/useFeatureFlag"
+      // Agent version selection:
+      //   • Non-admin users  → always v1 (server enforces this too)
+      //   • Admins           → v1 by default; can opt into v2 via UI toggle
+      // Preference is stored in Supabase (`feature_flags.prefer_agent_v2`).
+      const { warmAgentVersionCache, getAgentVersionCached } = await import(
+        "@/hooks/useAgentVersion"
       );
-      // Warm cache on first run; subsequent calls are sync.
-      if (!getFeatureFlagCached("orchestrator_v2")) {
-        await refreshFeatureFlag("orchestrator_v2").catch(() => false);
-      }
-      const useV2 = getFeatureFlagCached("orchestrator_v2");
+      await warmAgentVersionCache();
+      const { isAdmin, preferV2 } = getAgentVersionCached();
+      const useV2 = isAdmin && preferV2;
 
       await runAgent(
         {
