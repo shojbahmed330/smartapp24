@@ -498,6 +498,7 @@ const Builder = () => {
       <LazyPreviewPanel
         files={project.files}
         appDescription={project.description || project.name}
+        projectId={project.id}
         onAutoFix={(prompt) => {
           void handleSend(prompt);
         }}
