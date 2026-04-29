@@ -77,28 +77,23 @@ import { buildUserMessage } from "./messages.ts";
 import { TOOLS } from "./tools/registry.ts";
 
 // ═══════════════════════════════════════════════════════════════════════════
-// VALIDATION + AUTO-FIX + QUALITY GATES — moved to ./validation.ts (Phase 3a)
-// SHARED TYPES (ToolContext etc.) — moved to ./types.ts
+// VALIDATION / AUTO-FIX / QUALITY GATES — split modules (Phase 3a.5)
 // ───────────────────────────────────────────────────────────────────────────
-// Heuristic validators (~400 lines), the deterministic auto-fix engine
-// (~200 lines), and the quality-gate runners (~400 lines) all live in
-// validation.ts now. They'll be split further in Phase 3a.5 into
-// validation/, autofix/, and quality-gates/ sub-modules.
+//   ./types.ts                 — ToolContext, ValidationIssue, GateFinding/Result, AutoFix
+//   ./validation/parsers.ts    — low-level parsers + structural scrubbers (FORBIDDEN_IMPORT_PATTERNS, etc.)
+//   ./validation/checks.ts     — validateFile, validateProject (high-level validators)
+//   ./autofix.ts               — LUCIDE_ICONS, REACT_NAMED, autoFixFile, autoFixBatch
+//   ./quality-gates.ts         — lint, a11y, security, tests, runAllQualityGates, classifyRuntimeError
 // ═══════════════════════════════════════════════════════════════════════════
 import type { ToolContext, ValidationIssue, GateFinding, GateResult, AutoFix } from "./types.ts";
 import {
-  // Constants
   FORBIDDEN_IMPORT_PATTERNS,
   ALLOWED_BARE_PACKAGES,
   RUNTIME_SAFETY_PATTERNS,
   SAFE_GLOBAL_NAMES,
-  LUCIDE_ICONS,
-  REACT_NAMED,
-  // Path / import helpers
   extractImports,
   normalizePath,
   resolveRelativeImport,
-  // Source scrubbers / structural checks
   stripStringsAndComments,
   bracketDelta,
   jsxTagDelta,
@@ -107,10 +102,11 @@ import {
   scanRuntimeSafety,
   fileExports,
   parseImportNames,
-  // Validators
-  validateFile,
-  validateProject,
-  // Auto-fix engine
+} from "./validation/parsers.ts";
+import { validateFile, validateProject } from "./validation/checks.ts";
+import {
+  LUCIDE_ICONS,
+  REACT_NAMED,
   findUsedComponentIdents,
   findUsedBareIdents,
   parseImportMap,
@@ -120,7 +116,8 @@ import {
   inferDefaultExportIdent,
   autoFixFile,
   autoFixBatch,
-  // Quality gates
+} from "./autofix.ts";
+import {
   lintFile,
   a11yScanFile,
   runSecurityAudit,
@@ -128,9 +125,8 @@ import {
   runLintGate,
   runA11yGate,
   runAllQualityGates,
-  // Runtime error classifier
   classifyRuntimeError,
-} from "./validation.ts";
+} from "./quality-gates.ts";
 
 async function execTool(
   name: string,
