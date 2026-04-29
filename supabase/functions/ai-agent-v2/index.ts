@@ -672,6 +672,9 @@ async function runJob(opts: {
           agent: "frontend",
           parallelizable: false,
           depends_on: [],
+          touches: ["/src/**"],
+          risk: "high",
+          rollback_hint: "Scratch builds are not rolled back automatically — restart the run instead.",
         }],
         notes: plan.notes,
       };
@@ -691,7 +694,17 @@ async function runJob(opts: {
 
     const stepsToRun = plan.steps.length > 0
       ? plan.steps
-      : [{ id: "s1", title: "Complete the user request", description: userMessage, agent: "general", parallelizable: false, depends_on: [] } as PlanStep];
+      : [{
+          id: "s1",
+          title: "Complete the user request",
+          description: userMessage,
+          agent: "general",
+          parallelizable: false,
+          depends_on: [],
+          touches: [],
+          risk: "med",
+          rollback_hint: "Revert files modified during this step.",
+        } as PlanStep];
     let finalError: string | null = null;
 
     for (let stepIndex = 0; stepIndex < stepsToRun.length; stepIndex++) {
