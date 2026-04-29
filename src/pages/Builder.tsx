@@ -601,6 +601,7 @@ const Builder = () => {
                     agentAnswerError={agent.agentAnswerError}
                     onRetryAgentAnswer={agent.handleRetryAgentAnswer}
                     agentIteration={agent.agentIteration}
+                    agentProgress={agent.agentProgress}
                   />
                 )}
                 {mobileView === "code" && (
