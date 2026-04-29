@@ -101,6 +101,18 @@ export type TimelineStep =
       kind: "v2_summary";
       id: string;
       text: string;
+    }
+  // Visual feedback loop result — shows the screenshot review score
+  | {
+      kind: "visual";
+      id: string;
+      total: number;
+      max: number;
+      passed: boolean;
+      summary: string;
+      attempt?: number;
+      polishing?: boolean;
+      consoleErrors?: number;
     };
 
 const TOOL_META: Record<
