@@ -1,29 +1,31 @@
 // Auto-heal pipeline for the live preview.
 // Listens for `preview-error` window events, extracts the most likely culprit
-// file from the stack, and tries to fix it.
+// file from the stack (or from error-message keywords when stack is empty),
+// and tries to fix it.
 //
-// Strategy (3 attempts max):
+// Strategy (3 attempts max, but stops EARLY on repeated identical errors):
 //   - Attempts 1 & 2: regular AI edit via `onHealPrompt` (cheap, fast).
 //   - Attempt 3 (LAST): direct Claude Sonnet 4.6 call via `heal-claude` edge
-//     function with the broken file + error context. If Claude returns a fix
-//     we persist it and call `onClaudeHealed(path, content)` so the page can
-//     update local project state without a full re-generation.
+//     function with the broken file + error context.
+//   - Repeat-detection: if the same error signature fires more than once after
+//     a heal attempt, bail immediately and tell the user to fix manually.
 //
-// Extracted from Builder.tsx so the page only wires it up via a single hook.
+// Live state for each error is published via `healState` so the matching
+// HealBadge in chat can show "Attempt 1/3 — fixing App.tsx", "Healed",
+// "Stopped — same error repeated", etc.
 
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Project, ProjectFile } from "@/lib/store";
+import { makeHealKey, publishHealState } from "@/lib/healState";
 
 const MAX_HEAL_ATTEMPTS = 3;
 const CLAUDE_ATTEMPT = 3; // Last attempt switches to Claude Layer-2.
+const REPEAT_BAIL_LIMIT = 2; // Same signature fires >= this many times → stop.
 
 type Culprit = { path: string | null; line: number | null; column: number | null };
 
-// Best-effort: persist the (error, fix) pair so future AI generations can see
-// the project's recent failures and avoid repeating them. Errors are silent —
-// the heal pipeline must keep working even if logging fails (e.g. RPC missing).
 async function recordErrorHistory(args: {
   projectId: string;
   filePath: string;
@@ -44,6 +46,40 @@ async function recordErrorHistory(args: {
   } catch (err) {
     console.warn("[heal] record_project_error failed:", err);
   }
+}
+
+// Common JS identifiers that appear in error messages but are NOT user code
+// — skip them when scanning files for keyword matches.
+const KEYWORD_BLACKLIST = new Set([
+  "undefined", "null", "object", "function", "string", "number", "boolean",
+  "array", "react", "component", "props", "state", "render", "error",
+  "type", "value", "name", "key", "id", "data", "item", "items",
+  "message", "stack", "event", "target", "window", "document", "console",
+]);
+
+function extractKeywords(errorMessage: string): string[] {
+  if (!errorMessage) return [];
+  // Pull quoted identifiers and `.property` accesses out of error messages.
+  // Examples we want to catch:
+  //   "Cannot read properties of undefined (reading 'foo')"  → foo
+  //   "useWorkout is not a function"                          → useWorkout
+  //   "'currentSession' is read-only"                         → currentSession
+  const found = new Set<string>();
+  const patterns = [
+    /['"`]([A-Za-z_$][A-Za-z0-9_$]{2,})['"`]/g,
+    /\b([A-Za-z_$][A-Za-z0-9_$]{2,})\s+is\s+(?:not|read-only|undefined)/gi,
+    /reading\s+['"`]?([A-Za-z_$][A-Za-z0-9_$]{2,})['"`]?/gi,
+    /\b(use[A-Z][A-Za-z0-9_$]+)\b/g, // hook names
+    /\b([A-Z][A-Za-z0-9_$]{3,})\b/g,  // PascalCase (component names)
+  ];
+  for (const re of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(errorMessage))) {
+      const word = m[1];
+      if (word && !KEYWORD_BLACKLIST.has(word.toLowerCase())) found.add(word);
+    }
+  }
+  return Array.from(found);
 }
 
 export function extractCulprit(text: string, files: ProjectFile[]): Culprit {
@@ -76,6 +112,44 @@ export function extractCulprit(text: string, files: ProjectFile[]): Culprit {
   return bestMatch ?? { path: null, line: null, column: null };
 }
 
+// Fallback culprit detection: when the stack has no file paths, scan project
+// files for unique identifiers mentioned in the error message and return the
+// file with the most distinctive matches. Returns null if nothing meaningful.
+export function guessCulpritFromKeywords(
+  errorMessage: string,
+  files: ProjectFile[],
+): Culprit | null {
+  const keywords = extractKeywords(errorMessage);
+  if (keywords.length === 0) return null;
+  // Prefer source files; skip generated/config noise.
+  const sourceFiles = files.filter(
+    (f) => /\.(tsx?|jsx?)$/.test(f.path) && !/node_modules|dist|build/.test(f.path),
+  );
+  let best: { path: string; score: number; line: number | null } | null = null;
+  for (const file of sourceFiles) {
+    let score = 0;
+    let firstLine: number | null = null;
+    for (const kw of keywords) {
+      // Use word boundaries so "id" doesn't match every "useId" too aggressively.
+      const re = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}\\b`, "g");
+      const matches = file.content.match(re);
+      if (matches && matches.length > 0) {
+        // Long/specific keywords count more.
+        score += matches.length * (kw.length >= 6 ? 3 : 1);
+        if (firstLine === null) {
+          const idx = file.content.search(re);
+          if (idx >= 0) firstLine = file.content.slice(0, idx).split("\n").length;
+        }
+      }
+    }
+    if (score > 0 && (!best || score > best.score)) {
+      best = { path: file.path, score, line: firstLine };
+    }
+  }
+  if (!best || best.score < 2) return null;
+  return { path: best.path, line: best.line, column: null };
+}
+
 export function buildCodeWindow(file: ProjectFile, line: number | null): string {
   if (!line) return "";
   const lines = file.content.split("\n");
@@ -100,18 +174,20 @@ export function useBuilderHeal({
   project: Project | null;
   loading: boolean;
   onHealPrompt: (prompt: string) => Promise<void>;
-  // Called when Claude Layer-2 successfully rewrites a file. The page should
-  // splice `content` into the project files for `path` so the preview reloads.
   onClaudeHealed?: (path: string, content: string) => void;
 }) {
   const healAttemptsRef = useRef(0);
   const lastHealedErrorRef = useRef<string>("");
+  const lastHealKeyRef = useRef<string>("");
+  const errorSignatureCountRef = useRef<Map<string, number>>(new Map());
   const healHistoryRef = useRef<string[]>([]);
   const claudeInFlightRef = useRef(false);
 
   const resetHeal = () => {
     healAttemptsRef.current = 0;
     lastHealedErrorRef.current = "";
+    lastHealKeyRef.current = "";
+    errorSignatureCountRef.current.clear();
     healHistoryRef.current = [];
     claudeInFlightRef.current = false;
   };
@@ -128,13 +204,50 @@ export function useBuilderHeal({
       if (detailKey === lastHealedErrorRef.current) return;
       if (claudeInFlightRef.current) return;
 
+      // ─── Repeat detection: if the same error signature has already been
+      // attempted and is firing again, bail without burning more attempts.
+      const signature = (message || "").trim().slice(0, 200);
+      const seenCount = (errorSignatureCountRef.current.get(signature) ?? 0) + 1;
+      errorSignatureCountRef.current.set(signature, seenCount);
+      if (seenCount >= REPEAT_BAIL_LIMIT && healAttemptsRef.current > 0) {
+        const culprit =
+          extractCulprit(stack + "\n" + componentStack, project.files) ??
+          guessCulpritFromKeywords(message, project.files);
+        const fileName = culprit?.path?.split("/").pop();
+        toast.error(
+          fileName
+            ? `Auto-heal stopped — same error keeps coming back. Please fix ${fileName} manually.`
+            : `Auto-heal stopped — same error keeps coming back. Please review your recent changes manually.`,
+          { duration: 8000 },
+        );
+        publishHealState(makeHealKey(message, culprit?.path ?? null), {
+          status: "stopped",
+          attempt: healAttemptsRef.current,
+          maxAttempts: MAX_HEAL_ATTEMPTS,
+          filePath: culprit?.path ?? null,
+          reason: "Same error repeated — manual fix needed",
+        });
+        lastHealedErrorRef.current = detailKey;
+        return;
+      }
+
       if (healAttemptsRef.current >= MAX_HEAL_ATTEMPTS) {
-        const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
+        const culprit =
+          extractCulprit(stack + "\n" + componentStack, project.files) ??
+          guessCulpritFromKeywords(message, project.files) ?? { path: null, line: null, column: null };
         toast.error(
           culprit.path
-            ? `Auto-heal stopped after ${MAX_HEAL_ATTEMPTS} attempts — kept ${culprit.path.split("/").pop()} unchanged.`
-            : `Auto-heal stopped after ${MAX_HEAL_ATTEMPTS} attempts — kept existing files unchanged.`,
+            ? `Auto-heal stopped after ${MAX_HEAL_ATTEMPTS} attempts — please fix ${culprit.path.split("/").pop()} manually.`
+            : `Auto-heal stopped after ${MAX_HEAL_ATTEMPTS} attempts — please review and fix manually.`,
+          { duration: 8000 },
         );
+        publishHealState(makeHealKey(message, culprit.path), {
+          status: "stopped",
+          attempt: MAX_HEAL_ATTEMPTS,
+          maxAttempts: MAX_HEAL_ATTEMPTS,
+          filePath: culprit.path,
+          reason: `Reached max attempts (${MAX_HEAL_ATTEMPTS})`,
+        });
         lastHealedErrorRef.current = detailKey;
         return;
       }
@@ -144,8 +257,24 @@ export function useBuilderHeal({
       healHistoryRef.current.push(message);
 
       const attempt = healAttemptsRef.current;
-      const culprit = extractCulprit(stack + "\n" + componentStack, project.files);
+      // Two-tier culprit detection: stack first, then keyword fallback.
+      let culprit = extractCulprit(stack + "\n" + componentStack, project.files);
+      if (!culprit.path) {
+        const guessed = guessCulpritFromKeywords(message, project.files);
+        if (guessed) culprit = guessed;
+      }
       const culpritFile = culprit.path ? project.files.find((f) => f.path === culprit.path) : null;
+      const healKey = makeHealKey(message, culprit.path);
+      lastHealKeyRef.current = healKey;
+
+      // Publish "fixing" state so the matching HealBadge updates live.
+      publishHealState(healKey, {
+        status: "fixing",
+        attempt,
+        maxAttempts: MAX_HEAL_ATTEMPTS,
+        filePath: culprit.path,
+        reason: attempt === CLAUDE_ATTEMPT ? "Layer-2: Claude deep review" : undefined,
+      });
 
       // ─── Layer 2: Claude direct rewrite on final attempt ───
       if (attempt === CLAUDE_ATTEMPT && culpritFile && onClaudeHealed) {
@@ -172,7 +301,13 @@ export function useBuilderHeal({
             toast.success(
               `Layer-2 healed ${culpritFile.path.split("/").pop()} (${data.bytesBefore}→${data.bytesAfter} bytes).`,
             );
-            // Persist to error history so future AI runs see this fix.
+            publishHealState(healKey, {
+              status: "healed",
+              attempt,
+              maxAttempts: MAX_HEAL_ATTEMPTS,
+              filePath: culpritFile.path,
+              reason: `Claude rewrote file (${data.bytesBefore}→${data.bytesAfter} bytes)`,
+            });
             void recordErrorHistory({
               projectId: project.id,
               filePath: culpritFile.path,
@@ -189,6 +324,13 @@ export function useBuilderHeal({
           toast.error(
             `Layer-2 failed: ${err?.message || "unknown error"}. Edit the file manually or retry.`,
           );
+          publishHealState(healKey, {
+            status: "stopped",
+            attempt,
+            maxAttempts: MAX_HEAL_ATTEMPTS,
+            filePath: culpritFile.path,
+            reason: `Layer-2 failed: ${err?.message || "unknown error"}`,
+          });
         } finally {
           claudeInFlightRef.current = false;
         }
@@ -209,8 +351,8 @@ export function useBuilderHeal({
       const trimmedCompStack =
         componentStack.length > 800 ? componentStack.slice(0, 800) + "…" : componentStack;
       const targetBlock = culprit.path
-        ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file. Do NOT touch any other file. Do NOT re-plan the project.`
-        : `\n\n(Could not pinpoint the culprit file from the stack — fix the most likely file based on the error message.)`;
+        ? `\n\n═══ SUSPECTED CULPRIT ═══\nFile: ${culprit.path}\nLine: ${culprit.line ?? "?"} (col ${culprit.column ?? "?"})${culprit.line ? "" : "\n(line guessed from error keywords — verify before editing)"}\n${codeWindow ? `\nCode window (>> marks the suspected line):\n${codeWindow}` : ""}\n\nFix ONLY this file. Do NOT touch any other file. Do NOT re-plan the project.`
+        : `\n\n(Could not pinpoint the culprit file — fix the most likely file based on the error message keywords. Do NOT scan unrelated files.)`;
 
       toast.info(
         `Auto-fixing preview error (attempt ${attempt}/${MAX_HEAL_ATTEMPTS})${
@@ -222,9 +364,6 @@ export function useBuilderHeal({
 
       await onHealPrompt(prompt);
 
-      // Record this attempt so future AI generations learn from it. We log
-      // even if the fix turns out to be insufficient — repeated entries with
-      // the same file are a strong signal to the next AI run.
       void recordErrorHistory({
         projectId: project.id,
         filePath: culprit.path ?? "",
