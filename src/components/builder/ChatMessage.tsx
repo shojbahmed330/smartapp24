@@ -499,6 +499,7 @@ export const ChatMessage = ({
             onRegenerate={!isUser ? onRegenerate : undefined}
             onEdit={onEdit}
             onDelete={onDelete}
+            onBranch={onBranch}
           />
         )}
       </div>
