@@ -9,6 +9,7 @@ import {
 } from "@codesandbox/sandpack-react";
 import { haptic } from "@/lib/haptics";
 import type { ProjectFile } from "@/lib/store";
+import { supabase } from "@/integrations/supabase/client";
 import {
   runVisualReview,
   registerPreviewElement,
