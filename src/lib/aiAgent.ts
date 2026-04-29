@@ -116,6 +116,7 @@ export async function runAgent(
         messages: input.history ?? [],
         resumedHistory: input.resumedHistory ?? [],
         files: input.files ?? [],
+        attachments: input.attachments ?? [],
         ...(modelOverride ? { model: modelOverride } : {}),
       }),
       signal,
