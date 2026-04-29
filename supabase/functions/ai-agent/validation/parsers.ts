@@ -268,3 +268,37 @@ export function scanRuntimeSafety(src: string): ValidationIssue[] {
 // Verify that a named import actually exists in the target file. We do a
 // shallow scan — looks for `export const X`, `export function X`,
 // `export class/interface/type/enum X`, `export { X }`, `export default ... X`.
+
+// ── Export / import statement parsers (used by checks + autofix) ──────────
+export function fileExports(src: string): { named: Set<string>; hasDefault: boolean } {
+  const named = new Set<string>();
+  let hasDefault = false;
+  const namedRe = /export\s+(?:(?:declare\s+)?(?:const|let|var|function|class|interface|type|enum))\s+([A-Za-z_$][\w$]*)/g;
+  let m: RegExpExecArray | null;
+  while ((m = namedRe.exec(src)) !== null) named.add(m[1]);
+  const reExportRe = /export\s*\{([^}]+)\}/g;
+  while ((m = reExportRe.exec(src)) !== null) {
+    for (const part of m[1].split(",")) {
+      const trimmed = part.trim().split(/\s+as\s+/i).pop()?.trim();
+      if (trimmed && /^[A-Za-z_$][\w$]*$/.test(trimmed)) named.add(trimmed);
+    }
+  }
+  if (/export\s+default\s/.test(src)) hasDefault = true;
+  return { named, hasDefault };
+}
+
+export function parseImportNames(stmt: string): { default?: string; named: string[] } {
+  const out: { default?: string; named: string[] } = { named: [] };
+  // import Foo from '...'
+  const def = stmt.match(/^\s*([A-Za-z_$][\w$]*)\s*(?:,|from)/);
+  if (def) out.default = def[1];
+  // import { A, B as C } from '...'
+  const named = stmt.match(/\{([^}]+)\}/);
+  if (named) {
+    for (const part of named[1].split(",")) {
+      const name = part.trim().split(/\s+as\s+/i)[0].trim();
+      if (name && /^[A-Za-z_$][\w$]*$/.test(name)) out.named.push(name);
+    }
+  }
+  return out;
+}
