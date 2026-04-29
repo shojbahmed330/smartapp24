@@ -93,8 +93,9 @@ const MessageActions = forwardRef<HTMLDivElement, {
   onRegenerate?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  onBranch?: () => void;
   isUser: boolean;
-}>(({ content, onRegenerate, onEdit, onDelete, isUser }, ref) => {
+}>(({ content, onRegenerate, onEdit, onDelete, onBranch, isUser }, ref) => {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
