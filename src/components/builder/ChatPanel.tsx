@@ -113,6 +113,61 @@ export const ChatPanel = ({
   const questionAnchorRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<ChatInputHandle>(null);
 
+  // ---- In-chat search (Cmd/Ctrl+F) ----
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchIdx, setSearchIdx] = useState(0);
+
+  const searchHits = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [] as string[];
+    return messages
+      .filter((m) => m.content.toLowerCase().includes(q))
+      .map((m) => m.id);
+  }, [messages, searchQuery]);
+
+  // Reset / clamp the active hit index when results change.
+  useEffect(() => {
+    if (searchHits.length === 0) {
+      setSearchIdx(0);
+      return;
+    }
+    if (searchIdx >= searchHits.length) setSearchIdx(0);
+  }, [searchHits, searchIdx]);
+
+  // Scroll the active hit into view.
+  useEffect(() => {
+    if (!searchOpen || searchHits.length === 0) return;
+    const id = searchHits[searchIdx];
+    const root = scrollRef.current;
+    if (!root) return;
+    const el = root.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [searchOpen, searchHits, searchIdx]);
+
+  // Cmd/Ctrl+F to open. Esc to close (handled inside the bar input).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const isFind = (e.key === "f" || e.key === "F") && (e.metaKey || e.ctrlKey);
+      if (isFind) {
+        // Only intercept when chat panel is mounted and visible.
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (e.key === "Escape" && searchOpen) {
+        // Don't steal Escape from inputs deeper in the tree if not relevant.
+        const tag = (document.activeElement as HTMLElement | null)?.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA") {
+          setSearchOpen(false);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [searchOpen]);
+
+  const hitSet = useMemo(() => new Set(searchHits), [searchHits]);
+  const activeHitId = searchHits[searchIdx];
+
   const isFirst = useMemo(
     () => messages.filter((m) => m.role === "user").length === 0,
     [messages],
