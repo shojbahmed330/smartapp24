@@ -27,6 +27,7 @@ type Props = {
   onStop?: () => void;
   onRegenerate?: (messageId: string) => void;
   onDeleteMessage?: (messageId: string) => void;
+  onBranchMessage?: (messageId: string) => void;
   onNewChat?: () => void;
   onUndo?: () => void;
   canUndo?: boolean;
