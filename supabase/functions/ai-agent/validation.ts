@@ -22,7 +22,7 @@
 
 import type { ToolContext, ValidationIssue, GateFinding, GateResult, AutoFix } from "./types.ts";
 
-const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string; hint: string }[] = [
+export const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string; hint: string }[] = [
   { pattern: /^next(\/|$)/, reason: "next/* not allowed (Vite project, not Next.js)", hint: "Replace with plain React + relative imports." },
   { pattern: /^react-router/, reason: "react-router* not allowed in this stack", hint: "Use local component state for navigation (single-screen / tab state)." },
   { pattern: /^react-native/, reason: "react-native not allowed (web project)", hint: "Use plain divs + Tailwind classes." },
@@ -35,7 +35,7 @@ const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string; hint: string
 // Bare-module imports are only allowed if they match this whitelist. Anything
 // else means the model invented a package name. Relative imports (./, ../)
 // and node:* / fs / path bypass this and go through forbidden checks above.
-const ALLOWED_BARE_PACKAGES = new Set<string>([
+export const ALLOWED_BARE_PACKAGES = new Set<string>([
   "react",
   "react-dom",
   "react/jsx-runtime",
@@ -49,7 +49,7 @@ const ALLOWED_BARE_PACKAGES = new Set<string>([
   "tailwind-merge",
 ]);
 
-function extractImports(src: string): string[] {
+export function extractImports(src: string): string[] {
   const out: string[] = [];
   const re = /(?:^|\n)\s*(?:import\s[^'"`]*from\s*|import\s*)['"]([^'"]+)['"]/g;
   let m: RegExpExecArray | null;
@@ -57,11 +57,11 @@ function extractImports(src: string): string[] {
   return out;
 }
 
-function normalizePath(p: string): string {
+export function normalizePath(p: string): string {
   return p.startsWith("/") ? p : "/" + p;
 }
 
-function resolveRelativeImport(
+export function resolveRelativeImport(
   fromPath: string,
   spec: string,
   allPaths: Set<string>,
@@ -95,7 +95,7 @@ function resolveRelativeImport(
 // Strip strings, template literals, regex, line comments and block comments
 // so structural counts (brackets, JSX) aren't confused by content. This is a
 // best-effort scrubber, not a real parser.
-function stripStringsAndComments(src: string): string {
+export function stripStringsAndComments(src: string): string {
   let out = "";
   let i = 0;
   const n = src.length;
@@ -158,7 +158,7 @@ function stripStringsAndComments(src: string): string {
 }
 
 // Count brackets on a string already scrubbed of comments/strings.
-function bracketDelta(scrubbed: string): { round: number; curly: number; square: number } {
+export function bracketDelta(scrubbed: string): { round: number; curly: number; square: number } {
   let round = 0, curly = 0, square = 0;
   for (let i = 0; i < scrubbed.length; i++) {
     const c = scrubbed[i];
@@ -181,7 +181,7 @@ function bracketDelta(scrubbed: string): { round: number; curly: number; square:
 // by start-of-file, whitespace, `(`, `{`, `,`, `>`, `=`, `&&`, `||`, `?`,
 // `:`, `;`, or `return` — i.e. an *expression* position. A TS generic is
 // preceded by an identifier or `)` (function call / type ref position).
-function jsxTagDelta(scrubbed: string): number {
+export function jsxTagDelta(scrubbed: string): number {
   // Match `<Tag` with the preceding character captured so we can filter
   // out TypeScript generics. We allow "no preceding char" (start of input).
   const openRe = /(^|[\s(){}\[\],;=+\-*/%!&|?:<>~])<([A-Za-z][\w.-]*)(?=[\s/>])/g;
@@ -203,7 +203,7 @@ function jsxTagDelta(scrubbed: string): number {
 
 // Files that MUST default-export their main component for the runtime loader
 // to mount them. The auto-heal layer also enforces this.
-function requiresDefaultExport(path: string): boolean {
+export function requiresDefaultExport(path: string): boolean {
   const p = normalizePath(path);
   return (
     p === "/src/App.tsx" ||
@@ -214,7 +214,7 @@ function requiresDefaultExport(path: string): boolean {
 }
 
 // Cheap "looks like a React component file" test for runtime-safety scans.
-function isComponentFile(path: string, content: string): boolean {
+export function isComponentFile(path: string, content: string): boolean {
   const p = normalizePath(path);
   if (!/\.(tsx|jsx)$/.test(p)) return false;
   return /<[A-Za-z]/.test(content); // contains JSX
@@ -222,7 +222,7 @@ function isComponentFile(path: string, content: string): boolean {
 
 // Patterns the heal layer uses; mirroring them here so issues are caught
 // BEFORE the file ever runs in the preview.
-const RUNTIME_SAFETY_PATTERNS: { re: RegExp; problem: string; hint: string }[] = [
+export const RUNTIME_SAFETY_PATTERNS: { re: RegExp; problem: string; hint: string }[] = [
   // bare `.map(` on something that isn't obviously safe-guarded
   {
     re: /(?<![?.\w])([a-zA-Z_$][\w$]*)\.map\(/g,
@@ -243,14 +243,14 @@ const RUNTIME_SAFETY_PATTERNS: { re: RegExp; problem: string; hint: string }[] =
 
 // Names we know are always safe (won't be undefined at runtime) so we don't
 // flag `Math.max`, `JSON.stringify`, etc. as unsafe.
-const SAFE_GLOBAL_NAMES = new Set([
+export const SAFE_GLOBAL_NAMES = new Set([
   "Math", "JSON", "Object", "Array", "String", "Number", "Boolean", "Date",
   "console", "window", "document", "navigator", "localStorage", "sessionStorage",
   "Promise", "Map", "Set", "Symbol", "Error", "RegExp", "Intl", "URL",
   "React", "props", "this", "self",
 ]);
 
-function scanRuntimeSafety(src: string): ValidationIssue[] {
+export function scanRuntimeSafety(src: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const seen = new Set<string>(); // dedupe by (problem|name)
   for (const { re, problem, hint } of RUNTIME_SAFETY_PATTERNS) {
@@ -283,7 +283,7 @@ function scanRuntimeSafety(src: string): ValidationIssue[] {
 // shallow scan — looks for `export const X`, `export function X`,
 // `export class/interface/type/enum X`, `export { X }`, `export default ... X`.
 // If we can't be sure, we stay silent (warn-only would be too noisy).
-function fileExports(src: string): { named: Set<string>; hasDefault: boolean } {
+export function fileExports(src: string): { named: Set<string>; hasDefault: boolean } {
   const named = new Set<string>();
   let hasDefault = false;
   const namedRe = /export\s+(?:(?:declare\s+)?(?:const|let|var|function|class|interface|type|enum))\s+([A-Za-z_$][\w$]*)/g;
@@ -300,7 +300,7 @@ function fileExports(src: string): { named: Set<string>; hasDefault: boolean } {
   return { named, hasDefault };
 }
 
-function parseImportNames(stmt: string): { default?: string; named: string[] } {
+export function parseImportNames(stmt: string): { default?: string; named: string[] } {
   const out: { default?: string; named: string[] } = { named: [] };
   // import Foo from '...'
   const def = stmt.match(/^\s*([A-Za-z_$][\w$]*)\s*(?:,|from)/);
@@ -316,7 +316,7 @@ function parseImportNames(stmt: string): { default?: string; named: string[] } {
   return out;
 }
 
-function validateFile(
+export function validateFile(
   path: string,
   content: string,
   allPaths: Set<string>,
@@ -464,7 +464,7 @@ function validateFile(
   return issues;
 }
 
-async function validateProject(
+export async function validateProject(
   ctx: ToolContext,
   filterPaths?: string[],
 ): Promise<{ ok: boolean; issues: ValidationIssue[]; checked: number }> {
@@ -519,7 +519,7 @@ async function validateProject(
 // All single-word PascalCase exports of `lucide-react` (subset — top ~250 most
 // common icons). If the LLM uses an icon name not in this list, we leave it
 // alone for the LLM to fix. Kept inline (no fetch) so this works offline.
-const LUCIDE_ICONS = new Set<string>([
+export const LUCIDE_ICONS = new Set<string>([
   "Activity","AlertCircle","AlertTriangle","AlignCenter","AlignJustify","AlignLeft","AlignRight",
   "Anchor","Aperture","Archive","ArrowDown","ArrowDownCircle","ArrowDownLeft","ArrowDownRight",
   "ArrowLeft","ArrowLeftCircle","ArrowRight","ArrowRightCircle","ArrowUp","ArrowUpCircle",
@@ -570,14 +570,14 @@ const LUCIDE_ICONS = new Set<string>([
 ]);
 
 // React hooks/named exports we can auto-import. Order matters for de-dup.
-const REACT_NAMED = new Set<string>([
+export const REACT_NAMED = new Set<string>([
   "useState","useEffect","useRef","useMemo","useCallback","useReducer","useContext","useId",
   "useLayoutEffect","useTransition","useDeferredValue","useSyncExternalStore",
   "Fragment","createContext","forwardRef","memo","lazy","Suspense","Children","cloneElement",
 ]);
 
 // Match identifiers used in JSX as components <Foo …> or <Foo/> or <Foo>
-function findUsedComponentIdents(src: string): Set<string> {
+export function findUsedComponentIdents(src: string): Set<string> {
   const out = new Set<string>();
   const re = /<([A-Z][A-Za-z0-9_]*)\b/g;
   let m: RegExpExecArray | null;
@@ -588,7 +588,7 @@ function findUsedComponentIdents(src: string): Set<string> {
 // Match identifiers referenced as bare calls/values: `useState(`, `Fragment`,
 // destructured uses, etc. We only need a coarse scan — false positives are
 // harmless because we only auto-import names from a closed whitelist.
-function findUsedBareIdents(src: string): Set<string> {
+export function findUsedBareIdents(src: string): Set<string> {
   const out = new Set<string>();
   const re = /\b([A-Za-z_][A-Za-z0-9_]*)\b/g;
   let m: RegExpExecArray | null;
@@ -597,7 +597,7 @@ function findUsedBareIdents(src: string): Set<string> {
 }
 
 // Parse an entire file's import map: module spec → { default?, named:Set }
-function parseImportMap(src: string): Map<string, { default?: string; named: Set<string>; raw: string }> {
+export function parseImportMap(src: string): Map<string, { default?: string; named: Set<string>; raw: string }> {
   const map = new Map<string, { default?: string; named: Set<string>; raw: string }>();
   const re = /(?:^|\n)\s*import\s+([^'"`\n]+?)\s+from\s*['"]([^'"]+)['"];?/g;
   let m: RegExpExecArray | null;
@@ -622,7 +622,7 @@ function parseImportMap(src: string): Map<string, { default?: string; named: Set
 }
 
 // Insert/upsert imports at the top of the file (after any existing imports).
-function upsertImport(src: string, spec: string, names: string[], asDefault: string | null = null): string {
+export function upsertImport(src: string, spec: string, names: string[], asDefault: string | null = null): string {
   const importMap = parseImportMap(src);
   const existing = importMap.get(spec);
   const wantNamed = new Set(names);
@@ -651,7 +651,7 @@ function upsertImport(src: string, spec: string, names: string[], asDefault: str
 }
 
 // Resolve `@/foo/bar` to relative path from `fromPath`, given allPaths.
-function resolveAliasToRelative(fromPath: string, alias: string, allPaths: Set<string>): string | null {
+export function resolveAliasToRelative(fromPath: string, alias: string, allPaths: Set<string>): string | null {
   // alias like "@/components/Foo" → try "/src/components/Foo(.tsx|.ts|...)"
   const sub = alias.replace(/^@\//, "");
   const bases = ["/src/" + sub, "/" + sub];
@@ -669,7 +669,7 @@ function resolveAliasToRelative(fromPath: string, alias: string, allPaths: Set<s
   return null;
 }
 
-function relativizePath(fromDir: string, toAbs: string): string {
+export function relativizePath(fromDir: string, toAbs: string): string {
   const f = fromDir.replace(/^\//, "").split("/").filter(Boolean);
   const t = toAbs.replace(/^\//, "").split("/").filter(Boolean);
   let i = 0;
@@ -681,7 +681,7 @@ function relativizePath(fromDir: string, toAbs: string): string {
 
 // Best-effort default-export inference. Looks for `function Name() {…}` or
 // `const Name = …` whose name matches the file basename (PascalCase).
-function inferDefaultExportIdent(path: string, src: string): string | null {
+export function inferDefaultExportIdent(path: string, src: string): string | null {
   const base = (path.split("/").pop() || "").replace(/\.(tsx?|jsx?)$/, "");
   if (!/^[A-Z][A-Za-z0-9_]*$/.test(base)) return null;
   const re = new RegExp(`(?:function|const|class)\\s+${base}\\b`);
@@ -691,7 +691,7 @@ function inferDefaultExportIdent(path: string, src: string): string | null {
 
 // (AutoFix moved to ./types.ts)
 
-function autoFixFile(
+export function autoFixFile(
   path: string,
   content: string,
   allPaths: Set<string>,
@@ -785,7 +785,7 @@ function autoFixFile(
 
 // Run auto-fix across a batch of files, persisting any changes back to
 // project_files. Returns the list of human-readable fixes applied.
-async function autoFixBatch(
+export async function autoFixBatch(
   ctx: ToolContext,
   paths: string[],
 ): Promise<{ fixes: AutoFix[]; changedPaths: string[] }> {
@@ -847,7 +847,7 @@ async function autoFixBatch(
 // (GateResult moved to ./types.ts)
 
 // ── Lint rules (ESLint-style heuristics, regex-based, AST-free) ───────────
-function lintFile(path: string, content: string): GateFinding[] {
+export function lintFile(path: string, content: string): GateFinding[] {
   const findings: GateFinding[] = [];
   if (!/\.(tsx?|jsx?)$/.test(path)) return findings;
 
@@ -978,7 +978,7 @@ function lintFile(path: string, content: string): GateFinding[] {
 }
 
 // ── Accessibility rules (axe-core-inspired heuristics on JSX) ─────────────
-function a11yScanFile(path: string, content: string): GateFinding[] {
+export function a11yScanFile(path: string, content: string): GateFinding[] {
   const findings: GateFinding[] = [];
   if (!/\.(tsx|jsx)$/.test(path)) return findings;
 
@@ -1103,7 +1103,7 @@ function a11yScanFile(path: string, content: string): GateFinding[] {
 // ── Security audit: combines (1) Supabase DB linter findings, (2) static
 //    code scan for obvious risks (hard-coded secrets, service-role exposure,
 //    SQL string interpolation, etc).
-async function runSecurityAudit(ctx: ToolContext): Promise<GateResult> {
+export async function runSecurityAudit(ctx: ToolContext): Promise<GateResult> {
   const findings: GateFinding[] = [];
 
   // (1) DB linter via Supabase Management API — best-effort.
@@ -1233,7 +1233,7 @@ async function runSecurityAudit(ctx: ToolContext): Promise<GateResult> {
 //    report what tests exist and surface obviously broken ones (empty
 //    describe blocks, missing imports). The agent's `bulk_write_files` /
 //    `write_file` flow then triggers the harness which DOES run tests.
-async function runTestsGate(ctx: ToolContext): Promise<GateResult> {
+export async function runTestsGate(ctx: ToolContext): Promise<GateResult> {
   const findings: GateFinding[] = [];
   const { data: rows } = await ctx.supabase
     .from("project_files")
@@ -1290,7 +1290,7 @@ async function runTestsGate(ctx: ToolContext): Promise<GateResult> {
   };
 }
 
-async function runLintGate(ctx: ToolContext, filterPaths?: string[]): Promise<GateResult> {
+export async function runLintGate(ctx: ToolContext, filterPaths?: string[]): Promise<GateResult> {
   const { data } = await ctx.supabase
     .from("project_files")
     .select("path, content")
@@ -1315,7 +1315,7 @@ async function runLintGate(ctx: ToolContext, filterPaths?: string[]): Promise<Ga
   };
 }
 
-async function runA11yGate(ctx: ToolContext, filterPaths?: string[]): Promise<GateResult> {
+export async function runA11yGate(ctx: ToolContext, filterPaths?: string[]): Promise<GateResult> {
   const { data } = await ctx.supabase
     .from("project_files")
     .select("path, content")
@@ -1340,7 +1340,7 @@ async function runA11yGate(ctx: ToolContext, filterPaths?: string[]): Promise<Ga
   };
 }
 
-async function runAllQualityGates(
+export async function runAllQualityGates(
   ctx: ToolContext,
   opts: { gates?: string[]; filterPaths?: string[] } = {},
 ): Promise<{ ok: boolean; gates: GateResult[]; summary: Record<string, number> }> {
@@ -1385,7 +1385,7 @@ async function runAllQualityGates(
 //   • "Cannot find module 'X'"         → check path or create file
 //   • "X is not defined"               → likely missing import
 //   • "Property 'X' does not exist"    → typo / missing field
-function classifyRuntimeError(message: string): string | null {
+export function classifyRuntimeError(message: string): string | null {
   const msg = String(message || "");
   let m = msg.match(/Cannot find name '([^']+)'/);
   if (m) {
