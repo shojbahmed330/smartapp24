@@ -650,6 +650,7 @@ export function useBuilderAgent(deps: Deps) {
     agentQuestion,
     agentAnswerError,
     agentIteration,
+    agentProgress,
     // commands
     handleAgent,
     handleAgentAnswer,
