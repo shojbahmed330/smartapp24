@@ -11,6 +11,8 @@ import { type FileChange } from "./FileDiffCard";
 import { AgentTimeline, type TimelineStep } from "./AgentTimeline";
 import { QuestionCard } from "./QuestionCard";
 import { SecretRequestCard } from "./SecretRequestCard";
+import { FileRequestCard } from "./FileRequestCard";
+import { ConfirmationCard } from "./ConfirmationCard";
 import { ScrollToBottomFAB } from "./ScrollToBottomFAB";
 import type { ChatMessage as ChatMessageType, ProjectFile } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -287,6 +289,16 @@ export const ChatPanel = ({
                     <SecretRequestCard
                       question={agentQuestion.question}
                       options={agentQuestion.options}
+                      onAnswer={onAgentAnswer}
+                    />
+                  ) : /^__FILE_REQUEST__:/.test(agentQuestion.question) ? (
+                    <FileRequestCard
+                      question={agentQuestion.question}
+                      onAnswer={onAgentAnswer}
+                    />
+                  ) : /^__CONFIRM__:/.test(agentQuestion.question) ? (
+                    <ConfirmationCard
+                      question={agentQuestion.question}
                       onAnswer={onAgentAnswer}
                     />
                   ) : (

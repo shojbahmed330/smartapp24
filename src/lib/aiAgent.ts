@@ -41,6 +41,15 @@ export type AgentEvent =
       changed_paths: string[];
       fixes: { path: string; fix: string }[];
     }
+  // Phase 11: non-blocking progress update with optional ETA.
+  | {
+      type: "progress";
+      current: number;
+      total: number;
+      percent: number;
+      label?: string;
+      eta_seconds?: number | null;
+    }
   | { type: "done"; summary: string; files_changed?: string[] }
   | { type: "error"; message: string }
   // V2 orchestrator events (only emitted when useV2=true)

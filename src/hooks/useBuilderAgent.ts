@@ -77,6 +77,14 @@ export function useBuilderAgent(deps: Deps) {
   const [agentAnswerError, setAgentAnswerError] = useState<{ answer: string; message: string } | null>(null);
   // Live iteration counter so the UI can show "Step 3" while the agent loops.
   const [agentIteration, setAgentIteration] = useState<number>(0);
+  // Phase 11: determinate progress (set by `report_progress` tool calls).
+  const [agentProgress, setAgentProgress] = useState<{
+    current: number;
+    total: number;
+    percent: number;
+    label?: string;
+    eta_seconds?: number | null;
+  } | null>(null);
 
   const agentHistoryRef = useRef<AgentMessage[]>([]);
   const agentResumedHistoryRef = useRef<any[]>([]);
@@ -166,14 +174,14 @@ export function useBuilderAgent(deps: Deps) {
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
       agentHistoryRef.current = [];
-      setAgentSteps([]);
+      setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
     } else if (!isResumeAnswer) {
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
       agentHistoryRef.current = [];
-      setAgentSteps([]);
+      setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
       // Phase 2 — only the user's first turn counts as a scratch build. Project
       // is "empty" if it had no files at the moment they hit send. Polish loop
@@ -339,6 +347,15 @@ export function useBuilderAgent(deps: Deps) {
             ]);
             // Refresh changed file paths so subsequent reads see the fixed content.
             for (const p of event.changed_paths) filesTouched.add(p);
+          } else if (event.type === "progress") {
+            // Phase 11: determinate progress bar with ETA. Non-blocking.
+            setAgentProgress({
+              current: event.current,
+              total: event.total,
+              percent: event.percent,
+              label: event.label,
+              eta_seconds: event.eta_seconds ?? null,
+            });
           } else if (event.type === "paused") {
             agentResumedHistoryRef.current = event.history ?? [];
           } else if (event.type === "done") {
@@ -358,7 +375,7 @@ export function useBuilderAgent(deps: Deps) {
               setRightView("preview");
               if (isMobile) setMobileView("preview");
             }
-            setAgentSteps([]);
+            setAgentSteps([]); setAgentProgress(null);
             setAgentIteration(0);
             agentHistoryRef.current = [];
             agentResumedHistoryRef.current = [];
@@ -589,14 +606,25 @@ export function useBuilderAgent(deps: Deps) {
     });
     setAgentQuestion(null);
     try {
+      // Phase 11: decode `__FILES__:` answer back into structured attachments.
+      let resumeAttachments:
+        | Array<{ name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>
+        | undefined;
+      let answerForAgent = answer;
+      if (answer.startsWith("__FILES__:")) {
+        try {
+          resumeAttachments = JSON.parse(answer.replace(/^__FILES__:/, ""));
+          answerForAgent = `Uploaded ${resumeAttachments?.length ?? 0} file(s).`;
+        } catch { /* keep raw answer */ }
+      }
       if (pendingQuestionModeRef.current === "build") {
         const original = agentOriginalMessageRef.current || "";
         const wrapped = original
-          ? `${original}\n\n[Answer to '${questionText}']: ${answer}`
-          : `[Answer to '${questionText}']: ${answer}`;
+          ? `${original}\n\n[Answer to '${questionText}']: ${answerForAgent}`
+          : `[Answer to '${questionText}']: ${answerForAgent}`;
         await onBuildResume(wrapped);
       } else {
-        await handleAgent(answer, true);
+        await handleAgent(answerForAgent, true, false, resumeAttachments);
       }
     } catch (err: any) {
       const message = err?.message || "Network error — please retry.";
@@ -633,6 +661,7 @@ export function useBuilderAgent(deps: Deps) {
     agentQuestion,
     agentAnswerError,
     agentIteration,
+    agentProgress,
     // commands
     handleAgent,
     handleAgentAnswer,
