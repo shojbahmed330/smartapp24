@@ -2,6 +2,7 @@ import { forwardRef, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { CodeBlock } from "@/components/ui/code-block";
 import { FileDiffList, type FileChange } from "./FileDiffCard";
 import { BuildProgressCard } from "./BuildProgressCard";
@@ -28,7 +29,9 @@ const extractHeadline = (s: string): string => {
   return clean.length > 120 ? clean.slice(0, 117) + "…" : clean;
 };
 
-// Markdown renderer with our CodeBlock for fenced blocks, inline code styled.
+// Markdown renderer with our CodeBlock for fenced blocks + refined styling
+// for inline code, tables, links, blockquotes, kbd, etc. The actual visual
+// rules live in the `.chat-prose` class in `index.css` (8px rhythm + GFM).
 const markdownComponents = {
   code({ inline, className, children, ...props }: any) {
     const match = /language-(\w+)/.exec(className || "");
@@ -36,13 +39,31 @@ const markdownComponents = {
     if (!inline && (match || code.includes("\n"))) {
       return <CodeBlock code={code} language={match?.[1]} className="my-2 not-prose" />;
     }
+    // Inline code is styled by `.chat-prose code` in index.css — keep markup minimal.
+    return <code {...props}>{children}</code>;
+  },
+  // Wrap tables in a horizontally-scrollable container so wide tables don't
+  // blow up the chat layout on mobile.
+  table({ children, ...props }: any) {
     return (
-      <code
-        className="px-1 rounded text-[12.5px] font-mono bg-[hsl(0_0%_100%/0.05)] text-primary"
+      <div className="chat-table-wrap">
+        <table {...props}>{children}</table>
+      </div>
+    );
+  },
+  // External links open in a new tab; security attrs added.
+  a({ href, children, ...props }: any) {
+    const isExternal = typeof href === "string" && /^https?:\/\//.test(href);
+    return (
+      <a
+        href={href}
+        {...(isExternal
+          ? { target: "_blank", rel: "noopener noreferrer" }
+          : {})}
         {...props}
       >
         {children}
-      </code>
+      </a>
     );
   },
 };
@@ -203,17 +224,19 @@ export const ChatMessage = ({
       </div>
       <div
         className={cn(
-          "relative flex-1 max-w-[85%] rounded-lg text-[15px] md:text-[14.5px] leading-[1.75] md:leading-[1.7]",
+          "relative flex-1 max-w-[85%] text-[14.5px] md:text-[14px] leading-[1.7]",
           resume || heal
-            ? "bg-transparent border-0 px-0 py-0.5"
+            ? "bg-transparent border-0 px-0 py-0.5 rounded-lg"
             : isUser
-              ? "bg-primary/10 border border-primary/20 text-foreground px-4 py-3 md:px-3.5 md:py-2.5"
-              : "bg-[hsl(var(--bg-muted))] border border-[hsl(0_0%_100%/0.06)] text-foreground px-4 py-3 md:px-3.5 md:py-2.5",
+              ? // User: gradient violet→cyan tint, soft inner glow, top-right tail (rounded-tr-sm)
+                "rounded-2xl rounded-tr-sm px-4 py-2.5 md:px-3.5 md:py-2.5 text-foreground border border-primary/25 bg-[linear-gradient(135deg,hsl(var(--primary)/0.18),hsl(var(--accent-cyan)/0.10))] shadow-[0_1px_0_hsl(0_0%_100%/0.04)_inset,0_8px_24px_-12px_hsl(var(--primary)/0.4)]"
+              : // Assistant: elevated card with hairline border + tail (rounded-tl-sm)
+                "rounded-2xl rounded-tl-sm px-4 py-3 md:px-3.5 md:py-2.5 text-foreground border border-[hsl(0_0%_100%/0.07)] bg-[hsl(var(--bg-muted))] shadow-[0_1px_0_hsl(0_0%_100%/0.03)_inset,0_2px_8px_-4px_hsl(0_0%_0%/0.45)]",
         )}
       >
-        {!isUser && (
+        {!isUser && !resume && !heal && (
           <span
-            className="absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-gradient-to-b from-primary via-primary/40 to-transparent"
+            className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full bg-gradient-to-b from-primary via-primary/40 to-transparent"
             aria-hidden
           />
         )}
@@ -291,14 +314,11 @@ export const ChatMessage = ({
               transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
               className="overflow-hidden"
             >
-              <div className="prose prose-sm prose-invert max-w-none prose-p:my-2 prose-p:text-[15px] md:prose-p:text-[14.5px] prose-p:leading-[1.75] md:prose-p:leading-[1.7] prose-li:my-1 prose-li:leading-[1.7] prose-headings:my-2.5 prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:text-[hsl(var(--foreground))] prose-pre:bg-transparent prose-pre:p-0 prose-pre:my-0 prose-strong:text-[hsl(var(--foreground))]">
-                <ReactMarkdown components={markdownComponents}>{rawContent}</ReactMarkdown>
-                {isStreaming && (
-                  <span
-                    className="inline-block w-[7px] h-[14px] -mb-[2px] ml-0.5 align-middle bg-primary/80 animate-pulse rounded-[1px]"
-                    aria-hidden
-                  />
-                )}
+              <div className="chat-prose max-w-none">
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                  {rawContent}
+                </ReactMarkdown>
+                {isStreaming && <span className="streaming-caret" aria-hidden />}
               </div>
               {collapsible && expanded && (
                 <button

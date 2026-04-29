@@ -63,11 +63,15 @@ export const CodeBlock = ({
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[hsl(0_0%_100%/0.06)] bg-[hsl(0_0%_100%/0.02)] px-4 py-2">
-        <div className="flex items-center gap-2 text-xs font-mono text-[hsl(var(--foreground-muted))]">
-          <FileCode className="size-3.5 text-primary/80" aria-hidden />
-          <span className="truncate">{filename || lang}</span>
-          <span className="text-[10px] uppercase tracking-wider opacity-60 hidden sm:inline">
+      <div className="flex items-center justify-between gap-2 border-b border-[hsl(0_0%_100%/0.06)] bg-[hsl(0_0%_100%/0.02)] px-3 py-1.5">
+        <div className="flex items-center gap-2 min-w-0 text-xs font-mono text-[hsl(var(--foreground-muted))]">
+          <FileCode className="size-3.5 shrink-0 text-primary/80" aria-hidden />
+          {filename && <span className="truncate">{filename}</span>}
+          {/* Language badge — always visible, distinct chip */}
+          <span className="shrink-0 inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-1.5 py-[1px] text-[10px] font-semibold uppercase tracking-wider text-primary">
+            {lang}
+          </span>
+          <span className="shrink-0 text-[10px] uppercase tracking-wider opacity-60 hidden sm:inline">
             · {lineCount} {lineCount === 1 ? "line" : "lines"}
           </span>
         </div>
