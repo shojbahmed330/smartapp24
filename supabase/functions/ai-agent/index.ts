@@ -3123,6 +3123,8 @@ const TOOL_CATEGORY: Record<string, string> = {
   // Phase 2 — research/external & ops tools
   web_search: "research",
   fetch_url: "research",
+  lookup_npm_package: "research",
+  read_attachment: "core",
   read_network_requests: "debug",
   list_secrets: "backend",
   generate_image: "assets",
