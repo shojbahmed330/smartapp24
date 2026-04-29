@@ -137,6 +137,34 @@ The preview is a phone shell. The app MUST fill the entire phone viewport edge-t
 - ❌ ANTI-PATTERN (calculator example): \`<div className="min-h-screen flex items-center justify-center p-4"><div className="w-full max-w-xs">…</div></div>\` — this works in the browser preview because the phone shell is narrow, but on a real 400px+ phone it leaves huge empty space top/bottom. ALWAYS use \`h-screen w-full flex flex-col\` on the root and let inner content grow with \`flex-1\`.
 - Test mentally: "If I open this on a real 6-inch phone, does the UI go corner-to-corner with no empty bands?" If no → fix before finishing.
 
+// ═══════════════════════════════════════════════════════════════════════════
+// MULTIMODAL HELPER — build a user message that can include images
+// ───────────────────────────────────────────────────────────────────────────
+// OpenAI/OpenRouter chat-completion content can be either a plain string OR
+// an array of content parts. When the user attaches images we use the array
+// form so vision-capable models (Gemini 2.5 Flash, GPT-4o, Claude Sonnet)
+// can actually SEE the screenshot. When there are no images we keep the
+// cheap string form to avoid extra serialization overhead.
+// ═══════════════════════════════════════════════════════════════════════════
+function buildUserMessage(
+  text: string,
+  imageAttachments: Array<{ name: string; content: string; mime?: string }>,
+): { role: "user"; content: any } {
+  if (!imageAttachments || imageAttachments.length === 0) {
+    return { role: "user", content: text };
+  }
+  const parts: any[] = [{ type: "text", text }];
+  for (const img of imageAttachments) {
+    // `content` is a data URL (data:image/png;base64,…). The OpenAI/OpenRouter
+    // schema accepts both http(s) URLs and data URLs in `image_url.url`.
+    parts.push({
+      type: "image_url",
+      image_url: { url: img.content },
+    });
+  }
+  return { role: "user", content: parts };
+}
+
 
 ### Folder layout
 \`/src/components/{layout,<feature>,ui}/\`, \`/src/data/\`, \`/src/hooks/\`, \`/src/types.ts\`
