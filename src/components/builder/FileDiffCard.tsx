@@ -30,7 +30,7 @@ type Props = {
  * file in the editor; tapping the header expands/collapses the group.
  */
 export const FileDiffList = forwardRef<HTMLDivElement, Props>(
-  ({ changes, existingPaths, activePath, onOpen, collapseThreshold = 3 }, ref) => {
+  ({ changes, existingPaths, activePath, onOpen, collapseThreshold = 3, projectFiles }, ref) => {
     // Dedupe by path (keep last occurrence) — done before any hooks so length is stable.
     const seen = new Map<string, FileChange>();
     for (const c of changes) seen.set(c.path, c);
