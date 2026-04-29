@@ -157,9 +157,10 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
         {plan.steps.map((step, idx) => {
           const meta = AGENT_META[step.agent] ?? AGENT_META.general;
           const AgentIcon = meta.icon;
-          const isDone = idx < completed;
-          const isRunning = idx === completed && active;
-          const isPending = idx > completed || (!active && idx >= completed);
+          const wasRolledBack = rolledBackSet.has(step.id);
+          const isDone = idx < completed && !wasRolledBack;
+          const isRunning = idx === completed && active && !wasRolledBack;
+          const isPending = !wasRolledBack && (idx > completed || (!active && idx >= completed));
 
           return (
             <motion.li
@@ -171,11 +172,14 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
               className={cn(
                 "flex items-start gap-2 rounded-md px-2 py-1.5 transition-colors",
                 isRunning && "bg-white/5",
+                wasRolledBack && "bg-amber-500/5 ring-1 ring-amber-500/20",
               )}
             >
               {/* Status icon */}
               <div className="mt-0.5 shrink-0">
-                {isDone ? (
+                {wasRolledBack ? (
+                  <Undo2 className="h-3.5 w-3.5 text-amber-400" />
+                ) : isDone ? (
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                 ) : isRunning ? (
                   <Loader2 className="h-3.5 w-3.5 text-sky-300 animate-spin" />
