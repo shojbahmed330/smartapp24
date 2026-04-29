@@ -499,6 +499,7 @@ const Builder = () => {
         files={project.files}
         appDescription={project.description || project.name}
         projectId={project.id}
+        isBuilding={loading}
         onAutoFix={(prompt) => {
           void handleSend(prompt);
         }}
