@@ -567,6 +567,79 @@ const TOOLS = [
       },
     },
   },
+  // ── Phase 10: Quality Gates ────────────────────────────────────────────
+  {
+    type: "function",
+    function: {
+      name: "run_quality_gates",
+      description:
+        "Run a unified quality-gate suite over the project — lint (ESLint-style), types (TS-style validation), a11y (axe-style accessibility), security (DB linter + secret/XSS scan), and tests (presence + structure). Returns a single PASS/FAIL verdict plus per-gate findings. Use BEFORE declaring a feature done, or to give the user a confidence check. Cheap — runs entirely in the edge function, no shell.",
+      parameters: {
+        type: "object",
+        properties: {
+          gates: {
+            type: "array",
+            description: "Subset of gates to run. Default: all five.",
+            items: { type: "string", enum: ["lint", "types", "a11y", "security", "tests"] },
+          },
+          paths: {
+            type: "array",
+            description: "Optional file filter for lint/types/a11y (security & tests scan all).",
+            items: { type: "string" },
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_quality_lint",
+      description:
+        "Run only the lint gate — ESLint-style heuristics: no-debugger, no-console, no-alert, no-eval, no-var, prefer-const, no-explicit-any, max-lines, react-hooks/rules-of-hooks. Returns per-file findings. Use when the user asks to clean up code quality.",
+      parameters: {
+        type: "object",
+        properties: {
+          paths: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "accessibility_scan",
+      description:
+        "Run only the a11y gate — axe-core-inspired heuristics: img-alt, button-name (icon-only buttons need aria-label), label-has-associated-control, anchor-has-href, html-has-lang, no-positive-tabindex, no-autofocus, interactive-supports-focus. Use after building UI to ensure screen-reader friendliness.",
+      parameters: {
+        type: "object",
+        properties: {
+          paths: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "security_audit",
+      description:
+        "Run only the security gate — combines (1) Supabase DB linter (RLS gaps, missing policies, exposed columns) via Management API and (2) static code scan for hard-coded secrets (Stripe/AWS/Google keys, JWTs, private keys), service_role key exposure on the client, dangerouslySetInnerHTML, raw SQL interpolation, and open-redirect patterns. Run before publishing.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "run_tests",
+      description:
+        "Inspect the project's test files (*.test.ts(x), *.spec.ts(x)) — counts test cases, validates imports (vitest / @testing-library), flags empty describe blocks. Note: tests aren't executed inside this tool (the harness runs them on file-write); this is a structural check.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
   {
     type: "function",
     function: {
