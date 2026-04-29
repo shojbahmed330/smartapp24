@@ -32,7 +32,7 @@ const DEFAULT_APP = `export default function App() {
   );
 }`;
 
-const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
+const VITE_INDEX_HTML = `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -47,6 +47,7 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
   </head>
   <body>
     <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
   </body>
 </html>`;
 
@@ -162,9 +163,9 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   // Sandpack's react-ts template uses a root entry file, not /src/index.tsx.
   map["/index.tsx"] = { code: ENTRY_INDEX };
   map["/src/preview-reset.css"] = { code: PREVIEW_RESET_CSS };
-  // Inject Tailwind CDN via a custom index.html so generated apps using
-  // Tailwind classes look right out-of-the-box.
-  map["/public/index.html"] = { code: TAILWIND_INDEX_HTML };
+  // Vite template avoids CRA/react-error-overlay crashes in Sandpack such as
+  // `"message" is read-only`, while still injecting Tailwind for generated apps.
+  map["/index.html"] = { code: VITE_INDEX_HTML };
   return map;
 }
 
@@ -222,6 +223,7 @@ const SandpackErrorBridge = forwardRef<
     const onMessage = (e: MessageEvent) => {
       const data: any = e?.data;
       if (!data || typeof data !== "object") return;
+      if (data.type === "RESET_BLANK_CHECK") return;
       const isErr =
         data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
       const payload = data.payload || data;
@@ -456,7 +458,7 @@ export const PreviewPanel = ({
   const previewArea = (
     <SandpackProvider
       key={sandpackKey}
-      template="react-ts"
+      template="vite-react-ts"
       files={sandpackFiles}
       customSetup={{
         dependencies: {
