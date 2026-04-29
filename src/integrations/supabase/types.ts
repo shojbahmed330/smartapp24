@@ -1730,6 +1730,7 @@ export type Database = {
         }
         Returns: string
       }
+      get_agent_version_preference: { Args: never; Returns: boolean }
       has_feature_flag: {
         Args: { _flag_key: string; _user_id: string }
         Returns: boolean
@@ -1804,6 +1805,10 @@ export type Database = {
           _user_id: string
         }
         Returns: string
+      }
+      set_agent_version_preference: {
+        Args: { _use_v2: boolean }
+        Returns: undefined
       }
       set_ticket_status: {
         Args: {
