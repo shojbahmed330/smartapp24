@@ -391,6 +391,18 @@ export function useBuilderAgent(deps: Deps) {
                   : s,
               ),
             );
+          } else if (event.type === "v2_rollback") {
+            // Mark the step as rolled back inside the plan card.
+            setAgentSteps((prev) =>
+              prev.map((s) => {
+                if (s.kind !== "v2_plan") return s;
+                const existing = s.rolledBackStepIds ?? [];
+                if (existing.includes(event.step_id)) return s;
+                return { ...s, rolledBackStepIds: [...existing, event.step_id] };
+              }),
+            );
+          } else if (event.type === "tool_result" && false) {
+            // (placeholder — kept to preserve else-if chain shape)
           } else if (event.type === "v2_summary") {
             setAgentSteps((prev) => [
               ...prev,
