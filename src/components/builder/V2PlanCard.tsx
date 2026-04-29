@@ -27,6 +27,9 @@ export type V2PlanStep = {
   agent: "frontend" | "backend" | "design" | "general";
   parallelizable?: boolean;
   depends_on?: string[];
+  touches?: string[];
+  risk?: "low" | "med" | "high";
+  rollback_hint?: string;
 };
 
 export type V2Plan = {
