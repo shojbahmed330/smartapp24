@@ -131,6 +131,26 @@ for (const f of valid) ctx.readCache.set(normalizePath(f.path), { result: { path
 return { result: { success: true, files: changed, count: changed.length } };
 };
 
+const decodeHtmlEntities = (value: string): string =>
+  value.replace(/&(amp|lt|gt|quot|apos|nbsp|#39|#x27|#x2F);/gi, (entity) => {
+    const key = entity.toLowerCase();
+    if (key === "&amp;") return "&";
+    if (key === "&lt;") return "<";
+    if (key === "&gt;") return ">";
+    if (key === "&quot;") return '"';
+    if (key === "&apos;" || key === "&#39;" || key === "&#x27;") return "'";
+    if (key === "&#x2f;") return "/";
+    if (key === "&nbsp;") return " ";
+    return entity;
+  });
+
+const candidateSearches = (search: string): string[] => {
+  const decoded = decodeHtmlEntities(search);
+  const normalizedOriginal = search.replace(/\r\n/g, "\n");
+  const normalizedDecoded = decoded.replace(/\r\n/g, "\n");
+  return [...new Set([search, decoded, normalizedOriginal, normalizedDecoded])];
+};
+
 export const exec_edit_file: ToolHandler = async (args, ctx, callId) => {
 if (
   typeof args.path !== "string" ||
@@ -142,42 +162,51 @@ if (
 if (args.search.length === 0) {
   return { result: { error: "search must not be empty" } };
 }
+const requestedPath = args.path;
+const path = normalizePath(requestedPath);
+const pathVariants = [...new Set([requestedPath, path, path.replace(/^\//, "")])];
 const { data: row, error: readErr } = await ctx.supabase
   .from("project_files")
-  .select("content")
+  .select("path, content")
   .eq("project_id", ctx.projectId)
-  .eq("path", args.path)
-  .maybeSingle();
+  .in("path", pathVariants)
+  .limit(1);
 if (readErr) return { result: { error: readErr.message } };
-if (!row) return { result: { error: `File not found: ${args.path}` } };
-const original = row.content as string;
-const idx = original.indexOf(args.search);
+const file = ((row ?? []) as { path: string; content: string }[])[0] ?? null;
+if (!file) return { result: { error: `File not found: ${requestedPath}` } };
+const original = file.content as string;
+const matches = candidateSearches(args.search)
+  .map((search) => ({ search, idx: original.indexOf(search) }))
+  .filter((match) => match.idx !== -1);
+const match = matches[0];
+const idx = match?.idx ?? -1;
 if (idx === -1) {
-  return { result: { error: "search text not found in file — read_file and retry with exact context" } };
+  return { result: { error: "search text not found in file — read_file and retry with exact raw source context (not HTML-escaped)" } };
 }
-if (original.indexOf(args.search, idx + 1) !== -1) {
+if (original.indexOf(match.search, idx + 1) !== -1) {
   return { result: { error: "search text appears multiple times — add more surrounding context to make it unique" } };
 }
-const updated = original.slice(0, idx) + args.replace + original.slice(idx + args.search.length);
+const updated = original.slice(0, idx) + args.replace + original.slice(idx + match.search.length);
 const { error: writeErr } = await ctx.supabase.from("project_files").upsert(
   {
     project_id: ctx.projectId,
     user_id: ctx.userId,
-    path: args.path,
+    path: file.path,
     content: updated,
     updated_at: new Date().toISOString(),
   },
   { onConflict: "project_id,path" },
 );
 if (writeErr) return { result: { error: writeErr.message } };
-ctx.filesChanged.push({ path: args.path, action: "updated" });
-ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: updated }, reads: 0 });
+ctx.filesChanged.push({ path: file.path, action: "updated" });
+ctx.readCache.set(normalizePath(file.path), { result: { path: file.path, content: updated }, reads: 0 });
 return {
   result: {
     success: true,
-    path: args.path,
+    path: file.path,
     action: "updated",
-    bytes_delta: args.replace.length - args.search.length,
+    bytes_delta: args.replace.length - match.search.length,
+    normalized_search: match.search !== args.search,
   },
 };
 };
