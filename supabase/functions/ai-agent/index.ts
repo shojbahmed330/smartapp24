@@ -3585,7 +3585,88 @@ async function execTool(
         };
       }
 
-      // ── Phase 5: Database integration tools ─────────────────────────
+      // ── Phase 10: Quality Gates ─────────────────────────────────────
+      case "run_quality_gates": {
+        const gates = Array.isArray(args.gates)
+          ? args.gates.filter((g: any) => typeof g === "string")
+          : undefined;
+        const filterPaths = Array.isArray(args.paths)
+          ? args.paths.filter((p: any) => typeof p === "string")
+          : undefined;
+        const out = await runAllQualityGates(ctx, { gates, filterPaths });
+        return {
+          result: {
+            ok: out.ok,
+            verdict: out.ok ? "PASS" : "FAIL",
+            summary: out.summary,
+            gates: out.gates.map((g) => ({
+              name: g.name,
+              ok: g.ok,
+              checked: g.checked,
+              skipped: g.skipped,
+              finding_count: g.findings.length,
+              findings: g.findings.slice(0, 15),
+            })),
+          },
+        };
+      }
+
+      case "code_quality_lint": {
+        const filterPaths = Array.isArray(args.paths)
+          ? args.paths.filter((p: any) => typeof p === "string")
+          : undefined;
+        const g = await runLintGate(ctx, filterPaths);
+        return {
+          result: {
+            ok: g.ok,
+            checked: g.checked,
+            finding_count: g.findings.length,
+            findings: g.findings.slice(0, 50),
+          },
+        };
+      }
+
+      case "accessibility_scan": {
+        const filterPaths = Array.isArray(args.paths)
+          ? args.paths.filter((p: any) => typeof p === "string")
+          : undefined;
+        const g = await runA11yGate(ctx, filterPaths);
+        return {
+          result: {
+            ok: g.ok,
+            checked: g.checked,
+            finding_count: g.findings.length,
+            findings: g.findings.slice(0, 50),
+          },
+        };
+      }
+
+      case "security_audit": {
+        const g = await runSecurityAudit(ctx);
+        return {
+          result: {
+            ok: g.ok,
+            checked: g.checked,
+            finding_count: g.findings.length,
+            findings: g.findings.slice(0, 50),
+          },
+        };
+      }
+
+      case "run_tests": {
+        const g = await runTestsGate(ctx);
+        return {
+          result: {
+            ok: g.ok,
+            test_files: g.checked,
+            skipped: g.skipped,
+            finding_count: g.findings.length,
+            findings: g.findings.slice(0, 30),
+          },
+        };
+      }
+
+
       case "list_tables": {
         const includeColumns = args.include_columns !== false;
         const { data: link, error: linkErr } = await ctx.supabase
