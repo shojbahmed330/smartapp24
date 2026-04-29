@@ -704,8 +704,10 @@ export const PreviewPanel = ({
       {/* Loading overlay — fully opaque so the nodebox terminal output
           ("[3/3] Running vite", "press h to show help", any boot-time Vite
           plugin errors) is never visible to the user. Stays up until the
-          app iframe has actually painted. */}
-      {!isReady && !startupFailed && (
+          app iframe has actually painted. If a code error is detected we
+          swap to a visible error overlay (instead of staying black forever)
+          so the user knows auto-heal is working on it. */}
+      {!isReady && !startupFailed && !errorMsg && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black">
           <Loader2 className="h-6 w-6 animate-spin text-primary mb-3" />
           <div className="text-xs font-mono text-[hsl(var(--foreground-muted))]">
@@ -716,6 +718,34 @@ export const PreviewPanel = ({
               Retry {autoRetries}/{MAX_AUTO_RETRIES}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Code-error overlay — shown when Sandpack/Vite reports a compile or
+          runtime error. The auto-heal pipeline (useBuilderHeal) has already
+          received the matching `preview-error` event and is fixing it. */}
+      {!isReady && !startupFailed && errorMsg && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/95 backdrop-blur-sm p-6 text-center">
+          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-destructive/15">
+            <AlertTriangle className="h-5 w-5 text-destructive" />
+          </div>
+          <div className="max-w-md">
+            <div className="text-sm font-semibold text-foreground">Code error in preview</div>
+            <div className="mt-1 text-[11px] font-mono text-[hsl(var(--foreground-muted))] line-clamp-3 break-words">
+              {errorMsg.split("\n")[0].slice(0, 220)}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-primary">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            <span>Auto-fixing… the AI agent is working on it.</span>
+          </div>
+          <button
+            onClick={handleManualReload}
+            className="mt-1 px-2.5 py-1 rounded-md border border-[hsl(0_0%_100%/0.1)] text-[11px] font-medium text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.04)] transition-colors flex items-center gap-1.5"
+          >
+            <RefreshCw className="h-3 w-3" />
+            Reload
+          </button>
         </div>
       )}
 
