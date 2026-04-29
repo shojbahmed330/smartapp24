@@ -606,9 +606,12 @@ export const PreviewPanel = ({
         />
       </SandpackLayout>
 
-      {/* Loading overlay — shown until Sandpack reports ready */}
+      {/* Loading overlay — fully opaque so the nodebox terminal output
+          ("[3/3] Running vite", "press h to show help", any boot-time Vite
+          plugin errors) is never visible to the user. Stays up until the
+          grace delay in handleReady elapses. */}
       {!isReady && !startupFailed && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black pointer-events-none">
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black">
           <Loader2 className="h-6 w-6 animate-spin text-primary mb-3" />
           <div className="text-xs font-mono text-[hsl(var(--foreground-muted))]">
             Starting live preview…
