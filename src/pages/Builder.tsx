@@ -580,6 +580,8 @@ const Builder = () => {
                     onSend={handlePanelSend}
                     loading={loading}
                     onStop={handleStop}
+                    onRegenerate={handleRegenerate}
+                    onDeleteMessage={handleDeleteMessage}
                     onNewChat={handleNewChat}
                     onUndo={handleUndo}
                     canUndo={canUndo}
