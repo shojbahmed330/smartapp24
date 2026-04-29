@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, FolderOpen, Plus, Sparkles, Loader2, Clock } from "lucide-react";
+import { ArrowLeft, FolderOpen, Plus, Sparkles, Loader2, Clock, Pin, PinOff } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/UserMenu";
-import { listProjects, type Project } from "@/lib/store";
+import { listProjects, setProjectPinned, type Project } from "@/lib/store";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 // Shown at /dashboard when no project id is in the URL — lets the user pick
 // one of their existing projects to open in the workspace, or jump to the
@@ -23,6 +24,31 @@ export const BuilderProjectPicker = () => {
         setProjects([]);
       });
   }, []);
+
+  const togglePin = async (e: React.MouseEvent, p: Project) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const next = !p.pinned;
+    // Optimistic: update + resort (pinned first, then by updatedAt desc).
+    setProjects((prev) =>
+      (prev ?? [])
+        .map((x) => (x.id === p.id ? { ...x, pinned: next } : x))
+        .sort((a, b) => {
+          if (!!b.pinned !== !!a.pinned) return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+          return b.updatedAt - a.updatedAt;
+        }),
+    );
+    try {
+      await setProjectPinned(p.id, next);
+      toast.success(next ? "Pinned to top" : "Unpinned");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not update pin");
+      // Roll back.
+      setProjects((prev) =>
+        (prev ?? []).map((x) => (x.id === p.id ? { ...x, pinned: !next } : x)),
+      );
+    }
+  };
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-background">
@@ -126,15 +152,31 @@ export const BuilderProjectPicker = () => {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.18, delay: i * 0.025 }}
                 >
-                  <button
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(`/dashboard/${p.id}`)}
-                    className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-[hsl(0_0%_100%/0.04)] active:bg-[hsl(0_0%_100%/0.06)] transition-colors group min-h-[60px]"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        navigate(`/dashboard/${p.id}`);
+                      }
+                    }}
+                    className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-[hsl(0_0%_100%/0.04)] active:bg-[hsl(0_0%_100%/0.06)] transition-colors group min-h-[60px] cursor-pointer outline-none focus-visible:bg-[hsl(0_0%_100%/0.06)]"
                   >
-                    <div className="size-9 rounded-lg bg-gradient-primary-soft border border-primary/20 flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-colors">
+                    <div className="size-9 rounded-lg bg-gradient-primary-soft border border-primary/20 flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-colors relative">
                       <FolderOpen size={15} className="text-primary" />
+                      {p.pinned && (
+                        <span
+                          className="absolute -top-1 -right-1 size-3.5 rounded-full bg-primary border border-background flex items-center justify-center"
+                          aria-hidden
+                        >
+                          <Pin size={8} className="text-background" />
+                        </span>
+                      )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[14px] font-medium text-foreground truncate">
+                      <div className="text-[14px] font-medium text-foreground truncate flex items-center gap-1.5">
                         {p.name}
                       </div>
                       {p.description && (
@@ -150,7 +192,21 @@ export const BuilderProjectPicker = () => {
                         day: "numeric",
                       })}
                     </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => togglePin(e, p)}
+                      className={cn(
+                        "shrink-0 p-2 rounded-md transition-all",
+                        p.pinned
+                          ? "text-primary opacity-100 hover:bg-primary/10"
+                          : "text-[hsl(var(--foreground-subtle))] opacity-0 group-hover:opacity-100 hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] focus-visible:opacity-100",
+                      )}
+                      aria-label={p.pinned ? "Unpin project" : "Pin project"}
+                      title={p.pinned ? "Unpin" : "Pin to top"}
+                    >
+                      {p.pinned ? <Pin size={14} className="fill-current" /> : <PinOff size={14} />}
+                    </button>
+                  </div>
                 </motion.li>
               ))}
             </ul>

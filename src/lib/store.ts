@@ -54,6 +54,7 @@ export type Project = {
   description: string;
   createdAt: number;
   updatedAt: number;
+  pinned?: boolean;
   messages: ChatMessage[];
   files: ProjectFile[];
   plan: ProjectPlan | null;
@@ -63,18 +64,116 @@ export const listProjects = async (): Promise<Project[]> => {
   const { data, error } = await supabase
     .from("projects")
     .select("*")
+    .order("pinned", { ascending: false })
     .order("updated_at", { ascending: false });
   if (error) throw error;
-  return (data || []).map((p) => ({
+  return (data || []).map((p: any) => ({
     id: p.id,
     name: p.name,
     description: p.description || "",
     createdAt: new Date(p.created_at).getTime(),
     updatedAt: new Date(p.updated_at).getTime(),
+    pinned: !!p.pinned,
     messages: [],
     files: [],
     plan: null,
   }));
+};
+
+/** Toggle the pinned/favorite flag for a project. */
+export const setProjectPinned = async (id: string, pinned: boolean): Promise<void> => {
+  const { error } = await supabase.from("projects").update({ pinned }).eq("id", id);
+  if (error) throw error;
+};
+
+/**
+ * Branch (fork) a project at a given message point. Creates a new project,
+ * copies all messages up to and including `uptoMessageId`, snapshots the
+ * current files, and copies the plan if any. Returns the new project id.
+ */
+export const branchProject = async (
+  sourceId: string,
+  uptoMessageId: string,
+  newName?: string,
+): Promise<string> => {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Not authenticated");
+
+  const src = await loadProject(sourceId);
+  if (!src) throw new Error("Source project not found");
+
+  const cutIdx = src.messages.findIndex((m) => m.id === uptoMessageId);
+  const keep = cutIdx === -1 ? src.messages : src.messages.slice(0, cutIdx + 1);
+
+  const baseName = (newName ?? `${src.name} (branch)`).slice(0, 80);
+  const { data: created, error: e1 } = await supabase
+    .from("projects")
+    .insert({ name: baseName, description: src.description, user_id: auth.user.id })
+    .select()
+    .single();
+  if (e1) throw e1;
+
+  if (keep.length) {
+    const rows = keep.map((m) => ({
+      project_id: created.id,
+      user_id: auth.user!.id,
+      role: m.role,
+      content: m.content,
+      mode: m.mode,
+    }));
+    const { error: e2 } = await supabase.from("chat_messages").insert(rows);
+    if (e2) console.warn("[branchProject] messages copy failed:", e2.message);
+  }
+
+  if (src.files.length) {
+    const fileRows = src.files.map((f) => ({
+      project_id: created.id,
+      user_id: auth.user!.id,
+      path: f.path,
+      content: f.content,
+    }));
+    const { error: e3 } = await supabase.from("project_files").insert(fileRows);
+    if (e3) console.warn("[branchProject] files copy failed:", e3.message);
+  }
+
+  if (src.plan) {
+    await supabase.from("project_plans").insert({
+      project_id: created.id,
+      user_id: auth.user.id,
+      app_name: src.plan.appName,
+      description: src.plan.description,
+      features: src.plan.features,
+      screens: src.plan.screens,
+      data_models: src.plan.dataModels,
+      approved: src.plan.approved,
+    });
+  }
+
+  return created.id as string;
+};
+
+/**
+ * Generate a short conversation title from the first user message via the
+ * Lovable AI gateway. Falls back to a truncated client-side title if the
+ * edge function is unavailable. Updates the project name in DB.
+ */
+export const autoTitleProject = async (projectId: string, firstMessage: string): Promise<string | null> => {
+  const fallback = firstMessage.trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 60) || "Untitled";
+  try {
+    const { data, error } = await supabase.functions.invoke("generate-title", {
+      body: { message: firstMessage },
+    });
+    const title = (data?.title as string | undefined)?.trim();
+    const finalTitle = (!error && title) ? title.slice(0, 80) : fallback;
+    await updateProject(projectId, { name: finalTitle });
+    return finalTitle;
+  } catch (e) {
+    console.warn("[autoTitleProject] failed, using fallback:", e);
+    try {
+      await updateProject(projectId, { name: fallback });
+    } catch {/* ignore */}
+    return fallback;
+  }
 };
 
 export const createProject = async (name: string, description: string): Promise<Project> => {
@@ -162,6 +261,7 @@ export const loadProject = async (id: string): Promise<Project | null> => {
     description: (p as any).description || "",
     createdAt: new Date((p as any).created_at).getTime(),
     updatedAt: new Date((p as any).updated_at).getTime(),
+    pinned: !!(p as any).pinned,
     messages: ((msgs as any[]) || [])
       // Filter legacy build-log rows ("Will create…", "Writing…", "Chunk 2/4 done", etc.)
       // saved by older versions of the builder. Keeps chat history clean and prevents

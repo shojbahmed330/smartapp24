@@ -1,6 +1,6 @@
 import { forwardRef, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight, MoreHorizontal, Trash2, Share2 } from "lucide-react";
+import { Bot, User, Copy, RotateCcw, Check, Pencil, ThumbsUp, ThumbsDown, ChevronRight, MoreHorizontal, Trash2, Share2, GitBranch } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -93,8 +93,9 @@ const MessageActions = forwardRef<HTMLDivElement, {
   onRegenerate?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  onBranch?: () => void;
   isUser: boolean;
-}>(({ content, onRegenerate, onEdit, onDelete, isUser }, ref) => {
+}>(({ content, onRegenerate, onEdit, onDelete, onBranch, isUser }, ref) => {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -208,6 +209,12 @@ const MessageActions = forwardRef<HTMLDivElement, {
                 Edit
               </DropdownMenuItem>
             )}
+            {onBranch && (
+              <DropdownMenuItem onClick={onBranch}>
+                <GitBranch size={13} className="mr-2" />
+                Branch from here
+              </DropdownMenuItem>
+            )}
             {onDelete && (
               <>
                 <DropdownMenuSeparator />
@@ -266,6 +273,13 @@ type Props = {
   onRegenerate?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  onBranch?: () => void;
+  /** Active in-chat search query — used to highlight matches inside the bubble. */
+  searchQuery?: string;
+  /** When true, this message contains at least one match. */
+  isSearchHit?: boolean;
+  /** When true, this is the currently focused match (slightly stronger ring). */
+  isActiveHit?: boolean;
 };
 
 export const ChatMessage = ({
@@ -279,6 +293,10 @@ export const ChatMessage = ({
   onRegenerate,
   onEdit,
   onDelete,
+  onBranch,
+  searchQuery,
+  isSearchHit,
+  isActiveHit,
 }: Props) => {
   const isUser = message.role === "user";
 
@@ -327,7 +345,14 @@ export const ChatMessage = ({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-      className={cn("group relative flex gap-2.5", isUser && "flex-row-reverse")}
+      data-message-id={message.id}
+      data-search-hit={isSearchHit ? "1" : undefined}
+      className={cn(
+        "group relative flex gap-2.5 scroll-mt-24 transition-shadow rounded-2xl",
+        isUser && "flex-row-reverse",
+        isSearchHit && "ring-1 ring-primary/40",
+        isActiveHit && "ring-2 ring-primary shadow-[0_0_24px_-4px_hsl(var(--primary)/0.5)]",
+      )}
     >
       <div
         className={cn(
@@ -474,6 +499,7 @@ export const ChatMessage = ({
             onRegenerate={!isUser ? onRegenerate : undefined}
             onEdit={onEdit}
             onDelete={onDelete}
+            onBranch={onBranch}
           />
         )}
       </div>
