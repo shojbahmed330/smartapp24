@@ -12,72 +12,14 @@
 //   3) Provide `prefetchLikelyRoutes()` to warm common destinations during
 //      browser idle time after auth is ready.
 
-// Stale-chunk recovery
-// --------------------
-// After a new deploy, the browser may still hold an old cached `index.html`
-// that references chunk filenames (e.g. `Builder-adS8IWx7.js`) that no longer
-// exist on the server. The dynamic import then rejects with
-// "TypeError: error loading dynamically imported module" and React.lazy gets
-// stuck in the Suspense fallback forever ("Preparing your workspace…").
-//
-// `withChunkRetry` wraps each importer so that:
-//   1. If a chunk load fails, we retry once after a short delay (covers
-//      transient network blips).
-//   2. If it still fails, we mark the page stale in sessionStorage and trigger
-//      a full reload (`location.reload()`) — but only ONCE per session, so we
-//      never get into an infinite reload loop if the failure is real.
-const STALE_KEY = "__lov_stale_chunk_reloaded__";
-
-const isChunkLoadError = (err: unknown): boolean => {
-  const msg = String((err as any)?.message ?? err ?? "");
-  return (
-    /Failed to fetch dynamically imported module/i.test(msg) ||
-    /error loading dynamically imported module/i.test(msg) ||
-    /Importing a module script failed/i.test(msg) ||
-    /ChunkLoadError/i.test(msg)
-  );
-};
-
-const withChunkRetry = <T,>(loader: () => Promise<T>): (() => Promise<T>) => {
-  return () =>
-    loader().catch((err) => {
-      if (!isChunkLoadError(err)) throw err;
-      // Retry once after 400ms — handles transient network blips.
-      return new Promise<T>((resolve, reject) => {
-        setTimeout(() => {
-          loader().then(resolve, (err2) => {
-            if (!isChunkLoadError(err2)) return reject(err2);
-            // Still failing: the deployed bundle has changed under us.
-            // Force one full reload to fetch the fresh index.html.
-            try {
-              if (typeof sessionStorage !== "undefined") {
-                if (sessionStorage.getItem(STALE_KEY)) {
-                  // Already reloaded once this session — give up to avoid loops.
-                  return reject(err2);
-                }
-                sessionStorage.setItem(STALE_KEY, "1");
-              }
-              if (typeof window !== "undefined") {
-                window.location.reload();
-              }
-            } catch {
-              // ignore storage errors — best effort
-            }
-            reject(err2);
-          });
-        }, 400);
-      });
-    });
-};
-
 export const routeImporters = {
-  projects: withChunkRetry(() => import("@/pages/Dashboard.tsx")),
-  builder: withChunkRetry(() => import("@/pages/Builder.tsx")),
-  profile: withChunkRetry(() => import("@/pages/Profile.tsx")),
-  shop: withChunkRetry(() => import("@/pages/Shop.tsx")),
-  admin: withChunkRetry(() => import("@/pages/AdminShop.tsx")),
-  adminActivity: withChunkRetry(() => import("@/pages/AdminActivity.tsx")),
-  support: withChunkRetry(() => import("@/pages/Support.tsx")),
+  projects: () => import("@/pages/Dashboard.tsx"),
+  builder: () => import("@/pages/Builder.tsx"),
+  profile: () => import("@/pages/Profile.tsx"),
+  shop: () => import("@/pages/Shop.tsx"),
+  admin: () => import("@/pages/AdminShop.tsx"),
+  adminActivity: () => import("@/pages/AdminActivity.tsx"),
+  support: () => import("@/pages/Support.tsx"),
 } as const;
 
 export type RouteName = keyof typeof routeImporters;

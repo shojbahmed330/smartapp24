@@ -9,7 +9,6 @@ import {
 } from "@codesandbox/sandpack-react";
 import { haptic } from "@/lib/haptics";
 import type { ProjectFile } from "@/lib/store";
-import { supabase } from "@/integrations/supabase/client";
 import {
   runVisualReview,
   registerPreviewElement,
@@ -33,7 +32,7 @@ const DEFAULT_APP = `export default function App() {
   );
 }`;
 
-const VITE_INDEX_HTML = `<!DOCTYPE html>
+const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -48,7 +47,6 @@ const VITE_INDEX_HTML = `<!DOCTYPE html>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/index.tsx"></script>
   </body>
 </html>`;
 
@@ -109,81 +107,6 @@ import { createRoot } from "react-dom/client";
 import App from "./src/App";
 import "./src/preview-reset.css";
 
-const stringifyError = (value: unknown) => {
-  if (value instanceof Error) return { message: value.message, stack: value.stack || "" };
-  if (typeof value === "string") return { message: value, stack: "" };
-  try { return { message: JSON.stringify(value), stack: "" }; }
-  catch { return { message: String(value), stack: "" }; }
-};
-
-const reportPreviewError = (kind: string, value: unknown, extra: Record<string, unknown> = {}) => {
-  const normalized = stringifyError(value);
-  window.parent?.postMessage({
-    type: "lovable-preview-error",
-    kind,
-    message: normalized.message || "Unknown preview error",
-    stack: normalized.stack || "",
-    ...extra,
-  }, "*");
-};
-
-const isReactDevWarning = (text: string) =>
-  /^\\s*Warning:/i.test(text) ||
-  /Function components cannot be given refs|ref[^a-z]+is not a prop|React does not recognize/i.test(text);
-
-const isFatalConsoleError = (args: unknown[], text: string) => {
-  if (isReactDevWarning(text)) return false;
-  if (args.some((arg) => arg instanceof Error)) return true;
-  return /\\b(TypeError|ReferenceError|SyntaxError|RangeError|Failed to resolve|Cannot find module|is not defined|Cannot read properties|Invalid hook call|Hydration failed)\\b/i.test(text);
-};
-
-window.addEventListener("error", (event) => {
-  reportPreviewError("runtime", event.error || event.message, {
-    filename: event.filename,
-    line: event.lineno,
-    column: event.colno,
-  });
-});
-
-window.addEventListener("unhandledrejection", (event) => {
-  reportPreviewError("unhandledrejection", event.reason);
-});
-
-const originalConsoleError = console.error.bind(console);
-console.error = (...args: unknown[]) => {
-  const text = args.map((arg) => stringifyError(arg).message).filter(Boolean).join(" ");
-  if (isFatalConsoleError(args, text)) {
-    reportPreviewError("console", text);
-  }
-  originalConsoleError(...args);
-};
-
-class PreviewErrorBoundary extends React.Component<React.PropsWithChildren, { error: Error | null }> {
-  state = { error: null as Error | null };
-
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
-    reportPreviewError("react", error, { componentStack: info.componentStack || "" });
-  }
-
-  render() {
-    if (this.state.error) {
-      return (
-        <div style={{minHeight:'100%',display:'flex',alignItems:'center',justifyContent:'center',padding:24,background:'#050505',color:'#fff',fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',textAlign:'center'}}>
-          <div style={{maxWidth:520}}>
-            <div style={{fontSize:13,fontWeight:700,marginBottom:8,color:'#ff6b6b'}}>Preview code crashed</div>
-            <div style={{fontSize:11,opacity:.72,wordBreak:'break-word'}}>{this.state.error.message}</div>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 const ensureTailwind = () =>
   new Promise<void>((resolve) => {
     if ((window as any).tailwind) {
@@ -210,9 +133,7 @@ if (container) {
   ensureTailwind().finally(() => {
     createRoot(container).render(
       <div id="preview-viewport">
-        <PreviewErrorBoundary>
-          <App />
-        </PreviewErrorBoundary>
+        <App />
       </div>
     );
   });
@@ -223,87 +144,13 @@ type View = "phone" | "desktop";
 
 function normalizePath(path: string): string {
   let next = path.startsWith("/") ? path : `/${path}`;
-  const rootFiles = new Set([
-    "/package.json",
-    "/package-lock.json",
-    "/pnpm-lock.yaml",
-    "/yarn.lock",
-    "/bun.lockb",
-    "/index.html",
-    "/vite.config.ts",
-    "/vite.config.js",
-    "/tailwind.config.ts",
-    "/tailwind.config.js",
-    "/postcss.config.js",
-    "/tsconfig.json",
-    "/.env",
-  ]);
-  if (!next.startsWith("/src/") && !next.startsWith("/public/") && !rootFiles.has(next)) {
+  if (!next.startsWith("/src/") && !next.startsWith("/public/") && next !== "/index.html") {
     next = `/src${next}`;
   }
   return next.replace(/\/+/g, "/");
 }
 
-function extractPackageDependencies(files: Record<string, { code: string }>): Record<string, string> {
-  const raw = files["/package.json"]?.code;
-  if (!raw) return {};
-  try {
-    const pkg = JSON.parse(raw);
-    const deps = {
-      ...(pkg.dependencies && typeof pkg.dependencies === "object" ? pkg.dependencies : {}),
-      ...(pkg.devDependencies && typeof pkg.devDependencies === "object" ? pkg.devDependencies : {}),
-    };
-    return {
-      ...Object.fromEntries(Object.entries(deps).filter((entry): entry is [string, string] => typeof entry[1] === "string")),
-    };
-  } catch {
-    return {};
-  }
-}
-
-const OPTIONAL_PREVIEW_DEPENDENCIES: Record<string, string> = {
-  "react-router-dom": "^6.26.2",
-  "lucide-react": "^0.462.0",
-  "framer-motion": "^11.18.2",
-  "@supabase/supabase-js": "^2.45.0",
-  "sonner": "^1.5.0",
-  "clsx": "^2.1.1",
-  "tailwind-merge": "^2.5.2",
-  "zod": "^3.23.8",
-  "recharts": "^2.15.4",
-  "date-fns": "^3.6.0",
-  "@tanstack/react-query": "^5.83.0",
-};
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function inferPreviewDependencies(files: Record<string, { code: string }>): Record<string, string> {
-  const source = Object.entries(files)
-    .filter(([path]) => /\.(tsx?|jsx?)$/.test(path))
-    .map(([, file]) => file.code)
-    .join("\n");
-  const deps: Record<string, string> = {
-    react: "^18.3.1",
-    "react-dom": "^18.3.1",
-  };
-  for (const [pkg, version] of Object.entries(OPTIONAL_PREVIEW_DEPENDENCIES)) {
-    const p = escapeRegExp(pkg);
-    const imported = new RegExp(
-      `(?:from\\s+["']${p}(?:/[^"']*)?["']|import\\s*\\(["']${p}(?:/[^"']*)?["']\\)|require\\s*\\(["']${p}(?:/[^"']*)?["']\\))`,
-    ).test(source);
-    if (imported) deps[pkg] = version;
-  }
-  return deps;
-}
-
-type SupabaseCreds = { api_url: string | null; anon_key: string | null } | null;
-
-function buildSandpackFiles(
-  files: ProjectFile[],
-  creds: SupabaseCreds,
-): Record<string, { code: string }> {
+function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string }> {
   const map: Record<string, { code: string }> = {};
   for (const file of files) {
     map[normalizePath(file.path)] = { code: file.content };
@@ -315,128 +162,47 @@ function buildSandpackFiles(
   // Sandpack's react-ts template uses a root entry file, not /src/index.tsx.
   map["/index.tsx"] = { code: ENTRY_INDEX };
   map["/src/preview-reset.css"] = { code: PREVIEW_RESET_CSS };
-  // Vite template avoids CRA/react-error-overlay crashes in Sandpack such as
-  // `"message" is read-only`, while still injecting Tailwind for generated apps.
-  map["/index.html"] = { code: VITE_INDEX_HTML };
-
-  // ── Supabase env injection ────────────────────────────────────────────
-  // If the user's project is linked, inject the credentials so generated
-  // code that references `import.meta.env.VITE_SUPABASE_*` actually works.
-  // We write a `.env` file (Vite reads it during dev) AND a globally-
-  // accessible `src/lib/lovable-env.ts` as a safety net.
-  const url = creds?.api_url ?? "";
-  const key = creds?.anon_key ?? "";
-  map["/.env"] = {
-    code: `VITE_SUPABASE_URL=${url}\nVITE_SUPABASE_PUBLISHABLE_KEY=${key}\nVITE_SUPABASE_ANON_KEY=${key}\n`,
-  };
-  // Provide a fallback supabase client at the canonical path the AI agent
-  // uses (`src/integrations/supabase/client.ts`) only if the AI hasn't
-  // written one yet. Avoids "Failed to resolve import" crashes when the
-  // app references `@/integrations/supabase/client` before the agent has
-  // generated the file.
-  if (
-    url &&
-    key &&
-    !map["/src/integrations/supabase/client.ts"] &&
-    !map["/src/integrations/supabase/client.tsx"] &&
-    !map["/src/integrations/supabase/client.js"] &&
-    !map["/src/lib/supabase.ts"] &&
-    !map["/src/lib/supabase.js"]
-  ) {
-    const fallback = `import { createClient } from "@supabase/supabase-js";\nexport const supabase = createClient(${JSON.stringify(url)}, ${JSON.stringify(key)});\n`;
-    map["/src/integrations/supabase/client.ts"] = { code: fallback };
-    map["/src/lib/supabase.ts"] = { code: fallback };
-  }
-
+  // Inject Tailwind CDN via a custom index.html so generated apps using
+  // Tailwind classes look right out-of-the-box.
+  map["/public/index.html"] = { code: TAILWIND_INDEX_HTML };
   return map;
 }
 
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
-const isReactDevWarningMessage = (text: string) =>
-  /(^|["'\s])Warning:/i.test(text) ||
-  /Function components cannot be given refs|Check the render method|validateFunctionComponentInDev|ref[^a-z]+is not a prop|React does not recognize/i.test(text);
-
-type SandpackErrorBridgeProps = {
-  onError: (msg: string) => void;
-  onReady: () => void;
-  onStartupTimeout: () => void;
-  startupTimeoutMs?: number;
-};
-
-const SandpackErrorBridge = forwardRef<HTMLSpanElement, SandpackErrorBridgeProps>(({
-  onError,
-  onReady,
-  onStartupTimeout,
-  startupTimeoutMs = 60000,
-}, ref) => {
-  const { sandpack, listen } = useSandpack();
+const SandpackErrorBridge = forwardRef<
+  HTMLDivElement,
+  {
+    onError: (msg: string) => void;
+    onReady: () => void;
+    onStartupTimeout: () => void;
+    startupTimeoutMs?: number;
+  }
+>(({ onError, onReady, onStartupTimeout, startupTimeoutMs = 20000 }, _ref) => {
+  const { sandpack } = useSandpack();
   const lastSentRef = useRef<string>("");
   const readyFiredRef = useRef(false);
-  const erroredRef = useRef(false);
   const status = (sandpack as any).status;
 
-  // Real readiness = Sandpack's iframe sent a "done" / "success" postMessage.
-  // We CANNOT read iframe.contentDocument because Sandpack hosts the preview
-  // on a different origin (csb.app), so DOM polling silently fails forever
-  // and triggers a false "bundler timed out" overlay on top of a working app.
-  // The `listen()` API is the official channel and is cross-origin safe.
   useEffect(() => {
-    if (readyFiredRef.current) return;
-    erroredRef.current = false;
-    const unsub = listen((msg: any) => {
-      if (readyFiredRef.current || erroredRef.current) return;
-      if (sandpack.error) return;
-      // Sandpack emits "done" after compilation. Do NOT use `status === running`
-      // as readiness: Sandpack sets that while dependencies are still
-      // downloading/building, which exposed the black terminal underneath.
-      if (msg?.type === "done" && !msg?.compilatonError) {
-        readyFiredRef.current = true;
-        onReady();
-      }
-    });
-    return () => { try { unsub?.(); } catch { /* noop */ } };
-  }, [listen, onReady, sandpack.error]);
+    if (!readyFiredRef.current && (status === "running" || status === "idle")) {
+      readyFiredRef.current = true;
+      onReady();
+    }
+  }, [status, onReady]);
 
-  // Some Sandpack sessions finish compiling before our listener is attached
-  // (or don't emit a `done` message consistently). In that case the iframe is
-  // already valid, but our opaque loading overlay stays up forever and looks
-  // like a black screen. Treat Sandpack's final status as a safe readiness
-  // fallback as long as no compile/runtime error is present.
   useEffect(() => {
-    if (readyFiredRef.current || erroredRef.current || sandpack.error) return;
-    if (status !== "done") return;
-    readyFiredRef.current = true;
-    onReady();
-  }, [onReady, sandpack.error, status]);
-
-  // Hard startup deadline — only fires if NEITHER ready NOR error happened
-  // within `startupTimeoutMs`. Sandpack downloading dependencies on a cold
-  // CDN can legitimately take 30-45s, so we use a generous window.
-  useEffect(() => {
+    readyFiredRef.current = false;
     const t = window.setTimeout(() => {
-      if (readyFiredRef.current || erroredRef.current) return;
-      onStartupTimeout();
+      if (!readyFiredRef.current) onStartupTimeout();
     }, startupTimeoutMs);
     return () => window.clearTimeout(t);
-  }, [onStartupTimeout, startupTimeoutMs, status]);
+  }, [onStartupTimeout, startupTimeoutMs]);
 
   useEffect(() => {
     const error = sandpack.error;
-    if (!error) {
-      // Sandpack cleared the error (e.g. AI heal fixed the file). Reset our
-      // dedupe guard so the next "done" message can fire onReady, and so a
-      // future identical error is reported again instead of being swallowed.
-      if (erroredRef.current) {
-        erroredRef.current = false;
-        lastSentRef.current = "";
-      }
-      return;
-    }
+    if (!error) return;
     const message = error.message || "Unknown preview error";
-    if (isReactDevWarningMessage(message)) return;
-    erroredRef.current = true;
-    readyFiredRef.current = false;
     const path = (error as any).path || "";
     const line = (error as any).line ?? "";
     const column = (error as any).column ?? "";
@@ -456,28 +222,21 @@ const SandpackErrorBridge = forwardRef<HTMLSpanElement, SandpackErrorBridgeProps
     const onMessage = (e: MessageEvent) => {
       const data: any = e?.data;
       if (!data || typeof data !== "object") return;
-      if (data.type === "RESET_BLANK_CHECK") return;
-      const isPreviewBridgeError = data.type === "lovable-preview-error";
       const isErr =
-        isPreviewBridgeError ||
         data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
       const payload = data.payload || data;
       const message: string = payload?.message || payload?.title || data?.message || "";
-      if (isReactDevWarningMessage(message)) return;
       if (!isErr && !(message && /error|read-only|is not defined|unexpected token|cannot find/i.test(message))) return;
-      erroredRef.current = true;
-      readyFiredRef.current = false;
       const path: string = payload?.path || "";
       const line = payload?.line ?? "";
-      const stack = payload?.stack || `${message}\n  at ${path}${line ? `:${line}` : ""}`;
+      const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}`;
       const key = `${message}|${path}|${line}`;
       if (!message || key === lastSentRef.current) return;
       lastSentRef.current = key;
-      recordPreviewConsoleError(`${payload?.kind || "Preview"}: ${message}`);
       onError(stack);
       window.dispatchEvent(
         new CustomEvent("preview-error", {
-          detail: { message, stack, componentStack: payload?.componentStack || "" },
+          detail: { message, stack, componentStack: "" },
         }),
       );
     };
@@ -485,7 +244,7 @@ const SandpackErrorBridge = forwardRef<HTMLSpanElement, SandpackErrorBridgeProps
     return () => window.removeEventListener("message", onMessage);
   }, [onError]);
 
-  return <span ref={ref} hidden aria-hidden="true" />;
+  return null;
 });
 SandpackErrorBridge.displayName = "SandpackErrorBridge";
 
@@ -495,14 +254,10 @@ export const PreviewPanel = ({
   files,
   appDescription,
   onAutoFix,
-  projectId,
-  isBuilding = false,
 }: {
   files: ProjectFile[];
   appDescription?: string;
   onAutoFix?: (prompt: string) => void;
-  projectId?: string;
-  isBuilding?: boolean;
 }) => {
   const [device, setDevice] = useState<DeviceId>("iphone15");
   const [orientation, setOrientation] = useState<Orientation>("portrait");
@@ -518,83 +273,16 @@ export const PreviewPanel = ({
   const [visualIssues, setVisualIssues] = useState<VisualIssue[] | null>(null);
   const [visualSummary, setVisualSummary] = useState<string>("");
   const [showVisual, setShowVisual] = useState(false);
-  const [supabaseCreds, setSupabaseCreds] = useState<SupabaseCreds>(null);
   const previewWrapRef = useRef<HTMLDivElement>(null);
-  const readyTimerRef = useRef<number | null>(null);
-  const isReadyRef = useRef(false);
 
-  const cancelPendingReady = useCallback(() => {
-    if (readyTimerRef.current !== null) {
-      window.clearTimeout(readyTimerRef.current);
-      readyTimerRef.current = null;
-    }
-  }, []);
+  const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
 
-  useEffect(() => cancelPendingReady, [cancelPendingReady]);
-
-  // Fetch the user's linked Supabase credentials so generated apps that use
-  // `import.meta.env.VITE_SUPABASE_*` or import `@supabase/supabase-js` work
-  // out of the box in the live preview.
+  // Reset transient state when files change or user manually reloads.
   useEffect(() => {
-    if (!projectId) { setSupabaseCreds(null); return; }
-    let alive = true;
-    (async () => {
-      try {
-        const { data, error } = await supabase.functions.invoke(
-          "get-project-supabase-creds",
-          { body: { project_id: projectId } },
-        );
-        if (!alive) return;
-        if (error || !data?.linked) { setSupabaseCreds(null); return; }
-        setSupabaseCreds({ api_url: data.api_url, anon_key: data.anon_key });
-      } catch {
-        if (alive) setSupabaseCreds(null);
-      }
-    })();
-    return () => { alive = false; };
-  }, [projectId]);
-
-  // ─── Mid-build flicker fix ────────────────────────────────────────────
-  // While the agent is actively writing files, freeze the Sandpack input to
-  // the last "stable" snapshot (the files as they were when the build
-  // started). Without this, every partial file write — especially
-  // index.css / tailwind.config.ts — hot-reloads into the preview and the
-  // user sees the theme flicker between half-written states.
-  // The frozen snapshot is released the moment `isBuilding` flips back to
-  // false, so the final result appears in one clean swap.
-  const frozenFilesRef = useRef<ProjectFile[] | null>(null);
-  if (isBuilding && frozenFilesRef.current === null) {
-    frozenFilesRef.current = files;
-  }
-  if (!isBuilding && frozenFilesRef.current !== null) {
-    frozenFilesRef.current = null;
-  }
-  const effectiveFiles = isBuilding && frozenFilesRef.current ? frozenFilesRef.current : files;
-
-  useEffect(() => {
-    if (!isBuilding) return;
-    cancelPendingReady();
-    setStartupFailed(false);
-  }, [isBuilding, cancelPendingReady]);
-
-  const sandpackFiles = useMemo(
-    () => buildSandpackFiles(effectiveFiles, supabaseCreds),
-    [effectiveFiles, supabaseCreds],
-  );
-  const packageDependencies = useMemo(() => extractPackageDependencies(sandpackFiles), [sandpackFiles]);
-  const inferredDependencies = useMemo(() => inferPreviewDependencies(sandpackFiles), [sandpackFiles]);
-
-  // Reset transient state ONLY on manual reload — NOT on every file change.
-  // File edits/additions are hot-applied by Sandpack without remounting the
-  // dev server, so we must not reset isReady (would flash the loading overlay
-  // and Vite boot logs on every keystroke from the agent).
-  useEffect(() => {
-    cancelPendingReady();
-    isReadyRef.current = false;
     setErrorMsg(null);
     setIsReady(false);
     setStartupFailed(false);
-  }, [reloadKey, cancelPendingReady]);
+  }, [files, reloadKey]);
 
   // Register the preview wrapper + readiness with the visual-review module so
   // the auto-polish loop in useBuilderAgent can find the live iframe without
@@ -612,19 +300,13 @@ export const PreviewPanel = ({
   useEffect(() => {
     if (!previewWrapRef.current) return;
     const apply = () => {
-      try {
-        const iframe = previewWrapRef.current?.querySelector("iframe") as HTMLIFrameElement | null;
-        const doc = iframe?.contentDocument;
-        if (!doc?.documentElement) return false;
-        const root = doc.documentElement;
-        root.classList.toggle("dark", scheme === "dark");
-        root.style.colorScheme = scheme;
-        return true;
-      } catch {
-        // Sandpack previews are commonly cross-origin. Theme syncing is
-        // best-effort only and must never crash or blank the builder UI.
-        return true;
-      }
+      const iframe = previewWrapRef.current?.querySelector("iframe") as HTMLIFrameElement | null;
+      const doc = iframe?.contentDocument;
+      if (!doc?.documentElement) return false;
+      const root = doc.documentElement;
+      root.classList.toggle("dark", scheme === "dark");
+      root.style.colorScheme = scheme;
+      return true;
     };
     if (apply()) return;
     // Iframe may not be ready yet — retry briefly.
@@ -693,21 +375,13 @@ export const PreviewPanel = ({
     if (errorMsg) setShowConsole(true);
   }, [errorMsg]);
 
-  // handleReady is only called once SandpackErrorBridge has confirmed the
-  // preview iframe's #root has actually painted real content. Any older
-  // pending ready timer is cancelled first so errors cannot re-open a broken
-  // terminal/black preview state.
   const handleReady = useCallback(() => {
-    cancelPendingReady();
-    isReadyRef.current = true;
+    setIsReady(true);
     setStartupFailed(false);
     setAutoRetries(0);
-    setErrorMsg(null);
-    setIsReady(true);
-  }, [cancelPendingReady]);
+  }, []);
 
   const handleStartupTimeout = useCallback(() => {
-    if (isReadyRef.current) return;
     if (autoRetries < MAX_AUTO_RETRIES) {
       setAutoRetries((n) => n + 1);
       setReloadKey((v) => v + 1); // silent retry
@@ -718,7 +392,6 @@ export const PreviewPanel = ({
 
   const handleManualReload = useCallback(() => {
     haptic("light");
-    isReadyRef.current = false;
     setAutoRetries(0);
     setStartupFailed(false);
     setReloadKey((v) => v + 1);
@@ -778,21 +451,19 @@ export const PreviewPanel = ({
     }
   }, [isReady, appDescription, files]);
 
-  // Key only on manual reload — NOT on file count. Adding/removing a file
-  // should hot-update inside the same Sandpack instance, not restart the
-  // entire Vite dev server (which is what causes the "VITE v4.2.0 ready in…"
-  // terminal output to flash on every agent edit).
-  const sandpackKey = `sp-${reloadKey}`;
+  const sandpackKey = `${reloadKey}-${files.length}`;
 
   const previewArea = (
     <SandpackProvider
       key={sandpackKey}
-      template="vite-react-ts"
+      template="react-ts"
       files={sandpackFiles}
       customSetup={{
         dependencies: {
-          ...inferredDependencies,
-          ...packageDependencies,
+          "react": "^18.3.1",
+          "react-dom": "^18.3.1",
+          "lucide-react": "^0.462.0",
+          "framer-motion": "^11.18.2",
         },
       }}
       options={{
@@ -808,12 +479,7 @@ export const PreviewPanel = ({
       }}
     >
       <SandpackErrorBridge
-        onError={(msg) => {
-          cancelPendingReady();
-            isReadyRef.current = false;
-          setErrorMsg(msg);
-          setIsReady(false);
-        }}
+        onError={setErrorMsg}
         onReady={handleReady}
         onStartupTimeout={handleStartupTimeout}
       />
@@ -828,14 +494,9 @@ export const PreviewPanel = ({
         />
       </SandpackLayout>
 
-      {/* Loading overlay — fully opaque so the nodebox terminal output
-          ("[3/3] Running vite", "press h to show help", any boot-time Vite
-          plugin errors) is never visible to the user. Stays up until the
-          app iframe has actually painted. If a code error is detected we
-          swap to a visible error overlay (instead of staying black forever)
-          so the user knows auto-heal is working on it. */}
-      {!isReady && !startupFailed && !errorMsg && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black">
+      {/* Loading overlay — shown until Sandpack reports ready */}
+      {!isReady && !startupFailed && (
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm pointer-events-none">
           <Loader2 className="h-6 w-6 animate-spin text-primary mb-3" />
           <div className="text-xs font-mono text-[hsl(var(--foreground-muted))]">
             Starting live preview…
@@ -845,44 +506,6 @@ export const PreviewPanel = ({
               Retry {autoRetries}/{MAX_AUTO_RETRIES}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Code-error overlay — shown when Sandpack/Vite reports a compile or
-          runtime error. The auto-heal pipeline (useBuilderHeal) has already
-          received the matching `preview-error` event and is fixing it. */}
-      {!isReady && !startupFailed && errorMsg && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/95 backdrop-blur-sm p-6 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-destructive/15">
-            <AlertTriangle className="h-5 w-5 text-destructive" />
-          </div>
-          <div className="max-w-md">
-            <div className="text-sm font-semibold text-foreground">Code error in preview</div>
-            <div className="mt-1 text-[11px] font-mono text-[hsl(var(--foreground-muted))] line-clamp-3 break-words">
-              {errorMsg.split("\n")[0].slice(0, 220)}
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-primary">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            <span>Auto-fixing… the AI agent is working on it.</span>
-          </div>
-          <button
-            onClick={handleManualReload}
-            className="mt-1 px-2.5 py-1 rounded-md border border-[hsl(0_0%_100%/0.1)] text-[11px] font-medium text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.04)] transition-colors flex items-center gap-1.5"
-          >
-            <RefreshCw className="h-3 w-3" />
-            Reload
-          </button>
-        </div>
-      )}
-
-      {/* Subtle "Building…" badge — shown while the agent is actively writing
-          files. Indicates the preview is intentionally frozen so partial
-          theme/CSS writes don't flicker the UI. */}
-      {isBuilding && isReady && !startupFailed && (
-        <div className="pointer-events-none absolute bottom-3 right-3 z-30 flex items-center gap-2 rounded-full border border-primary/30 bg-black/70 px-3 py-1.5 text-[11px] font-medium text-primary backdrop-blur-md shadow-[0_4px_16px_-4px_hsl(var(--primary)/0.4)]">
-          <Loader2 className="h-3 w-3 animate-spin" />
-          <span>Building… preview paused</span>
         </div>
       )}
 
@@ -976,7 +599,7 @@ export const PreviewPanel = ({
           <div className="w-px h-5 bg-[hsl(0_0%_100%/0.06)] mx-0.5" />
 
           <button
-            onClick={handleManualReload}
+            onClick={() => setReloadKey((v) => v + 1)}
             title="Reload preview"
             aria-label="Reload preview"
             className="p-1.5 rounded text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors"
