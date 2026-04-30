@@ -15,6 +15,7 @@ export async function generatePlannerPlan(opts: {
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PLANNER_TIMEOUT_MS);
+
   try {
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
@@ -30,7 +31,11 @@ export async function generatePlannerPlan(opts: {
           { role: "system", content: PLANNER_SYSTEM_PROMPT },
           {
             role: "user",
-            content: JSON.stringify({ request: opts.userMessage, isEmpty: opts.isEmpty, files: opts.fileTree.slice(0, 200) }),
+            content: JSON.stringify({
+              request: opts.userMessage,
+              isEmpty: opts.isEmpty,
+              files: opts.fileTree.slice(0, 200),
+            }),
           },
         ],
         response_format: { type: "json_object" },
@@ -39,29 +44,41 @@ export async function generatePlannerPlan(opts: {
       }),
       signal: ctrl.signal,
     });
+
     if (!res.ok) return fallback;
+
     const json = await res.json();
-    const parsed = JSON.parse(json?.choices?.[0]?.message?.content ?? "{}");
+    const content = json?.choices?.[0]?.message?.content ?? "{}";
+    const parsed = JSON.parse(content);
+
     const scope = ["scratch_build", "edit", "fix", "refactor", "discussion"].includes(parsed.scope)
-      ? parsed.scope as Plan["scope"]
+      ? (parsed.scope as Plan["scope"])
       : fallback.scope;
 
-    // Allow up to 8 steps; min description length kept short so the planner
-    // can produce small atomic steps without bloating each description.
     const rawSteps = Array.isArray(parsed.steps) ? parsed.steps.slice(0, 8) : [];
+
     const usableSteps = rawSteps
       .map((s: any, i: number) => ({
         id: String(s?.id || `s${i + 1}`),
-        title: String(s?.title || "").trim().slice(0, 100),
-        description: String(s?.description || "").trim().slice(0, 320),
+        title: String(s?.title || "")
+          .trim()
+          .slice(0, 100),
+        description: String(s?.description || "")
+          .trim()
+          .slice(0, 320),
         agent: ["frontend", "backend", "design", "general"].includes(s?.agent) ? s.agent : "general",
         parallelizable: Boolean(s?.parallelizable),
         depends_on: Array.isArray(s?.depends_on) ? s.depends_on.map(String) : [],
         touches: Array.isArray(s?.touches)
-          ? s.touches.map((t: unknown) => String(t).trim()).filter((t: string) => t.length > 0).slice(0, 12)
+          ? s.touches
+              .map((t: unknown) => String(t).trim())
+              .filter((t: string) => t.length > 0)
+              .slice(0, 12)
           : [],
-        risk: ["low", "med", "high"].includes(s?.risk) ? s.risk as PlanStep["risk"] : "med",
-        rollback_hint: String(s?.rollback_hint || "Revert files modified during this step.").trim().slice(0, 200),
+        risk: ["low", "med", "high"].includes(s?.risk) ? (s.risk as PlanStep["risk"]) : "med",
+        rollback_hint: String(s?.rollback_hint || "Revert files modified during this step.")
+          .trim()
+          .slice(0, 200),
       }))
       .filter((s: PlanStep) => s.title.length >= 8 && s.description.length >= 25);
 
