@@ -102,7 +102,6 @@ Deno.serve(async (req) => {
     let projectDescription = "";
     let fileContextBlock = "(no project loaded)";
     let recentErrorsBlock = "";
-    const fileTableNames: string[] = [];
 
     if (projectId) {
       // Verify ownership / access before pulling files.
