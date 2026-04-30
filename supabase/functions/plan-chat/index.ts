@@ -186,16 +186,6 @@ Deno.serve(async (req) => {
               .join("\n");
         }
 
-        // Database tables this project might be using (informational).
-        // Best-effort — we don't want to fail the whole request if it errors.
-        try {
-          const { data: tables } = await admin.rpc("pg_tables_in_public" as any).select?.() as any;
-          if (Array.isArray(tables)) {
-            for (const t of tables) {
-              if (t?.tablename) fileTableNames.push(String(t.tablename));
-            }
-          }
-        } catch { /* ignore */ }
       }
     }
 
