@@ -36,6 +36,8 @@ import { useBuilderHeal } from "@/hooks/useBuilderHeal";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 import { useBuilderUndo } from "@/hooks/useBuilderUndo";
+import { streamPlanChat } from "@/lib/planChat";
+import { addMessage as persistMessage } from "@/lib/store";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
