@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Eye, MessageSquare } from "lucide-react";
-import { SupabaseCloudPanel } from "@/components/builder/SupabaseCloudPanel";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
