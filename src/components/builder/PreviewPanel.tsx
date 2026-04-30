@@ -371,9 +371,10 @@ const SandpackErrorBridge = ({
     const unsub = listen((msg: any) => {
       if (readyFiredRef.current || erroredRef.current) return;
       if (sandpack.error) return;
-      // Sandpack emits "done" when the bundle has compiled AND the preview
-      // iframe has rendered. "success" / "start" come earlier; ignore them.
-      if (msg?.type === "done") {
+      // Sandpack emits "done" after compilation. Do NOT use `status === running`
+      // as readiness: Sandpack sets that while dependencies are still
+      // downloading/building, which exposed the black terminal underneath.
+      if (msg?.type === "done" && !msg?.compilatonError) {
         readyFiredRef.current = true;
         onReady();
       }
@@ -381,29 +382,12 @@ const SandpackErrorBridge = ({
     return () => { try { unsub?.(); } catch { /* noop */ } };
   }, [listen, onReady, sandpack.error]);
 
-  // Fallback: if Sandpack reports "running"/"idle" status (bundle compiled)
-  // and we still haven't fired ready after 1.5s, fire it. Covers cases where
-  // the "done" message was already dispatched before our listener mounted.
-  useEffect(() => {
-    if (status !== "running" && status !== "idle") return;
-    if (readyFiredRef.current || erroredRef.current) return;
-    if (sandpack.error) return;
-    const t = window.setTimeout(() => {
-      if (readyFiredRef.current || erroredRef.current) return;
-      if (sandpack.error) return;
-      readyFiredRef.current = true;
-      onReady();
-    }, 1500);
-    return () => window.clearTimeout(t);
-  }, [status, onReady, sandpack.error]);
-
   // Hard startup deadline — only fires if NEITHER ready NOR error happened
   // within `startupTimeoutMs`. Sandpack downloading dependencies on a cold
   // CDN can legitimately take 30-45s, so we use a generous window.
   useEffect(() => {
     const t = window.setTimeout(() => {
       if (readyFiredRef.current || erroredRef.current) return;
-      if (status === "running" || status === "idle") return; // bundle is healthy
       onStartupTimeout();
     }, startupTimeoutMs);
     return () => window.clearTimeout(t);
