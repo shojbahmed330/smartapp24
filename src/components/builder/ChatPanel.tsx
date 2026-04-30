@@ -626,6 +626,8 @@ export const ChatPanel = ({
         onStop={onStop}
         isFirst={isFirst}
         projectFiles={projectFiles}
+        mode={chatMode}
+        onModeChange={onChatModeChange}
       />
     </div>
   );
