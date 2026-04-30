@@ -354,20 +354,22 @@ function buildSandpackFiles(
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
 const isReactDevWarningMessage = (text: string) =>
-  /^\s*Warning:/i.test(text) ||
-  /Function components cannot be given refs|ref[^a-z]+is not a prop|React does not recognize/i.test(text);
+  /(^|["'\s])Warning:/i.test(text) ||
+  /Function components cannot be given refs|Check the render method|validateFunctionComponentInDev|ref[^a-z]+is not a prop|React does not recognize/i.test(text);
 
-const SandpackErrorBridge = ({
-  onError,
-  onReady,
-  onStartupTimeout,
-  startupTimeoutMs = 60000,
-}: {
+type SandpackErrorBridgeProps = {
   onError: (msg: string) => void;
   onReady: () => void;
   onStartupTimeout: () => void;
   startupTimeoutMs?: number;
-}) => {
+};
+
+const SandpackErrorBridge = forwardRef<HTMLSpanElement, SandpackErrorBridgeProps>(({
+  onError,
+  onReady,
+  onStartupTimeout,
+  startupTimeoutMs = 60000,
+}, ref) => {
   const { sandpack, listen } = useSandpack();
   const lastSentRef = useRef<string>("");
   const readyFiredRef = useRef(false);
@@ -471,8 +473,9 @@ const SandpackErrorBridge = ({
     return () => window.removeEventListener("message", onMessage);
   }, [onError]);
 
-  return null;
-};
+  return <span ref={ref} hidden aria-hidden="true" />;
+});
+SandpackErrorBridge.displayName = "SandpackErrorBridge";
 
 const MAX_AUTO_RETRIES = 2;
 
