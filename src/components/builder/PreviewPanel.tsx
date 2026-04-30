@@ -142,7 +142,7 @@ window.addEventListener("unhandledrejection", (event) => {
 const originalConsoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
   const text = args.map((arg) => stringifyError(arg).message).filter(Boolean).join(" ");
-  if (/error|failed|exception|not defined|cannot read|invalid hook|hydration|warning/i.test(text)) {
+  if (/error|failed|exception|not defined|cannot read|invalid hook|hydration/i.test(text)) {
     reportPreviewError("console", text);
   }
   originalConsoleError(...args);
