@@ -102,8 +102,22 @@ const Builder = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
+  const { profile, update: updateProfile } = useProfile();
   const isMobile = useIsMobile();
   const network = useNetworkStatus();
+
+  // Chat mode (Agent / Plan) is sourced from the user's DB profile so it
+  // syncs across devices. Default = "agent" until profile loads.
+  const chatMode: "agent" | "plan" = profile?.chat_mode === "plan" ? "plan" : "agent";
+  const handleChatModeChange = useCallback(
+    (next: "agent" | "plan") => {
+      if (next === chatMode) return;
+      void updateProfile({ chat_mode: next }).catch((e) => {
+        toast.error(e?.message ?? "Could not save mode preference");
+      });
+    },
+    [chatMode, updateProfile],
+  );
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(false);
