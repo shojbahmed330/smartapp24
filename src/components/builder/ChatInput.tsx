@@ -82,7 +82,16 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
   { value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props,
   forwardedRef,
 ) {
-  const mode: ChatMode = "agent";
+  const [mode, setMode] = useState<ChatMode>(() => {
+    if (typeof window === "undefined") return "agent";
+    const saved = window.localStorage.getItem("lovable_chat_mode");
+    return saved === "plan" ? "plan" : "agent";
+  });
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("lovable_chat_mode", mode);
+    }
+  }, [mode]);
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
