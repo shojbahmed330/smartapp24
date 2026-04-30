@@ -1,6 +1,7 @@
 // Plan Mode client — calls the `plan-chat` edge function and streams the
-// assistant reply token-by-token. Plan mode NEVER writes code or files; it
-// only discusses and plans. See supabase/functions/plan-chat/index.ts.
+// assistant reply token-by-token. The server reads project files & errors
+// from the database directly (we just send projectId), so the client doesn't
+// need to forward any code.
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -11,10 +12,8 @@ export type PlanChatMessage = {
 
 export type PlanChatInput = {
   projectId?: string;
-  projectName?: string;
   message: string;
   history?: PlanChatMessage[];
-  files?: { path: string; content?: string }[];
 };
 
 /**
@@ -39,10 +38,9 @@ export async function streamPlanChat(
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({
+      projectId: input.projectId,
       message: input.message,
       history: input.history ?? [],
-      files: (input.files ?? []).map((f) => ({ path: f.path })),
-      projectName: input.projectName ?? "",
     }),
     signal,
   });
@@ -52,37 +50,71 @@ export async function streamPlanChat(
     try {
       const j = await resp.json();
       if (j?.error) msg = j.error;
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     throw new Error(msg);
   }
 
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = "";
+  let textBuffer = "";
   let full = "";
+  let streamDone = false;
 
-  while (true) {
+  while (!streamDone) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    textBuffer += decoder.decode(value, { stream: true });
 
-    // SSE: lines of "data: {...}\n\n"
-    const parts = buffer.split("\n\n");
-    buffer = parts.pop() ?? "";
-    for (const part of parts) {
-      const line = part.trim();
+    let newlineIndex: number;
+    while ((newlineIndex = textBuffer.indexOf("\n")) !== -1) {
+      let line = textBuffer.slice(0, newlineIndex);
+      textBuffer = textBuffer.slice(newlineIndex + 1);
+      if (line.endsWith("\r")) line = line.slice(0, -1);
+      if (line.startsWith(":") || line.trim() === "") continue;
       if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (payload === "[DONE]") return full;
+      const jsonStr = line.slice(5).trim();
+      if (jsonStr === "[DONE]") {
+        streamDone = true;
+        break;
+      }
       try {
-        const json = JSON.parse(payload);
-        const delta: string = json?.choices?.[0]?.delta?.content ?? "";
-        if (delta) {
-          full += delta;
-          onToken(delta);
+        const parsed = JSON.parse(jsonStr);
+        const content: string | undefined = parsed?.choices?.[0]?.delta?.content;
+        if (content) {
+          full += content;
+          onToken(content);
         }
-      } catch { /* ignore malformed chunk */ }
+      } catch {
+        // Partial JSON split across chunks — re-buffer and wait for more data.
+        textBuffer = line + "\n" + textBuffer;
+        break;
+      }
     }
   }
+
+  // Flush any trailing buffered lines.
+  if (textBuffer.trim()) {
+    for (let raw of textBuffer.split("\n")) {
+      if (!raw) continue;
+      if (raw.endsWith("\r")) raw = raw.slice(0, -1);
+      if (raw.startsWith(":") || raw.trim() === "") continue;
+      if (!raw.startsWith("data:")) continue;
+      const jsonStr = raw.slice(5).trim();
+      if (jsonStr === "[DONE]") continue;
+      try {
+        const parsed = JSON.parse(jsonStr);
+        const content: string | undefined = parsed?.choices?.[0]?.delta?.content;
+        if (content) {
+          full += content;
+          onToken(content);
+        }
+      } catch {
+        /* ignore partial leftover */
+      }
+    }
+  }
+
   return full;
 }
