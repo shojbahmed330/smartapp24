@@ -30,11 +30,20 @@ export const isGeneratedFallbackContent = (content: string | null | undefined): 
 // This helper identifies those legacy build-log rows so we can hide them in
 // the UI AND skip them when assembling resume context. Real conversation
 // (user prompts, final summaries, Q&A, plan descriptions) is preserved.
-const BUILD_LOG_PATTERNS = [
-  /^(?:Will (?:create|patch|write|update)|Writing|Patching|Generating|Generated|Creating|Updating|Skipped|Chunk\s*\d|Syntax error|Auto[- ]fix|Local fix|Semantic fix|Resuming|Connection (?:dropped|closed|failed)|Streaming|Plan(?:ning)?|🧹|🛠️|🛡️|🔄|📝|📦|⚙️|✏️)/im,
-  // Lines that are mostly a list of file paths (one per line), as build logs often are.
-  /^(?:[\s\S]*?\n){3,}\s*[-•]?\s*src\//m,
-];
+const BUILD_LOG_PREFIX_RE = /^(?:Will (?:create|patch|write|update)|Writing|Patching|Generating|Generated|Creating|Updating|Skipped|Chunk\s*\d|Syntax error|Auto[- ]fix|Local fix|Semantic fix|Resuming|Connection (?:dropped|closed|failed)|Streaming|Plan(?:ning)?|🧹|🛠️|🛡️|🔄|📝|📦|⚙️|✏️)/i;
+
+function looksLikeFileList(text: string): boolean {
+  // Avoid the old nested /[\s\S]*\n/ regex: long AI messages can make Firefox
+  // throw "too much recursion" while loadProject filters chat history.
+  const lines = text.split("\n", 80);
+  if (lines.length < 4) return false;
+  let fileLines = 0;
+  for (const line of lines) {
+    if (/^\s*[-•]?\s*src\//.test(line)) fileLines += 1;
+    if (fileLines >= 3) return true;
+  }
+  return false;
+}
 
 export const isBuildLogMessage = (msg: { role: string; content: string }): boolean => {
   if (msg.role !== "assistant") return false;
@@ -43,7 +52,7 @@ export const isBuildLogMessage = (msg: { role: string; content: string }): boole
   // Final summary lines like "✅ Built 22 files: …" are clean — keep them.
   if (/^✅\s+Built\s+\d+/i.test(text)) return false;
   if (text.length < 12) return false; // short replies are conversation
-  return BUILD_LOG_PATTERNS.some((re) => re.test(text));
+  return BUILD_LOG_PREFIX_RE.test(text) || looksLikeFileList(text);
 };
 
 const RESUME_RE =
