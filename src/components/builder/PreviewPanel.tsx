@@ -558,13 +558,19 @@ export const PreviewPanel = ({
   useEffect(() => {
     if (!previewWrapRef.current) return;
     const apply = () => {
-      const iframe = previewWrapRef.current?.querySelector("iframe") as HTMLIFrameElement | null;
-      const doc = iframe?.contentDocument;
-      if (!doc?.documentElement) return false;
-      const root = doc.documentElement;
-      root.classList.toggle("dark", scheme === "dark");
-      root.style.colorScheme = scheme;
-      return true;
+      try {
+        const iframe = previewWrapRef.current?.querySelector("iframe") as HTMLIFrameElement | null;
+        const doc = iframe?.contentDocument;
+        if (!doc?.documentElement) return false;
+        const root = doc.documentElement;
+        root.classList.toggle("dark", scheme === "dark");
+        root.style.colorScheme = scheme;
+        return true;
+      } catch {
+        // Sandpack previews are commonly cross-origin. Theme syncing is
+        // best-effort only and must never crash or blank the builder UI.
+        return true;
+      }
     };
     if (apply()) return;
     // Iframe may not be ready yet — retry briefly.
