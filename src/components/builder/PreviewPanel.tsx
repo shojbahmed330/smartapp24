@@ -566,6 +566,7 @@ export const PreviewPanel = ({
     [effectiveFiles, supabaseCreds],
   );
   const packageDependencies = useMemo(() => extractPackageDependencies(sandpackFiles), [sandpackFiles]);
+  const inferredDependencies = useMemo(() => inferPreviewDependencies(sandpackFiles), [sandpackFiles]);
 
   // Reset transient state ONLY on manual reload — NOT on every file change.
   // File edits/additions are hot-applied by Sandpack without remounting the
@@ -774,19 +775,7 @@ export const PreviewPanel = ({
       files={sandpackFiles}
       customSetup={{
         dependencies: {
-          "react": "^18.3.1",
-          "react-dom": "^18.3.1",
-          "react-router-dom": "^6.26.2",
-          "lucide-react": "^0.462.0",
-          "framer-motion": "^11.18.2",
-          "@supabase/supabase-js": "^2.45.0",
-          "sonner": "^1.5.0",
-          "clsx": "^2.1.1",
-          "tailwind-merge": "^2.5.2",
-          "zod": "^3.23.8",
-          "recharts": "^2.15.4",
-          "date-fns": "^3.6.0",
-          "@tanstack/react-query": "^5.83.0",
+          ...inferredDependencies,
           ...packageDependencies,
         },
       }}
