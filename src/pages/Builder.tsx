@@ -9,7 +9,6 @@ import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 import { ChatPanel } from "@/components/builder/ChatPanel";
 import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
-import { CodeEditor } from "@/components/builder/CodeEditor";
 import { BuilderHeader } from "@/components/builder/BuilderHeader";
 import { BuildLiveBadge } from "@/components/builder/BuildLiveBadge";
 import { useActiveBuild } from "@/hooks/useAppBuilds";
@@ -36,12 +35,19 @@ import { useBuilderHeal } from "@/hooks/useBuilderHeal";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 import { useBuilderUndo } from "@/hooks/useBuilderUndo";
+import { CodeEditorSkeleton } from "@/components/builder/Skeletons";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
 
 const PreviewPanel = lazy(() =>
   import("@/components/builder/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
+);
+const CodeEditor = lazy(() =>
+  import("@/components/builder/CodeEditor").then((module) => ({ default: module.CodeEditor })),
+);
+const SupabaseCloudPanel = lazy(() =>
+  import("@/components/builder/SupabaseCloudPanel").then((module) => ({ default: module.SupabaseCloudPanel })),
 );
 
 const WorkspaceLoader = ({ label }: { label: string }) => {
