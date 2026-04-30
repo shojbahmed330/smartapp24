@@ -459,6 +459,7 @@ const SandpackErrorBridge = ({
       const key = `${message}|${path}|${line}`;
       if (!message || key === lastSentRef.current) return;
       lastSentRef.current = key;
+      recordPreviewConsoleError(`${payload?.kind || "Preview"}: ${message}`);
       onError(stack);
       window.dispatchEvent(
         new CustomEvent("preview-error", {
