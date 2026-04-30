@@ -38,6 +38,7 @@ import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 import { useBuilderUndo } from "@/hooks/useBuilderUndo";
 import { streamPlanChat } from "@/lib/planChat";
 import { addMessage as persistMessage } from "@/lib/store";
+import { useProfile } from "@/hooks/useProfile";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
@@ -101,8 +102,22 @@ const Builder = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
+  const { profile, update: updateProfile } = useProfile();
   const isMobile = useIsMobile();
   const network = useNetworkStatus();
+
+  // Chat mode (Agent / Plan) is sourced from the user's DB profile so it
+  // syncs across devices. Default = "agent" until profile loads.
+  const chatMode: "agent" | "plan" = profile?.chat_mode === "plan" ? "plan" : "agent";
+  const handleChatModeChange = useCallback(
+    (next: "agent" | "plan") => {
+      if (next === chatMode) return;
+      void updateProfile({ chat_mode: next }).catch((e) => {
+        toast.error(e?.message ?? "Could not save mode preference");
+      });
+    },
+    [chatMode, updateProfile],
+  );
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(false);
@@ -551,10 +566,8 @@ const Builder = () => {
       const full = await streamPlanChat(
         {
           projectId,
-          projectName: project.name,
           message: text,
           history,
-          files: project.files.map((f) => ({ path: f.path })),
         },
         (delta) => {
           setProject((prev) => {
@@ -730,6 +743,8 @@ const Builder = () => {
                     onRetryAgentAnswer={agent.handleRetryAgentAnswer}
                     agentIteration={agent.agentIteration}
                     agentProgress={agent.agentProgress}
+                    chatMode={chatMode}
+                    onChatModeChange={handleChatModeChange}
                   />
                 )}
                 {mobileView === "code" && (
@@ -812,6 +827,8 @@ const Builder = () => {
               onRetryAgentAnswer={agent.handleRetryAgentAnswer}
               agentIteration={agent.agentIteration}
               agentProgress={agent.agentProgress}
+              chatMode={chatMode}
+              onChatModeChange={handleChatModeChange}
             />
           </ResizablePanel>
 

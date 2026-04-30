@@ -58,6 +58,9 @@ type Props = {
   agentIteration?: number;
   // Phase 11: determinate progress driven by `report_progress` tool calls.
   agentProgress?: import("./AgentProgressBar").AgentProgress | null;
+  /** Current chat mode (Agent / Plan) — persisted in DB by parent. */
+  chatMode?: ChatMode;
+  onChatModeChange?: (mode: ChatMode) => void;
 };
 
 // Extract file paths mentioned in an assistant message.
@@ -104,6 +107,8 @@ export const ChatPanel = ({
   onRetryAgentAnswer,
   agentIteration = 0,
   agentProgress = null,
+  chatMode,
+  onChatModeChange,
 }: Props) => {
   const [input, setInput] = useState("");
   const [idleTooLong, setIdleTooLong] = useState(false);
@@ -621,6 +626,8 @@ export const ChatPanel = ({
         onStop={onStop}
         isFirst={isFirst}
         projectFiles={projectFiles}
+        mode={chatMode}
+        onModeChange={onChatModeChange}
       />
     </div>
   );

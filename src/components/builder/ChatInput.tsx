@@ -62,6 +62,10 @@ type Props = {
   onStop?: () => void;
   isFirst: boolean;
   projectFiles?: ProjectFile[];
+  /** Current chat mode (controlled by parent so it can be persisted to DB). */
+  mode?: ChatMode;
+  /** Called when the user toggles between Agent and Plan mode. */
+  onModeChange?: (mode: ChatMode) => void;
 };
 
 /** Imperative handle exposed to the parent so external drop-zones (or any
@@ -79,19 +83,15 @@ const SpeechRecognition: any =
   ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
 export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
-  { value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props,
+  { value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [], mode: controlledMode, onModeChange }: Props,
   forwardedRef,
 ) {
-  const [mode, setMode] = useState<ChatMode>(() => {
-    if (typeof window === "undefined") return "agent";
-    const saved = window.localStorage.getItem("lovable_chat_mode");
-    return saved === "plan" ? "plan" : "agent";
-  });
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("lovable_chat_mode", mode);
-    }
-  }, [mode]);
+  // Mode is controlled by the parent (which persists it to the DB profile).
+  // Fall back to "agent" until the parent has loaded the profile.
+  const mode: ChatMode = controlledMode ?? "agent";
+  const setMode = (next: ChatMode) => {
+    onModeChange?.(next);
+  };
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);

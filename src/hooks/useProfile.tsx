@@ -9,6 +9,8 @@ export type Profile = {
   display_name: string | null;
   avatar_url: string | null;
   bio: string | null;
+  /** "agent" (build code) or "plan" (discuss only) — drives chat input toggle. */
+  chat_mode: "agent" | "plan";
   created_at: string;
   updated_at: string;
 };
@@ -47,7 +49,7 @@ export const useProfile = () => {
 
   // Patch a subset of profile fields. Returns the updated row.
   const update = useCallback(
-    async (patch: Partial<Pick<Profile, "display_name" | "bio" | "avatar_url">>) => {
+    async (patch: Partial<Pick<Profile, "display_name" | "bio" | "avatar_url" | "chat_mode">>) => {
       if (!user) throw new Error("Not signed in");
       const { data, error } = await supabase
         .from("profiles")
