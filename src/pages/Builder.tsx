@@ -509,7 +509,98 @@ const Builder = () => {
     <PreviewFallback />
   );
 
+  // ─── Plan Mode handler ───
+  // Discussion-only chat. Streams a reply from the plan-chat edge function
+  // (Lovable AI Gateway) into a fresh assistant message. Does NOT touch files,
+  // does NOT run tools, does NOT use the agent loop.
+  const handlePlanSend = async (text: string) => {
+    if (!project) return;
+    if (!network.online) {
+      toast.warning("Offline — Plan mode needs an internet connection.");
+      return;
+    }
+    const projectId = project.id;
+    const userMsg: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: "user",
+      content: text,
+      mode: "chat",
+      createdAt: Date.now(),
+    };
+    const assistantId = `plan-${Date.now()}`;
+    const assistantMsg: ChatMessage = {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      mode: "chat",
+      createdAt: Date.now() + 1,
+    };
+    setProject((prev) =>
+      prev ? { ...prev, messages: [...prev.messages, userMsg, assistantMsg] } : prev,
+    );
+    setLoading(true);
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    const history = (project.messages ?? []).map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    }));
+
+    try {
+      const full = await streamPlanChat(
+        {
+          projectId,
+          projectName: project.name,
+          message: text,
+          history,
+          files: project.files.map((f) => ({ path: f.path })),
+        },
+        (delta) => {
+          setProject((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === assistantId ? { ...m, content: m.content + delta } : m,
+              ),
+            };
+          });
+        },
+        ctrl.signal,
+      );
+
+      if (projectId) {
+        try {
+          await persistMessage(projectId, { role: "user", content: text, mode: "chat" });
+          await persistMessage(projectId, { role: "assistant", content: full, mode: "chat" });
+        } catch {
+          /* persistence failure shouldn't break the chat */
+        }
+      }
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        toast.error(err?.message ?? "Plan mode failed");
+        setProject((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m.id === assistantId
+                ? { ...m, content: `⚠ ${err?.message ?? "Plan mode failed"}` }
+                : m,
+            ),
+          };
+        });
+      }
+    } finally {
+      setLoading(false);
+      abortRef.current = null;
+    }
+  };
+
   // ─── Chat panel send dispatcher ───
+
   // Two modes:
   //   - "agent" → full ai-agent build loop (writes files, runs tools)
   //   - "plan"  → discussion-only chat (no code, no file changes)
