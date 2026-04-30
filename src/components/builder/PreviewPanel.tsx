@@ -376,12 +376,12 @@ export const PreviewPanel = ({
         c.error = (...args: unknown[]) => {
           try {
             const text = args
-              .map((a) => (a instanceof Error ? a.message : typeof a === "string" ? a : JSON.stringify(a)))
+              .map(formatConsoleArg)
               .join(" ")
               .slice(0, 500);
             recordPreviewConsoleError(`Console: ${text}`);
           } catch { /* swallow */ }
-          originalConsoleError?.(...args);
+          originalConsoleError?.(...args.map(sanitizeConsoleArg));
         };
       }
     } catch { /* cross-origin or detached */ }
