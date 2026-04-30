@@ -15,6 +15,8 @@ import {
   X,
   FileText,
   Square,
+  Hammer,
+  MessagesSquare,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -22,7 +24,7 @@ import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import type { ProjectFile } from "@/lib/store";
 
-export type ChatMode = "agent";
+export type ChatMode = "agent" | "plan";
 
 export type Attachment = {
   id: string;
