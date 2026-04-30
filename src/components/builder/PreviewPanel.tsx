@@ -353,6 +353,10 @@ function buildSandpackFiles(
 
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
+const isReactDevWarningMessage = (text: string) =>
+  /^\s*Warning:/i.test(text) ||
+  /Function components cannot be given refs|ref[^a-z]+is not a prop|React does not recognize/i.test(text);
+
 const SandpackErrorBridge = ({
   onError,
   onReady,
@@ -418,6 +422,7 @@ const SandpackErrorBridge = ({
     erroredRef.current = true;
     readyFiredRef.current = false;
     const message = error.message || "Unknown preview error";
+    if (isReactDevWarningMessage(message)) return;
     const path = (error as any).path || "";
     const line = (error as any).line ?? "";
     const column = (error as any).column ?? "";
@@ -444,6 +449,7 @@ const SandpackErrorBridge = ({
         data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
       const payload = data.payload || data;
       const message: string = payload?.message || payload?.title || data?.message || "";
+      if (isReactDevWarningMessage(message)) return;
       if (!isErr && !(message && /error|read-only|is not defined|unexpected token|cannot find/i.test(message))) return;
       erroredRef.current = true;
       readyFiredRef.current = false;
