@@ -745,6 +745,8 @@ const Builder = () => {
                     onRetryAgentAnswer={agent.handleRetryAgentAnswer}
                     agentIteration={agent.agentIteration}
                     agentProgress={agent.agentProgress}
+                    chatMode={chatMode}
+                    onChatModeChange={handleChatModeChange}
                   />
                 )}
                 {mobileView === "code" && (
@@ -827,6 +829,8 @@ const Builder = () => {
               onRetryAgentAnswer={agent.handleRetryAgentAnswer}
               agentIteration={agent.agentIteration}
               agentProgress={agent.agentProgress}
+              chatMode={chatMode}
+              onChatModeChange={handleChatModeChange}
             />
           </ResizablePanel>
 
