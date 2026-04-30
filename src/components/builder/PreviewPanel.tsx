@@ -109,6 +109,71 @@ import { createRoot } from "react-dom/client";
 import App from "./src/App";
 import "./src/preview-reset.css";
 
+const stringifyError = (value: unknown) => {
+  if (value instanceof Error) return { message: value.message, stack: value.stack || "" };
+  if (typeof value === "string") return { message: value, stack: "" };
+  try { return { message: JSON.stringify(value), stack: "" }; }
+  catch { return { message: String(value), stack: "" }; }
+};
+
+const reportPreviewError = (kind: string, value: unknown, extra: Record<string, unknown> = {}) => {
+  const normalized = stringifyError(value);
+  window.parent?.postMessage({
+    type: "lovable-preview-error",
+    kind,
+    message: normalized.message || "Unknown preview error",
+    stack: normalized.stack || "",
+    ...extra,
+  }, "*");
+};
+
+window.addEventListener("error", (event) => {
+  reportPreviewError("runtime", event.error || event.message, {
+    filename: event.filename,
+    line: event.lineno,
+    column: event.colno,
+  });
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  reportPreviewError("unhandledrejection", event.reason);
+});
+
+const originalConsoleError = console.error.bind(console);
+console.error = (...args: unknown[]) => {
+  const text = args.map((arg) => stringifyError(arg).message).filter(Boolean).join(" ");
+  if (/error|failed|exception|not defined|cannot read|invalid hook|hydration|warning/i.test(text)) {
+    reportPreviewError("console", text);
+  }
+  originalConsoleError(...args);
+};
+
+class PreviewErrorBoundary extends React.Component<React.PropsWithChildren, { error: Error | null }> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    reportPreviewError("react", error, { componentStack: info.componentStack || "" });
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{minHeight:'100%',display:'flex',alignItems:'center',justifyContent:'center',padding:24,background:'#050505',color:'#fff',fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',textAlign:'center'}}>
+          <div style={{maxWidth:520}}>
+            <div style={{fontSize:13,fontWeight:700,marginBottom:8,color:'#ff6b6b'}}>Preview code crashed</div>
+            <div style={{fontSize:11,opacity:.72,wordBreak:'break-word'}}>{this.state.error.message}</div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const ensureTailwind = () =>
   new Promise<void>((resolve) => {
     if ((window as any).tailwind) {
@@ -135,7 +200,9 @@ if (container) {
   ensureTailwind().finally(() => {
     createRoot(container).render(
       <div id="preview-viewport">
-        <App />
+        <PreviewErrorBoundary>
+          <App />
+        </PreviewErrorBoundary>
       </div>
     );
   });
