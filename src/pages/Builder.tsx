@@ -1,16 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Eye, MessageSquare } from "lucide-react";
-import { SupabaseCloudPanel } from "@/components/builder/SupabaseCloudPanel";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 import { ChatPanel } from "@/components/builder/ChatPanel";
 import { FileTree } from "@/components/builder/FileTree";
 import { MobileFileTreeDrawer } from "@/components/builder/MobileFileTreeDrawer";
-import { CodeEditor } from "@/components/builder/CodeEditor";
-import { PreviewPanel } from "@/components/builder/PreviewPanel";
 import { BuilderHeader } from "@/components/builder/BuilderHeader";
 import { BuildLiveBadge } from "@/components/builder/BuildLiveBadge";
 import { useActiveBuild } from "@/hooks/useAppBuilds";
@@ -37,9 +34,20 @@ import { useBuilderHeal } from "@/hooks/useBuilderHeal";
 import { useBuilderAgent } from "@/hooks/useBuilderAgent";
 import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 import { useBuilderUndo } from "@/hooks/useBuilderUndo";
+import { CodeEditorSkeleton } from "@/components/builder/Skeletons";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
+
+const PreviewPanel = lazy(() =>
+  import("@/components/builder/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
+);
+const CodeEditor = lazy(() =>
+  import("@/components/builder/CodeEditor").then((module) => ({ default: module.CodeEditor })),
+);
+const SupabaseCloudPanel = lazy(() =>
+  import("@/components/builder/SupabaseCloudPanel").then((module) => ({ default: module.SupabaseCloudPanel })),
+);
 
 const WorkspaceLoader = ({ label }: { label: string }) => {
   // After 12s without project data, show a soft "still loading" hint with a
@@ -491,15 +499,17 @@ const Builder = () => {
   const activeFile = project.files.find((f) => normalizePath(f.path) === normalizePath(activePath)) ?? null;
   const hasProjectFiles = project.files.length > 0;
   const previewNode = hasProjectFiles ? (
-    <PreviewPanel
-      files={project.files}
-      appDescription={project.description || project.name}
-      projectId={project.id}
-      isBuilding={loading}
-      onAutoFix={(prompt) => {
-        void handleSend(prompt);
-      }}
-    />
+    <Suspense fallback={<PreviewFallback filesReady />}>
+      <PreviewPanel
+        files={project.files}
+        appDescription={project.description || project.name}
+        projectId={project.id}
+        isBuilding={loading}
+        onAutoFix={(prompt) => {
+          void handleSend(prompt);
+        }}
+      />
+    </Suspense>
   ) : (
     <PreviewFallback />
   );
@@ -632,7 +642,9 @@ const Builder = () => {
                       onAction={handleFileAction}
                     />
                     <div className="flex-1 min-h-0">
-                      <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
+                      <Suspense fallback={<CodeEditorSkeleton />}>
+                        <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
+                      </Suspense>
                     </div>
                   </div>
                 )}
@@ -732,12 +744,16 @@ const Builder = () => {
                     </ResizablePanel>
                     <ResizableHandle />
                     <ResizablePanel defaultSize={78}>
-                      <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
+                      <Suspense fallback={<CodeEditorSkeleton />}>
+                        <CodeEditor file={activeFile} onChange={handleFileChange} allFiles={project.files} projectName={project.name} />
+                      </Suspense>
                     </ResizablePanel>
                   </ResizablePanelGroup>
                 ) : rightView === "cloud" ? (
                   <div className="h-full overflow-y-auto bg-[hsl(var(--bg-subtle))]">
-                    <SupabaseCloudPanel projectId={project.id} />
+                    <Suspense fallback={<WorkspaceLoader label="Loading cloud tools…" />}>
+                      <SupabaseCloudPanel projectId={project.id} />
+                    </Suspense>
                   </div>
                 ) : (
                   previewNode
