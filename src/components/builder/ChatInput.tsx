@@ -62,6 +62,10 @@ type Props = {
   onStop?: () => void;
   isFirst: boolean;
   projectFiles?: ProjectFile[];
+  /** Current chat mode (controlled by parent so it can be persisted to DB). */
+  mode?: ChatMode;
+  /** Called when the user toggles between Agent and Plan mode. */
+  onModeChange?: (mode: ChatMode) => void;
 };
 
 /** Imperative handle exposed to the parent so external drop-zones (or any
