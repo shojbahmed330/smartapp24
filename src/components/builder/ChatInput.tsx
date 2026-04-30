@@ -15,6 +15,8 @@ import {
   X,
   FileText,
   Square,
+  Hammer,
+  MessagesSquare,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -22,7 +24,7 @@ import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import type { ProjectFile } from "@/lib/store";
 
-export type ChatMode = "agent";
+export type ChatMode = "agent" | "plan";
 
 export type Attachment = {
   id: string;
@@ -80,7 +82,16 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
   { value, onChange, onSubmit, loading, onStop, isFirst, projectFiles = [] }: Props,
   forwardedRef,
 ) {
-  const mode: ChatMode = "agent";
+  const [mode, setMode] = useState<ChatMode>(() => {
+    if (typeof window === "undefined") return "agent";
+    const saved = window.localStorage.getItem("lovable_chat_mode");
+    return saved === "plan" ? "plan" : "agent";
+  });
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("lovable_chat_mode", mode);
+    }
+  }, [mode]);
   const [focused, setFocused] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -705,6 +716,47 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
 
             {/* Right: mode + send */}
             <div className="flex items-center gap-2">
+              {/* Mode toggle: Agent (build code) ↔ Plan (discuss only) */}
+              <div
+                className="inline-flex items-center rounded-full bg-[hsl(var(--bg-subtle))] border border-[hsl(0_0%_100%/0.08)] p-0.5 text-[11px] font-medium"
+                role="radiogroup"
+                aria-label="Chat mode"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === "agent"}
+                  onClick={() => setMode("agent")}
+                  disabled={loading}
+                  title="Agent mode — build code"
+                  className={cn(
+                    "inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition-all duration-150 min-h-[28px] disabled:opacity-50 disabled:cursor-not-allowed",
+                    mode === "agent"
+                      ? "bg-gradient-to-br from-primary to-[hsl(var(--primary-glow,var(--primary)))] text-background shadow-[0_0_10px_-2px_hsl(var(--primary)/0.5)]"
+                      : "text-[hsl(var(--foreground-muted))] hover:text-foreground",
+                  )}
+                >
+                  <Hammer className="size-[11px]" />
+                  <span className="hidden sm:inline">Agent</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === "plan"}
+                  onClick={() => setMode("plan")}
+                  disabled={loading}
+                  title="Plan mode — discuss & plan, no code changes"
+                  className={cn(
+                    "inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition-all duration-150 min-h-[28px] disabled:opacity-50 disabled:cursor-not-allowed",
+                    mode === "plan"
+                      ? "bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-[0_0_10px_-2px_hsl(280_80%_60%/0.5)]"
+                      : "text-[hsl(var(--foreground-muted))] hover:text-foreground",
+                  )}
+                >
+                  <MessagesSquare className="size-[11px]" />
+                  <span className="hidden sm:inline">Plan</span>
+                </button>
+              </div>
               <button
                 onClick={loading ? onStop : submit}
                 disabled={loading ? !onStop : !value.trim() && attachments.length === 0}
