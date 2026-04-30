@@ -168,6 +168,37 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   return map;
 }
 
+function formatConsoleArg(arg: unknown): string {
+  if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+  if (typeof arg === "string") return arg;
+  if (!arg || typeof arg !== "object") return String(arg);
+  const value = arg as Record<string, unknown>;
+  const ctor = value.constructor?.name ?? "Object";
+  const isBrowserEvent = /Event$/.test(ctor) || ("type" in value && ("target" in value || "currentTarget" in value));
+  if (isBrowserEvent) {
+    const type = typeof value.type === "string" ? value.type : "event";
+    const message = typeof value.message === "string" ? ` ${value.message}` : "";
+    return `[${ctor}:${type}]${message}`;
+  }
+  try {
+    return JSON.stringify(arg);
+  } catch {
+    return `[${ctor}]`;
+  }
+}
+
+function sanitizeConsoleArg(arg: unknown): unknown {
+  if (!arg || typeof arg !== "object") return arg;
+  const value = arg as Record<string, unknown>;
+  const ctor = value.constructor?.name ?? "Object";
+  const isBrowserEvent = /Event$/.test(ctor) || ("type" in value && ("target" in value || "currentTarget" in value));
+  if (!isBrowserEvent) return arg;
+  return {
+    type: typeof value.type === "string" ? value.type : ctor,
+    message: typeof value.message === "string" ? value.message : formatConsoleArg(arg),
+  };
+}
+
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
 const SandpackErrorBridge = forwardRef<
@@ -345,12 +376,12 @@ export const PreviewPanel = ({
         c.error = (...args: unknown[]) => {
           try {
             const text = args
-              .map((a) => (a instanceof Error ? a.message : typeof a === "string" ? a : JSON.stringify(a)))
+              .map(formatConsoleArg)
               .join(" ")
               .slice(0, 500);
             recordPreviewConsoleError(`Console: ${text}`);
           } catch { /* swallow */ }
-          originalConsoleError?.(...args);
+          originalConsoleError?.(...args.map(sanitizeConsoleArg));
         };
       }
     } catch { /* cross-origin or detached */ }
