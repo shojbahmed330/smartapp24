@@ -23,6 +23,7 @@ import { makeHealKey, publishHealState } from "@/lib/healState";
 const MAX_HEAL_ATTEMPTS = 3;
 const CLAUDE_ATTEMPT = 3; // Last attempt switches to Claude Layer-2.
 const REPEAT_BAIL_LIMIT = 2; // Same signature fires >= this many times → stop.
+const SANDBOX_INTERNAL_ERROR_RE = /\bmessage\b is read-only|\bmessage\b.*read.?only/i;
 
 type Culprit = { path: string | null; line: number | null; column: number | null };
 
@@ -61,6 +62,11 @@ const KEYWORD_BLACKLIST = new Set([
 function isReadonlyDomMutationError(errorMessage: string): boolean {
   return /read-only|readonly|getter-only|has only a getter|setting getter-only property/i.test(errorMessage) &&
     /\b(message|attributeName|attributes|MutationRecord|Event)\b/i.test(errorMessage);
+}
+
+function isSandpackInternalMessageError(message: string, stack: string): boolean {
+  return SANDBOX_INTERNAL_ERROR_RE.test(message) &&
+    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handleCallResponse|react-error-overlay/i.test(stack);
 }
 
 // Vite/esbuild import-resolution failures look like:
@@ -258,6 +264,16 @@ export function useBuilderHeal({
       const message = typeof raw === "string" ? raw : String(raw?.message ?? "");
       const stack = typeof raw === "string" ? raw : String(raw?.stack ?? "");
       const componentStack = typeof raw === "string" ? "" : String(raw?.componentStack ?? "");
+      if (isSandpackInternalMessageError(message, stack)) {
+        publishHealState(makeHealKey(message, null), {
+          status: "stopped",
+          attempt: healAttemptsRef.current,
+          maxAttempts: MAX_HEAL_ATTEMPTS,
+          filePath: null,
+          reason: "Preview sandbox internal overlay error — ignored to avoid pointless file rewrites",
+        });
+        return;
+      }
       const detailKey = `${message}|${stack.slice(0, 200)}`;
       if (!message && !stack) return;
       if (!project || loading) return;
