@@ -566,10 +566,8 @@ const Builder = () => {
       const full = await streamPlanChat(
         {
           projectId,
-          projectName: project.name,
           message: text,
           history,
-          files: project.files.map((f) => ({ path: f.path })),
         },
         (delta) => {
           setProject((prev) => {
