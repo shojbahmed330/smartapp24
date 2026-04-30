@@ -109,6 +109,71 @@ import { createRoot } from "react-dom/client";
 import App from "./src/App";
 import "./src/preview-reset.css";
 
+const stringifyError = (value: unknown) => {
+  if (value instanceof Error) return { message: value.message, stack: value.stack || "" };
+  if (typeof value === "string") return { message: value, stack: "" };
+  try { return { message: JSON.stringify(value), stack: "" }; }
+  catch { return { message: String(value), stack: "" }; }
+};
+
+const reportPreviewError = (kind: string, value: unknown, extra: Record<string, unknown> = {}) => {
+  const normalized = stringifyError(value);
+  window.parent?.postMessage({
+    type: "lovable-preview-error",
+    kind,
+    message: normalized.message || "Unknown preview error",
+    stack: normalized.stack || "",
+    ...extra,
+  }, "*");
+};
+
+window.addEventListener("error", (event) => {
+  reportPreviewError("runtime", event.error || event.message, {
+    filename: event.filename,
+    line: event.lineno,
+    column: event.colno,
+  });
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  reportPreviewError("unhandledrejection", event.reason);
+});
+
+const originalConsoleError = console.error.bind(console);
+console.error = (...args: unknown[]) => {
+  const text = args.map((arg) => stringifyError(arg).message).filter(Boolean).join(" ");
+  if (/error|failed|exception|not defined|cannot read|invalid hook|hydration/i.test(text)) {
+    reportPreviewError("console", text);
+  }
+  originalConsoleError(...args);
+};
+
+class PreviewErrorBoundary extends React.Component<React.PropsWithChildren, { error: Error | null }> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    reportPreviewError("react", error, { componentStack: info.componentStack || "" });
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{minHeight:'100%',display:'flex',alignItems:'center',justifyContent:'center',padding:24,background:'#050505',color:'#fff',fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',textAlign:'center'}}>
+          <div style={{maxWidth:520}}>
+            <div style={{fontSize:13,fontWeight:700,marginBottom:8,color:'#ff6b6b'}}>Preview code crashed</div>
+            <div style={{fontSize:11,opacity:.72,wordBreak:'break-word'}}>{this.state.error.message}</div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const ensureTailwind = () =>
   new Promise<void>((resolve) => {
     if ((window as any).tailwind) {
@@ -135,7 +200,9 @@ if (container) {
   ensureTailwind().finally(() => {
     createRoot(container).render(
       <div id="preview-viewport">
-        <App />
+        <PreviewErrorBoundary>
+          <App />
+        </PreviewErrorBoundary>
       </div>
     );
   });
@@ -182,6 +249,43 @@ function extractPackageDependencies(files: Record<string, { code: string }>): Re
   } catch {
     return {};
   }
+}
+
+const OPTIONAL_PREVIEW_DEPENDENCIES: Record<string, string> = {
+  "react-router-dom": "^6.26.2",
+  "lucide-react": "^0.462.0",
+  "framer-motion": "^11.18.2",
+  "@supabase/supabase-js": "^2.45.0",
+  "sonner": "^1.5.0",
+  "clsx": "^2.1.1",
+  "tailwind-merge": "^2.5.2",
+  "zod": "^3.23.8",
+  "recharts": "^2.15.4",
+  "date-fns": "^3.6.0",
+  "@tanstack/react-query": "^5.83.0",
+};
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function inferPreviewDependencies(files: Record<string, { code: string }>): Record<string, string> {
+  const source = Object.entries(files)
+    .filter(([path]) => /\.(tsx?|jsx?)$/.test(path))
+    .map(([, file]) => file.code)
+    .join("\n");
+  const deps: Record<string, string> = {
+    react: "^18.3.1",
+    "react-dom": "^18.3.1",
+  };
+  for (const [pkg, version] of Object.entries(OPTIONAL_PREVIEW_DEPENDENCIES)) {
+    const p = escapeRegExp(pkg);
+    const imported = new RegExp(
+      `(?:from\\s+["']${p}(?:/[^"']*)?["']|import\\s*\\(["']${p}(?:/[^"']*)?["']\\)|require\\s*\\(["']${p}(?:/[^"']*)?["']\\))`,
+    ).test(source);
+    if (imported) deps[pkg] = version;
+  }
+  return deps;
 }
 
 type SupabaseCreds = { api_url: string | null; anon_key: string | null } | null;
@@ -267,9 +371,10 @@ const SandpackErrorBridge = ({
     const unsub = listen((msg: any) => {
       if (readyFiredRef.current || erroredRef.current) return;
       if (sandpack.error) return;
-      // Sandpack emits "done" when the bundle has compiled AND the preview
-      // iframe has rendered. "success" / "start" come earlier; ignore them.
-      if (msg?.type === "done") {
+      // Sandpack emits "done" after compilation. Do NOT use `status === running`
+      // as readiness: Sandpack sets that while dependencies are still
+      // downloading/building, which exposed the black terminal underneath.
+      if (msg?.type === "done" && !msg?.compilatonError) {
         readyFiredRef.current = true;
         onReady();
       }
@@ -277,29 +382,12 @@ const SandpackErrorBridge = ({
     return () => { try { unsub?.(); } catch { /* noop */ } };
   }, [listen, onReady, sandpack.error]);
 
-  // Fallback: if Sandpack reports "running"/"idle" status (bundle compiled)
-  // and we still haven't fired ready after 1.5s, fire it. Covers cases where
-  // the "done" message was already dispatched before our listener mounted.
-  useEffect(() => {
-    if (status !== "running" && status !== "idle") return;
-    if (readyFiredRef.current || erroredRef.current) return;
-    if (sandpack.error) return;
-    const t = window.setTimeout(() => {
-      if (readyFiredRef.current || erroredRef.current) return;
-      if (sandpack.error) return;
-      readyFiredRef.current = true;
-      onReady();
-    }, 1500);
-    return () => window.clearTimeout(t);
-  }, [status, onReady, sandpack.error]);
-
   // Hard startup deadline — only fires if NEITHER ready NOR error happened
   // within `startupTimeoutMs`. Sandpack downloading dependencies on a cold
   // CDN can legitimately take 30-45s, so we use a generous window.
   useEffect(() => {
     const t = window.setTimeout(() => {
       if (readyFiredRef.current || erroredRef.current) return;
-      if (status === "running" || status === "idle") return; // bundle is healthy
       onStartupTimeout();
     }, startupTimeoutMs);
     return () => window.clearTimeout(t);
@@ -340,7 +428,9 @@ const SandpackErrorBridge = ({
       const data: any = e?.data;
       if (!data || typeof data !== "object") return;
       if (data.type === "RESET_BLANK_CHECK") return;
+      const isPreviewBridgeError = data.type === "lovable-preview-error";
       const isErr =
+        isPreviewBridgeError ||
         data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
       const payload = data.payload || data;
       const message: string = payload?.message || payload?.title || data?.message || "";
@@ -349,14 +439,15 @@ const SandpackErrorBridge = ({
       readyFiredRef.current = false;
       const path: string = payload?.path || "";
       const line = payload?.line ?? "";
-      const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}`;
+      const stack = payload?.stack || `${message}\n  at ${path}${line ? `:${line}` : ""}`;
       const key = `${message}|${path}|${line}`;
       if (!message || key === lastSentRef.current) return;
       lastSentRef.current = key;
+      recordPreviewConsoleError(`${payload?.kind || "Preview"}: ${message}`);
       onError(stack);
       window.dispatchEvent(
         new CustomEvent("preview-error", {
-          detail: { message, stack, componentStack: "" },
+          detail: { message, stack, componentStack: payload?.componentStack || "" },
         }),
       );
     };
@@ -460,6 +551,7 @@ export const PreviewPanel = ({
     [effectiveFiles, supabaseCreds],
   );
   const packageDependencies = useMemo(() => extractPackageDependencies(sandpackFiles), [sandpackFiles]);
+  const inferredDependencies = useMemo(() => inferPreviewDependencies(sandpackFiles), [sandpackFiles]);
 
   // Reset transient state ONLY on manual reload — NOT on every file change.
   // File edits/additions are hot-applied by Sandpack without remounting the
@@ -489,13 +581,19 @@ export const PreviewPanel = ({
   useEffect(() => {
     if (!previewWrapRef.current) return;
     const apply = () => {
-      const iframe = previewWrapRef.current?.querySelector("iframe") as HTMLIFrameElement | null;
-      const doc = iframe?.contentDocument;
-      if (!doc?.documentElement) return false;
-      const root = doc.documentElement;
-      root.classList.toggle("dark", scheme === "dark");
-      root.style.colorScheme = scheme;
-      return true;
+      try {
+        const iframe = previewWrapRef.current?.querySelector("iframe") as HTMLIFrameElement | null;
+        const doc = iframe?.contentDocument;
+        if (!doc?.documentElement) return false;
+        const root = doc.documentElement;
+        root.classList.toggle("dark", scheme === "dark");
+        root.style.colorScheme = scheme;
+        return true;
+      } catch {
+        // Sandpack previews are commonly cross-origin. Theme syncing is
+        // best-effort only and must never crash or blank the builder UI.
+        return true;
+      }
     };
     if (apply()) return;
     // Iframe may not be ready yet — retry briefly.
@@ -662,19 +760,7 @@ export const PreviewPanel = ({
       files={sandpackFiles}
       customSetup={{
         dependencies: {
-          "react": "^18.3.1",
-          "react-dom": "^18.3.1",
-          "react-router-dom": "^6.26.2",
-          "lucide-react": "^0.462.0",
-          "framer-motion": "^11.18.2",
-          "@supabase/supabase-js": "^2.45.0",
-          "sonner": "^1.5.0",
-          "clsx": "^2.1.1",
-          "tailwind-merge": "^2.5.2",
-          "zod": "^3.23.8",
-          "recharts": "^2.15.4",
-          "date-fns": "^3.6.0",
-          "@tanstack/react-query": "^5.83.0",
+          ...inferredDependencies,
           ...packageDependencies,
         },
       }}
