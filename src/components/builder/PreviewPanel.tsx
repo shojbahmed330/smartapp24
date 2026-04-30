@@ -251,6 +251,43 @@ function extractPackageDependencies(files: Record<string, { code: string }>): Re
   }
 }
 
+const OPTIONAL_PREVIEW_DEPENDENCIES: Record<string, string> = {
+  "react-router-dom": "^6.26.2",
+  "lucide-react": "^0.462.0",
+  "framer-motion": "^11.18.2",
+  "@supabase/supabase-js": "^2.45.0",
+  "sonner": "^1.5.0",
+  "clsx": "^2.1.1",
+  "tailwind-merge": "^2.5.2",
+  "zod": "^3.23.8",
+  "recharts": "^2.15.4",
+  "date-fns": "^3.6.0",
+  "@tanstack/react-query": "^5.83.0",
+};
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function inferPreviewDependencies(files: Record<string, { code: string }>): Record<string, string> {
+  const source = Object.entries(files)
+    .filter(([path]) => /\.(tsx?|jsx?)$/.test(path))
+    .map(([, file]) => file.code)
+    .join("\n");
+  const deps: Record<string, string> = {
+    react: "^18.3.1",
+    "react-dom": "^18.3.1",
+  };
+  for (const [pkg, version] of Object.entries(OPTIONAL_PREVIEW_DEPENDENCIES)) {
+    const p = escapeRegExp(pkg);
+    const imported = new RegExp(
+      `(?:from\\s+["']${p}(?:/[^"']*)?["']|import\\s*\\(["']${p}(?:/[^"']*)?["']\\)|require\\s*\\(["']${p}(?:/[^"']*)?["']\\))`,
+    ).test(source);
+    if (imported) deps[pkg] = version;
+  }
+  return deps;
+}
+
 type SupabaseCreds = { api_url: string | null; anon_key: string | null } | null;
 
 function buildSandpackFiles(
