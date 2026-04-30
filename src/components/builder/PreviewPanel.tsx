@@ -398,6 +398,18 @@ const SandpackErrorBridge = forwardRef<HTMLSpanElement, SandpackErrorBridgeProps
     return () => { try { unsub?.(); } catch { /* noop */ } };
   }, [listen, onReady, sandpack.error]);
 
+  // Some Sandpack sessions finish compiling before our listener is attached
+  // (or don't emit a `done` message consistently). In that case the iframe is
+  // already valid, but our opaque loading overlay stays up forever and looks
+  // like a black screen. Treat Sandpack's final status as a safe readiness
+  // fallback as long as no compile/runtime error is present.
+  useEffect(() => {
+    if (readyFiredRef.current || erroredRef.current || sandpack.error) return;
+    if (status !== "done") return;
+    readyFiredRef.current = true;
+    onReady();
+  }, [onReady, sandpack.error, status]);
+
   // Hard startup deadline — only fires if NEITHER ready NOR error happened
   // within `startupTimeoutMs`. Sandpack downloading dependencies on a cold
   // CDN can legitimately take 30-45s, so we use a generous window.
