@@ -407,7 +407,9 @@ const SandpackErrorBridge = ({
       const data: any = e?.data;
       if (!data || typeof data !== "object") return;
       if (data.type === "RESET_BLANK_CHECK") return;
+      const isPreviewBridgeError = data.type === "lovable-preview-error";
       const isErr =
+        isPreviewBridgeError ||
         data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
       const payload = data.payload || data;
       const message: string = payload?.message || payload?.title || data?.message || "";
@@ -416,14 +418,14 @@ const SandpackErrorBridge = ({
       readyFiredRef.current = false;
       const path: string = payload?.path || "";
       const line = payload?.line ?? "";
-      const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}`;
+      const stack = payload?.stack || `${message}\n  at ${path}${line ? `:${line}` : ""}`;
       const key = `${message}|${path}|${line}`;
       if (!message || key === lastSentRef.current) return;
       lastSentRef.current = key;
       onError(stack);
       window.dispatchEvent(
         new CustomEvent("preview-error", {
-          detail: { message, stack, componentStack: "" },
+          detail: { message, stack, componentStack: payload?.componentStack || "" },
         }),
       );
     };
