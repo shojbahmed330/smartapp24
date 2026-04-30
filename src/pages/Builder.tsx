@@ -507,9 +507,13 @@ const Builder = () => {
     <PreviewFallback />
   );
 
-  // ─── Chat panel send dispatcher: agent-only ───
+  // ─── Chat panel send dispatcher ───
+  // Two modes:
+  //   - "agent" → full ai-agent build loop (writes files, runs tools)
+  //   - "plan"  → discussion-only chat (no code, no file changes)
   const handlePanelSend = ({
     text,
+    mode,
     attachments,
   }: {
     text: string;
@@ -529,6 +533,12 @@ const Builder = () => {
             .map((a) => (a.kind === "image" ? `🖼 ${a.name}` : `📎 ${a.name}`))
             .join(", ");
     const fullText = (text || "(see attachments)") + summary;
+
+    if (mode === "plan") {
+      void handlePlanSend(fullText);
+      return;
+    }
+
     const structured = attachments.map((a) => ({
       name: a.name,
       kind: a.kind === "image" ? ("image" as const) : ("file" as const),
@@ -538,6 +548,7 @@ const Builder = () => {
     }));
     agent.handleAgent(fullText, false, false, structured);
   };
+
 
   return (
     <div className="flex flex-col bg-background overflow-hidden" style={{ height: "var(--app-height, 100dvh)" }}>
