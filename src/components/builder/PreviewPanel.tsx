@@ -127,6 +127,16 @@ const reportPreviewError = (kind: string, value: unknown, extra: Record<string, 
   }, "*");
 };
 
+const isReactDevWarning = (text: string) =>
+  /^\\s*Warning:/i.test(text) ||
+  /Function components cannot be given refs|ref[^a-z]+is not a prop|React does not recognize/i.test(text);
+
+const isFatalConsoleError = (args: unknown[], text: string) => {
+  if (isReactDevWarning(text)) return false;
+  if (args.some((arg) => arg instanceof Error)) return true;
+  return /\\b(TypeError|ReferenceError|SyntaxError|RangeError|Failed to resolve|Cannot find module|is not defined|Cannot read properties|Invalid hook call|Hydration failed)\\b/i.test(text);
+};
+
 window.addEventListener("error", (event) => {
   reportPreviewError("runtime", event.error || event.message, {
     filename: event.filename,
@@ -142,7 +152,7 @@ window.addEventListener("unhandledrejection", (event) => {
 const originalConsoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
   const text = args.map((arg) => stringifyError(arg).message).filter(Boolean).join(" ");
-  if (/error|failed|exception|not defined|cannot read|invalid hook|hydration/i.test(text)) {
+  if (isFatalConsoleError(args, text)) {
     reportPreviewError("console", text);
   }
   originalConsoleError(...args);
