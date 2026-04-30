@@ -38,6 +38,7 @@ import { useBuilderFileOps } from "@/hooks/useBuilderFileOps";
 import { useBuilderUndo } from "@/hooks/useBuilderUndo";
 import { streamPlanChat } from "@/lib/planChat";
 import { addMessage as persistMessage } from "@/lib/store";
+import { useProfile } from "@/hooks/useProfile";
 
 type RightView = "preview" | "code" | "cloud";
 const MOBILE_TABS: MobileView[] = ["chat", "code", "preview"];
