@@ -419,10 +419,10 @@ const SandpackErrorBridge = ({
       }
       return;
     }
-    erroredRef.current = true;
-    readyFiredRef.current = false;
     const message = error.message || "Unknown preview error";
     if (isReactDevWarningMessage(message)) return;
+    erroredRef.current = true;
+    readyFiredRef.current = false;
     const path = (error as any).path || "";
     const line = (error as any).line ?? "";
     const column = (error as any).column ?? "";
