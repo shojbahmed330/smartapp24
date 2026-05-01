@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { createProject, deleteProject, listProjects, updateProject, type Project } from "@/lib/store";
 import { type Template } from "@/lib/templates";
+import { pickRandomPreset, renderPresetForPrompt } from "@/lib/themePresets";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useCredits } from "@/hooks/useCredits";
@@ -117,7 +118,13 @@ const Dashboard = () => {
       const p = await createProject(cleanName, desc.trim());
       celebrate("project");
       setOpen(false);
-      const prompt = selectedTemplate?.starterPrompt;
+      let prompt = selectedTemplate?.starterPrompt;
+      if (prompt && selectedTemplate) {
+        // Inject a randomized theme preset so two users picking the same
+        // template don't end up with visually identical apps.
+        const preset = pickRandomPreset(`${selectedTemplate.id}-${p.id}`);
+        prompt = `${renderPresetForPrompt(preset)}\n\n---\n\n${prompt}`;
+      }
       setSelectedTemplate(null);
       setName("");
       setDesc("");
