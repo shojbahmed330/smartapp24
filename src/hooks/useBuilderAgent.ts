@@ -176,7 +176,14 @@ export function useBuilderAgent(deps: Deps) {
     let agentMessage = text;
     let resumedHistory: any[] = [];
 
-    if (isPolishPass) {
+    if (isAutoResume) {
+      // Server-initiated checkpoint resume. Continue the SAME logical request:
+      //   • do NOT add a user message to chat (UX would show "__CONTINUE__")
+      //   • do NOT reset timeline or polish counters
+      //   • use resumedHistory as-is + a thin continue prompt
+      agentMessage = "[CONTINUE — previous turn was checkpointed for time budget. Resume exactly where you left off without re-doing finished work.]";
+      resumedHistory = agentResumedHistoryRef.current;
+    } else if (isPolishPass) {
       // Polish pass: same project, fresh agent run. We KEEP scratch-build +
       // polish-iteration counters (already incremented by the caller).
       // Don't persist the polish prompt as a user message — it's auto-generated
@@ -186,6 +193,7 @@ export function useBuilderAgent(deps: Deps) {
       agentHistoryRef.current = [];
       setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
+      autoResumeCountRef.current = 0;
     } else if (!isResumeAnswer) {
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
