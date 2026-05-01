@@ -199,7 +199,7 @@ export function useBuilderAgent(deps: Deps) {
       // pollute this run's "did it actually work?" check.
       clearPreviewConsoleErrors();
       try {
-        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
+        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "agent" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
         // Auto-generate a conversation title from the first user message.
         // Runs in the background; non-blocking.
@@ -220,7 +220,7 @@ export function useBuilderAgent(deps: Deps) {
       agentMessage = `[Answer to "${q}"]: ${text}`;
       resumedHistory = agentResumedHistoryRef.current;
       try {
-        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "chat" });
+        const userMsg = await addMessage(workingProject.id, { role: "user", content: text, mode: "agent" });
         setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, userMsg] } : prev));
       } catch {
         /* ignore */
@@ -395,7 +395,7 @@ export function useBuilderAgent(deps: Deps) {
           } else if (event.type === "done") {
             runCompletedNaturally = true;
             const summary = event.summary || "Done.";
-            addMessage(workingProject.id, { role: "assistant", content: summary, mode: "chat" })
+            addMessage(workingProject.id, { role: "assistant", content: summary, mode: "agent" })
               .then((saved) => {
                 setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
               })
@@ -542,7 +542,7 @@ export function useBuilderAgent(deps: Deps) {
           const saved = await addMessage(workingProject.id, {
             role: "assistant",
             content: `🔧 Completeness check found gaps: **${failedLabels}**. Running an automatic fix turn.`,
-            mode: "chat",
+            mode: "agent",
           });
           setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
         } catch { /* non-fatal */ }
@@ -637,7 +637,7 @@ export function useBuilderAgent(deps: Deps) {
           const saved = await addMessage(workingProject.id, {
             role: "assistant",
             content: scoreMsg,
-            mode: "chat",
+            mode: "agent",
           });
           setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
         } catch { /* non-fatal */ }
