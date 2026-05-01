@@ -15,7 +15,7 @@ import {
 } from "@/lib/agentSession";
 import { addMessage, createProject, loadProject, autoTitleProject, type Project } from "@/lib/store";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
-import { mergeProjectSnapshot } from "./useBuilderResume";
+import { mergeProjectSnapshot, isBuildLogMessage } from "./useBuilderResume";
 import {
   scoreVisualReview,
   waitForPreviewReady,
@@ -184,7 +184,17 @@ export function useBuilderAgent(deps: Deps) {
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
-      agentHistoryRef.current = [];
+      // Seed agent history from the project's persisted chat so the backend
+      // sees prior user/assistant turns. Without this, "continue from where
+      // you left off" looks like a brand-new project to the agent. Filter out
+      // legacy build-log noise and cap to the last ~20 turns to stay within
+      // the LLM context window (backend trims further to ~6).
+      const priorChat = (latestProject.messages ?? [])
+        .filter((m: any) => (m.role === "user" || m.role === "assistant"))
+        .filter((m: any) => !isBuildLogMessage({ role: m.role, content: m.content }))
+        .map((m: any) => ({ role: m.role as "user" | "assistant", content: String(m.content ?? "") }))
+        .filter((m) => m.content.trim().length > 0);
+      agentHistoryRef.current = priorChat.slice(-20);
       setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
       // Phase 2 — only the user's first turn counts as a scratch build. Project
