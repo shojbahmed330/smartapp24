@@ -15,6 +15,13 @@ import { adminDashboardTemplate } from "./adminDashboard";
 import { saasLandingTemplate } from "./saasLanding";
 import { portfolioTemplate } from "./portfolio";
 import { aiChatTemplate } from "./aiChat";
+import { restaurantTemplate } from "./restaurant";
+import { eventTemplate } from "./event";
+import { courseTemplate } from "./course";
+import { directoryTemplate } from "./directory";
+import { jobBoardTemplate } from "./jobBoard";
+import { socialFeedTemplate } from "./socialFeed";
+import { crmTemplate } from "./crm";
 
 export type { Template } from "./types";
 
@@ -31,4 +38,11 @@ export const TEMPLATES: Template[] = [
   saasLandingTemplate,
   portfolioTemplate,
   aiChatTemplate,
+  restaurantTemplate,
+  eventTemplate,
+  courseTemplate,
+  directoryTemplate,
+  jobBoardTemplate,
+  socialFeedTemplate,
+  crmTemplate,
 ];
