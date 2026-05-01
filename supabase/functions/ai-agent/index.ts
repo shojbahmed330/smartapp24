@@ -166,6 +166,7 @@ serve(async (req) => {
           model,
           userMessage,
           isEmptyProject,
+          autoBackend,
           domainHint,
           resumedHistory,
           send,
