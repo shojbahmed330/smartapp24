@@ -169,6 +169,14 @@ export function validateFile(
     for (const w of scanRuntimeSafety(scrubbed)) {
       issues.push({ ...w, path });
     }
+    // ── Functional completeness scan (Phase 8) ──────────────────────────
+    // Catches placeholder code that type-checks but isn't actually wired up:
+    // empty handlers, TODO comments, `console.log` stubs, `Not implemented`
+    // throws. WARN-level so it doesn't block — the agent gets actionable
+    // hints to flesh things out before declaring "done".
+    for (const w of scanFunctionalCompleteness(scrubbed)) {
+      issues.push({ ...w, path });
+    }
   }
 
   return issues;
