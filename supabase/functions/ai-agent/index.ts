@@ -115,6 +115,7 @@ serve(async (req) => {
       //    • FRESH path   → fetch context block (file tree + memory + errs)
       let conversation: any[];
       let isEmptyProject = false;
+      let autoBackend = false;
 
       if (resumedHistory.length > 0) {
         console.log(
@@ -128,6 +129,7 @@ serve(async (req) => {
       } else {
         const fresh = await buildFreshContext(supabase, projectId);
         isEmptyProject = fresh.isEmptyProject;
+        autoBackend = !!fresh.autoBackend;
 
         const HISTORY_KEEP = 6; // ~3 user/assistant pairs
         const filteredPrior = priorMessages
@@ -136,7 +138,7 @@ serve(async (req) => {
         const truncatedPrior =
           filteredPrior.length > HISTORY_KEEP ? filteredPrior.slice(-HISTORY_KEEP) : filteredPrior;
         console.log(
-          `[ai-agent] FRESH turn, files=${fresh.fileCount}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, msg="${userMessage.slice(0, 80)}"`,
+          `[ai-agent] FRESH turn, files=${fresh.fileCount}, autoBackend=${autoBackend}, ${truncatedPrior.length}/${filteredPrior.length} prior msgs, msg="${userMessage.slice(0, 80)}"`,
         );
         conversation = [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
