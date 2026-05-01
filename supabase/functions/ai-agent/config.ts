@@ -6,7 +6,9 @@
 // We route through OpenRouter so we can swap providers without code changes.
 export const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
 export const DEFAULT_MODEL = "google/gemini-2.5-flash";
-export const GROK_FALLBACK_MODEL = "google/gemini-2.5-flash";
+// Real fallback — different provider/model so transient Gemini failures
+// don't just retry the same model. GPT-4o-mini via OpenRouter.
+export const GROK_FALLBACK_MODEL = "openai/gpt-4o-mini";
 
 // ── Loop safety + streaming timeouts ─────────────────────────────────────
 // Hard safety cap — agent loop will never run more than this many turns,
