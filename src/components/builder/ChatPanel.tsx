@@ -484,6 +484,7 @@ export const ChatPanel = ({
             <AgentProgressBar progress={agentProgress} className="-mx-1" />
             <AgentTimeline
               steps={agentSteps}
+              onOpenFile={onOpenFile}
               activeQuestion={
                 agentQuestion && onAgentAnswer ? (
                   /^__SECRET_(REQUEST|DELETE)__:/.test(agentQuestion.question) ? (
