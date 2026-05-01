@@ -23,6 +23,7 @@ import { EDGE_FUNCTIONS_EXEC } from "./edge-functions.ts";
 import { SECRETS_EXEC } from "./secrets.ts";
 import { MEDIA_EXEC } from "./media.ts";
 import { SCOPE_LOCK_EXEC } from "./scope-lock.ts";
+import { PLAN_EXEC } from "./plan.ts";
 
 export const EXEC_REGISTRY: Record<string, ToolHandler> = {
   ...FILE_OPS_EXEC,
@@ -36,6 +37,7 @@ export const EXEC_REGISTRY: Record<string, ToolHandler> = {
   ...SECRETS_EXEC,
   ...MEDIA_EXEC,
   ...SCOPE_LOCK_EXEC,
+  ...PLAN_EXEC,
 };
 
 export async function execTool(
