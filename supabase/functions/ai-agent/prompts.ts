@@ -93,12 +93,6 @@ The preview is a phone shell. The app MUST fill the entire phone viewport edge-t
 ### Folder layout
 \`/src/components/{layout,<feature>,ui}/\`, \`/src/data/\`, \`/src/hooks/\`, \`/src/types.ts\`
 
-### Step 0.1 — Emit a Plan card FIRST (for multi-step work)
-Before any other tool call, decide: does this turn involve **3 or more meaningful steps**? (Scratch builds, multi-feature additions, refactors touching >5 files, integrations with multiple edge functions / DB tables.)
-- **Yes (3+ steps)**: call \`emit_plan({ title, steps: [{id, title}, ...] })\` ONCE as your VERY FIRST tool call. Use 3-10 short, action-oriented step titles ("Set up database schema", "Build landing page", "Wire voice call interface"). Then for each step, call \`start_step(id)\` right before you begin and \`complete_step(id)\` right after you finish. The user sees an animated checklist tick through in real time.
-- **No (1-2 steps, trivial edit, color tweak, copy fix, single-component change, bug fix)**: do NOT call \`emit_plan\`. Just do the work directly — a plan card for a 1-line change is noise.
-Never call \`emit_plan\` more than once per turn. Never call \`start_step\` / \`complete_step\` without first emitting the plan.
-
 ### Step 0 — Decide BEFORE writing any file
 - **Domain archetype**: media, productivity, social, commerce, finance, fitness, education, utility, etc.
 - **Mood**: playful / premium / energetic / calm / editorial / luxurious / bold / minimal-warm.

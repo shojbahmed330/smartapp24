@@ -31,7 +31,6 @@ import { EDGE_FUNCTIONS_TOOLS } from "./schemas/edge-functions.ts";
 import { SECRETS_TOOLS } from "./schemas/secrets.ts";
 import { MEDIA_TOOLS } from "./schemas/media.ts";
 import { SCOPE_LOCK_TOOLS } from "./schemas/scope-lock.ts";
-import { PLAN_TOOLS } from "./schemas/plan.ts";
 
 export const TOOLS: ToolSchema[] = [
   ...FILE_OPS_TOOLS,
@@ -45,5 +44,4 @@ export const TOOLS: ToolSchema[] = [
   ...SECRETS_TOOLS,
   ...MEDIA_TOOLS,
   ...SCOPE_LOCK_TOOLS,
-  ...PLAN_TOOLS,
 ];

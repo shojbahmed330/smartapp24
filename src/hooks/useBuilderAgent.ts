@@ -285,19 +285,13 @@ export function useBuilderAgent(deps: Deps) {
               ];
             });
           } else if (event.type === "tool_call") {
-            // Hide plan-management tool calls from the timeline — the plan card
-            // itself already shows their effect, so a separate row would be noise.
-            if (event.name === "emit_plan" || event.name === "start_step" || event.name === "complete_step") {
-              toolIndex.set(event.id, -1);
-            } else {
-              setAgentSteps((prev) => {
-                toolIndex.set(event.id, prev.length);
-                return [
-                  ...prev,
-                  { kind: "tool", id: event.id, name: event.name, args: event.args, status: "running" },
-                ];
-              });
-            }
+            setAgentSteps((prev) => {
+              toolIndex.set(event.id, prev.length);
+              return [
+                ...prev,
+                { kind: "tool", id: event.id, name: event.name, args: event.args, status: "running" },
+              ];
+            });
             // Kick off the typewriter animation as soon as we see a write tool
             // — UX-wise this feels like the AI is "typing" the file in real time.
             // Backend still writes atomically; this is a frontend illusion.
@@ -456,36 +450,6 @@ export function useBuilderAgent(deps: Deps) {
                 },
               ];
             });
-          } else if (event.type === "plan") {
-            // V1 upfront plan card — replace any existing plan card for this turn.
-            setAgentSteps((prev) => {
-              const filtered = prev.filter((s) => s.kind !== "plan");
-              return [
-                ...filtered,
-                {
-                  kind: "plan",
-                  id: `plan-${Date.now()}`,
-                  title: event.plan.title || "Plan",
-                  items: event.plan.steps.map((s: any) => ({
-                    id: s.id,
-                    title: s.title,
-                    status: "pending" as const,
-                  })),
-                },
-              ];
-            });
-          } else if (event.type === "plan_step") {
-            setAgentSteps((prev) =>
-              prev.map((s) => {
-                if (s.kind !== "plan") return s;
-                return {
-                  ...s,
-                  items: s.items.map((it) =>
-                    it.id === event.id ? { ...it, status: event.status } : it,
-                  ),
-                };
-              }),
-            );
           } else if (event.type === "v2_plan") {
             // Insert/replace the plan card.
             setAgentSteps((prev) => {

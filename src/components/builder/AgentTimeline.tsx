@@ -116,14 +116,7 @@ export type TimelineStep =
       polishing?: boolean;
       consoleErrors?: number;
     }
-  // V1 upfront plan card — animated checklist, emitted by the agent's
-  // emit_plan tool at the start of multi-step turns.
-  | {
-      kind: "plan";
-      id: string;
-      title: string;
-      items: { id: string; title: string; status: "pending" | "running" | "done" }[];
-    };
+  ;
 
 const TOOL_META: Record<
   string,
@@ -760,15 +753,6 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent }: Props)
           if (step.kind === "verify") return <VerifyRow key={step.id} step={step} />;
           if (step.kind === "memory") return <MemoryRow key={step.id} step={step} />;
           if (step.kind === "visual") return <VisualRow key={step.id} step={step} />;
-          if (step.kind === "plan") {
-            return (
-              <PlanBlock
-                key={step.id}
-                title={step.title}
-                items={step.items.map((it) => ({ text: it.title, status: it.status }))}
-              />
-            );
-          }
           if (step.kind === "v2_plan") {
             return (
               <V2PlanCard
