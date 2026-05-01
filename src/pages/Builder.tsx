@@ -370,8 +370,9 @@ const Builder = () => {
     activePath,
     setActivePath,
     onAfterCreate: () => {
-      if (isMobile) setMobileView("code");
-      else setRightView("code");
+      // Mobile: don't yank the user out of chat. They'll switch tabs themselves
+      // (or auto-jump to preview when generation completes).
+      if (!isMobile) setRightView("code");
     },
   });
 
