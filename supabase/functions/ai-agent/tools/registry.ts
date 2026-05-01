@@ -44,5 +44,4 @@ export const TOOLS: ToolSchema[] = [
   ...SECRETS_TOOLS,
   ...MEDIA_TOOLS,
   ...SCOPE_LOCK_TOOLS,
-  ...PLAN_TOOLS,
 ];
