@@ -48,13 +48,25 @@ export type AgentEvent =
       eta_seconds?: number | null;
     }
   | { type: "done"; summary: string; files_changed?: string[] }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  // V2 orchestrator events (legacy — emitted by ai-agent-v2 edge function
+  // when present. Kept in the union so timeline UI keeps compiling even
+  // when V2 is disabled at runtime.)
+  | { type: "v2_run"; run_id: string }
+  | { type: "v2_phase"; phase: "planning" | "executing" | "retrying" | "summarizing" }
+  | { type: "v2_plan"; run_id: string; plan: any }
+  | { type: "v2_step"; step_index: number; step_id?: string }
+  | { type: "v2_summary"; text: string }
+  | { type: "v2_rollback"; step_id: string; restored: number; deleted: number; hint?: string }
+  | { type: "v2_complete"; run_id: string };
 
 export type AgentRunInput = {
   projectId: string;
   message: string;
   history?: AgentMessage[];
   resumedHistory?: any[];
+  /** Legacy flag kept for callers — V2 routing now happens server-side. */
+  useV2?: boolean;
   files?: Array<{ path: string; content: string }>;
   attachments?: Array<{ id?: string; name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>;
 };
@@ -70,6 +82,11 @@ export async function runAgent(
   if (!token) {
     onEvent({ type: "error", message: "Sign in required to use the agent." });
     return;
+  }
+
+  // ───────── V2 path: background job + Realtime subscription ─────────
+  if (input.useV2) {
+    return runAgentV2(input, token, onEvent, signal);
   }
 
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent`;
@@ -201,4 +218,161 @@ export async function runAgent(
       message: "Agent stream closed unexpectedly. Try again.",
     });
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// V2 BACKGROUND-JOB CLIENT
+// ───────────────────────────────────────────────────────────────────────────
+// V2 is queued — the edge function returns `{ run_id }` immediately and the
+// real work happens inside `EdgeRuntime.waitUntil`. We then subscribe to
+// Realtime UPDATEs on `agent_runs` and replay any new entries from the
+// `events` jsonb array. A polling fallback covers Realtime hiccups.
+// ═══════════════════════════════════════════════════════════════════════════
+async function runAgentV2(
+  input: AgentRunInput,
+  token: string,
+  onEvent: (e: AgentEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent-v2`;
+  const modelOverride =
+    typeof window !== "undefined"
+      ? (window.localStorage.getItem("lovable_agent_model") || "").trim() || undefined
+      : undefined;
+  let resp: Response;
+  try {
+    resp = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        projectId: input.projectId,
+        message: input.message,
+        messages: input.history ?? [],
+        resumedHistory: input.resumedHistory ?? [],
+        files: input.files ?? [],
+        attachments: input.attachments ?? [],
+        ...(modelOverride ? { model: modelOverride } : {}),
+      }),
+      signal,
+    });
+  } catch (err: any) {
+    onEvent({ type: "error", message: `Connection failed: ${err?.message || "network error"}` });
+    return;
+  }
+
+  if (!resp.ok) {
+    let msg = `Agent request failed (${resp.status})`;
+    try { const j = await resp.json(); if (j?.error) msg = j.error; } catch {}
+    if (resp.status === 429) msg = "Rate limit reached. Please wait a moment.";
+    if (resp.status === 402) msg = "AI credits exhausted.";
+    onEvent({ type: "error", message: msg });
+    return;
+  }
+
+  let queued: { run_id?: string };
+  try { queued = await resp.json(); }
+  catch { onEvent({ type: "error", message: "Invalid queue response" }); return; }
+
+  const runId = queued.run_id;
+  if (!runId) {
+    onEvent({ type: "error", message: "No run_id returned from v2" });
+    return;
+  }
+
+  let lastSeq = -1;
+  let sawTerminal = false;
+  let aborted = false;
+  let lastMeaningfulProgressAt = Date.now();
+
+  const isIdleNotice = (ev: AgentEvent) =>
+    ev.type === "thinking" &&
+    /^\s*(Still waiting for the model to continue|Waiting for .*to start code generation)/.test(String((ev as any).text ?? ""));
+
+  const pumpEvents = (events: any[] | null | undefined) => {
+    if (sawTerminal || !Array.isArray(events)) return;
+    const fresh = events
+      .filter((e) => typeof e?.seq === "number" && e.seq > lastSeq)
+      .sort((a, b) => a.seq - b.seq);
+    for (const e of fresh) {
+      lastSeq = e.seq;
+      const { seq: _s, ts: _t, ...payload } = e;
+      const ev = payload as AgentEvent;
+      onEvent(ev);
+      if (!isIdleNotice(ev)) lastMeaningfulProgressAt = Date.now();
+      if (
+        ev.type === "done" ||
+        ev.type === "error" ||
+        ev.type === "paused" ||
+        (ev as any).type === "v2_complete"
+      ) {
+        sawTerminal = true;
+        break;
+      }
+    }
+  };
+
+  const fetchOnce = async () => {
+    if (sawTerminal || aborted) return;
+    const { data } = await supabase
+      .from("agent_runs")
+      .select("events,status,error_message")
+      .eq("id", runId)
+      .maybeSingle();
+    if (!data) return;
+    pumpEvents(data.events as any[]);
+    if (!sawTerminal && (data.status === "done" || data.status === "error")) {
+      if (data.status === "error") {
+        onEvent({ type: "error", message: data.error_message ?? "agent failed" });
+      } else {
+        onEvent({ type: "done", summary: "" });
+      }
+      sawTerminal = true;
+    }
+  };
+
+  await fetchOnce();
+  if (sawTerminal) return;
+
+  const channelName = `agent_run:${runId}:${Math.random().toString(36).slice(2, 8)}`;
+  const channel = supabase
+    .channel(channelName)
+    .on(
+      "postgres_changes" as any,
+      { event: "UPDATE", schema: "public", table: "agent_runs", filter: `id=eq.${runId}` },
+      (payload: any) => {
+        const row: any = payload?.new;
+        if (!row) return;
+        pumpEvents(row.events);
+        if (!sawTerminal && (row.status === "done" || row.status === "error")) {
+          if (row.status === "error") {
+            onEvent({ type: "error", message: row.error_message ?? "agent failed" });
+          } else {
+            onEvent({ type: "done", summary: "" });
+          }
+          sawTerminal = true;
+        }
+      },
+    )
+    .subscribe();
+
+  signal?.addEventListener("abort", () => { aborted = true; });
+
+  const pollIntervalMs = 3000;
+  const maxWaitMs = 560 * 1000;
+  const startedAt = Date.now();
+  while (!sawTerminal && !aborted) {
+    await new Promise((r) => setTimeout(r, pollIntervalMs));
+    if (sawTerminal || aborted) break;
+    if (Date.now() - startedAt > maxWaitMs || Date.now() - lastMeaningfulProgressAt > 270 * 1000) {
+      onEvent({ type: "error", message: "Code generation stalled after several minutes without a new event." });
+      break;
+    }
+    await fetchOnce();
+  }
+
+  try { await supabase.removeChannel(channel); } catch { /* ignore */ }
 }

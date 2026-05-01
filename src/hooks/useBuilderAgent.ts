@@ -572,9 +572,18 @@ export function useBuilderAgent(deps: Deps) {
     ) {
       try {
         // Wait for Sandpack to mount + paint after the file writes.
-        const previewEl = await waitForPreviewReady(10000);
+        // Poll up to 5× with 2s gaps so we don't bail early when the
+        // preview is just slow to compile a fresh scratch build.
+        let previewEl: HTMLElement | null = null;
+        const POLL_RETRIES = 5;
+        const POLL_GAP_MS = 2000;
+        for (let attempt = 1; attempt <= POLL_RETRIES; attempt++) {
+          previewEl = await waitForPreviewReady(POLL_GAP_MS);
+          if (previewEl) break;
+          console.log(`[auto-polish] preview not ready (attempt ${attempt}/${POLL_RETRIES})`);
+        }
         if (!previewEl) {
-          console.log("[auto-polish] preview not ready, skipping review");
+          console.log("[auto-polish] preview never became ready after 5 retries, skipping review");
           return;
         }
         // Brief settle so animations/images can render before capture.
