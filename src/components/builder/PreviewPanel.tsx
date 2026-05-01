@@ -148,6 +148,7 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
   </head>
   <body>
     <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>`;
 
@@ -226,8 +227,8 @@ const BROWSER_PREVIEW_HTML = `<!doctype html>
 
 const ENTRY_INDEX = String.raw`import React from "react";
 import { createRoot } from "react-dom/client";
-import App from "./src/App";
-import "./src/preview-reset.css";
+import App from "./App";
+import "./preview-reset.css";
 
 const readonlyPreviewNoiseRe = /(?:["']?(?:message|attributeName|attributes)["']?\s+is\s+read-only|setting getter-only property\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
 const internalPreviewNoiseRe = /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|\/src\/sandbox\/compile\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\.gpteng\.co\/lovable\.js|\/lovable\.js|processMutation|processMutations/i;
@@ -364,8 +365,9 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   if (!map["/src/App.tsx"] && !map["/src/App.jsx"] && !map["/src/App.ts"] && !map["/src/App.js"]) {
     map["/src/App.tsx"] = { code: DEFAULT_APP };
   }
-  // Sandpack's react-ts template uses a root entry file, not /src/index.tsx.
-  map["/index.tsx"] = { code: ENTRY_INDEX };
+  // Vite expects the entry module to live under /src and to be referenced from
+  // /index.html via a <script type="module" src="/src/main.tsx"> tag.
+  map["/src/main.tsx"] = { code: ENTRY_INDEX };
   map["/src/preview-reset.css"] = { code: PREVIEW_RESET_CSS };
   // Vite uses /index.html at the project root. Keeping this at /public/index.html
   // only affected CRA-style Sandpack templates, which are the source of the
