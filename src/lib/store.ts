@@ -243,7 +243,7 @@ export const loadProject = async (id: string): Promise<Project | null> => {
     safe(
       supabase
         .from("chat_messages")
-        .select("id,role,content,mode,created_at")
+        .select("id,role,content,mode,created_at,metadata")
         .eq("project_id", id)
         .order("created_at"),
       "chat_messages",
