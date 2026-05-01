@@ -138,11 +138,17 @@ export function useBuilderAgent(deps: Deps) {
     if (session.pendingQuestion) toast.info("Restored your pending agent question.");
   };
 
+  // Track auto-resumes (server-initiated checkpoints) for the current
+  // user request, to bound runaway resume chains.
+  const autoResumeCountRef = useRef(0);
+  const MAX_AUTO_RESUMES = 8;
+
   const handleAgent = async (
     text: string,
     isResumeAnswer = false,
     isPolishPass = false,
     attachments?: Array<{ id?: string; name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>,
+    isAutoResume = false,
   ) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
