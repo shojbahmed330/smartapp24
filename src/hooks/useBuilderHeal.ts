@@ -65,8 +65,13 @@ function isReadonlyDomMutationError(errorMessage: string): boolean {
 }
 
 function isSandpackInternalMessageError(message: string, stack: string): boolean {
-  return SANDBOX_INTERNAL_ERROR_RE.test(message) &&
-    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handleCallResponse|react-error-overlay/i.test(stack);
+  if (!SANDBOX_INTERNAL_ERROR_RE.test(message)) return false;
+  // Sandpack worker traces, react-error-overlay, OR no stack at all
+  // (user code reassigning `message` would always carry a real source frame).
+  return (
+    !stack ||
+    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handleCallResponse|react-error-overlay|loadWorker/i.test(stack)
+  );
 }
 
 // Vite/esbuild import-resolution failures look like:
