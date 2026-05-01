@@ -103,6 +103,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
         finalLikely,
         domainHint,
         hasAttachments: Array.isArray(ctx.attachments) && ctx.attachments.length > 0,
+        autoBackend,
       }),
     };
 
