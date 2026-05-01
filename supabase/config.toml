@@ -5,3 +5,8 @@ verify_jwt = false
 
 [functions.visual-review]
 verify_jwt = false
+
+# ai-agent-v2 disables Supabase JWT verification because it performs its
+# own auth check in code (createClient + auth.getUser).
+[functions.ai-agent-v2]
+verify_jwt = false
