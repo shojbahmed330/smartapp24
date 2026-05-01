@@ -83,7 +83,7 @@ function extractFileChanges(content: string, existing: Set<string>): FileChange[
 }
 
 export const ChatPanel = ({
-  messages,
+  messages: allMessages,
   onSend,
   loading,
   onStop,
@@ -110,6 +110,17 @@ export const ChatPanel = ({
   chatMode,
   onChatModeChange,
 }: Props) => {
+  // Per-mode chat threads: Plan and Agent each see only their own messages.
+  // Legacy messages (mode "chat" / "generate" / "edit") are bucketed into Agent
+  // so existing project history isn't hidden.
+  const messages = useMemo(() => {
+    const activeMode = chatMode === "plan" ? "plan" : "agent";
+    return allMessages.filter((m) => {
+      const mm = m.mode === "plan" ? "plan" : "agent";
+      return mm === activeMode;
+    });
+  }, [allMessages, chatMode]);
+
   const [input, setInput] = useState("");
   const [idleTooLong, setIdleTooLong] = useState(false);
   const [dragActive, setDragActive] = useState(false);
