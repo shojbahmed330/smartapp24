@@ -24,6 +24,9 @@ import {
   MAX_AUTO_HEAL,
   CHECKPOINT_MAX_ITERATIONS,
   CHECKPOINT_MAX_ELAPSED_MS,
+  ESCALATION_MODEL_1,
+  ESCALATION_MODEL_2,
+  MAX_ESCALATION_ROUNDS,
 } from "../config.ts";
 import { buildSystemPrompt } from "../prompts.ts";
 import type { ToolContext, AutoFix } from "../types.ts";
