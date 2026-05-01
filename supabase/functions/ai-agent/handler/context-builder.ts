@@ -112,13 +112,13 @@ export async function buildFreshContext(
     }
   }
 
-  // ── Persistent memory (so the agent remembers prior decisions —
-  // design tokens, user preferences, project purpose — without the
-  // user having to repeat them).
+  // ── Persistent memory + scope-lock detection.
+  // Scope locks live in project_memory under reserved category prefixes
+  // (locked_feature:* / locked_design:*). They get pulled out of the
+  // generic memory list and rendered as their own prominent block at
+  // the top of the context, so the agent always sees them first.
   let memorySummary = "";
-  // Detected from the same memory rows: did the user opt in to auto-backend
-  // provisioning? Looked up by content match so any of these spellings works:
-  //   auto_backend=true | auto_backend: true | auto backend on | autoBackend=true
+  let lockedScopeSummary = "";
   let autoBackend = false;
   try {
     const { data: mem } = await supabase
@@ -126,18 +126,48 @@ export async function buildFreshContext(
       .select("category, content, source, updated_at")
       .eq("project_id", projectId)
       .order("updated_at", { ascending: false })
-      .limit(40);
+      .limit(80);
     if (mem && mem.length > 0) {
-      const lines = mem.slice(0, 20).map((m: any) => {
-        const isAgent = m.source === "agent";
-        const label = isAgent
-          ? (m.category as string).replace(/^agent:/, "")
-          : `[${m.category}]`;
-        return `  • ${label}: ${(m.content as string).slice(0, 200)}`;
+      const lockedRows = mem.filter((m: any) => {
+        const c = String(m.category ?? "");
+        return c.startsWith("locked_feature:") || c.startsWith("locked_design:");
       });
-      memorySummary = "Persistent project memory (from previous sessions):\n" + lines.join("\n");
-      // Auto-backend detection — any memory row whose category OR content
-      // mentions auto_backend/auto-backend with a truthy value flips this on.
+      const otherRows = mem.filter((m: any) => !lockedRows.includes(m));
+
+      if (lockedRows.length > 0) {
+        const features = lockedRows.filter((r: any) => String(r.category).startsWith("locked_feature:"));
+        const designs = lockedRows.filter((r: any) => String(r.category).startsWith("locked_design:"));
+        const lines = [
+          "🔒 LOCKED SCOPE — these were explicitly committed to by the user.",
+          "DO NOT silently remove, rename, or contradict them. If you must change one,",
+          "first call ask_user for permission, then call `unlock` only after a clear yes.",
+        ];
+        if (features.length > 0) {
+          lines.push("", "Locked features:");
+          for (const r of features) {
+            lines.push(`  ✓ ${String(r.content).slice(0, 220)}`);
+          }
+        }
+        if (designs.length > 0) {
+          lines.push("", "Locked design rules:");
+          for (const r of designs) {
+            lines.push(`  ✓ ${String(r.content).slice(0, 220)}`);
+          }
+        }
+        lockedScopeSummary = lines.join("\n");
+      }
+
+      if (otherRows.length > 0) {
+        const lines = otherRows.slice(0, 20).map((m: any) => {
+          const isAgent = m.source === "agent";
+          const label = isAgent
+            ? (m.category as string).replace(/^agent:/, "")
+            : `[${m.category}]`;
+          return `  • ${label}: ${(m.content as string).slice(0, 200)}`;
+        });
+        memorySummary = "Persistent project memory (from previous sessions):\n" + lines.join("\n");
+      }
+
       const AUTO_BACKEND_RE = /\bauto[_\- ]?backend\b[\s:=]*(true|on|yes|1|enabled?)\b/i;
       autoBackend = mem.some(
         (m: any) =>
@@ -194,6 +224,7 @@ export async function buildFreshContext(
 
   const contextBlock = [
     projectStateHint,
+    lockedScopeSummary,
     structureSummary,
     inlineFilesSection,
     memorySummary,
