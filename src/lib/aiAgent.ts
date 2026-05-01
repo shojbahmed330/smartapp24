@@ -84,6 +84,11 @@ export async function runAgent(
     return;
   }
 
+  // ───────── V2 path: background job + Realtime subscription ─────────
+  if (input.useV2) {
+    return runAgentV2(input, token, onEvent, signal);
+  }
+
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent`;
 
   // Read user-selected model override from localStorage (set via the
