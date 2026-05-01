@@ -725,9 +725,24 @@ type Props = {
   activeQuestion?: ReactNode;
   /** Optional override — when provided, this sub-agent is shown as currently running. */
   currentSubAgent?: SubAgentKey | null;
+  /** When provided, file-path tool rows become clickable and open the file in the editor. */
+  onOpenFile?: (path: string) => void;
 };
 
-export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent }: Props) => {
+// Which step kinds count as "primary" (always visible) vs "details"
+// (collapsed inside the Details footer, Bolt-style).
+const PRIMARY_KINDS = new Set([
+  "thinking",
+  "ask",
+  "answered_question",
+  "v2_plan",
+  "v2_phase",
+  "v2_summary",
+]);
+
+export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent, onOpenFile }: Props) => {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
   if (steps.length === 0 && !activeQuestion) return null;
   const activeAgents = detectActiveSubAgents(steps);
   // If no explicit current agent, infer from the last write/verify step
@@ -744,65 +759,137 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent }: Props)
       }
       return activeAgents[0] ?? null;
     })();
+
+  const renderStep = (step: TimelineStep) => {
+    if (step.kind === "thinking") {
+      return (
+        <motion.div key={step.id} initial={{ opacity: 0, y: 2 }} animate={{ opacity: 1, y: 0 }}>
+          <ThinkingMarkdown text={step.text} />
+        </motion.div>
+      );
+    }
+    if (step.kind === "tool")
+      return <ToolRow key={step.id} step={step} onOpenFile={onOpenFile} />;
+    if (step.kind === "verify") return <VerifyRow key={step.id} step={step} />;
+    if (step.kind === "memory") return <MemoryRow key={step.id} step={step} />;
+    if (step.kind === "visual") return <VisualRow key={step.id} step={step} />;
+    if (step.kind === "v2_plan") {
+      return (
+        <V2PlanCard
+          key={step.id}
+          plan={step.plan}
+          currentStepIndex={step.currentStepIndex}
+          active={step.active}
+          rolledBackStepIds={step.rolledBackStepIds}
+        />
+      );
+    }
+    if (step.kind === "v2_phase") {
+      return (
+        <div key={step.id} className="flex justify-start">
+          <V2PhasePill phase={step.phase} active={step.active} />
+        </div>
+      );
+    }
+    if (step.kind === "v2_summary") {
+      return (
+        <motion.div
+          key={step.id}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/5 px-3 py-2 text-[11px] text-fuchsia-100/80"
+        >
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-fuchsia-300/80 mb-1">
+            Context summary
+          </div>
+          <div className="leading-relaxed whitespace-pre-wrap">{step.text}</div>
+        </motion.div>
+      );
+    }
+    if (step.kind === "answered_question") {
+      return <AnsweredQuestionRow key={step.id} step={step} />;
+    }
+    return null;
+  };
+
+  // Split into primary (always visible) and details (collapsed under footer),
+  // preserving original ordering within each group.
+  const primary: TimelineStep[] = [];
+  const details: TimelineStep[] = [];
+  for (const s of steps) {
+    if (PRIMARY_KINDS.has(s.kind)) primary.push(s);
+    else details.push(s);
+  }
+
+  // Footer label — prefer the most recent "build verify" style action.
+  const detailsLabel = (() => {
+    for (let i = details.length - 1; i >= 0; i--) {
+      const s = details[i];
+      if (s.kind === "verify") {
+        return s.ok ? "Built the project to verify compilation" : "Auto-verifying changes";
+      }
+      if (s.kind === "tool" && (s.name === "write_file" || s.name === "edit_file" || s.name === "bulk_write_files")) {
+        return "Built the project to verify compilation";
+      }
+    }
+    return `${details.length} step${details.length === 1 ? "" : "s"}`;
+  })();
+
+  // Any running tool? Then the footer should look "active".
+  const detailsRunning = details.some(
+    (s) => s.kind === "tool" && s.status === "running",
+  );
+
   return (
     <div className="space-y-1.5">
       <SubAgentBadges active={activeAgents} current={inferredCurrent} />
       <AnimatePresence initial={false}>
-        {steps.map((step) => {
-          if (step.kind === "thinking") {
-            return (
-              <motion.div
-                key={step.id}
-                initial={{ opacity: 0, y: 2 }}
-                animate={{ opacity: 1, y: 0 }}
-              >
-                <ThinkingMarkdown text={step.text} />
-              </motion.div>
-            );
-          }
-          if (step.kind === "tool") return <ToolRow key={step.id} step={step} />;
-          if (step.kind === "verify") return <VerifyRow key={step.id} step={step} />;
-          if (step.kind === "memory") return <MemoryRow key={step.id} step={step} />;
-          if (step.kind === "visual") return <VisualRow key={step.id} step={step} />;
-          if (step.kind === "v2_plan") {
-            return (
-              <V2PlanCard
-                key={step.id}
-                plan={step.plan}
-                currentStepIndex={step.currentStepIndex}
-                active={step.active}
-                rolledBackStepIds={step.rolledBackStepIds}
-              />
-            );
-          }
-          if (step.kind === "v2_phase") {
-            return (
-              <div key={step.id} className="flex justify-start">
-                <V2PhasePill phase={step.phase} active={step.active} />
-              </div>
-            );
-          }
-          if (step.kind === "v2_summary") {
-            return (
-              <motion.div
-                key={step.id}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/5 px-3 py-2 text-[11px] text-fuchsia-100/80"
-              >
-                <div className="text-[9px] font-semibold uppercase tracking-wider text-fuchsia-300/80 mb-1">
-                  Context summary
-                </div>
-                <div className="leading-relaxed whitespace-pre-wrap">{step.text}</div>
-              </motion.div>
-            );
-          }
-          if (step.kind === "answered_question") {
-            return <AnsweredQuestionRow key={step.id} step={step} />;
-          }
-          return null;
-        })}
+        {primary.map(renderStep)}
       </AnimatePresence>
+
+      {details.length > 0 && (
+        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setDetailsOpen((v) => !v)}
+            aria-expanded={detailsOpen}
+            className="w-full flex items-center gap-2 px-3 py-1.5 text-[12px] text-left hover:bg-white/[0.03] transition-colors"
+          >
+            {detailsRunning ? (
+              <Loader2 size={12} className="shrink-0 animate-spin text-primary" />
+            ) : (
+              <Hammer size={12} className="shrink-0 text-[hsl(var(--foreground-muted))]" />
+            )}
+            <span className="text-[hsl(var(--foreground-muted))] truncate">
+              {detailsLabel}
+            </span>
+            <span className="ml-auto shrink-0 inline-flex items-center gap-1.5 text-[10.5px] text-[hsl(var(--foreground-subtle))]">
+              {details.length} {details.length === 1 ? "step" : "steps"}
+              <ChevronRight
+                size={11}
+                className={cn("transition-transform duration-150", detailsOpen && "rotate-90")}
+                aria-hidden
+              />
+            </span>
+          </button>
+          <AnimatePresence initial={false}>
+            {detailsOpen && (
+              <motion.div
+                key="details-body"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="border-t border-white/[0.06] p-2 space-y-1.5">
+                  {details.map(renderStep)}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
 
       {activeQuestion && (
         <motion.div
