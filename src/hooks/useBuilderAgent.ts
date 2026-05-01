@@ -456,7 +456,7 @@ export function useBuilderAgent(deps: Deps) {
                 },
               ];
             });
-          
+          } else if (event.type === "v2_plan") {
             // Insert/replace the plan card.
             setAgentSteps((prev) => {
               const filtered = prev.filter((s) => s.kind !== "v2_plan");
