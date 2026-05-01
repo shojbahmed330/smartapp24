@@ -193,6 +193,7 @@ export function useBuilderAgent(deps: Deps) {
       const fileCountAtStart = (latestProject.files?.length ?? 0);
       wasScratchBuildRef.current = fileCountAtStart === 0;
       polishIterationsRef.current = 0;
+      completenessHealUsedRef.current = false;
       originalDescriptionRef.current = text;
       // Wipe any stale runtime errors from a previous run so they don't
       // pollute this run's "did it actually work?" check.
