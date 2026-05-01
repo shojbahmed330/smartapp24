@@ -235,8 +235,10 @@ function previewResult(result: any, toolName?: string): string {
 
 const ToolRow = memo(function ToolRow({
   step,
+  onOpenFile,
 }: {
   step: Extract<TimelineStep, { kind: "tool" }>;
+  onOpenFile?: (path: string) => void;
 }) {
   const meta = TOOL_META[step.name] ?? {
     label: step.name,
