@@ -66,16 +66,16 @@ export async function callLLM(
         messages: outMessages,
         tools: outTools,
         tool_choice: "auto",
-        temperature: 0.4,
+        temperature: 0.2,
         stream,
         max_tokens: maxTokens,
         // Ask OpenRouter to include cache usage stats in the response so we
         // can log hit rates and verify caching is actually working.
         usage: { include: true },
-        // Kimi K2.6 can spend a long time in hidden reasoning before emitting a
-        // tool call. Keep reasoning lightweight so tool calls/code writes start
-        // quickly instead of idling until the Edge worker aborts.
-        reasoning: { effort: "low", exclude: true },
+        // Medium reasoning gives the model enough budget to plan complete
+        // components (handlers, edge cases, error states) instead of writing
+        // stubs. Low effort caused frequent placeholder/TODO output.
+        reasoning: { effort: "medium", exclude: true },
       }),
       signal: ctrl.signal,
     });
