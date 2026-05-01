@@ -49,10 +49,6 @@ export type AgentEvent =
     }
   | { type: "done"; summary: string; files_changed?: string[] }
   | { type: "error"; message: string }
-  // V1 plan card events — emitted by the new emit_plan / start_step /
-  // complete_step tools. Frontend renders an animated checklist.
-  | { type: "plan"; plan: { title: string; steps: { id: string; title: string }[] } }
-  | { type: "plan_step"; id: string; status: "running" | "done" }
   // V2 orchestrator events (legacy — emitted by ai-agent-v2 edge function
   // when present. Kept in the union so timeline UI keeps compiling even
   // when V2 is disabled at runtime.)
