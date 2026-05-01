@@ -28,6 +28,18 @@ export const LLM_IDLE_NOTICE_MS = 30_000;
 // when the model can't resolve a particular issue).
 export const MAX_AUTO_HEAL = 5;
 
+// ── Escalation models ────────────────────────────────────────────────────
+// When MAX_AUTO_HEAL is reached and issues remain, the agent automatically
+// switches to a stronger model and gets a fresh budget of heal attempts.
+// Designed for no-code users who can't fix issues manually.
+// Order: try ESCALATION_MODEL_1 first, then ESCALATION_MODEL_2 if still
+// failing. Each escalation gets MAX_AUTO_HEAL fresh attempts.
+export const ESCALATION_MODEL_1 = "anthropic/claude-sonnet-4.5";
+export const ESCALATION_MODEL_2 = "openai/gpt-5";
+// Hard cap on escalation rounds per turn — after this we give up gracefully
+// with a friendly assistant message instead of the loop spinning forever.
+export const MAX_ESCALATION_ROUNDS = 2;
+
 // ── Per-turn checkpoint budget ───────────────────────────────────────────
 // Supabase edge functions have a wall-clock CPU limit (~150s soft / 400s
 // hard). Long agentic builds can blow past it silently and the function gets
