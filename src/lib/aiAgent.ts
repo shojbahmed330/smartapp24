@@ -31,6 +31,7 @@ export type AgentEvent =
       attempt?: number;
       final?: boolean;
       auto_fixes_applied?: number;
+      escalation_exhausted?: boolean;
       issues?: { path: string; problem: string; severity?: "warn" | "error" }[];
     }
   | {
