@@ -26,4 +26,4 @@ export const LLM_IDLE_NOTICE_MS = 30_000;
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
 // stop injecting fix prompts and let the agent finish (avoids runaway loops
 // when the model can't resolve a particular issue).
-export const MAX_AUTO_HEAL = 1;
+export const MAX_AUTO_HEAL = 5;
