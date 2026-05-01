@@ -262,7 +262,16 @@ const ToolRow = memo(function ToolRow({
   const expandable = hasArgs || hasResult;
   const [open, setOpen] = useState(false);
 
+  // If this row points at a file we can open in the editor, prefer the
+  // "open in editor" behavior over the expand toggle (Bolt-style).
+  const openablePath =
+    isFilePath && detail && onOpenFile ? detail : null;
+
   const handleToggle = () => {
+    if (openablePath) {
+      onOpenFile!(openablePath);
+      return;
+    }
     if (expandable) setOpen((v) => !v);
   };
 
