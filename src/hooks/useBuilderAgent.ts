@@ -285,19 +285,13 @@ export function useBuilderAgent(deps: Deps) {
               ];
             });
           } else if (event.type === "tool_call") {
-            // Hide plan-management tool calls from the timeline — the plan card
-            // itself already shows their effect, so a separate row would be noise.
-            if (event.name === "emit_plan" || event.name === "start_step" || event.name === "complete_step") {
-              toolIndex.set(event.id, -1);
-            } else {
-              setAgentSteps((prev) => {
-                toolIndex.set(event.id, prev.length);
-                return [
-                  ...prev,
-                  { kind: "tool", id: event.id, name: event.name, args: event.args, status: "running" },
-                ];
-              });
-            }
+            setAgentSteps((prev) => {
+              toolIndex.set(event.id, prev.length);
+              return [
+                ...prev,
+                { kind: "tool", id: event.id, name: event.name, args: event.args, status: "running" },
+              ];
+            });
             // Kick off the typewriter animation as soon as we see a write tool
             // — UX-wise this feels like the AI is "typing" the file in real time.
             // Backend still writes atomically; this is a frontend illusion.
