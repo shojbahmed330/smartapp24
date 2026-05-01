@@ -21,8 +21,6 @@ export type AgentEvent =
       type: "paused";
       reason: string;
       files_changed?: string[];
-      // Full OpenAI-format conversation echoed by the backend so we can
-      // resume with perfect tool_call continuity.
       history?: any[];
     }
   | {
@@ -41,7 +39,6 @@ export type AgentEvent =
       changed_paths: string[];
       fixes: { path: string; fix: string }[];
     }
-  // Phase 11: non-blocking progress update with optional ETA.
   | {
       type: "progress";
       current: number;
@@ -51,33 +48,14 @@ export type AgentEvent =
       eta_seconds?: number | null;
     }
   | { type: "done"; summary: string; files_changed?: string[] }
-  | { type: "error"; message: string }
-  // V2 orchestrator events (only emitted when useV2=true)
-  | { type: "v2_run"; run_id: string }
-  | { type: "v2_phase"; phase: "planning" | "executing" | "retrying" | "summarizing" }
-  | { type: "v2_plan"; run_id: string; plan: any }
-  | { type: "v2_step"; step_index: number; step_id?: string }
-  | { type: "v2_summary"; text: string }
-  | { type: "v2_rollback"; step_id: string; restored: number; deleted: number; hint?: string }
-  | { type: "v2_complete"; run_id: string };
+  | { type: "error"; message: string };
 
 export type AgentRunInput = {
   projectId: string;
   message: string;
-  // Prior conversation (so the agent has context across turns and pauses).
   history?: AgentMessage[];
-  // When resuming after an ask_user pause, pass the full OpenAI-format
-  // history from the previous `paused` event. Opaque to the client — we
-  // just round-trip it.
   resumedHistory?: any[];
-  // Track B: opt-in to the V2 hybrid orchestrator (planner→executor split).
-  // Gated by the `orchestrator_v2` feature flag server-side; if the user
-  // doesn't have it, the v2 endpoint returns 403 and we transparently fall
-  // back to v1.
-  useV2?: boolean;
-  // Project files (only forwarded for V2 — v1 fetches them server-side).
   files?: Array<{ path: string; content: string }>;
-  // Phase 9: multi-modal chat attachments (images = data URLs, files = text).
   attachments?: Array<{ id?: string; name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>;
 };
 
@@ -94,11 +72,6 @@ export async function runAgent(
     return;
   }
 
-  // ───────── V2 path: background job + Realtime subscription ─────────
-  if (input.useV2) {
-    return runAgentV2(input, token, onEvent, signal);
-  }
-
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent`;
 
   // Read user-selected model override from localStorage (set via the
@@ -108,7 +81,6 @@ export async function runAgent(
     typeof window !== "undefined"
       ? (window.localStorage.getItem("lovable_agent_model") || "").trim() || undefined
       : undefined;
-
 
   let resp: Response;
   try {
@@ -229,170 +201,4 @@ export async function runAgent(
       message: "Agent stream closed unexpectedly. Try again.",
     });
   }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// V2 BACKGROUND-JOB CLIENT
-// ═══════════════════════════════════════════════════════════════════════════
-// V2 is queued — the edge function returns `{ run_id }` immediately and the
-// real work happens inside `EdgeRuntime.waitUntil`. We then subscribe to
-// Realtime UPDATEs on `agent_runs` and replay any new entries from the
-// `events` jsonb array. A polling fallback covers Realtime hiccups.
-// ═══════════════════════════════════════════════════════════════════════════
-async function runAgentV2(
-  input: AgentRunInput,
-  token: string,
-  onEvent: (e: AgentEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  // 1️⃣ Queue the job
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent-v2`;
-  const modelOverride =
-    typeof window !== "undefined"
-      ? (window.localStorage.getItem("lovable_agent_model") || "").trim() || undefined
-      : undefined;
-  let resp: Response;
-  try {
-    resp = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        projectId: input.projectId,
-        message: input.message,
-        messages: input.history ?? [],
-        resumedHistory: input.resumedHistory ?? [],
-        files: input.files ?? [],
-        ...(modelOverride ? { model: modelOverride } : {}),
-      }),
-      signal,
-    });
-  } catch (err: any) {
-    onEvent({ type: "error", message: `Connection failed: ${err?.message || "network error"}` });
-    return;
-  }
-
-  // V2 is now the only path — no more fallback. (Legacy SSE removed.)
-
-  if (!resp.ok) {
-    let msg = `Agent request failed (${resp.status})`;
-    try { const j = await resp.json(); if (j?.error) msg = j.error; } catch {}
-    if (resp.status === 429) msg = "Rate limit reached. Please wait a moment.";
-    if (resp.status === 402) msg = "AI credits exhausted.";
-    onEvent({ type: "error", message: msg });
-    return;
-  }
-
-  let queued: { run_id?: string };
-  try { queued = await resp.json(); }
-  catch { onEvent({ type: "error", message: "Invalid queue response" }); return; }
-
-  const runId = queued.run_id;
-  if (!runId) {
-    onEvent({ type: "error", message: "No run_id returned from v2" });
-    return;
-  }
-
-  // 2️⃣ Subscribe + poll the events array
-  let lastSeq = -1;
-  let sawTerminal = false;
-  let aborted = false;
-  let lastMeaningfulProgressAt = Date.now();
-
-  // Only suppress OUR OWN injected heartbeat notices — the model's own
-  // thinking events must count as productive progress.
-  const isIdleNotice = (ev: AgentEvent) =>
-    ev.type === "thinking" &&
-    /^\s*(Still waiting for the model to continue|Waiting for .*to start code generation)/.test(String(ev.text ?? ""));
-
-  const pumpEvents = (events: any[] | null | undefined) => {
-    if (sawTerminal || !Array.isArray(events)) return;
-    // Events stored as { ...payload, seq, ts } — emit in seq order
-    const fresh = events
-      .filter((e) => typeof e?.seq === "number" && e.seq > lastSeq)
-      .sort((a, b) => a.seq - b.seq);
-    for (const e of fresh) {
-      lastSeq = e.seq;
-      const { seq: _s, ts: _t, ...payload } = e;
-      const ev = payload as AgentEvent;
-      onEvent(ev);
-      if (!isIdleNotice(ev)) lastMeaningfulProgressAt = Date.now();
-      if (ev.type === "done" || ev.type === "error" || ev.type === "paused" ||
-          (ev as any).type === "v2_complete") {
-        sawTerminal = true;
-        break;
-      }
-    }
-  };
-
-  // Initial fetch (in case Realtime takes a moment to wire up)
-  const fetchOnce = async () => {
-    if (sawTerminal || aborted) return;
-    const { data } = await supabase
-      .from("agent_runs")
-      .select("events,status,error_message")
-      .eq("id", runId)
-      .maybeSingle();
-    if (!data) return;
-    pumpEvents(data.events as any[]);
-    if (!sawTerminal && (data.status === "done" || data.status === "error")) {
-      // Backstop — events may have terminal flag, but in case not, synthesize
-      if (data.status === "error") {
-        onEvent({ type: "error", message: data.error_message ?? "agent failed" });
-      } else {
-        onEvent({ type: "done", summary: "" });
-      }
-      sawTerminal = true;
-    }
-  };
-
-  await fetchOnce();
-  if (sawTerminal) return;
-
-  // Realtime subscription
-  const channelName = `agent_run:${runId}:${Math.random().toString(36).slice(2, 8)}`;
-  const channel = supabase
-    .channel(channelName)
-    .on(
-      "postgres_changes",
-      { event: "UPDATE", schema: "public", table: "agent_runs", filter: `id=eq.${runId}` },
-      (payload) => {
-        const row: any = (payload as any).new;
-        if (!row) return;
-        pumpEvents(row.events);
-        if (!sawTerminal && (row.status === "done" || row.status === "error")) {
-          if (row.status === "error") {
-            onEvent({ type: "error", message: row.error_message ?? "agent failed" });
-          } else {
-            onEvent({ type: "done", summary: "" });
-          }
-          sawTerminal = true;
-        }
-      },
-    )
-    .subscribe();
-
-  signal?.addEventListener("abort", () => {
-    aborted = true;
-  });
-
-  // Poll fallback every 3s in case Realtime drops events
-  const pollIntervalMs = 3000;
-  const maxWaitMs = 560 * 1000; // Backend keeps the V2 worker alive for long code-generation turns
-  const startedAt = Date.now();
-
-  while (!sawTerminal && !aborted) {
-    await new Promise((r) => setTimeout(r, pollIntervalMs));
-    if (sawTerminal || aborted) break;
-    if (Date.now() - startedAt > maxWaitMs || Date.now() - lastMeaningfulProgressAt > 270 * 1000) {
-      onEvent({ type: "error", message: "Code generation stalled after several minutes without a new event." });
-      break;
-    }
-    await fetchOnce();
-  }
-
-  try { await supabase.removeChannel(channel); } catch { /* ignore */ }
 }
