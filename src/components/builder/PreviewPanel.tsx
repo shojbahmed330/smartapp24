@@ -219,6 +219,25 @@ const isPreviewInternalNoise = (message: string, stack = "") => {
   return internalPreviewNoiseRe.test(text) || /["']?message["']?\s+is\s+read-only/i.test(text);
 };
 
+// Defensively disable react-error-overlay even if a CRA-style template gets
+// bundled in by Sandpack — it reads this hook on import and bails out when
+// every method is a no-op.
+try {
+  const noopHook = {
+    iframeReady() {}, showCompileError() {}, showRuntimeError() {},
+    clearCompileError() {}, clearRuntimeErrors() {},
+    reportBuildError() {}, dismissBuildError() {},
+    reportRuntimeError() {}, dismissRuntimeErrors() {},
+    startReportingRuntimeErrors() {}, stopReportingRuntimeErrors() {},
+    setEditorHandler() {}, handleRuntimeError() {},
+  };
+  if (!(window as any).__REACT_ERROR_OVERLAY_GLOBAL_HOOK__) {
+    Object.defineProperty(window, "__REACT_ERROR_OVERLAY_GLOBAL_HOOK__", {
+      value: noopHook, writable: false, configurable: false,
+    });
+  }
+} catch {}
+
 (window as any).__lovableIgnorePreviewError = isPreviewInternalNoise;
 window.addEventListener("error", (event) => {
   const error = event.error as Error | undefined;
@@ -238,6 +257,40 @@ window.addEventListener("unhandledrejection", (event) => {
     event.stopImmediatePropagation();
   }
 }, true);
+
+// Belt-and-braces: nuke any react-error-overlay iframe Sandpack still injects.
+const nukeOverlay = (root: ParentNode | null) => {
+  if (!root || !(root as any).querySelectorAll) return;
+  const frames = (root as Element).querySelectorAll("iframe");
+  frames.forEach((f) => {
+    const id = (f as HTMLIFrameElement).id + " " + (f.getAttribute("name") || "");
+    if (/react-error-overlay|webpack-dev-server-client-overlay|sandpack-error/i.test(id)) {
+      try { f.remove(); } catch {}
+      return;
+    }
+    try {
+      const doc = (f as HTMLIFrameElement).contentDocument;
+      if (doc && doc.body && /react-error-overlay/i.test(doc.body.textContent || "")) {
+        try { f.remove(); } catch {}
+      }
+    } catch {}
+  });
+};
+const startOverlayNuker = () => {
+  try {
+    nukeOverlay(document.body);
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        m.addedNodes.forEach((n) => {
+          if ((n as Element).nodeType === 1) nukeOverlay((n as Element).parentNode || document.body);
+        });
+      }
+    });
+    mo.observe(document.documentElement, { childList: true, subtree: true });
+  } catch {}
+};
+if (document.body) startOverlayNuker();
+else document.addEventListener("DOMContentLoaded", startOverlayNuker, { once: true });
 
 const ensureTailwind = () =>
   new Promise<void>((resolve) => {
