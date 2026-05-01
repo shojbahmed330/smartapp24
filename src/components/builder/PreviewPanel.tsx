@@ -32,6 +32,47 @@ const DEFAULT_APP = `export default function App() {
   );
 }`;
 
+const PREVIEW_ERROR_GUARD_SCRIPT = `(function(){
+  var readonlyRe = /(?:["']?(?:message|attributeName|attributes)["']?\\s+is\\s+read-only|setting getter-only property\\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
+  var internalRe = /sandpack\\.codesandbox\\.io|sandbox\\.[a-f0-9]+\\.js|\\/src\\/sandbox\\/compile\\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\\.gpteng\\.co\\/lovable\\.js|\\/lovable\\.js|processMutation|processMutations/i;
+  var userSourceRe = /(?:\\/nodebox\\/src\\/|\\/src\\/(?!sandbox\\/)|\\bsrc\\/(?!sandbox\\/)[^\\s:]+\\.(?:tsx?|jsx?))/i;
+  function isPreviewNoise(message, stack) {
+    var text = String(message || '') + '\\n' + String(stack || '');
+    if (!readonlyRe.test(text)) return false;
+    if (userSourceRe.test(text)) return false;
+    return internalRe.test(text) || /["']?message["']?\\s+is\\s+read-only/i.test(text);
+  }
+  window.__lovableIgnorePreviewError = isPreviewNoise;
+  window.addEventListener('error', function(event) {
+    var error = event && event.error;
+    var message = (event && event.message) || (error && (error.message || String(error))) || '';
+    var stack = (error && error.stack) || (event && event.filename) || '';
+    if (isPreviewNoise(message, stack)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return false;
+    }
+  }, true);
+  window.addEventListener('unhandledrejection', function(event) {
+    var reason = event && event.reason;
+    var message = reason && reason.message ? reason.message : String(reason || '');
+    var stack = reason && reason.stack ? reason.stack : '';
+    if (isPreviewNoise(message, stack)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return false;
+    }
+  }, true);
+  var originalError = console.error;
+  console.error = function() {
+    var text = Array.prototype.map.call(arguments, function(arg) {
+      return arg && arg.stack ? arg.stack : arg && arg.message ? arg.message : String(arg);
+    }).join(' ');
+    if (isPreviewNoise(text, text)) return;
+    return originalError.apply(console, arguments);
+  };
+})();`;
+
 const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -44,6 +85,7 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
       body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
       #root{display:flex;flex-direction:column;overflow:hidden}
     </style>
+    <script>${PREVIEW_ERROR_GUARD_SCRIPT}</script>
   </head>
   <body>
     <div id="root"></div>
