@@ -235,7 +235,11 @@ export async function validateProject(
     const norm = normalizePath(row.path);
     if (filterSet && !filterSet.has(norm)) continue;
     checked++;
-    issues.push(...validateFile(row.path, row.content, allPaths, contentByPath));
+    // Only enforce file-size policy on the targeted (newly written / edited)
+    // files. Pre-existing oversized files are left alone so we don't gate
+    // unrelated edits on legacy bloat.
+    const enforceSize = filterSet ? filterSet.has(norm) : false;
+    issues.push(...validateFile(row.path, row.content, allPaths, contentByPath, enforceSize));
   }
   // Errors first, warns last — agent always sees the must-fix items at top.
   issues.sort((a, b) => {
