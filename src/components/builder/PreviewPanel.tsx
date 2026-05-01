@@ -132,6 +132,7 @@ const BROWSER_PREVIEW_HTML = `<!doctype html>
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <script src="https://cdn.tailwindcss.com"></script>
     <style>${PREVIEW_RESET_CSS}</style>
+    <script>${PREVIEW_ERROR_GUARD_SCRIPT}</script>
   </head>
   <body>
     <div id="preview-viewport">
@@ -148,6 +149,36 @@ const ENTRY_INDEX = `import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./src/App";
 import "./src/preview-reset.css";
+
+const readonlyPreviewNoiseRe = /(?:["']?(?:message|attributeName|attributes)["']?\s+is\s+read-only|setting getter-only property\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
+const internalPreviewNoiseRe = /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|\/src\/sandbox\/compile\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\.gpteng\.co\/lovable\.js|\/lovable\.js|processMutation|processMutations/i;
+const userSourceFrameRe = /(?:\/nodebox\/src\/|\/src\/(?!sandbox\/)|\bsrc\/(?!sandbox\/)[^\s:]+\.(?:tsx?|jsx?))/i;
+const isPreviewInternalNoise = (message: string, stack = "") => {
+  const text = String(message || "") + "\n" + String(stack || "");
+  if (!readonlyPreviewNoiseRe.test(text)) return false;
+  if (userSourceFrameRe.test(text)) return false;
+  return internalPreviewNoiseRe.test(text) || /["']?message["']?\s+is\s+read-only/i.test(text);
+};
+
+(window as any).__lovableIgnorePreviewError = isPreviewInternalNoise;
+window.addEventListener("error", (event) => {
+  const error = event.error as Error | undefined;
+  const message = event.message || error?.message || String(error || "");
+  const stack = error?.stack || event.filename || "";
+  if (isPreviewInternalNoise(message, stack)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason;
+  const message = reason?.message || String(reason || "");
+  const stack = reason?.stack || "";
+  if (isPreviewInternalNoise(message, stack)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
 
 const ensureTailwind = () =>
   new Promise<void>((resolve) => {
