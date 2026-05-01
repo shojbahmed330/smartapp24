@@ -158,7 +158,7 @@ export const ChatMessage = ({
             verify compilation" → full build log). */}
         {!isUser && Array.isArray((message as any).timelineSteps) && (message as any).timelineSteps.length > 0 && (
           <div className="mb-2.5">
-            <AgentTimeline steps={(message as any).timelineSteps as TimelineStep[]} />
+            <AgentTimeline steps={(message as any).timelineSteps as TimelineStep[]} onOpenFile={onOpenFile} />
           </div>
         )}
 
