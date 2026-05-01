@@ -267,17 +267,33 @@ const ToolRow = memo(function ToolRow({
       initial={{ opacity: 0, x: -4 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.18 }}
+      whileHover={{ y: -1 }}
       className={cn(
-        "group rounded-2xl border backdrop-blur-md transition-all duration-200",
+        "group relative overflow-hidden rounded-2xl border backdrop-blur-md transition-all duration-200",
         isWrite &&
-          "border-primary/30 bg-gradient-to-r from-primary/[0.10] via-primary/[0.06] to-transparent shadow-[0_0_0_1px_hsl(var(--primary)/0.05)]",
+          "border-primary/35 bg-gradient-to-r from-primary/[0.14] via-primary/[0.07] to-transparent shadow-[0_0_0_1px_hsl(var(--primary)/0.06),0_4px_18px_-10px_hsl(var(--primary)/0.5)]",
         isMemory &&
-          "border-violet-500/30 bg-gradient-to-r from-violet-500/[0.10] via-violet-500/[0.06] to-transparent",
+          "border-violet-500/35 bg-gradient-to-r from-violet-500/[0.14] via-fuchsia-500/[0.06] to-transparent shadow-[0_4px_18px_-10px_hsl(280_80%_60%/0.4)]",
         !isWrite &&
           !isMemory &&
-          "border-white/[0.07] bg-white/[0.025] hover:bg-white/[0.04] hover:border-white/[0.12]",
+          "border-white/[0.07] bg-gradient-to-r from-white/[0.04] via-white/[0.02] to-transparent hover:bg-white/[0.05] hover:border-white/[0.14]",
+        step.status === "running" && "ring-1 ring-primary/30",
       )}
     >
+      {step.status === "running" && (
+        <motion.div
+          className="pointer-events-none absolute inset-0 opacity-50"
+          initial={{ backgroundPosition: "0% 50%" }}
+          animate={{ backgroundPosition: "200% 50%" }}
+          transition={{ duration: 2.4, repeat: Infinity, ease: "linear" }}
+          style={{
+            background:
+              "linear-gradient(90deg, transparent 0%, hsl(var(--primary)/0.10) 50%, transparent 100%)",
+            backgroundSize: "200% 100%",
+          }}
+          aria-hidden
+        />
+      )}
       <button
         type="button"
         onClick={handleToggle}

@@ -4,6 +4,7 @@ import { Bot, User, ChevronRight } from "lucide-react";
 import remarkGfm from "remark-gfm";
 import { FileDiffList, type FileChange } from "../FileDiffCard";
 import { BuildProgressCard } from "../BuildProgressCard";
+import { AgentTimeline, type TimelineStep } from "../AgentTimeline";
 import { ResumeBadge, parseResumeMarker } from "../ResumeBadge";
 import { HealBadge, parseHealMarker } from "../HealBadge";
 import { PlanBlock, extractPlan, deriveStatuses } from "../PlanBlock";
@@ -148,6 +149,16 @@ export const ChatMessage = ({
               startedAt={message.buildStartedAt}
               endedAt={message.buildEndedAt}
             />
+          </div>
+        )}
+
+        {/* Persisted agent timeline — snapshot of the tool calls from the run
+            that produced this assistant message. Click any row to expand and
+            see the raw arguments + tool output (e.g. "Built the project to
+            verify compilation" → full build log). */}
+        {!isUser && Array.isArray((message as any).timelineSteps) && (message as any).timelineSteps.length > 0 && (
+          <div className="mb-2.5">
+            <AgentTimeline steps={(message as any).timelineSteps as TimelineStep[]} />
           </div>
         )}
 
