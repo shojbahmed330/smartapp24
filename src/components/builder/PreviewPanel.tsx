@@ -32,106 +32,6 @@ const DEFAULT_APP = `export default function App() {
   );
 }`;
 
-// Runs FIRST inside every preview iframe, before Sandpack's CRA template wires
-// up react-error-overlay. We do three things:
-//   1) Stub the react-error-overlay global hook so the overlay never registers.
-//   2) Suppress known Sandpack/worker/lovable read-only "message"/"attributeName"
-//      noise from window.error, unhandledrejection and console.error.
-//   3) Use a MutationObserver to nuke any react-error-overlay <iframe> that
-//      Sandpack's CRA template still tries to inject (belt-and-braces).
-const PREVIEW_ERROR_GUARD_SCRIPT = `(function(){
-  // --- 1) Disable react-error-overlay before it can register ---
-  try {
-    var noopHook = {
-      iframeReady: function(){}, showCompileError: function(){}, showRuntimeError: function(){},
-      clearCompileError: function(){}, clearRuntimeErrors: function(){},
-      reportBuildError: function(){}, dismissBuildError: function(){},
-      reportRuntimeError: function(){}, dismissRuntimeErrors: function(){},
-      startReportingRuntimeErrors: function(){}, stopReportingRuntimeErrors: function(){},
-      setEditorHandler: function(){}, handleRuntimeError: function(){}
-    };
-    Object.defineProperty(window, '__REACT_ERROR_OVERLAY_GLOBAL_HOOK__', {
-      value: noopHook, writable: false, configurable: false
-    });
-  } catch(_) {}
-
-  var readonlyRe = /(?:["']?(?:message|attributeName|attributes)["']?\\s+is\\s+read-only|setting getter-only property\\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
-  var internalRe = /sandpack\\.codesandbox\\.io|sandbox\\.[a-f0-9]+\\.js|\\/src\\/sandbox\\/compile\\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\\.gpteng\\.co\\/lovable\\.js|\\/lovable\\.js|processMutation|processMutations/i;
-  var userSourceRe = /(?:\\/nodebox\\/src\\/|\\/src\\/(?!sandbox\\/)|\\bsrc\\/(?!sandbox\\/)[^\\s:]+\\.(?:tsx?|jsx?))/i;
-  function isPreviewNoise(message, stack) {
-    var text = String(message || '') + '\\n' + String(stack || '');
-    if (!readonlyRe.test(text)) return false;
-    if (userSourceRe.test(text)) return false;
-    return internalRe.test(text) || /["']?message["']?\\s+is\\s+read-only/i.test(text);
-  }
-  window.__lovableIgnorePreviewError = isPreviewNoise;
-  window.addEventListener('error', function(event) {
-    var error = event && event.error;
-    var message = (event && event.message) || (error && (error.message || String(error))) || '';
-    var stack = (error && error.stack) || (event && event.filename) || '';
-    if (isPreviewNoise(message, stack)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return false;
-    }
-  }, true);
-  window.addEventListener('unhandledrejection', function(event) {
-    var reason = event && event.reason;
-    var message = reason && reason.message ? reason.message : String(reason || '');
-    var stack = reason && reason.stack ? reason.stack : '';
-    if (isPreviewNoise(message, stack)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return false;
-    }
-  }, true);
-  var originalError = console.error;
-  console.error = function() {
-    var text = Array.prototype.map.call(arguments, function(arg) {
-      return arg && arg.stack ? arg.stack : arg && arg.message ? arg.message : String(arg);
-    }).join(' ');
-    if (isPreviewNoise(text, text)) return;
-    return originalError.apply(console, arguments);
-  };
-
-  // --- 3) DOM nuker: if react-error-overlay still injects an iframe, remove it ---
-  function nukeOverlay(root) {
-    if (!root || !root.querySelectorAll) return;
-    var nodes = root.querySelectorAll('iframe');
-    for (var i=0;i<nodes.length;i++) {
-      var f = nodes[i];
-      var id = (f.id || '') + ' ' + (f.getAttribute && f.getAttribute('name') || '');
-      if (/react-error-overlay|webpack-dev-server-client-overlay|sandpack-error/i.test(id)) {
-        try { f.remove(); } catch(_) {}
-      }
-      // CRA's overlay iframe has no id but body contains 'react-error-overlay' text
-      try {
-        var doc = f.contentDocument;
-        if (doc && doc.body && /react-error-overlay/i.test(doc.body.textContent || '')) {
-          try { f.remove(); } catch(_) {}
-        }
-      } catch(_) {}
-    }
-  }
-  function startObserver() {
-    try {
-      nukeOverlay(document.body);
-      var mo = new MutationObserver(function(muts){
-        for (var i=0;i<muts.length;i++){
-          var m = muts[i];
-          for (var j=0;j<m.addedNodes.length;j++){
-            var n = m.addedNodes[j];
-            if (n && n.nodeType === 1) nukeOverlay(n.parentNode || document.body);
-          }
-        }
-      });
-      mo.observe(document.documentElement, { childList: true, subtree: true });
-    } catch(_) {}
-  }
-  if (document.body) startObserver();
-  else document.addEventListener('DOMContentLoaded', startObserver, { once: true });
-})();`;
-
 const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -144,26 +44,11 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
       body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
       #root{display:flex;flex-direction:column;overflow:hidden}
     </style>
-    <script>${PREVIEW_ERROR_GUARD_SCRIPT}</script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>`;
-
-const VITE_CONFIG = `import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    hmr: {
-      overlay: false,
-    },
-  },
-});
-`;
 
 const PREVIEW_RESET_CSS = `
 *,*::before,*::after{box-sizing:border-box}
@@ -196,13 +81,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Ro
 #preview-viewport .min-h-screen{min-height:100% !important}
 #preview-viewport .w-screen{width:100% !important}
 button,input,textarea,select{font:inherit}
-/* Hard-hide react-error-overlay if Sandpack still injects it. */
-iframe[name*="react-error-overlay" i],
-iframe[id*="react-error-overlay" i],
-iframe[name*="webpack-dev-server-client-overlay" i],
-body > iframe[style*="position: fixed"][style*="z-index: 2147483647"]{
-  display:none !important; visibility:hidden !important; pointer-events:none !important;
-}
 `;
 
 const BROWSER_PREVIEW_HTML = `<!doctype html>
@@ -212,7 +90,6 @@ const BROWSER_PREVIEW_HTML = `<!doctype html>
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <script src="https://cdn.tailwindcss.com"></script>
     <style>${PREVIEW_RESET_CSS}</style>
-    <script>${PREVIEW_ERROR_GUARD_SCRIPT}</script>
   </head>
   <body>
     <div id="preview-viewport">
@@ -225,93 +102,10 @@ const BROWSER_PREVIEW_HTML = `<!doctype html>
   </body>
 </html>`;
 
-const ENTRY_INDEX = String.raw`import React from "react";
+const ENTRY_INDEX = `import React from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
-import "./preview-reset.css";
-
-const readonlyPreviewNoiseRe = /(?:["']?(?:message|attributeName|attributes)["']?\s+is\s+read-only|setting getter-only property\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
-const internalPreviewNoiseRe = /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|\/src\/sandbox\/compile\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\.gpteng\.co\/lovable\.js|\/lovable\.js|processMutation|processMutations/i;
-const userSourceFrameRe = /(?:\/nodebox\/src\/|\/src\/(?!sandbox\/)|\bsrc\/(?!sandbox\/)[^\s:]+\.(?:tsx?|jsx?))/i;
-const isPreviewInternalNoise = (message: string, stack = "") => {
-  const text = String(message || "") + "\n" + String(stack || "");
-  if (!readonlyPreviewNoiseRe.test(text)) return false;
-  if (userSourceFrameRe.test(text)) return false;
-  return internalPreviewNoiseRe.test(text) || /["']?message["']?\s+is\s+read-only/i.test(text);
-};
-
-// Defensively disable react-error-overlay even if a CRA-style template gets
-// bundled in by Sandpack — it reads this hook on import and bails out when
-// every method is a no-op.
-try {
-  const noopHook = {
-    iframeReady() {}, showCompileError() {}, showRuntimeError() {},
-    clearCompileError() {}, clearRuntimeErrors() {},
-    reportBuildError() {}, dismissBuildError() {},
-    reportRuntimeError() {}, dismissRuntimeErrors() {},
-    startReportingRuntimeErrors() {}, stopReportingRuntimeErrors() {},
-    setEditorHandler() {}, handleRuntimeError() {},
-  };
-  if (!(window as any).__REACT_ERROR_OVERLAY_GLOBAL_HOOK__) {
-    Object.defineProperty(window, "__REACT_ERROR_OVERLAY_GLOBAL_HOOK__", {
-      value: noopHook, writable: false, configurable: false,
-    });
-  }
-} catch {}
-
-(window as any).__lovableIgnorePreviewError = isPreviewInternalNoise;
-window.addEventListener("error", (event) => {
-  const error = event.error as Error | undefined;
-  const message = event.message || error?.message || String(error || "");
-  const stack = error?.stack || event.filename || "";
-  if (isPreviewInternalNoise(message, stack)) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
-}, true);
-window.addEventListener("unhandledrejection", (event) => {
-  const reason = event.reason;
-  const message = reason?.message || String(reason || "");
-  const stack = reason?.stack || "";
-  if (isPreviewInternalNoise(message, stack)) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
-}, true);
-
-// Belt-and-braces: nuke any react-error-overlay iframe Sandpack still injects.
-const nukeOverlay = (root: ParentNode | null) => {
-  if (!root || !(root as any).querySelectorAll) return;
-  const frames = (root as Element).querySelectorAll("iframe");
-  frames.forEach((f) => {
-    const id = (f as HTMLIFrameElement).id + " " + (f.getAttribute("name") || "");
-    if (/react-error-overlay|webpack-dev-server-client-overlay|sandpack-error/i.test(id)) {
-      try { f.remove(); } catch {}
-      return;
-    }
-    try {
-      const doc = (f as HTMLIFrameElement).contentDocument;
-      if (doc && doc.body && /react-error-overlay/i.test(doc.body.textContent || "")) {
-        try { f.remove(); } catch {}
-      }
-    } catch {}
-  });
-};
-const startOverlayNuker = () => {
-  try {
-    nukeOverlay(document.body);
-    const mo = new MutationObserver((muts) => {
-      for (const m of muts) {
-        m.addedNodes.forEach((n) => {
-          if ((n as Element).nodeType === 1) nukeOverlay((n as Element).parentNode || document.body);
-        });
-      }
-    });
-    mo.observe(document.documentElement, { childList: true, subtree: true });
-  } catch {}
-};
-if (document.body) startOverlayNuker();
-else document.addEventListener("DOMContentLoaded", startOverlayNuker, { once: true });
+import App from "./src/App";
+import "./src/preview-reset.css";
 
 const ensureTailwind = () =>
   new Promise<void>((resolve) => {
@@ -365,15 +159,12 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   if (!map["/src/App.tsx"] && !map["/src/App.jsx"] && !map["/src/App.ts"] && !map["/src/App.js"]) {
     map["/src/App.tsx"] = { code: DEFAULT_APP };
   }
-  // Vite expects the entry module to live under /src and to be referenced from
-  // /index.html via a <script type="module" src="/src/main.tsx"> tag.
-  map["/src/main.tsx"] = { code: ENTRY_INDEX };
+  // Sandpack's react-ts template uses a root entry file, not /src/index.tsx.
+  map["/index.tsx"] = { code: ENTRY_INDEX };
   map["/src/preview-reset.css"] = { code: PREVIEW_RESET_CSS };
-  // Vite uses /index.html at the project root. Keeping this at /public/index.html
-  // only affected CRA-style Sandpack templates, which are the source of the
-  // react-error-overlay "message is read-only" screen.
-  map["/index.html"] = { code: TAILWIND_INDEX_HTML };
-  map["/vite.config.ts"] = { code: VITE_CONFIG };
+  // Inject Tailwind CDN via a custom index.html so generated apps using
+  // Tailwind classes look right out-of-the-box.
+  map["/public/index.html"] = { code: TAILWIND_INDEX_HTML };
   return map;
 }
 
@@ -410,23 +201,23 @@ function sanitizeConsoleArg(arg: unknown): unknown {
 
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
-// Sandpack / react-error-overlay / Lovable's preview recorder can throw
-// read-only DOM/Event errors while inspecting the iframe. These frames are not
-// generated user code, so filter them before they reach the visible console or
-// auto-heal pipeline. If a stack contains /src user frames, we still let it
-// through so real generated-app bugs can be corrected.
+// Sandpack's bundler worker (sandbox.<hash>.js) and react-error-overlay
+// occasionally throw "'message' is read-only" while trying to mutate a
+// browser-owned MessageEvent. This is NOT user code — it's an internal quirk
+// of @codesandbox/sandpack-react. Filter it out so it never reaches the
+// auto-heal pipeline (otherwise the AI keeps rewriting random files looking
+// for a `message =` assignment that doesn't exist).
 function isSandpackInternalNoise(message: string, stack: string = ""): boolean {
   if (!message) return false;
-  const text = `${message}\n${stack}`;
-  const lower = text.toLowerCase();
-  const isReadOnlyDomEvent =
-    /["']?(?:message|attributeName|attributes)["']?\s+is\s+read-only/i.test(text) ||
-    /setting getter-only property\s+["']?(?:message|attributeName|attributes)["']?/i.test(text) ||
-    /has only a getter/i.test(text);
-  const hasUserSourceFrame = /(?:\/nodebox\/src\/|\/src\/(?!sandbox\/)|\bsrc\/(?!sandbox\/)[^\s:]+\.(?:tsx?|jsx?))/i.test(text);
+  const m = message.toLowerCase();
+  const s = stack.toLowerCase();
+  const isReadOnlyMessage = /["']?message["']?\s+is\s+read-only/.test(m);
   const fromSandpack =
-    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|\/src\/sandbox\/compile\.ts|handlecallresponse|react-error-overlay|loadworker|cdn\.gpteng\.co\/lovable\.js|\/lovable\.js|processmutation|processmutations/.test(lower);
-  return isReadOnlyDomEvent && !hasUserSourceFrame && (fromSandpack || /["']?message["']?\s+is\s+read-only/i.test(text));
+    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handlecallresponse|react-error-overlay|loadworker/.test(s);
+  // If the read-only-message error has no stack at all, it's still almost
+  // certainly the Sandpack worker — user code that reassigns `message` would
+  // surface with a real source location.
+  return isReadOnlyMessage && (fromSandpack || !s);
 }
 
 const SandpackErrorBridge = forwardRef<
@@ -596,15 +387,11 @@ export const PreviewPanel = ({
 
     const onError = (ev: ErrorEvent) => {
       const msg = ev.message || (ev.error && String(ev.error)) || "Unknown runtime error";
-      const stack = ev.error?.stack || ev.filename || "";
-      if (isSandpackInternalNoise(msg, stack)) return;
       const where = ev.filename ? ` (${ev.filename}:${ev.lineno || 0})` : "";
       recordPreviewConsoleError(`Runtime: ${msg}${where}`);
     };
     const onRejection = (ev: PromiseRejectionEvent) => {
       const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason);
-      const stack = ev.reason instanceof Error ? ev.reason.stack || "" : "";
-      if (isSandpackInternalNoise(reason, stack)) return;
       recordPreviewConsoleError(`UnhandledRejection: ${reason}`);
     };
     // Wrap console.error inside the iframe.
@@ -619,7 +406,6 @@ export const PreviewPanel = ({
               .map(formatConsoleArg)
               .join(" ")
               .slice(0, 500);
-            if (isSandpackInternalNoise(text, text)) return;
             recordPreviewConsoleError(`Console: ${text}`);
           } catch { /* swallow */ }
           originalConsoleError?.(...args.map(sanitizeConsoleArg));
@@ -728,7 +514,7 @@ export const PreviewPanel = ({
   const previewArea = (
     <SandpackProvider
       key={sandpackKey}
-      template="vite-react-ts"
+      template="react-ts"
       files={sandpackFiles}
       customSetup={{
         dependencies: {

@@ -23,9 +23,7 @@ import { makeHealKey, publishHealState } from "@/lib/healState";
 const MAX_HEAL_ATTEMPTS = 3;
 const CLAUDE_ATTEMPT = 3; // Last attempt switches to Claude Layer-2.
 const REPEAT_BAIL_LIMIT = 2; // Same signature fires >= this many times → stop.
-const INTERNAL_READONLY_ERROR_RE = /(?:["']?(?:message|attributeName|attributes)["']?\s+is\s+read-only|setting getter-only property\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
-const INTERNAL_PREVIEW_FRAME_RE = /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|\/src\/sandbox\/compile\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\.gpteng\.co\/lovable\.js|\/lovable\.js|processMutation|processMutations/i;
-const USER_SOURCE_FRAME_RE = /(?:\/nodebox\/src\/|\/src\/(?!sandbox\/)|\bsrc\/(?!sandbox\/)[^\s:]+\.(?:tsx?|jsx?))/i;
+const SANDBOX_INTERNAL_ERROR_RE = /\bmessage\b is read-only|\bmessage\b.*read.?only/i;
 
 type Culprit = { path: string | null; line: number | null; column: number | null };
 
@@ -67,15 +65,12 @@ function isReadonlyDomMutationError(errorMessage: string): boolean {
 }
 
 function isSandpackInternalMessageError(message: string, stack: string): boolean {
-  const text = `${message}\n${stack}`;
-  if (!INTERNAL_READONLY_ERROR_RE.test(text)) return false;
-  if (USER_SOURCE_FRAME_RE.test(text)) return false;
-  // Sandpack worker / react-error-overlay / Lovable recorder traces, OR no stack
-  // (real generated code should include a /src user frame and must be healed).
+  if (!SANDBOX_INTERNAL_ERROR_RE.test(message)) return false;
+  // Sandpack worker traces, react-error-overlay, OR no stack at all
+  // (user code reassigning `message` would always carry a real source frame).
   return (
     !stack ||
-    INTERNAL_PREVIEW_FRAME_RE.test(text) ||
-    /["']?message["']?\s+is\s+read-only/i.test(text)
+    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handleCallResponse|react-error-overlay|loadWorker/i.test(stack)
   );
 }
 
