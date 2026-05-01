@@ -332,9 +332,9 @@ export const addMessage = async (
   await supabase.from("projects").update({ updated_at: new Date().toISOString() }).eq("id", projectId);
   const out: ChatMessage = {
     id: data.id,
-    role: data.role,
+    role: data.role as ChatMessage["role"],
     content: data.content,
-    mode: data.mode,
+    mode: data.mode as ChatMessage["mode"],
     createdAt: new Date(data.created_at).getTime(),
   };
   const meta = (data as any).metadata;
