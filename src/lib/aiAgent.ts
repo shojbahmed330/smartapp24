@@ -48,13 +48,25 @@ export type AgentEvent =
       eta_seconds?: number | null;
     }
   | { type: "done"; summary: string; files_changed?: string[] }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  // V2 orchestrator events (legacy — emitted by ai-agent-v2 edge function
+  // when present. Kept in the union so timeline UI keeps compiling even
+  // when V2 is disabled at runtime.)
+  | { type: "v2_run"; run_id: string }
+  | { type: "v2_phase"; phase: "planning" | "executing" | "retrying" | "summarizing" }
+  | { type: "v2_plan"; run_id: string; plan: any }
+  | { type: "v2_step"; step_index: number; step_id?: string }
+  | { type: "v2_summary"; text: string }
+  | { type: "v2_rollback"; step_id: string; restored: number; deleted: number; hint?: string }
+  | { type: "v2_complete"; run_id: string };
 
 export type AgentRunInput = {
   projectId: string;
   message: string;
   history?: AgentMessage[];
   resumedHistory?: any[];
+  /** Legacy flag kept for callers — V2 routing now happens server-side. */
+  useV2?: boolean;
   files?: Array<{ path: string; content: string }>;
   attachments?: Array<{ id?: string; name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>;
 };
