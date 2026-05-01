@@ -491,19 +491,57 @@ export function useBuilderAgent(deps: Deps) {
             agentPendingQuestionRef.current = "";
             agentOriginalMessageRef.current = "";
             clearAgentSession(workingProject.id);
-          } else if (event.type === "error") {
-            toast.error(event.message);
+          } else if (event.type === "escalation") {
+            // Server bumped to a stronger model after heal cap. Show a
+            // friendly status pill so the user knows we're still trying.
+            const fromShort = String(event.from_model || "").split("/").pop();
+            const toShort = String(event.to_model || "").split("/").pop();
+            const label = `🚀 Switching to a stronger model (${toShort}) to fix remaining issues — pass ${event.round}`;
+            toast.info(label, { duration: 4000 });
             setAgentSteps((prev) => [
               ...prev,
               {
-                kind: "tool",
-                id: `err-${prev.length}`,
-                name: "executor_error",
-                args: {},
-                status: "error",
-                result: event.message,
-              },
+                kind: "info",
+                id: `esc-${event.round}-${Date.now()}`,
+                label,
+              } as any,
             ]);
+          } else if (event.type === "error") {
+            toast.error(event.message);
+            const errorStep = {
+              kind: "tool" as const,
+              id: `err-${Date.now()}`,
+              name: "executor_error",
+              args: {},
+              status: "error" as const,
+              result: event.message,
+            };
+            setAgentSteps((prev) => [...prev, errorStep as any]);
+            // Persist a recoverable assistant message so the run is visible
+            // after reload / navigation. Without this, the user sees their
+            // own message but no AI response (looks like a ghost turn).
+            try {
+              const stepsSoFar: TimelineStep[] = [];
+              setAgentSteps((prev) => { stepsSoFar.push(...prev); return prev; });
+              const errorBody =
+                `> ⚠️ The previous attempt was interrupted: ${event.message}\n\n` +
+                `Send another message to continue, or describe what you wanted differently.`;
+              addMessage(workingProject.id, {
+                role: "assistant",
+                content: errorBody,
+                mode: "agent",
+                metadata: stepsSoFar.length > 0 ? { timelineSteps: stepsSoFar, error: event.message } : { error: event.message },
+              } as any)
+                .then((saved) => {
+                  const enriched = stepsSoFar.length > 0
+                    ? { ...saved, timelineSteps: stepsSoFar }
+                    : saved;
+                  setProject((prev) =>
+                    prev ? { ...prev, messages: [...prev.messages, enriched] } : prev,
+                  );
+                })
+                .catch(() => { /* ignore */ });
+            } catch { /* ignore */ }
           } else if (event.type === "v2_run") {
             // Initial run id — no UI yet, but log for debugging.
             console.log("[v2] run started", event.run_id);
