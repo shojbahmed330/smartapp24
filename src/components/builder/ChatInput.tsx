@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import type { ProjectFile } from "@/lib/store";
+import { EstimatePill } from "./EstimatePill";
 
 export type ChatMode = "agent" | "plan";
 
