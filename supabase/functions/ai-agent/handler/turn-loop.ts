@@ -73,6 +73,35 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   let consecutiveBulkWriteTurns = 0;
   const MAX_CONSECUTIVE_BULK_WRITES = 6;
 
+  // ── Escalation state ──────────────────────────────────────────────────
+  // When MAX_AUTO_HEAL is hit and issues remain, automatically switch to a
+  // stronger model and reset the heal budget. For no-code users who can't
+  // fix issues manually — we keep trying with smarter models instead of
+  // silently giving up.
+  let escalationRound = 0; // 0 = original model, 1 = ESCALATION_MODEL_1, 2 = ESCALATION_MODEL_2
+  let currentModel = model;
+  const tryEscalate = (reason: string): boolean => {
+    if (escalationRound >= MAX_ESCALATION_ROUNDS) return false;
+    escalationRound++;
+    const nextModel = escalationRound === 1 ? ESCALATION_MODEL_1 : ESCALATION_MODEL_2;
+    const prevModel = currentModel;
+    currentModel = nextModel;
+    autoHealAttempts = 0;
+    perFileHealCount.clear();
+    suppressedFiles.clear();
+    console.log(
+      `[ai-agent] ESCALATING model ${prevModel} → ${nextModel} (round ${escalationRound}/${MAX_ESCALATION_ROUNDS}) reason=${reason}`,
+    );
+    send({
+      type: "escalation",
+      round: escalationRound,
+      from_model: prevModel,
+      to_model: nextModel,
+      reason,
+    });
+    return true;
+  };
+
   // Wall-clock checkpoint guard. Supabase edge functions get killed at the
   // platform's soft limit (~150s) without warning. We checkpoint at 100s
   // OR after CHECKPOINT_MAX_ITERATIONS (whichever comes first) and ask the
