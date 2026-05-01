@@ -4,6 +4,7 @@ import { Bot, User, ChevronRight } from "lucide-react";
 import remarkGfm from "remark-gfm";
 import { FileDiffList, type FileChange } from "../FileDiffCard";
 import { BuildProgressCard } from "../BuildProgressCard";
+import { AgentTimeline, type TimelineStep } from "../AgentTimeline";
 import { ResumeBadge, parseResumeMarker } from "../ResumeBadge";
 import { HealBadge, parseHealMarker } from "../HealBadge";
 import { PlanBlock, extractPlan, deriveStatuses } from "../PlanBlock";
