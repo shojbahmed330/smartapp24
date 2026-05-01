@@ -1,7 +1,7 @@
 // Central configuration for ai-agent-v2 (model ids, timeouts, env, regexes).
 
 export const PRIMARY_MODEL = "google/gemini-2.5-flash";
-export const FALLBACK_EXECUTOR_MODEL = "google/gemini-2.5-flash";
+export const FALLBACK_EXECUTOR_MODEL = "openai/gpt-4o-mini";
 export const PLANNER_MODEL = "google/gemini-2.5-flash";
 
 export const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
