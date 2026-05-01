@@ -55,8 +55,8 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   const perFileWriteCount = new Map<string, number>();
   const MAX_WRITES_PER_FILE = 3;
   const MAX_WRITE_TOOL_CALLS_PER_TURN = 3;
-  const MAX_BULK_WRITE_CALLS_PER_TURN = 2;
-  const MAX_FILE_WRITES_PER_TURN = 24;
+  const MAX_BULK_WRITE_CALLS_PER_TURN = 6;
+  const MAX_FILE_WRITES_PER_TURN = 30;
   let consecutiveBulkWriteTurns = 0;
   const MAX_CONSECUTIVE_BULK_WRITES = 6;
 
