@@ -139,6 +139,7 @@ const TOOL_META: Record<
   add_dependency: { label: "Installing", icon: Package, tone: "write" },
   db_migration: { label: "Migration", icon: Database, tone: "write" },
   deploy_edge_function: { label: "Edge function", icon: Cloud, tone: "write" },
+  executor_error: { label: "Verification issue", icon: AlertCircle, tone: "neutral" },
 };
 
 function describeArgs(name: string, args: any): string {
