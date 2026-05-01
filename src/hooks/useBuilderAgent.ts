@@ -22,6 +22,7 @@ import {
   collectPreviewConsoleErrors,
   clearPreviewConsoleErrors,
 } from "@/lib/visualReview";
+import { checkCompleteness } from "@/lib/completenessCheck";
 
 // Phase 2 — Visual Review Auto-loop config.
 // Now runs after BOTH scratch builds AND edits, but with different caps:
@@ -102,6 +103,9 @@ export function useBuilderAgent(deps: Deps) {
   const wasScratchBuildRef = useRef(false);
   const polishIterationsRef = useRef(0);
   const originalDescriptionRef = useRef("");
+  // Completeness validator — fires at most once per scratch build, BEFORE the
+  // visual review polish loop, and is independent of the polish budget.
+  const completenessHealUsedRef = useRef(false);
 
   // Sweep stale sessions once on mount.
   useEffect(() => {
@@ -189,6 +193,7 @@ export function useBuilderAgent(deps: Deps) {
       const fileCountAtStart = (latestProject.files?.length ?? 0);
       wasScratchBuildRef.current = fileCountAtStart === 0;
       polishIterationsRef.current = 0;
+      completenessHealUsedRef.current = false;
       originalDescriptionRef.current = text;
       // Wipe any stale runtime errors from a previous run so they don't
       // pollute this run's "did it actually work?" check.
@@ -508,6 +513,45 @@ export function useBuilderAgent(deps: Deps) {
       setLoading(false);
     }
 
+    // ─── Phase 1.5: Completeness validator (scratch builds only) ────────
+    // Cheap structural checks on generated files BEFORE the vision-model
+    // pass. If the build is missing essentials (component count, images,
+    // useState, header/nav) we force one extra heal turn — independent of
+    // the visual-review polish budget. Fires at most once per scratch build.
+    if (
+      runCompletedNaturally &&
+      wasScratchBuildRef.current &&
+      filesTouched.size > 0 &&
+      !completenessHealUsedRef.current
+    ) {
+      const latest = mergeProjectSnapshot(projectRef.current ?? project);
+      const result = checkCompleteness(latest?.files ?? []);
+      if (!result.passed && result.healPrompt) {
+        completenessHealUsedRef.current = true;
+        const failedLabels = result.failed.map((f) => f.label).join(", ");
+        toast.warning(`Incomplete build — fixing: ${failedLabels}`);
+        setAgentSteps((prev) => [
+          ...prev,
+          {
+            kind: "info",
+            id: `completeness-${Date.now()}`,
+            label: `🔧 Completeness check failed: ${failedLabels}`,
+          } as any,
+        ]);
+        try {
+          const saved = await addMessage(workingProject.id, {
+            role: "assistant",
+            content: `🔧 Completeness check found gaps: **${failedLabels}**. Running an automatic fix turn.`,
+            mode: "chat",
+          });
+          setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
+        } catch { /* non-fatal */ }
+        // Force a heal turn. isPolishPass=true keeps scratch-build context.
+        await handleAgent(result.healPrompt, false, true);
+        return; // The recursive call will run visual review afterwards.
+      }
+    }
+
     // ─── Phase 2: Visual Review Auto-loop (now runs on edits too) ───────
     // Fires when:
     //   1. The run completed naturally (no abort, no pending question, no error)
@@ -519,6 +563,7 @@ export function useBuilderAgent(deps: Deps) {
     const maxPolish = wasScratchBuildRef.current
       ? MAX_POLISH_ITERATIONS_SCRATCH
       : MAX_POLISH_ITERATIONS_EDIT;
+
 
     if (
       runCompletedNaturally &&
