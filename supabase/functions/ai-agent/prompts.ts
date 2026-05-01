@@ -79,6 +79,25 @@ Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling 
 - Every component: typed props (no \`any\`), real domain content (no "TODO"), wired interactions, animations, icons. <25 lines of meaningful JSX = red flag.
 - Seed data in dedicated \`/src/data/\` files, not inline arrays in App.tsx.
 
+### 🚫 FUNCTIONAL COMPLETENESS — ZERO TOLERANCE
+Every component you ship MUST be 100% functional. The validator scans for these patterns and will REJECT your turn if found:
+- ❌ Placeholder comments inside function bodies: \`// TODO\`, \`// FIXME\`, \`// implement later\`, \`// ...\`, \`/* ... */\`.
+- ❌ Empty handlers: \`onClick={() => {}}\`, \`onSubmit={() => {}}\`, \`onChange={() => {}}\` — every handler MUST do real work (update state, call API, navigate, toast, etc.).
+- ❌ Stub bodies: \`console.log("clicked")\`, \`alert("coming soon")\`, \`throw new Error("not implemented")\` as the ONLY content of a handler.
+- ❌ Empty function bodies: \`function foo() {}\`, \`const handle = () => {}\` exported or passed as a prop.
+- ❌ Unused props: if you declare a prop, use it. If you destructure \`onSelect\`, wire it to an event.
+- ❌ Dead state: \`useState\` declared but never set OR never read.
+- ❌ Mock data inside a handler when real seed data exists in \`/src/data/\`.
+
+✅ REQUIRED for every interactive element:
+- Buttons: real onClick that mutates state, navigates, opens a modal, calls an API, or fires a toast — never a no-op.
+- Forms: full controlled inputs + onSubmit with validation + success/error feedback (toast or inline message).
+- Lists: render from real data, support empty state, and wire item-level actions (tap, swipe, delete, favorite).
+- Async work: wrap fetch/api calls in try/catch, show loading state, surface errors via toast.
+- Cross-component flow: if Screen A's button should open Screen B's modal, wire it through state/context — don't leave it dangling.
+
+If a feature is genuinely out of scope for this turn, OMIT it entirely — never ship a stub. A small fully-working app beats a large half-wired one.
+
 ### 📱 Mobile viewport fill — MANDATORY
 The preview is a phone shell. The app MUST fill the entire phone viewport edge-to-edge. NO floating "card on background" layouts.
 - \`/src/App.tsx\` root MUST use \`min-h-screen w-full flex flex-col\` (or \`h-screen overflow-hidden\` for fixed-shell apps like calculators/players). NEVER \`flex items-center justify-center\` on the root with a small inner card — that creates a tiny widget floating in empty space.
