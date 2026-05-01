@@ -49,6 +49,13 @@ export type AgentEvent =
     }
   | { type: "done"; summary: string; files_changed?: string[] }
   | { type: "error"; message: string }
+  | {
+      type: "escalation";
+      round: number;
+      from_model: string;
+      to_model: string;
+      reason?: string;
+    }
   // V2 orchestrator events (legacy — emitted by ai-agent-v2 edge function
   // when present. Kept in the union so timeline UI keeps compiling even
   // when V2 is disabled at runtime.)
