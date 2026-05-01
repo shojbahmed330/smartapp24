@@ -651,6 +651,35 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       const v = await validateProject(ctx, writtenThisTurn);
       const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
       if (!v.ok && liveIssues.length > 0) {
+        // Heal budget exhausted? Escalate to a stronger model with a fresh
+        // budget, OR (if no escalation rounds left) silently skip injecting
+        // another fix prompt — the model will likely emit its final summary
+        // next iteration, where the final-check escalation logic kicks in.
+        if (autoHealAttempts >= MAX_AUTO_HEAL) {
+          if (tryEscalate(`auto-verify ${liveIssues.length} issues remain`)) {
+            conversation.push({
+              role: "user",
+              content:
+                `[Switching to a stronger model (${currentModel}) to resolve ${liveIssues.length} remaining issue(s) in the files you just wrote. ` +
+                `You have a fresh budget of ${MAX_AUTO_HEAL} attempts. ` +
+                `Read the affected files carefully, identify the root cause, then fix every issue with write_file/edit_file.]`,
+            });
+            continue;
+          }
+          // Out of escalation rounds — let the model finish; the final-check
+          // path will emit a friendly user-facing summary.
+          send({
+            type: "auto_verify",
+            ok: false,
+            checked: v.checked,
+            issue_count: liveIssues.length,
+            attempt: autoHealAttempts,
+            auto_fixes_applied: autoFixed.length,
+            escalation_exhausted: true,
+            issues: liveIssues.slice(0, 12).map((i) => ({ path: i.path, problem: i.problem, severity: i.severity })),
+          });
+          // Fall through — don't push another fix prompt; model will wrap up.
+        } else {
         for (const i of liveIssues) {
           const next = (perFileHealCount.get(i.path) ?? 0) + 1;
           perFileHealCount.set(i.path, next);
