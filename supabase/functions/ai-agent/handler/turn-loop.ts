@@ -22,6 +22,8 @@ import {
   LLM_FIRST_EVENT_TIMEOUT_MS,
   LLM_IDLE_NOTICE_MS,
   MAX_AUTO_HEAL,
+  CHECKPOINT_MAX_ITERATIONS,
+  CHECKPOINT_MAX_ELAPSED_MS,
 } from "../config.ts";
 import { buildSystemPrompt } from "../prompts.ts";
 import type { ToolContext, AutoFix } from "../types.ts";
