@@ -36,7 +36,6 @@ export const EXEC_REGISTRY: Record<string, ToolHandler> = {
   ...SECRETS_EXEC,
   ...MEDIA_EXEC,
   ...SCOPE_LOCK_EXEC,
-  ...PLAN_EXEC,
 };
 
 export async function execTool(
