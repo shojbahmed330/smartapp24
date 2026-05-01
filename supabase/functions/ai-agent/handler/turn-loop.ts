@@ -289,10 +289,36 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // validation as a safety net. If issues remain and we still have
     // self-heal budget, force one more iteration.
     if (toolCalls.length === 0) {
-      if (ctx.filesChanged.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+      if (ctx.filesChanged.length > 0) {
         const finalCheck = await validateProject(ctx);
         const liveIssues = finalCheck.issues.filter((i) => !suppressedFiles.has(i.path));
         if (!finalCheck.ok && liveIssues.length > 0) {
+          // Heal budget exhausted on this model? Try escalating to a stronger
+          // model with a fresh budget instead of silently giving up.
+          if (autoHealAttempts >= MAX_AUTO_HEAL) {
+            if (tryEscalate(`final-check ${liveIssues.length} issues remain`)) {
+              conversation.push({ role: "assistant", content: textContent });
+              conversation.push({
+                role: "user",
+                content:
+                  `[Switching to a stronger model (${currentModel}) to resolve ${liveIssues.length} remaining issue(s). ` +
+                  `You have a fresh budget of ${MAX_AUTO_HEAL} attempts. ` +
+                  `Read the affected files carefully and fix every issue with write_file/edit_file.]`,
+              });
+              continue;
+            }
+            // No more escalation rounds — emit a friendly user-facing message
+            // instead of dumping technical errors on a no-code user.
+            const friendlySummary =
+              `${textContent}\n\n` +
+              `> ⚠️ I tried multiple approaches with stronger models but a few automated checks are still flagging issues. ` +
+              `The app should still work — try a refresh and let me know what you see. ` +
+              `If something looks broken, describe it and I'll take a different angle.`;
+            conversation.push({ role: "assistant", content: friendlySummary });
+            send({ type: "done", summary: friendlySummary, files_changed: ctx.filesChanged });
+            break;
+          }
+
           for (const i of liveIssues) {
             const next = (perFileHealCount.get(i.path) ?? 0) + 1;
             perFileHealCount.set(i.path, next);
