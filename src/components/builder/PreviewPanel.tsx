@@ -257,6 +257,10 @@ const SandpackErrorBridge = forwardRef<
     const line = (error as any).line ?? "";
     const column = (error as any).column ?? "";
     const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}${column ? `:${column}` : ""}`;
+    if (isSandpackInternalNoise(message, stack)) {
+      console.warn("[preview] Suppressed Sandpack internal noise:", message);
+      return;
+    }
     const key = `${message}|${path}|${line}`;
     if (key === lastSentRef.current) return;
     lastSentRef.current = key;
@@ -266,6 +270,33 @@ const SandpackErrorBridge = forwardRef<
         detail: { message, stack, componentStack: "" },
       }),
     );
+  }, [sandpack.error, onError]);
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const data: any = e?.data;
+      if (!data || typeof data !== "object") return;
+      const isErr =
+        data.type === "action" && (data.action === "show-error" || data.action === "notification" && data.notificationType === "error");
+      const payload = data.payload || data;
+      const message: string = payload?.message || payload?.title || data?.message || "";
+      if (!isErr && !(message && /error|read-only|is not defined|unexpected token|cannot find/i.test(message))) return;
+      const path: string = payload?.path || "";
+      const line = payload?.line ?? "";
+      const stack = `${message}\n  at ${path}${line ? `:${line}` : ""}`;
+      if (isSandpackInternalNoise(message, stack)) {
+        console.warn("[preview] Suppressed Sandpack internal postMessage noise:", message);
+        return;
+      }
+      const key = `${message}|${path}|${line}`;
+      if (!message || key === lastSentRef.current) return;
+      lastSentRef.current = key;
+      onError(stack);
+      window.dispatchEvent(
+        new CustomEvent("preview-error", {
+          detail: { message, stack, componentStack: "" },
+        }),
+      );
   }, [sandpack.error, onError]);
 
   useEffect(() => {
