@@ -145,7 +145,7 @@ const BROWSER_PREVIEW_HTML = `<!doctype html>
   </body>
 </html>`;
 
-const ENTRY_INDEX = `import React from "react";
+const ENTRY_INDEX = String.raw`import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./src/App";
 import "./src/preview-reset.css";
