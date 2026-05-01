@@ -459,7 +459,15 @@ export function useBuilderAgent(deps: Deps) {
               stepsSnapshot = prev;
               return prev;
             });
-            addMessage(workingProject.id, { role: "assistant", content: summary, mode: "agent" })
+            const metadata = stepsSnapshot.length > 0
+              ? { timelineSteps: stepsSnapshot }
+              : undefined;
+            addMessage(workingProject.id, {
+              role: "assistant",
+              content: summary,
+              mode: "agent",
+              ...(metadata ? { metadata } : {}),
+            } as any)
               .then((saved) => {
                 const enriched = stepsSnapshot.length > 0
                   ? { ...saved, timelineSteps: stepsSnapshot }
