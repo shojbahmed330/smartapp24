@@ -214,7 +214,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // Stream this iteration so token-level deltas reach the UI as the
     // model thinks. We still aggregate the full message at the end so
     // the rest of the loop sees the same shape it did before.
-    let activeModel = model;
+    let activeModel = currentModel;
     let resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
 
     if (!resp.ok && /^x-ai\/grok-4\.1-fast$/i.test(activeModel)) {
