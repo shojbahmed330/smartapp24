@@ -31,6 +31,13 @@ export type ChatMessage = {
   buildStatus?: "running" | "done" | "error";
   buildStartedAt?: number;
   buildEndedAt?: number;
+  // Snapshot of the agent's tool-call timeline for THIS turn. Attached to the
+  // final "done" assistant message so the user can scroll back and re-expand
+  // any step (e.g. "Built the project to verify compilation") and see the raw
+  // tool args/output. In-memory only — lost on reload (acceptable: keeps DB
+  // payloads small; live runs already restore from agentSession localStorage).
+  // Type kept as `any[]` to avoid a circular store→component import.
+  timelineSteps?: any[];
 };
 
 export type ProjectFile = {
