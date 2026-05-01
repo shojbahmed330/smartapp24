@@ -35,13 +35,13 @@ export async function buildFreshContext(
   );
   const isEmptyProject = !hasAppEntry;
 
-  // ── Build compact structure summary (max ~80 paths shown). For large
+  // ── Build compact structure summary (max ~200 paths shown). For large
   // projects we group by top-level dir and show counts so the model still
-  // gets shape awareness without 500-line tree dumps.
+  // gets shape awareness without 1000-line tree dumps.
   const structureSummary = (() => {
     if (fileCount === 0) return "";
     const sorted = [...allPaths].sort();
-    if (sorted.length <= 80) {
+    if (sorted.length <= 200) {
       return "Project files:\n" + sorted.map((p) => `  ${p}`).join("\n");
     }
     const byDir = new Map<string, string[]>();
@@ -53,11 +53,63 @@ export async function buildFreshContext(
     const lines: string[] = ["Project files (grouped, large project):"];
     for (const [dir, paths] of byDir) {
       lines.push(`  ${dir}/  (${paths.length} files)`);
-      for (const p of paths.slice(0, 8)) lines.push(`    ${p}`);
-      if (paths.length > 8) lines.push(`    … +${paths.length - 8} more`);
+      for (const p of paths.slice(0, 16)) lines.push(`    ${p}`);
+      if (paths.length > 16) lines.push(`    … +${paths.length - 16} more`);
     }
     return lines.join("\n");
   })();
+
+  // ── Inline the contents of the most-important files so the agent
+  // doesn't need to spend a tool turn calling read_file for them.
+  // Always inline: App.tsx, main.tsx, any types.ts, plus everything
+  // under /data/ and /hooks/. Cap each file at 6KB and the total
+  // inline budget at 60KB so the prompt doesn't explode for huge apps.
+  let inlineFilesSection = "";
+  if (fileCount > 0) {
+    const isImportant = (p: string): boolean => {
+      const norm = p.replace(/^\//, "");
+      if (
+        norm === "src/App.tsx" || norm === "App.tsx" ||
+        norm === "src/main.tsx" || norm === "main.tsx" ||
+        norm === "src/index.css" ||
+        norm.endsWith("/types.ts") || norm === "src/types.ts" || norm === "types.ts"
+      ) return true;
+      if (norm.startsWith("src/data/") || norm.startsWith("data/")) return true;
+      if (norm.startsWith("src/hooks/") || norm.startsWith("hooks/")) return true;
+      return false;
+    };
+    const importantPaths = allPaths.filter(isImportant).sort();
+    if (importantPaths.length > 0) {
+      try {
+        const { data: rows } = await supabase
+          .from("project_files")
+          .select("path, content")
+          .eq("project_id", projectId)
+          .in("path", importantPaths);
+        if (rows && rows.length > 0) {
+          const PER_FILE_CAP = 6_000;
+          const TOTAL_BUDGET = 60_000;
+          let used = 0;
+          const blocks: string[] = [];
+          for (const r of rows as any[]) {
+            if (used >= TOTAL_BUDGET) {
+              blocks.push(`  … +${(rows as any[]).length - blocks.length} more important file(s) elided (budget exhausted)`);
+              break;
+            }
+            const raw = String(r.content ?? "");
+            const slice = raw.length > PER_FILE_CAP
+              ? raw.slice(0, PER_FILE_CAP) + `\n… [truncated — full file is ${raw.length} chars]`
+              : raw;
+            blocks.push(`### ${r.path}\n\`\`\`\n${slice}\n\`\`\``);
+            used += slice.length;
+          }
+          inlineFilesSection =
+            "Inlined source for key files (App entry, types, /data/, /hooks/) — you DO NOT need to read_file these:\n\n" +
+            blocks.join("\n\n");
+        }
+      } catch (_) { /* non-fatal */ }
+    }
+  }
 
   // ── Persistent memory (so the agent remembers prior decisions —
   // design tokens, user preferences, project purpose — without the
