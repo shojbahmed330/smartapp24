@@ -116,6 +116,19 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   const REFRESH_EVERY = 3;
 
   for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
+    // Checkpoint guard — fire BEFORE iteration event so client knows the
+    // previous iteration was the last one in this invocation. We require at
+    // least 1 iteration to have completed so we never checkpoint immediately
+    // on resume (would create an infinite resume loop).
+    const elapsedMs = Date.now() - turnStartedAt;
+    if (
+      iter > 0 &&
+      (iter >= CHECKPOINT_MAX_ITERATIONS || elapsedMs >= CHECKPOINT_MAX_ELAPSED_MS)
+    ) {
+      checkpointAndPause(iter, iter >= CHECKPOINT_MAX_ITERATIONS ? "iter" : "time");
+      return;
+    }
+
     send({ type: "iteration", n: iter + 1 });
 
     const toolsForIter = selectTools(intent, iter, ctx, forcedCategories);
