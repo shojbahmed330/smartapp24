@@ -151,6 +151,19 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
   </body>
 </html>`;
 
+const VITE_CONFIG = `import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    hmr: {
+      overlay: false,
+    },
+  },
+});
+`;
+
 const PREVIEW_RESET_CSS = `
 *,*::before,*::after{box-sizing:border-box}
 html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0}
@@ -354,9 +367,11 @@ function buildSandpackFiles(files: ProjectFile[]): Record<string, { code: string
   // Sandpack's react-ts template uses a root entry file, not /src/index.tsx.
   map["/index.tsx"] = { code: ENTRY_INDEX };
   map["/src/preview-reset.css"] = { code: PREVIEW_RESET_CSS };
-  // Inject Tailwind CDN via a custom index.html so generated apps using
-  // Tailwind classes look right out-of-the-box.
-  map["/public/index.html"] = { code: TAILWIND_INDEX_HTML };
+  // Vite uses /index.html at the project root. Keeping this at /public/index.html
+  // only affected CRA-style Sandpack templates, which are the source of the
+  // react-error-overlay "message is read-only" screen.
+  map["/index.html"] = { code: TAILWIND_INDEX_HTML };
+  map["/vite.config.ts"] = { code: VITE_CONFIG };
   return map;
 }
 
@@ -711,7 +726,7 @@ export const PreviewPanel = ({
   const previewArea = (
     <SandpackProvider
       key={sandpackKey}
-      template="react-ts"
+      template="vite-react-ts"
       files={sandpackFiles}
       customSetup={{
         dependencies: {
