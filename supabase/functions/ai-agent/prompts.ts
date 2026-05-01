@@ -256,6 +256,8 @@ export const AGENT_SYSTEM_PROMPT = [
   PROMPT_WORKFLOW,
   PROMPT_SCRATCH_BUILD,
   PROMPT_EDIT_EXISTING,
+  PROMPT_AUTO_BACKEND,
+  PROMPT_FREE_API_REGISTRY,
   PROMPT_MEMORY_RULES,
   PROMPT_MULTIMODAL_RESEARCH,
   PROMPT_FINAL_FORMAT,
@@ -267,12 +269,27 @@ export function buildSystemPrompt(opts: {
   finalLikely: boolean;
   domainHint?: string;
   hasAttachments?: boolean;
+  /**
+   * True when persistent memory contains an `auto_backend=true` flag.
+   * Set by the context builder so the prompt only carries the auto-backend
+   * rules when they actually apply (saves tokens on every other run).
+   */
+  autoBackend?: boolean;
 }): string {
   const parts: string[] = [PROMPT_CORE, PROMPT_MEMORY_RULES];
   if (opts.iter === 0) {
     // First iteration: full guidance.
     parts.push(PROMPT_WORKFLOW);
     parts.push(opts.isEmpty ? PROMPT_SCRATCH_BUILD : PROMPT_EDIT_EXISTING);
+    // Free API registry — only on scratch builds (edits already have the
+    // app's data wiring decided).
+    if (opts.isEmpty) {
+      parts.push(PROMPT_FREE_API_REGISTRY);
+    }
+    // Auto-backend rules — only when the user has opted in via memory.
+    if (opts.autoBackend) {
+      parts.push(PROMPT_AUTO_BACKEND);
+    }
     // Domain-specific blueprint — only on iter 0 of a scratch build.
     if (opts.isEmpty && opts.domainHint) {
       parts.push(opts.domainHint);
