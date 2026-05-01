@@ -116,14 +116,7 @@ export type TimelineStep =
       polishing?: boolean;
       consoleErrors?: number;
     }
-  // V1 upfront plan card — animated checklist, emitted by the agent's
-  // emit_plan tool at the start of multi-step turns.
-  | {
-      kind: "plan";
-      id: string;
-      title: string;
-      items: { id: string; title: string; status: "pending" | "running" | "done" }[];
-    };
+  ;
 
 const TOOL_META: Record<
   string,
