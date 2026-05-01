@@ -539,7 +539,7 @@ const Builder = () => {
       id: `user-${Date.now()}`,
       role: "user",
       content: text,
-      mode: "chat",
+      mode: "plan",
       createdAt: Date.now(),
     };
     const assistantId = `plan-${Date.now()}`;
@@ -547,7 +547,7 @@ const Builder = () => {
       id: assistantId,
       role: "assistant",
       content: "",
-      mode: "chat",
+      mode: "plan",
       createdAt: Date.now() + 1,
     };
     setProject((prev) =>
