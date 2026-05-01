@@ -120,9 +120,10 @@ const Dashboard = () => {
       setOpen(false);
       let prompt = selectedTemplate?.starterPrompt;
       if (prompt && selectedTemplate) {
-        // Inject a randomized theme preset so two users picking the same
-        // template don't end up with visually identical apps.
-        const preset = pickRandomPreset(`${selectedTemplate.id}-${p.id}`);
+        // Inject a fully randomized theme preset so two users picking the
+        // same template don't end up with visually identical apps.
+        const preset = pickRandomPreset();
+        console.log(`[template] ${selectedTemplate.id} → preset: ${preset.name}`);
         prompt = `${renderPresetForPrompt(preset)}\n\n---\n\n${prompt}`;
       }
       setSelectedTemplate(null);
