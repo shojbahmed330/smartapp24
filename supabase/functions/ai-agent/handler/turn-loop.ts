@@ -428,7 +428,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     if (repeatRewrites.length > 0 && !runawayFile) {
       const target = repeatRewrites[0];
       const count = perFileWriteCount.get(target) ?? 0;
-      messages.push({
+      conversation.push({
         role: "system",
         content:
           `⚠️ STRATEGY SWITCH REQUIRED — you have rewritten ${target} ${count} time(s). The previous full-file output was likely TRUNCATED by the model's response cap, leaving invalid TSX. ` +

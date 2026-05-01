@@ -168,7 +168,7 @@ async function streamV1Executor(opts: {
   authToken: string;
   body: Record<string, unknown>;
   publish: (e: any) => Promise<void>;
-}): Promise<boolean> {
+}): Promise<{ ok: boolean; errorMessage?: string }> {
   const url = `${SUPABASE_URL}/functions/v1/ai-agent`;
   let res: Response;
   try {
@@ -186,21 +186,23 @@ async function streamV1Executor(opts: {
       type: "error",
       message: `Executor connection failed: ${e?.message ?? "network error"}`,
     });
-    return false;
+    return { ok: false, errorMessage: `Executor connection failed: ${e?.message ?? "network error"}` };
   }
   if (!res.ok || !res.body) {
     const txt = await res.text().catch(() => "");
+    const message = `Executor HTTP ${res.status}: ${txt.slice(0, 200)}`;
     await opts.publish({
       type: "error",
-      message: `Executor HTTP ${res.status}: ${txt.slice(0, 200)}`,
+      message,
     });
-    return false;
+    return { ok: false, errorMessage: message };
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let cleanDone = false;
+  let lastError = "Executor stopped before finishing.";
 
   try {
     while (true) {
@@ -219,19 +221,21 @@ async function streamV1Executor(opts: {
         // Strip v1 seq — v2 publisher re-numbers events.
         delete evt.seq;
         if (evt.type === "done") cleanDone = true;
+        if (evt.type === "error" && typeof evt.message === "string") lastError = evt.message;
         await opts.publish(evt);
       }
     }
   } catch (e: any) {
+    const message = `Executor stream error: ${e?.message ?? "stream broken"}`;
     await opts.publish({
       type: "error",
-      message: `Executor stream error: ${e?.message ?? "stream broken"}`,
+      message,
     });
-    return false;
+    return { ok: false, errorMessage: message };
   } finally {
     try { reader.cancel().catch(() => {}); } catch { /* noop */ }
   }
-  return cleanDone;
+  return cleanDone ? { ok: true } : { ok: false, errorMessage: lastError };
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -273,7 +277,7 @@ async function runJob(opts: {
   await pub.publish({ type: "v2_phase", phase: "executing" });
   await pub.publish({ type: "v2_step", step_index: 0, step_id: plan.steps[0].id });
 
-  const ok = await streamV1Executor({
+  const execResult = await streamV1Executor({
     authToken,
     body: {
       projectId: body.projectId ?? null,
@@ -286,6 +290,7 @@ async function runJob(opts: {
     },
     publish: pub.publish,
   });
+  const ok = execResult.ok;
 
   if (ok) {
     await pub.publish({
@@ -303,7 +308,7 @@ async function runJob(opts: {
     .update({
       status: ok ? "done" : "error",
       finished_at: new Date().toISOString(),
-      ...(ok ? {} : { error_message: "executor reported error" }),
+      ...(ok ? {} : { error_message: execResult.errorMessage ?? "Executor stopped before finishing." }),
     })
     .eq("id", runId);
 }

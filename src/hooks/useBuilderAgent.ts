@@ -430,7 +430,14 @@ export function useBuilderAgent(deps: Deps) {
             toast.error(event.message);
             setAgentSteps((prev) => [
               ...prev,
-              { kind: "thinking", id: `err-${prev.length}`, text: `❌ ${event.message}` },
+              {
+                kind: "tool",
+                id: `err-${prev.length}`,
+                name: "executor_error",
+                args: {},
+                status: "error",
+                result: event.message,
+              },
             ]);
           } else if (event.type === "v2_run") {
             // Initial run id — no UI yet, but log for debugging.
