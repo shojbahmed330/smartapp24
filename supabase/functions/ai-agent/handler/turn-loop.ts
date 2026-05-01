@@ -413,6 +413,34 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       perFileWriteCount.set(path, next);
       if (next > MAX_WRITES_PER_FILE) runawayFile = path;
     }
+
+    // ── Truncation-recovery hint (auto-fix for "rewrote N times" errors) ──
+    // BEFORE the hard runaway cap, inject a strategy-switch hint when the
+    // same file is rewritten 2+ times. This catches the "LLM output
+    // truncated → invalid TSX → retry full rewrite → truncated again" loop
+    // and forces search_replace / file-split instead of another full write.
+    const repeatRewrites = writtenThisTurn.filter(
+      (p) => {
+        const c = perFileWriteCount.get(p) ?? 0;
+        return c >= 2 && c <= MAX_WRITES_PER_FILE;
+      },
+    );
+    if (repeatRewrites.length > 0 && !runawayFile) {
+      const target = repeatRewrites[0];
+      const count = perFileWriteCount.get(target) ?? 0;
+      messages.push({
+        role: "system",
+        content:
+          `⚠️ STRATEGY SWITCH REQUIRED — you have rewritten ${target} ${count} time(s). The previous full-file output was likely TRUNCATED by the model's response cap, leaving invalid TSX. ` +
+          `DO NOT call write_file on ${target} again. Instead:\n` +
+          `  1. Call read_file on ${target} to see the current (possibly broken) state.\n` +
+          `  2. Use search_replace for the SPECIFIC broken region only — never rewrite the whole file.\n` +
+          `  3. If the file is genuinely too large (> ~400 lines), split it: extract a sub-component into a new file, then search_replace the import.\n` +
+          `Failing to switch strategies will trigger a hard abort on the next attempt.`,
+      });
+      console.warn(`[ai-agent] truncation hint injected for ${target} (count=${count})`);
+    }
+
     if (runawayFile) {
       const msg = `Stopped: the model rewrote ${runawayFile} ${perFileWriteCount.get(runawayFile)} times without progress. The file output is likely being truncated. Try a smaller scope, or split the file.`;
       console.warn(`[ai-agent] ${msg}`);
