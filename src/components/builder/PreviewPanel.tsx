@@ -201,6 +201,25 @@ function sanitizeConsoleArg(arg: unknown): unknown {
 
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
+// Sandpack's bundler worker (sandbox.<hash>.js) and react-error-overlay
+// occasionally throw "'message' is read-only" while trying to mutate a
+// browser-owned MessageEvent. This is NOT user code — it's an internal quirk
+// of @codesandbox/sandpack-react. Filter it out so it never reaches the
+// auto-heal pipeline (otherwise the AI keeps rewriting random files looking
+// for a `message =` assignment that doesn't exist).
+function isSandpackInternalNoise(message: string, stack: string = ""): boolean {
+  if (!message) return false;
+  const m = message.toLowerCase();
+  const s = stack.toLowerCase();
+  const isReadOnlyMessage = /["']?message["']?\s+is\s+read-only/.test(m);
+  const fromSandpack =
+    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handlecallresponse|react-error-overlay|loadworker/.test(s);
+  // If the read-only-message error has no stack at all, it's still almost
+  // certainly the Sandpack worker — user code that reassigns `message` would
+  // surface with a real source location.
+  return isReadOnlyMessage && (fromSandpack || !s);
+}
+
 const SandpackErrorBridge = forwardRef<
   HTMLDivElement,
   {
