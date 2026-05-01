@@ -420,6 +420,35 @@ export function useBuilderAgent(deps: Deps) {
             });
           } else if (event.type === "paused") {
             agentResumedHistoryRef.current = event.history ?? [];
+            // Server-side checkpoint (wall-clock budget). Auto-resume in a
+            // fresh edge-function invocation so the user doesn't have to do
+            // anything. Bounded by MAX_AUTO_RESUMES to avoid infinite loops.
+            if (
+              (event as any).reason === "time_budget" &&
+              autoResumeCountRef.current < MAX_AUTO_RESUMES
+            ) {
+              autoResumeCountRef.current += 1;
+              const elapsedSec = Math.round(((event as any).elapsed_ms ?? 0) / 1000);
+              console.log(
+                `[agent] auto-resume #${autoResumeCountRef.current} after checkpoint at ~${elapsedSec}s`,
+              );
+              toast.info(
+                `Continuing… (resume ${autoResumeCountRef.current}/${MAX_AUTO_RESUMES})`,
+                { duration: 2000 },
+              );
+              // Defer so the current event handler returns first; the runAgent
+              // promise will resolve and `finally` will run before the next
+              // handleAgent call recurses.
+              setTimeout(() => {
+                handleAgent("__AUTO_RESUME__", false, false, undefined, true).catch(() => {
+                  /* error already toasted by inner call */
+                });
+              }, 50);
+            } else if ((event as any).reason === "time_budget") {
+              toast.warning(
+                `Reached ${MAX_AUTO_RESUMES} auto-resumes — stopping. Send "continue" to keep going.`,
+              );
+            }
           } else if (event.type === "done") {
             runCompletedNaturally = true;
             const summary = event.summary || "Done.";
