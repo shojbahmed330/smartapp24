@@ -138,11 +138,17 @@ export function useBuilderAgent(deps: Deps) {
     if (session.pendingQuestion) toast.info("Restored your pending agent question.");
   };
 
+  // Track auto-resumes (server-initiated checkpoints) for the current
+  // user request, to bound runaway resume chains.
+  const autoResumeCountRef = useRef(0);
+  const MAX_AUTO_RESUMES = 8;
+
   const handleAgent = async (
     text: string,
     isResumeAnswer = false,
     isPolishPass = false,
     attachments?: Array<{ id?: string; name: string; kind: "file" | "image"; size?: number; content: string; mime?: string }>,
+    isAutoResume = false,
   ) => {
     const latestProject = mergeProjectSnapshot(projectRef.current ?? project);
     if (!latestProject) return;
@@ -170,7 +176,14 @@ export function useBuilderAgent(deps: Deps) {
     let agentMessage = text;
     let resumedHistory: any[] = [];
 
-    if (isPolishPass) {
+    if (isAutoResume) {
+      // Server-initiated checkpoint resume. Continue the SAME logical request:
+      //   • do NOT add a user message to chat (UX would show "__CONTINUE__")
+      //   • do NOT reset timeline or polish counters
+      //   • use resumedHistory as-is + a thin continue prompt
+      agentMessage = "[CONTINUE — previous turn was checkpointed for time budget. Resume exactly where you left off without re-doing finished work.]";
+      resumedHistory = agentResumedHistoryRef.current;
+    } else if (isPolishPass) {
       // Polish pass: same project, fresh agent run. We KEEP scratch-build +
       // polish-iteration counters (already incremented by the caller).
       // Don't persist the polish prompt as a user message — it's auto-generated
@@ -180,6 +193,7 @@ export function useBuilderAgent(deps: Deps) {
       agentHistoryRef.current = [];
       setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
+      autoResumeCountRef.current = 0;
     } else if (!isResumeAnswer) {
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
@@ -204,6 +218,7 @@ export function useBuilderAgent(deps: Deps) {
       wasScratchBuildRef.current = fileCountAtStart === 0;
       polishIterationsRef.current = 0;
       completenessHealUsedRef.current = false;
+      autoResumeCountRef.current = 0;
       originalDescriptionRef.current = text;
       // Wipe any stale runtime errors from a previous run so they don't
       // pollute this run's "did it actually work?" check.
@@ -405,6 +420,35 @@ export function useBuilderAgent(deps: Deps) {
             });
           } else if (event.type === "paused") {
             agentResumedHistoryRef.current = event.history ?? [];
+            // Server-side checkpoint (wall-clock budget). Auto-resume in a
+            // fresh edge-function invocation so the user doesn't have to do
+            // anything. Bounded by MAX_AUTO_RESUMES to avoid infinite loops.
+            if (
+              (event as any).reason === "time_budget" &&
+              autoResumeCountRef.current < MAX_AUTO_RESUMES
+            ) {
+              autoResumeCountRef.current += 1;
+              const elapsedSec = Math.round(((event as any).elapsed_ms ?? 0) / 1000);
+              console.log(
+                `[agent] auto-resume #${autoResumeCountRef.current} after checkpoint at ~${elapsedSec}s`,
+              );
+              toast.info(
+                `Continuing… (resume ${autoResumeCountRef.current}/${MAX_AUTO_RESUMES})`,
+                { duration: 2000 },
+              );
+              // Defer so the current event handler returns first; the runAgent
+              // promise will resolve and `finally` will run before the next
+              // handleAgent call recurses.
+              setTimeout(() => {
+                handleAgent("__AUTO_RESUME__", false, false, undefined, true).catch(() => {
+                  /* error already toasted by inner call */
+                });
+              }, 50);
+            } else if ((event as any).reason === "time_budget") {
+              toast.warning(
+                `Reached ${MAX_AUTO_RESUMES} auto-resumes — stopping. Send "continue" to keep going.`,
+              );
+            }
           } else if (event.type === "done") {
             runCompletedNaturally = true;
             const summary = event.summary || "Done.";

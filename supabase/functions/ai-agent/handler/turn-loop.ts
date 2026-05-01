@@ -22,6 +22,8 @@ import {
   LLM_FIRST_EVENT_TIMEOUT_MS,
   LLM_IDLE_NOTICE_MS,
   MAX_AUTO_HEAL,
+  CHECKPOINT_MAX_ITERATIONS,
+  CHECKPOINT_MAX_ELAPSED_MS,
 } from "../config.ts";
 import { buildSystemPrompt } from "../prompts.ts";
 import type { ToolContext, AutoFix } from "../types.ts";
@@ -68,6 +70,30 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   let consecutiveBulkWriteTurns = 0;
   const MAX_CONSECUTIVE_BULK_WRITES = 6;
 
+  // Wall-clock checkpoint guard. Supabase edge functions get killed at the
+  // platform's soft limit (~150s) without warning. We checkpoint at 100s
+  // OR after CHECKPOINT_MAX_ITERATIONS (whichever comes first) and ask the
+  // client to auto-resume in a fresh invocation, preserving full state via
+  // the `paused` event (history echo).
+  const turnStartedAt = Date.now();
+  const checkpointAndPause = (iter: number, reason: "iter" | "time"): void => {
+    const elapsedMs = Date.now() - turnStartedAt;
+    const historyEcho = conversation.slice(1); // drop system prompt
+    console.log(
+      `[ai-agent] CHECKPOINT (${reason}) at iter=${iter} elapsed=${Math.round(elapsedMs / 1000)}s, echoing ${historyEcho.length} messages for auto-resume`,
+    );
+    send({
+      type: "paused",
+      reason: "time_budget",
+      checkpoint_reason: reason,
+      iter,
+      elapsed_ms: elapsedMs,
+      files_changed: ctx.filesChanged,
+      history: historyEcho,
+    });
+  };
+
+
   // Classify the user's intent ONCE — drives tool subsetting per iter.
   const intent: Intent = classifyIntent(userMessage);
   const forcedCategories = new Set<string>();
@@ -90,6 +116,19 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   const REFRESH_EVERY = 3;
 
   for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
+    // Checkpoint guard — fire BEFORE iteration event so client knows the
+    // previous iteration was the last one in this invocation. We require at
+    // least 1 iteration to have completed so we never checkpoint immediately
+    // on resume (would create an infinite resume loop).
+    const elapsedMs = Date.now() - turnStartedAt;
+    if (
+      iter > 0 &&
+      (iter >= CHECKPOINT_MAX_ITERATIONS || elapsedMs >= CHECKPOINT_MAX_ELAPSED_MS)
+    ) {
+      checkpointAndPause(iter, iter >= CHECKPOINT_MAX_ITERATIONS ? "iter" : "time");
+      return;
+    }
+
     send({ type: "iteration", n: iter + 1 });
 
     const toolsForIter = selectTools(intent, iter, ctx, forcedCategories);

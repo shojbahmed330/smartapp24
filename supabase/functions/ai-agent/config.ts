@@ -27,3 +27,17 @@ export const LLM_IDLE_NOTICE_MS = 30_000;
 // stop injecting fix prompts and let the agent finish (avoids runaway loops
 // when the model can't resolve a particular issue).
 export const MAX_AUTO_HEAL = 5;
+
+// ── Per-turn checkpoint budget ───────────────────────────────────────────
+// Supabase edge functions have a wall-clock CPU limit (~150s soft / 400s
+// hard). Long agentic builds can blow past it silently and the function gets
+// killed mid-stream. Instead, we voluntarily checkpoint the loop after
+// either of these thresholds and tell the client to resume in a fresh
+// edge-function invocation. The full conversation is echoed via the
+// `paused` event (reason="time_budget"), so the next invocation continues
+// from the exact same OpenAI tool-call state.
+export const CHECKPOINT_MAX_ITERATIONS = 6;
+export const CHECKPOINT_MAX_ELAPSED_MS = 100_000; // 100s — well under 150s soft limit
+// Hard ceiling on how many times a single user request can auto-resume.
+// Prevents runaway resume chains (e.g. model never returning a final answer).
+export const MAX_AUTO_RESUMES = 8;
