@@ -32,6 +32,47 @@ const DEFAULT_APP = `export default function App() {
   );
 }`;
 
+const PREVIEW_ERROR_GUARD_SCRIPT = `(function(){
+  var readonlyRe = /(?:["']?(?:message|attributeName|attributes)["']?\\s+is\\s+read-only|setting getter-only property\\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
+  var internalRe = /sandpack\\.codesandbox\\.io|sandbox\\.[a-f0-9]+\\.js|\\/src\\/sandbox\\/compile\\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\\.gpteng\\.co\\/lovable\\.js|\\/lovable\\.js|processMutation|processMutations/i;
+  var userSourceRe = /(?:\\/nodebox\\/src\\/|\\/src\\/(?!sandbox\\/)|\\bsrc\\/(?!sandbox\\/)[^\\s:]+\\.(?:tsx?|jsx?))/i;
+  function isPreviewNoise(message, stack) {
+    var text = String(message || '') + '\\n' + String(stack || '');
+    if (!readonlyRe.test(text)) return false;
+    if (userSourceRe.test(text)) return false;
+    return internalRe.test(text) || /["']?message["']?\\s+is\\s+read-only/i.test(text);
+  }
+  window.__lovableIgnorePreviewError = isPreviewNoise;
+  window.addEventListener('error', function(event) {
+    var error = event && event.error;
+    var message = (event && event.message) || (error && (error.message || String(error))) || '';
+    var stack = (error && error.stack) || (event && event.filename) || '';
+    if (isPreviewNoise(message, stack)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return false;
+    }
+  }, true);
+  window.addEventListener('unhandledrejection', function(event) {
+    var reason = event && event.reason;
+    var message = reason && reason.message ? reason.message : String(reason || '');
+    var stack = reason && reason.stack ? reason.stack : '';
+    if (isPreviewNoise(message, stack)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return false;
+    }
+  }, true);
+  var originalError = console.error;
+  console.error = function() {
+    var text = Array.prototype.map.call(arguments, function(arg) {
+      return arg && arg.stack ? arg.stack : arg && arg.message ? arg.message : String(arg);
+    }).join(' ');
+    if (isPreviewNoise(text, text)) return;
+    return originalError.apply(console, arguments);
+  };
+})();`;
+
 const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -44,6 +85,7 @@ const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
       body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased;overflow:hidden}
       #root{display:flex;flex-direction:column;overflow:hidden}
     </style>
+    <script>${PREVIEW_ERROR_GUARD_SCRIPT}</script>
   </head>
   <body>
     <div id="root"></div>
@@ -90,6 +132,7 @@ const BROWSER_PREVIEW_HTML = `<!doctype html>
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <script src="https://cdn.tailwindcss.com"></script>
     <style>${PREVIEW_RESET_CSS}</style>
+    <script>${PREVIEW_ERROR_GUARD_SCRIPT}</script>
   </head>
   <body>
     <div id="preview-viewport">
@@ -102,10 +145,40 @@ const BROWSER_PREVIEW_HTML = `<!doctype html>
   </body>
 </html>`;
 
-const ENTRY_INDEX = `import React from "react";
+const ENTRY_INDEX = String.raw`import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./src/App";
 import "./src/preview-reset.css";
+
+const readonlyPreviewNoiseRe = /(?:["']?(?:message|attributeName|attributes)["']?\s+is\s+read-only|setting getter-only property\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
+const internalPreviewNoiseRe = /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|\/src\/sandbox\/compile\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\.gpteng\.co\/lovable\.js|\/lovable\.js|processMutation|processMutations/i;
+const userSourceFrameRe = /(?:\/nodebox\/src\/|\/src\/(?!sandbox\/)|\bsrc\/(?!sandbox\/)[^\s:]+\.(?:tsx?|jsx?))/i;
+const isPreviewInternalNoise = (message: string, stack = "") => {
+  const text = String(message || "") + "\n" + String(stack || "");
+  if (!readonlyPreviewNoiseRe.test(text)) return false;
+  if (userSourceFrameRe.test(text)) return false;
+  return internalPreviewNoiseRe.test(text) || /["']?message["']?\s+is\s+read-only/i.test(text);
+};
+
+(window as any).__lovableIgnorePreviewError = isPreviewInternalNoise;
+window.addEventListener("error", (event) => {
+  const error = event.error as Error | undefined;
+  const message = event.message || error?.message || String(error || "");
+  const stack = error?.stack || event.filename || "";
+  if (isPreviewInternalNoise(message, stack)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason;
+  const message = reason?.message || String(reason || "");
+  const stack = reason?.stack || "";
+  if (isPreviewInternalNoise(message, stack)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
 
 const ensureTailwind = () =>
   new Promise<void>((resolve) => {
@@ -201,23 +274,23 @@ function sanitizeConsoleArg(arg: unknown): unknown {
 
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
-// Sandpack's bundler worker (sandbox.<hash>.js) and react-error-overlay
-// occasionally throw "'message' is read-only" while trying to mutate a
-// browser-owned MessageEvent. This is NOT user code — it's an internal quirk
-// of @codesandbox/sandpack-react. Filter it out so it never reaches the
-// auto-heal pipeline (otherwise the AI keeps rewriting random files looking
-// for a `message =` assignment that doesn't exist).
+// Sandpack / react-error-overlay / Lovable's preview recorder can throw
+// read-only DOM/Event errors while inspecting the iframe. These frames are not
+// generated user code, so filter them before they reach the visible console or
+// auto-heal pipeline. If a stack contains /src user frames, we still let it
+// through so real generated-app bugs can be corrected.
 function isSandpackInternalNoise(message: string, stack: string = ""): boolean {
   if (!message) return false;
-  const m = message.toLowerCase();
-  const s = stack.toLowerCase();
-  const isReadOnlyMessage = /["']?message["']?\s+is\s+read-only/.test(m);
+  const text = `${message}\n${stack}`;
+  const lower = text.toLowerCase();
+  const isReadOnlyDomEvent =
+    /["']?(?:message|attributeName|attributes)["']?\s+is\s+read-only/i.test(text) ||
+    /setting getter-only property\s+["']?(?:message|attributeName|attributes)["']?/i.test(text) ||
+    /has only a getter/i.test(text);
+  const hasUserSourceFrame = /(?:\/nodebox\/src\/|\/src\/(?!sandbox\/)|\bsrc\/(?!sandbox\/)[^\s:]+\.(?:tsx?|jsx?))/i.test(text);
   const fromSandpack =
-    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handlecallresponse|react-error-overlay|loadworker/.test(s);
-  // If the read-only-message error has no stack at all, it's still almost
-  // certainly the Sandpack worker — user code that reassigns `message` would
-  // surface with a real source location.
-  return isReadOnlyMessage && (fromSandpack || !s);
+    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|\/src\/sandbox\/compile\.ts|handlecallresponse|react-error-overlay|loadworker|cdn\.gpteng\.co\/lovable\.js|\/lovable\.js|processmutation|processmutations/.test(lower);
+  return isReadOnlyDomEvent && !hasUserSourceFrame && (fromSandpack || /["']?message["']?\s+is\s+read-only/i.test(text));
 }
 
 const SandpackErrorBridge = forwardRef<
@@ -387,11 +460,15 @@ export const PreviewPanel = ({
 
     const onError = (ev: ErrorEvent) => {
       const msg = ev.message || (ev.error && String(ev.error)) || "Unknown runtime error";
+      const stack = ev.error?.stack || ev.filename || "";
+      if (isSandpackInternalNoise(msg, stack)) return;
       const where = ev.filename ? ` (${ev.filename}:${ev.lineno || 0})` : "";
       recordPreviewConsoleError(`Runtime: ${msg}${where}`);
     };
     const onRejection = (ev: PromiseRejectionEvent) => {
       const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason);
+      const stack = ev.reason instanceof Error ? ev.reason.stack || "" : "";
+      if (isSandpackInternalNoise(reason, stack)) return;
       recordPreviewConsoleError(`UnhandledRejection: ${reason}`);
     };
     // Wrap console.error inside the iframe.
@@ -406,6 +483,7 @@ export const PreviewPanel = ({
               .map(formatConsoleArg)
               .join(" ")
               .slice(0, 500);
+            if (isSandpackInternalNoise(text, text)) return;
             recordPreviewConsoleError(`Console: ${text}`);
           } catch { /* swallow */ }
           originalConsoleError?.(...args.map(sanitizeConsoleArg));
