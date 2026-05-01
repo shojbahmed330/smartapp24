@@ -745,6 +745,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
             `Do NOT write a final summary until validation passes.]`,
         });
         continue;
+        }
       } else {
         // Validation green — reset the consecutive-write counter so the next
         // batch of legitimate writes isn't punished.
