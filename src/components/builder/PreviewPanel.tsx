@@ -182,6 +182,13 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Ro
 #preview-viewport .min-h-screen{min-height:100% !important}
 #preview-viewport .w-screen{width:100% !important}
 button,input,textarea,select{font:inherit}
+/* Hard-hide react-error-overlay if Sandpack still injects it. */
+iframe[name*="react-error-overlay" i],
+iframe[id*="react-error-overlay" i],
+iframe[name*="webpack-dev-server-client-overlay" i],
+body > iframe[style*="position: fixed"][style*="z-index: 2147483647"]{
+  display:none !important; visibility:hidden !important; pointer-events:none !important;
+}
 `;
 
 const BROWSER_PREVIEW_HTML = `<!doctype html>
