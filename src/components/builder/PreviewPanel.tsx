@@ -460,11 +460,15 @@ export const PreviewPanel = ({
 
     const onError = (ev: ErrorEvent) => {
       const msg = ev.message || (ev.error && String(ev.error)) || "Unknown runtime error";
+      const stack = ev.error?.stack || ev.filename || "";
+      if (isSandpackInternalNoise(msg, stack)) return;
       const where = ev.filename ? ` (${ev.filename}:${ev.lineno || 0})` : "";
       recordPreviewConsoleError(`Runtime: ${msg}${where}`);
     };
     const onRejection = (ev: PromiseRejectionEvent) => {
       const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason);
+      const stack = ev.reason instanceof Error ? ev.reason.stack || "" : "";
+      if (isSandpackInternalNoise(reason, stack)) return;
       recordPreviewConsoleError(`UnhandledRejection: ${reason}`);
     };
     // Wrap console.error inside the iframe.
@@ -479,6 +483,7 @@ export const PreviewPanel = ({
               .map(formatConsoleArg)
               .join(" ")
               .slice(0, 500);
+            if (isSandpackInternalNoise(text, text)) return;
             recordPreviewConsoleError(`Console: ${text}`);
           } catch { /* swallow */ }
           originalConsoleError?.(...args.map(sanitizeConsoleArg));
