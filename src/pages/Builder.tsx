@@ -426,7 +426,7 @@ const Builder = () => {
           id: `queued-${Date.now()}`,
           role: "assistant",
           content: `📥 Queued — you're offline. I'll send "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}" as soon as you're back online.`,
-          mode: "chat",
+          mode: "agent",
           createdAt: Date.now(),
         };
         setProject((prev) =>
@@ -435,7 +435,7 @@ const Builder = () => {
                 ...prev,
                 messages: [
                   ...prev.messages,
-                  { id: `user-${Date.now()}`, role: "user", content: text, mode: "chat", createdAt: Date.now() },
+                  { id: `user-${Date.now()}`, role: "user", content: text, mode: "agent", createdAt: Date.now() },
                   note,
                 ],
               }
@@ -539,7 +539,7 @@ const Builder = () => {
       id: `user-${Date.now()}`,
       role: "user",
       content: text,
-      mode: "chat",
+      mode: "plan",
       createdAt: Date.now(),
     };
     const assistantId = `plan-${Date.now()}`;
@@ -547,7 +547,7 @@ const Builder = () => {
       id: assistantId,
       role: "assistant",
       content: "",
-      mode: "chat",
+      mode: "plan",
       createdAt: Date.now() + 1,
     };
     setProject((prev) =>
@@ -585,8 +585,8 @@ const Builder = () => {
 
       if (projectId) {
         try {
-          await persistMessage(projectId, { role: "user", content: text, mode: "chat" });
-          await persistMessage(projectId, { role: "assistant", content: full, mode: "chat" });
+          await persistMessage(projectId, { role: "user", content: text, mode: "plan" });
+          await persistMessage(projectId, { role: "assistant", content: full, mode: "plan" });
         } catch {
           /* persistence failure shouldn't break the chat */
         }

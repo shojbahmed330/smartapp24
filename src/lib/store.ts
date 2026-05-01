@@ -1,7 +1,7 @@
 // Supabase-backed project store.
 import { supabase } from "@/integrations/supabase/client";
 
-export type ChatMode = "plan" | "generate" | "edit" | "chat";
+export type ChatMode = "plan" | "agent" | "generate" | "edit" | "chat";
 
 // Per-event entry shown inside the live build-progress card. These are
 // in-memory only — never persisted to the chat_messages table — so the
