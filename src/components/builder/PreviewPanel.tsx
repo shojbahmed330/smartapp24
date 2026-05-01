@@ -274,23 +274,23 @@ function sanitizeConsoleArg(arg: unknown): unknown {
 
 // Bridge component — listens to Sandpack errors + startup status and forwards
 // them to the Builder's auto-heal pipeline via `preview-error` window events.
-// Sandpack's bundler worker (sandbox.<hash>.js) and react-error-overlay
-// occasionally throw "'message' is read-only" while trying to mutate a
-// browser-owned MessageEvent. This is NOT user code — it's an internal quirk
-// of @codesandbox/sandpack-react. Filter it out so it never reaches the
-// auto-heal pipeline (otherwise the AI keeps rewriting random files looking
-// for a `message =` assignment that doesn't exist).
+// Sandpack / react-error-overlay / Lovable's preview recorder can throw
+// read-only DOM/Event errors while inspecting the iframe. These frames are not
+// generated user code, so filter them before they reach the visible console or
+// auto-heal pipeline. If a stack contains /src user frames, we still let it
+// through so real generated-app bugs can be corrected.
 function isSandpackInternalNoise(message: string, stack: string = ""): boolean {
   if (!message) return false;
-  const m = message.toLowerCase();
-  const s = stack.toLowerCase();
-  const isReadOnlyMessage = /["']?message["']?\s+is\s+read-only/.test(m);
+  const text = `${message}\n${stack}`;
+  const lower = text.toLowerCase();
+  const isReadOnlyDomEvent =
+    /["']?(?:message|attributeName|attributes)["']?\s+is\s+read-only/i.test(text) ||
+    /setting getter-only property\s+["']?(?:message|attributeName|attributes)["']?/i.test(text) ||
+    /has only a getter/i.test(text);
+  const hasUserSourceFrame = /(?:\/nodebox\/src\/|\/src\/(?!sandbox\/)|\bsrc\/(?!sandbox\/)[^\s:]+\.(?:tsx?|jsx?))/i.test(text);
   const fromSandpack =
-    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handlecallresponse|react-error-overlay|loadworker/.test(s);
-  // If the read-only-message error has no stack at all, it's still almost
-  // certainly the Sandpack worker — user code that reassigns `message` would
-  // surface with a real source location.
-  return isReadOnlyMessage && (fromSandpack || !s);
+    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|\/src\/sandbox\/compile\.ts|handlecallresponse|react-error-overlay|loadworker|cdn\.gpteng\.co\/lovable\.js|\/lovable\.js|processmutation|processmutations/.test(lower);
+  return isReadOnlyDomEvent && !hasUserSourceFrame && (fromSandpack || /["']?message["']?\s+is\s+read-only/i.test(text));
 }
 
 const SandpackErrorBridge = forwardRef<
