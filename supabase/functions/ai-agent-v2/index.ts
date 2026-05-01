@@ -277,7 +277,7 @@ async function runJob(opts: {
   await pub.publish({ type: "v2_phase", phase: "executing" });
   await pub.publish({ type: "v2_step", step_index: 0, step_id: plan.steps[0].id });
 
-  const ok = await streamV1Executor({
+  const execResult = await streamV1Executor({
     authToken,
     body: {
       projectId: body.projectId ?? null,
@@ -290,6 +290,7 @@ async function runJob(opts: {
     },
     publish: pub.publish,
   });
+  const ok = execResult.ok;
 
   if (ok) {
     await pub.publish({
@@ -307,7 +308,7 @@ async function runJob(opts: {
     .update({
       status: ok ? "done" : "error",
       finished_at: new Date().toISOString(),
-      ...(ok ? {} : { error_message: "executor reported error" }),
+      ...(ok ? {} : { error_message: execResult.errorMessage ?? "Executor stopped before finishing." }),
     })
     .eq("id", runId);
 }
