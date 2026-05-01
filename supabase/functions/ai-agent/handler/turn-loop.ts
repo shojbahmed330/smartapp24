@@ -414,11 +414,13 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       if (next > MAX_WRITES_PER_FILE) runawayFile = path;
     }
 
-    // ── Truncation-recovery hint (auto-fix for "rewrote N times" errors) ──
-    // BEFORE the hard runaway cap, inject a strategy-switch hint when the
-    // same file is rewritten 2+ times. This catches the "LLM output
-    // truncated → invalid TSX → retry full rewrite → truncated again" loop
-    // and forces search_replace / file-split instead of another full write.
+    // ── Truncation-recovery (auto-fix for "rewrote N times" loops) ───────
+    // BEFORE the hard runaway cap, check if the most-recently written file
+    // shows TRUNCATION SIGNATURES (unbalanced braces / unclosed JSX / missing
+    // export default — i.e. classic mid-stream cutoffs). If so, send a precise
+    // CONTINUATION instruction with the file's tail so the model can resume
+    // from the cutoff instead of starting another full rewrite (which will
+    // truncate again at the same boundary).
     const repeatRewrites = writtenThisTurn.filter(
       (p) => {
         const c = perFileWriteCount.get(p) ?? 0;
@@ -428,17 +430,72 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     if (repeatRewrites.length > 0 && !runawayFile) {
       const target = repeatRewrites[0];
       const count = perFileWriteCount.get(target) ?? 0;
-      conversation.push({
-        role: "system",
-        content:
-          `⚠️ STRATEGY SWITCH REQUIRED — you have rewritten ${target} ${count} time(s). The previous full-file output was likely TRUNCATED by the model's response cap, leaving invalid TSX. ` +
-          `DO NOT call write_file on ${target} again. Instead:\n` +
-          `  1. Call read_file on ${target} to see the current (possibly broken) state.\n` +
-          `  2. Use search_replace for the SPECIFIC broken region only — never rewrite the whole file.\n` +
-          `  3. If the file is genuinely too large (> ~400 lines), split it: extract a sub-component into a new file, then search_replace the import.\n` +
-          `Failing to switch strategies will trigger a hard abort on the next attempt.`,
-      });
-      console.warn(`[ai-agent] truncation hint injected for ${target} (count=${count})`);
+
+      // Pull the current persisted content + check truncation signatures.
+      let truncationSignal: { reason: string; tail: string } | null = null;
+      try {
+        const { data: row } = await ctx.supabase
+          .from("project_files")
+          .select("content")
+          .eq("project_id", ctx.projectId)
+          .eq("path", target)
+          .maybeSingle();
+        const content: string = row?.content ?? "";
+        if (content.length > 0) {
+          const scrubbed = stripStringsAndComments(content);
+          const delta = bracketDelta(scrubbed);
+          const jsxNeedsClose = /\.(tsx|jsx)$/.test(target) && /<[A-Za-z]/.test(scrubbed)
+            ? jsxTagDelta(scrubbed)
+            : 0;
+          const needsDefault = requiresDefaultExport(target) && !/export\s+default\s/.test(scrubbed);
+          const reasons: string[] = [];
+          if (delta.curly > 0) reasons.push(`${delta.curly} unclosed '{'`);
+          if (delta.round > 0) reasons.push(`${delta.round} unclosed '('`);
+          if (delta.square > 0) reasons.push(`${delta.square} unclosed '['`);
+          if (jsxNeedsClose > 0) reasons.push(`${jsxNeedsClose} unclosed JSX tag(s)`);
+          if (needsDefault) reasons.push("missing `export default`");
+          if (reasons.length > 0) {
+            // Capture the last ~25 lines so the model knows EXACTLY where to resume.
+            const lines = content.split("\n");
+            const tailLines = lines.slice(Math.max(0, lines.length - 25));
+            truncationSignal = {
+              reason: reasons.join(", "),
+              tail: tailLines.join("\n"),
+            };
+          }
+        }
+      } catch (_) { /* non-fatal — fall through to generic hint */ }
+
+      if (truncationSignal) {
+        // Precise continuation — far more effective than another full rewrite.
+        conversation.push({
+          role: "user",
+          content:
+            `[TRUNCATION DETECTED in ${target} — your previous output was cut off mid-stream by the response cap.\n` +
+            `Signatures: ${truncationSignal.reason}.\n\n` +
+            `Here are the LAST 25 lines currently saved (they are syntactically broken):\n` +
+            "```tsx\n" + truncationSignal.tail + "\n```\n\n" +
+            `RECOVERY INSTRUCTIONS — follow exactly:\n` +
+            `  1. DO NOT rewrite the whole file again — it will truncate at the same boundary.\n` +
+            `  2. Use \`search_replace\` on ${target} to surgically close the open structures and append the missing tail (closing brackets, missing JSX, default export, etc.).\n` +
+            `  3. If a large block is genuinely missing (e.g. an entire function body), extract it into a NEW small file (< 200 lines) and import it — keep each write small enough to fit in one response.\n` +
+            `  4. After fixing, do not re-run write_file on ${target}. Verify with read_file if needed.]`,
+        });
+        console.warn(`[ai-agent] truncation continuation injected for ${target} (reasons: ${truncationSignal.reason})`);
+      } else {
+        // No clear truncation signature — fall back to the original strategy-switch nudge.
+        conversation.push({
+          role: "system",
+          content:
+            `⚠️ STRATEGY SWITCH REQUIRED — you have rewritten ${target} ${count} time(s) without making progress. ` +
+            `DO NOT call write_file on ${target} again. Instead:\n` +
+            `  1. Call read_file on ${target} to see the current state.\n` +
+            `  2. Use search_replace for the SPECIFIC broken region only — never rewrite the whole file.\n` +
+            `  3. If the file is genuinely too large (> ~400 lines), split it: extract a sub-component into a new file, then search_replace the import.\n` +
+            `Failing to switch strategies will trigger a hard abort on the next attempt.`,
+        });
+        console.warn(`[ai-agent] strategy-switch hint injected for ${target} (count=${count})`);
+      }
     }
 
     if (runawayFile) {
