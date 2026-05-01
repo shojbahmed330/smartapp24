@@ -265,6 +265,100 @@ export function scanRuntimeSafety(src: string): ValidationIssue[] {
   return issues;
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// FUNCTIONAL COMPLETENESS SCAN (Phase 8 — anti-stub guard)
+// Detects placeholder / unfinished code patterns that pass type-checking but
+// leave a component non-functional. Fires WARN-level issues so the agent is
+// nudged to flesh them out without blocking the run for false positives.
+// ─────────────────────────────────────────────────────────────────────────
+const STUB_COMMENT_RE =
+  /\/\/\s*(TODO|FIXME|XXX|HACK|PLACEHOLDER|STUB|IMPLEMENT(ATION)?\s+(ME|HERE|GOES\s+HERE)|YOUR\s+CODE\s+HERE|\.\.\.\s*(rest|more|implement))/i;
+const STUB_BLOCK_COMMENT_RE =
+  /\/\*\s*(TODO|FIXME|PLACEHOLDER|STUB|IMPLEMENT(ATION)?\s+(ME|HERE)|YOUR\s+CODE\s+HERE)/i;
+
+// `onClick={() => {}}` / `onClick={() => null}` / `onSubmit={() => {}}` etc.
+// Captures empty arrow handlers wired to interactive props.
+const EMPTY_HANDLER_RE =
+  /\bon(?:Click|Submit|Change|Input|Press|KeyDown|KeyUp|Focus|Blur|Select|Toggle)\s*=\s*\{\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*(?:\{\s*\}|null|undefined|void\s+0)\s*\}/g;
+
+// `onClick={() => console.log(...)}` — placeholder logging instead of real action.
+const CONSOLE_LOG_HANDLER_RE =
+  /\bon(?:Click|Submit|Change|Press)\s*=\s*\{\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*console\.(log|warn|info|debug)\s*\(/g;
+
+// `alert("clicked")` / `alert('TODO')` inside a handler — almost always a stub.
+const ALERT_STUB_RE = /\balert\s*\(\s*['"`](?:clicked|TODO|placeholder|hello|test)/i;
+
+// `throw new Error("Not implemented")` style.
+const NOT_IMPLEMENTED_RE = /throw\s+new\s+Error\s*\(\s*['"`][^'"`]*not\s+implemented/i;
+
+// `function foo(){}` or `const foo = () => {}` at top-level — empty function bodies.
+// Skipped when name suggests a memoization helper or noop is intentional.
+const EMPTY_NAMED_FN_RE =
+  /(?:function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{\s*\}|const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>\s*\{\s*\})/g;
+const NOOP_NAME_RE = /^(noop|no_?op|empty|stub|reset)$/i;
+
+export function scanFunctionalCompleteness(src: string): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const seen = new Set<string>();
+  const push = (problem: string, hint: string, severity: "warn" | "error" = "warn") => {
+    if (seen.has(problem)) return;
+    seen.add(problem);
+    issues.push({ path: "", problem, severity, hint });
+  };
+
+  if (STUB_COMMENT_RE.test(src) || STUB_BLOCK_COMMENT_RE.test(src)) {
+    push(
+      "Placeholder comment detected (TODO / FIXME / 'implement here' / 'your code here')",
+      "Replace the placeholder with the real implementation. Stub comments are not allowed in finished code.",
+    );
+  }
+
+  EMPTY_HANDLER_RE.lastIndex = 0;
+  if (EMPTY_HANDLER_RE.test(src)) {
+    push(
+      "Empty event handler wired to an interactive element (e.g. `onClick={() => {}}`)",
+      "Implement the actual handler — update state, call the API, navigate, or open a dialog.",
+    );
+  }
+
+  CONSOLE_LOG_HANDLER_RE.lastIndex = 0;
+  if (CONSOLE_LOG_HANDLER_RE.test(src)) {
+    push(
+      "Handler only logs to console — no real behaviour",
+      "Replace `console.log(...)` with the actual action (state update, mutation, navigation, toast).",
+    );
+  }
+
+  if (ALERT_STUB_RE.test(src)) {
+    push(
+      "Placeholder `alert()` call detected",
+      "Use a real UI affordance (toast / dialog / state change) and remove the alert stub.",
+    );
+  }
+
+  if (NOT_IMPLEMENTED_RE.test(src)) {
+    push(
+      "`throw new Error('Not implemented')` left in the code",
+      "Implement the function body. Throwing 'Not implemented' will crash the app at runtime.",
+      "error",
+    );
+  }
+
+  EMPTY_NAMED_FN_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = EMPTY_NAMED_FN_RE.exec(src)) !== null) {
+    const name = m[1] || m[2];
+    if (!name || NOOP_NAME_RE.test(name)) continue;
+    push(
+      `Empty function body \`${name}\` — looks like an unfinished stub`,
+      `Implement \`${name}\` or remove it if unused.`,
+    );
+    if (seen.size >= 6) break;
+  }
+
+  return issues;
+}
+
 // Verify that a named import actually exists in the target file. We do a
 // shallow scan — looks for `export const X`, `export function X`,
 // `export class/interface/type/enum X`, `export { X }`, `export default ... X`.
