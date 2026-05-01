@@ -585,8 +585,8 @@ const Builder = () => {
 
       if (projectId) {
         try {
-          await persistMessage(projectId, { role: "user", content: text, mode: "chat" });
-          await persistMessage(projectId, { role: "assistant", content: full, mode: "chat" });
+          await persistMessage(projectId, { role: "user", content: text, mode: "plan" });
+          await persistMessage(projectId, { role: "assistant", content: full, mode: "plan" });
         } catch {
           /* persistence failure shouldn't break the chat */
         }
