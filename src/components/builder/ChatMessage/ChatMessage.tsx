@@ -162,9 +162,8 @@ export const ChatMessage = ({
           </div>
         )}
 
-        {!isUser && !resume && !heal && planItems.length > 0 && (
-          <PlanBlock items={deriveStatuses(planItems, isStreaming)} />
-        )}
+        {/* V1 markdown PlanBlock removed — V2 plan card (in timelineSteps) is the only plan UI now. */}
+
 
         {!resume && !heal && collapsible && !expanded && rawContent && (
           <button
