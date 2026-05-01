@@ -336,8 +336,11 @@ export function useBuilderAgent(deps: Deps) {
               if (!p) return;
               setProject(p);
               setActivePath(event.path);
+              // Desktop: jump to code so the user can watch files stream in.
+              // Mobile: stay in chat — the user explicitly asked NOT to be
+              // pulled away from the conversation while generation runs.
+              // We auto-switch to preview only when the run completes (see "done" branch).
               setRightView("code");
-              if (isMobile) setMobileView("code");
             });
           } else if (event.type === "ask_user") {
             agentPendingQuestionRef.current = event.question;
