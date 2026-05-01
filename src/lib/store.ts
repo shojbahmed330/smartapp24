@@ -309,29 +309,55 @@ export const loadProject = async (id: string): Promise<Project | null> => {
 };
 
 
-export const addMessage = async (projectId: string, msg: Omit<ChatMessage, "id" | "createdAt">) => {
+export const addMessage = async (
+  projectId: string,
+  msg: Omit<ChatMessage, "id" | "createdAt"> & { metadata?: Record<string, any> },
+) => {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error("Not authenticated");
+  const { metadata, ...rest } = msg as any;
   const { data, error } = await supabase
     .from("chat_messages")
     .insert({
       project_id: projectId,
       user_id: auth.user.id,
-      role: msg.role,
-      content: msg.content,
-      mode: msg.mode,
+      role: rest.role,
+      content: rest.content,
+      mode: rest.mode,
+      metadata: metadata && typeof metadata === "object" ? metadata : {},
     })
     .select()
     .single();
   if (error) throw error;
   await supabase.from("projects").update({ updated_at: new Date().toISOString() }).eq("id", projectId);
-  return {
+  const out: ChatMessage = {
     id: data.id,
     role: data.role,
     content: data.content,
     mode: data.mode,
     createdAt: new Date(data.created_at).getTime(),
-  } as ChatMessage;
+  };
+  const meta = (data as any).metadata;
+  if (meta && typeof meta === "object" && Array.isArray(meta.timelineSteps) && meta.timelineSteps.length > 0) {
+    out.timelineSteps = meta.timelineSteps;
+  }
+  return out;
+};
+
+/**
+ * Patch metadata on an existing chat message — used to attach the agent
+ * timeline to an assistant message AFTER the run finishes (so reloading
+ * the project shows the same tool-call rows).
+ */
+export const updateMessageMetadata = async (
+  messageId: string,
+  metadata: Record<string, any>,
+) => {
+  const { error } = await supabase
+    .from("chat_messages")
+    .update({ metadata })
+    .eq("id", messageId);
+  if (error) throw error;
 };
 
 /** Delete a single chat message by id. RLS scopes it to the current user. */
