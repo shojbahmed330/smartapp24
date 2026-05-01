@@ -103,6 +103,9 @@ export function useBuilderAgent(deps: Deps) {
   const wasScratchBuildRef = useRef(false);
   const polishIterationsRef = useRef(0);
   const originalDescriptionRef = useRef("");
+  // Completeness validator — fires at most once per scratch build, BEFORE the
+  // visual review polish loop, and is independent of the polish budget.
+  const completenessHealUsedRef = useRef(false);
 
   // Sweep stale sessions once on mount.
   useEffect(() => {
