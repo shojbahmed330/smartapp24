@@ -26,16 +26,45 @@ import {
 } from "./parsers.ts";
 
 
+// File-size policy (strict). Applied only when `enforceSize` is true — the
+// project-wide pass disables it so we don't endlessly nag about pre-existing
+// large files; new/edited files passed via `filterPaths` get full enforcement.
+const FILE_SIZE_SOFT = 300;
+const FILE_SIZE_HARD = 400;
+
 export function validateFile(
   path: string,
   content: string,
   allPaths: Set<string>,
   contentByPath?: Map<string, string>,
+  enforceSize: boolean = false,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (!/\.(tsx?|jsx?)$/.test(path)) return issues;
 
   const scrubbed = stripStringsAndComments(content);
+
+  // ── File size guard (only for newly written / edited files) ───────────
+  if (enforceSize) {
+    const lineCount = content.split("\n").length;
+    if (lineCount > FILE_SIZE_HARD) {
+      issues.push({
+        path,
+        problem: `File is ${lineCount} lines — exceeds the hard cap of ${FILE_SIZE_HARD}. Split it before finishing this turn.`,
+        severity: "error",
+        hint:
+          `Extract sub-components into /src/components/<feature>/, move seed data into /src/data/, hooks into /src/hooks/, and types into /src/types.ts. ` +
+          `Then re-import them. Use bulk_write_files to write the new small files in one batch, then search_replace ${path} to remove the extracted code and add the imports.`,
+      });
+    } else if (lineCount > FILE_SIZE_SOFT) {
+      issues.push({
+        path,
+        problem: `File is ${lineCount} lines — above the soft cap of ${FILE_SIZE_SOFT}. Consider splitting before it grows further.`,
+        severity: "warn",
+        hint: `Extract the next sub-component, data array, or hook into its own file under /src/components/, /src/data/, or /src/hooks/.`,
+      });
+    }
+  }
 
   // ── Bracket balance (now string/comment-aware) ─────────────────────────
   const delta = bracketDelta(scrubbed);
@@ -206,7 +235,11 @@ export async function validateProject(
     const norm = normalizePath(row.path);
     if (filterSet && !filterSet.has(norm)) continue;
     checked++;
-    issues.push(...validateFile(row.path, row.content, allPaths, contentByPath));
+    // Only enforce file-size policy on the targeted (newly written / edited)
+    // files. Pre-existing oversized files are left alone so we don't gate
+    // unrelated edits on legacy bloat.
+    const enforceSize = filterSet ? filterSet.has(norm) : false;
+    issues.push(...validateFile(row.path, row.content, allPaths, contentByPath, enforceSize));
   }
   // Errors first, warns last — agent always sees the must-fix items at top.
   issues.sort((a, b) => {
