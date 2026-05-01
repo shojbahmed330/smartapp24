@@ -168,7 +168,7 @@ async function streamV1Executor(opts: {
   authToken: string;
   body: Record<string, unknown>;
   publish: (e: any) => Promise<void>;
-}): Promise<boolean> {
+}): Promise<{ ok: boolean; errorMessage?: string }> {
   const url = `${SUPABASE_URL}/functions/v1/ai-agent`;
   let res: Response;
   try {
@@ -186,21 +186,23 @@ async function streamV1Executor(opts: {
       type: "error",
       message: `Executor connection failed: ${e?.message ?? "network error"}`,
     });
-    return false;
+    return { ok: false, errorMessage: `Executor connection failed: ${e?.message ?? "network error"}` };
   }
   if (!res.ok || !res.body) {
     const txt = await res.text().catch(() => "");
+    const message = `Executor HTTP ${res.status}: ${txt.slice(0, 200)}`;
     await opts.publish({
       type: "error",
-      message: `Executor HTTP ${res.status}: ${txt.slice(0, 200)}`,
+      message,
     });
-    return false;
+    return { ok: false, errorMessage: message };
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let cleanDone = false;
+  let lastError = "Executor stopped before finishing.";
 
   try {
     while (true) {
@@ -219,19 +221,21 @@ async function streamV1Executor(opts: {
         // Strip v1 seq — v2 publisher re-numbers events.
         delete evt.seq;
         if (evt.type === "done") cleanDone = true;
+        if (evt.type === "error" && typeof evt.message === "string") lastError = evt.message;
         await opts.publish(evt);
       }
     }
   } catch (e: any) {
+    const message = `Executor stream error: ${e?.message ?? "stream broken"}`;
     await opts.publish({
       type: "error",
-      message: `Executor stream error: ${e?.message ?? "stream broken"}`,
+      message,
     });
-    return false;
+    return { ok: false, errorMessage: message };
   } finally {
     try { reader.cancel().catch(() => {}); } catch { /* noop */ }
   }
-  return cleanDone;
+  return cleanDone ? { ok: true } : { ok: false, errorMessage: lastError };
 }
 
 // ─────────────────────────────────────────────────────────────────────
