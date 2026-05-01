@@ -10,9 +10,10 @@ type Props = {
 /** Map each template to a high-level category so we can offer filter chips. */
 const categoryFor = (id: string): string => {
   if (["ecommerce", "food"].includes(id)) return "Commerce";
-  if (["chat", "social"].includes(id)) return "Social";
+  if (["chat", "social", "ai-chat"].includes(id)) return "Social";
   if (["todo", "fitness", "blog", "booking"].includes(id)) return "Productivity";
-  if (["admin-dashboard"].includes(id)) return "Business";
+  if (["admin-dashboard", "saas-landing"].includes(id)) return "Business";
+  if (["portfolio"].includes(id)) return "Creator";
   return "Other";
 };
 
