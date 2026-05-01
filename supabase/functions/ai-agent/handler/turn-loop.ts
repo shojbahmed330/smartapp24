@@ -24,6 +24,9 @@ import {
   MAX_AUTO_HEAL,
   CHECKPOINT_MAX_ITERATIONS,
   CHECKPOINT_MAX_ELAPSED_MS,
+  ESCALATION_MODEL_1,
+  ESCALATION_MODEL_2,
+  MAX_ESCALATION_ROUNDS,
 } from "../config.ts";
 import { buildSystemPrompt } from "../prompts.ts";
 import type { ToolContext, AutoFix } from "../types.ts";
@@ -69,6 +72,35 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   const MAX_FILE_WRITES_PER_TURN = 30;
   let consecutiveBulkWriteTurns = 0;
   const MAX_CONSECUTIVE_BULK_WRITES = 6;
+
+  // ── Escalation state ──────────────────────────────────────────────────
+  // When MAX_AUTO_HEAL is hit and issues remain, automatically switch to a
+  // stronger model and reset the heal budget. For no-code users who can't
+  // fix issues manually — we keep trying with smarter models instead of
+  // silently giving up.
+  let escalationRound = 0; // 0 = original model, 1 = ESCALATION_MODEL_1, 2 = ESCALATION_MODEL_2
+  let currentModel = model;
+  const tryEscalate = (reason: string): boolean => {
+    if (escalationRound >= MAX_ESCALATION_ROUNDS) return false;
+    escalationRound++;
+    const nextModel = escalationRound === 1 ? ESCALATION_MODEL_1 : ESCALATION_MODEL_2;
+    const prevModel = currentModel;
+    currentModel = nextModel;
+    autoHealAttempts = 0;
+    perFileHealCount.clear();
+    suppressedFiles.clear();
+    console.log(
+      `[ai-agent] ESCALATING model ${prevModel} → ${nextModel} (round ${escalationRound}/${MAX_ESCALATION_ROUNDS}) reason=${reason}`,
+    );
+    send({
+      type: "escalation",
+      round: escalationRound,
+      from_model: prevModel,
+      to_model: nextModel,
+      reason,
+    });
+    return true;
+  };
 
   // Wall-clock checkpoint guard. Supabase edge functions get killed at the
   // platform's soft limit (~150s) without warning. We checkpoint at 100s
@@ -182,7 +214,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // Stream this iteration so token-level deltas reach the UI as the
     // model thinks. We still aggregate the full message at the end so
     // the rest of the loop sees the same shape it did before.
-    let activeModel = model;
+    let activeModel = currentModel;
     let resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
 
     if (!resp.ok && /^x-ai\/grok-4\.1-fast$/i.test(activeModel)) {
@@ -257,10 +289,36 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // validation as a safety net. If issues remain and we still have
     // self-heal budget, force one more iteration.
     if (toolCalls.length === 0) {
-      if (ctx.filesChanged.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+      if (ctx.filesChanged.length > 0) {
         const finalCheck = await validateProject(ctx);
         const liveIssues = finalCheck.issues.filter((i) => !suppressedFiles.has(i.path));
         if (!finalCheck.ok && liveIssues.length > 0) {
+          // Heal budget exhausted on this model? Try escalating to a stronger
+          // model with a fresh budget instead of silently giving up.
+          if (autoHealAttempts >= MAX_AUTO_HEAL) {
+            if (tryEscalate(`final-check ${liveIssues.length} issues remain`)) {
+              conversation.push({ role: "assistant", content: textContent });
+              conversation.push({
+                role: "user",
+                content:
+                  `[Switching to a stronger model (${currentModel}) to resolve ${liveIssues.length} remaining issue(s). ` +
+                  `You have a fresh budget of ${MAX_AUTO_HEAL} attempts. ` +
+                  `Read the affected files carefully and fix every issue with write_file/edit_file.]`,
+              });
+              continue;
+            }
+            // No more escalation rounds — emit a friendly user-facing message
+            // instead of dumping technical errors on a no-code user.
+            const friendlySummary =
+              `${textContent}\n\n` +
+              `> ⚠️ I tried multiple approaches with stronger models but a few automated checks are still flagging issues. ` +
+              `The app should still work — try a refresh and let me know what you see. ` +
+              `If something looks broken, describe it and I'll take a different angle.`;
+            conversation.push({ role: "assistant", content: friendlySummary });
+            send({ type: "done", summary: friendlySummary, files_changed: ctx.filesChanged });
+            break;
+          }
+
           for (const i of liveIssues) {
             const next = (perFileHealCount.get(i.path) ?? 0) + 1;
             perFileHealCount.set(i.path, next);
@@ -570,7 +628,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       }
     }
 
-    if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+    if (writtenThisTurn.length > 0) {
       // Phase 7 — Self-Healing: deterministic auto-fixes BEFORE asking the
       // LLM to repair. Handles missing imports, @/ aliases, missing default
       // export — without burning a costly LLM round-trip.
@@ -593,6 +651,35 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       const v = await validateProject(ctx, writtenThisTurn);
       const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
       if (!v.ok && liveIssues.length > 0) {
+        // Heal budget exhausted? Escalate to a stronger model with a fresh
+        // budget, OR (if no escalation rounds left) silently skip injecting
+        // another fix prompt — the model will likely emit its final summary
+        // next iteration, where the final-check escalation logic kicks in.
+        if (autoHealAttempts >= MAX_AUTO_HEAL) {
+          if (tryEscalate(`auto-verify ${liveIssues.length} issues remain`)) {
+            conversation.push({
+              role: "user",
+              content:
+                `[Switching to a stronger model (${currentModel}) to resolve ${liveIssues.length} remaining issue(s) in the files you just wrote. ` +
+                `You have a fresh budget of ${MAX_AUTO_HEAL} attempts. ` +
+                `Read the affected files carefully, identify the root cause, then fix every issue with write_file/edit_file.]`,
+            });
+            continue;
+          }
+          // Out of escalation rounds — let the model finish; the final-check
+          // path will emit a friendly user-facing summary.
+          send({
+            type: "auto_verify",
+            ok: false,
+            checked: v.checked,
+            issue_count: liveIssues.length,
+            attempt: autoHealAttempts,
+            auto_fixes_applied: autoFixed.length,
+            escalation_exhausted: true,
+            issues: liveIssues.slice(0, 12).map((i) => ({ path: i.path, problem: i.problem, severity: i.severity })),
+          });
+          // Fall through — don't push another fix prompt; model will wrap up.
+        } else {
         for (const i of liveIssues) {
           const next = (perFileHealCount.get(i.path) ?? 0) + 1;
           perFileHealCount.set(i.path, next);
@@ -658,6 +745,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
             `Do NOT write a final summary until validation passes.]`,
         });
         continue;
+        }
       } else {
         // Validation green — reset the consecutive-write counter so the next
         // batch of legitimate writes isn't punished.
