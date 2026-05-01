@@ -455,6 +455,7 @@ export type Database = {
           content: string
           created_at: string
           id: string
+          metadata: Json
           mode: string
           project_id: string
           role: string
@@ -464,6 +465,7 @@ export type Database = {
           content: string
           created_at?: string
           id?: string
+          metadata?: Json
           mode: string
           project_id: string
           role: string
@@ -473,6 +475,7 @@ export type Database = {
           content?: string
           created_at?: string
           id?: string
+          metadata?: Json
           mode?: string
           project_id?: string
           role?: string
