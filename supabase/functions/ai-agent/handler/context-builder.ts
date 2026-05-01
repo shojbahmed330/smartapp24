@@ -194,6 +194,7 @@ export async function buildFreshContext(
   const contextBlock = [
     projectStateHint,
     structureSummary,
+    inlineFilesSection,
     memorySummary,
     errorHistorySummary,
   ]
