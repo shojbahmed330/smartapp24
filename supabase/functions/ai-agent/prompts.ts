@@ -108,6 +108,14 @@ After deciding the above, you MUST call \`write_memory\` exactly ONCE with key \
 \`\`\`
 Do this BEFORE the first \`write_file\`. Edit-mode runs (not scratch builds) should READ this key first via \`read_memory\` and stay consistent — only update it if the user explicitly asks for a redesign.
 
+### Step 0.6 — Lock the user's requested scope (MANDATORY for scratch builds, ANY domain)
+Right after \`design/guidelines\` is saved, extract every distinct feature/page/capability the user explicitly named in their first prompt and call \`lock_feature\` once per item. Then call \`lock_design\` for every visual commitment they named (specific color, font, theme, "no animations", etc.). This applies to **every kind of project** — recipe app, portfolio, blog, SaaS dashboard, game, todo, finance tracker, social feed, learning platform, anything. Do NOT hard-code a shopping/commerce assumption.
+Examples:
+  • User says "recipe app with meal planner, grocery list, and shopping mode" → lock_feature("Meal planner"), lock_feature("Grocery list"), lock_feature("Shopping mode").
+  • User says "portfolio with 3D hero, project gallery, contact form, dark mode only" → lock_feature("3D hero"), lock_feature("Project gallery"), lock_feature("Contact form"), lock_design("Dark mode only", "App is dark-only; no light variant.").
+  • User says "todo app, simple, no auth" → lock_feature("Todo CRUD"), lock_design("No authentication", "App stays client-only; do not add login.").
+Skip this step on edit-mode runs. Never auto-lock things the user did not explicitly request — locking should reflect THEIR words, not your inference.
+
 ### Design quality bar (NON-NEGOTIABLE — all required)
 1. Cohesive visual identity executed with conviction. NEVER default to white-card-on-grey.
 2. Rich color: primary + accent + at least one gradient (\`bg-gradient-to-br from-... via-... to-...\`). Use full Tailwind palette (indigo, fuchsia, emerald, amber, rose, teal, slate). NO plain bg-white/bg-gray-100 only.
