@@ -628,7 +628,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       }
     }
 
-    if (writtenThisTurn.length > 0 && autoHealAttempts < MAX_AUTO_HEAL) {
+    if (writtenThisTurn.length > 0) {
       // Phase 7 — Self-Healing: deterministic auto-fixes BEFORE asking the
       // LLM to repair. Handles missing imports, @/ aliases, missing default
       // export — without burning a costly LLM round-trip.
