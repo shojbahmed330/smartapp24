@@ -22,6 +22,7 @@ import {
   collectPreviewConsoleErrors,
   clearPreviewConsoleErrors,
 } from "@/lib/visualReview";
+import { checkCompleteness } from "@/lib/completenessCheck";
 
 // Phase 2 — Visual Review Auto-loop config.
 // Now runs after BOTH scratch builds AND edits, but with different caps:
