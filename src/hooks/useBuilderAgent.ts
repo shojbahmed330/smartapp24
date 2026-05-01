@@ -15,7 +15,7 @@ import {
 } from "@/lib/agentSession";
 import { addMessage, createProject, loadProject, autoTitleProject, type Project } from "@/lib/store";
 import type { TimelineStep } from "@/components/builder/AgentTimeline";
-import { mergeProjectSnapshot } from "./useBuilderResume";
+import { mergeProjectSnapshot, isBuildLogMessage } from "./useBuilderResume";
 import {
   scoreVisualReview,
   waitForPreviewReady,
