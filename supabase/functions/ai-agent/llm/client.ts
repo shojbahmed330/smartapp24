@@ -39,6 +39,17 @@ export async function callLLM(
     outTools = cached.tools;
   }
 
+  // ── Output token cap ────────────────────────────────────────────────────
+  // Without an explicit max_tokens, providers truncate long React component
+  // writes mid-stream (causing unbalanced JSX / missing default exports).
+  // Pick a generous cap per model family so full-file rewrites can finish.
+  const m = model.toLowerCase();
+  let maxTokens = 16000;
+  if (m.includes("gemini")) maxTokens = 32000;          // Gemini 1.5/2.x supports very large outputs
+  else if (m.includes("claude")) maxTokens = 16000;     // Anthropic hard cap is 8k–16k depending on model
+  else if (m.includes("gpt-5") || m.includes("gpt-4.1") || m.includes("gpt-4o")) maxTokens = 16000;
+  else if (m.includes("kimi") || m.includes("moonshot")) maxTokens = 16000;
+
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), stream ? LLM_STREAM_BODY_TIMEOUT_MS : 60_000);
   try {
@@ -57,6 +68,7 @@ export async function callLLM(
         tool_choice: "auto",
         temperature: 0.4,
         stream,
+        max_tokens: maxTokens,
         // Ask OpenRouter to include cache usage stats in the response so we
         // can log hit rates and verify caching is actually working.
         usage: { include: true },
