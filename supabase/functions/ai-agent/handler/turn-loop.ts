@@ -40,13 +40,15 @@ export type TurnLoopOpts = {
   model: string;
   userMessage: string;
   isEmptyProject: boolean;
+  /** Pre-detected from project_memory — controls auto-backend prompt block. */
+  autoBackend?: boolean;
   domainHint?: string;
   resumedHistory: any[];
   send: (event: any) => void;
 };
 
 export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
-  const { ctx, conversation, apiKey, model, userMessage, isEmptyProject, domainHint, resumedHistory, send } = opts;
+  const { ctx, conversation, apiKey, model, userMessage, isEmptyProject, autoBackend, domainHint, resumedHistory, send } = opts;
 
   // Per-run heal/write counters
   let autoHealAttempts = 0;
@@ -101,6 +103,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
         finalLikely,
         domainHint,
         hasAttachments: Array.isArray(ctx.attachments) && ctx.attachments.length > 0,
+        autoBackend,
       }),
     };
 

@@ -63,6 +63,10 @@ export async function buildFreshContext(
   // design tokens, user preferences, project purpose — without the
   // user having to repeat them).
   let memorySummary = "";
+  // Detected from the same memory rows: did the user opt in to auto-backend
+  // provisioning? Looked up by content match so any of these spellings works:
+  //   auto_backend=true | auto_backend: true | auto backend on | autoBackend=true
+  let autoBackend = false;
   try {
     const { data: mem } = await supabase
       .from("project_memory")
@@ -79,6 +83,14 @@ export async function buildFreshContext(
         return `  • ${label}: ${(m.content as string).slice(0, 200)}`;
       });
       memorySummary = "Persistent project memory (from previous sessions):\n" + lines.join("\n");
+      // Auto-backend detection — any memory row whose category OR content
+      // mentions auto_backend/auto-backend with a truthy value flips this on.
+      const AUTO_BACKEND_RE = /\bauto[_\- ]?backend\b[\s:=]*(true|on|yes|1|enabled?)\b/i;
+      autoBackend = mem.some(
+        (m: any) =>
+          AUTO_BACKEND_RE.test(String(m.content ?? "")) ||
+          AUTO_BACKEND_RE.test(String(m.category ?? "")),
+      );
     }
   } catch (_) { /* non-fatal */ }
 
@@ -136,5 +148,5 @@ export async function buildFreshContext(
     .filter(Boolean)
     .join("\n\n");
 
-  return { contextBlock, isEmptyProject, fileCount, hasAppEntry };
+  return { contextBlock, isEmptyProject, fileCount, hasAppEntry, autoBackend };
 }
