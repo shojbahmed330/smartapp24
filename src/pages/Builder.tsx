@@ -426,7 +426,7 @@ const Builder = () => {
           id: `queued-${Date.now()}`,
           role: "assistant",
           content: `📥 Queued — you're offline. I'll send "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}" as soon as you're back online.`,
-          mode: "chat",
+          mode: "agent",
           createdAt: Date.now(),
         };
         setProject((prev) =>
@@ -435,7 +435,7 @@ const Builder = () => {
                 ...prev,
                 messages: [
                   ...prev.messages,
-                  { id: `user-${Date.now()}`, role: "user", content: text, mode: "chat", createdAt: Date.now() },
+                  { id: `user-${Date.now()}`, role: "user", content: text, mode: "agent", createdAt: Date.now() },
                   note,
                 ],
               }
