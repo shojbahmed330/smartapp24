@@ -16,6 +16,7 @@ export type FreshContext = {
   isEmptyProject: boolean;
   fileCount: number;
   hasAppEntry: boolean;
+  autoBackend?: boolean;
 };
 
 export async function buildFreshContext(
