@@ -70,6 +70,30 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   let consecutiveBulkWriteTurns = 0;
   const MAX_CONSECUTIVE_BULK_WRITES = 6;
 
+  // Wall-clock checkpoint guard. Supabase edge functions get killed at the
+  // platform's soft limit (~150s) without warning. We checkpoint at 100s
+  // OR after CHECKPOINT_MAX_ITERATIONS (whichever comes first) and ask the
+  // client to auto-resume in a fresh invocation, preserving full state via
+  // the `paused` event (history echo).
+  const turnStartedAt = Date.now();
+  const checkpointAndPause = (iter: number, reason: "iter" | "time"): void => {
+    const elapsedMs = Date.now() - turnStartedAt;
+    const historyEcho = conversation.slice(1); // drop system prompt
+    console.log(
+      `[ai-agent] CHECKPOINT (${reason}) at iter=${iter} elapsed=${Math.round(elapsedMs / 1000)}s, echoing ${historyEcho.length} messages for auto-resume`,
+    );
+    send({
+      type: "paused",
+      reason: "time_budget",
+      checkpoint_reason: reason,
+      iter,
+      elapsed_ms: elapsedMs,
+      files_changed: ctx.filesChanged,
+      history: historyEcho,
+    });
+  };
+
+
   // Classify the user's intent ONCE — drives tool subsetting per iter.
   const intent: Intent = classifyIntent(userMessage);
   const forcedCategories = new Set<string>();
