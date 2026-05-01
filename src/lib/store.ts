@@ -34,8 +34,8 @@ export type ChatMessage = {
   // Snapshot of the agent's tool-call timeline for THIS turn. Attached to the
   // final "done" assistant message so the user can scroll back and re-expand
   // any step (e.g. "Built the project to verify compilation") and see the raw
-  // tool args/output. In-memory only — lost on reload (acceptable: keeps DB
-  // payloads small; live runs already restore from agentSession localStorage).
+  // tool args/output. Persisted in chat_messages.metadata.timelineSteps so
+  // the timeline survives reloads / navigation away from the project.
   // Type kept as `any[]` to avoid a circular store→component import.
   timelineSteps?: any[];
 };
