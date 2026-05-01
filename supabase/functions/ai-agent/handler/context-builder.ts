@@ -148,5 +148,5 @@ export async function buildFreshContext(
     .filter(Boolean)
     .join("\n\n");
 
-  return { contextBlock, isEmptyProject, fileCount, hasAppEntry };
+  return { contextBlock, isEmptyProject, fileCount, hasAppEntry, autoBackend };
 }
