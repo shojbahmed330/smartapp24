@@ -274,13 +274,22 @@ export const loadProject = async (id: string): Promise<Project | null> => {
       // saved by older versions of the builder. Keeps chat history clean and prevents
       // context bloat on auto-resume — see useBuilderResume.isBuildLogMessage.
       .filter((m: any) => !isBuildLogMessage({ role: m.role, content: m.content }))
-      .map((m: any) => ({
-        id: m.id,
-        role: m.role,
-        content: m.content,
-        mode: m.mode,
-        createdAt: new Date(m.created_at).getTime(),
-      })),
+      .map((m: any) => {
+        const meta = (m.metadata && typeof m.metadata === "object") ? m.metadata : {};
+        const out: ChatMessage = {
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          mode: m.mode,
+          createdAt: new Date(m.created_at).getTime(),
+        };
+        // Hydrate persisted timeline so re-expanding a previous run's tool
+        // rows works after reload / navigating back into the project.
+        if (Array.isArray(meta.timelineSteps) && meta.timelineSteps.length > 0) {
+          out.timelineSteps = meta.timelineSteps;
+        }
+        return out;
+      }),
     files: ((files as any[]) || []).map((f: any) => ({
       path: f.path,
       content: f.content,
