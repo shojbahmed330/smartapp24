@@ -152,6 +152,16 @@ export const ChatMessage = ({
           </div>
         )}
 
+        {/* Persisted agent timeline — snapshot of the tool calls from the run
+            that produced this assistant message. Click any row to expand and
+            see the raw arguments + tool output (e.g. "Built the project to
+            verify compilation" → full build log). */}
+        {!isUser && Array.isArray((message as any).timelineSteps) && (message as any).timelineSteps.length > 0 && (
+          <div className="mb-2.5">
+            <AgentTimeline steps={(message as any).timelineSteps as TimelineStep[]} />
+          </div>
+        )}
+
         {!isUser && !resume && !heal && planItems.length > 0 && (
           <PlanBlock items={deriveStatuses(planItems, isStreaming)} />
         )}
