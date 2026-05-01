@@ -202,6 +202,7 @@ async function streamV1Executor(opts: {
   const decoder = new TextDecoder();
   let buffer = "";
   let cleanDone = false;
+  let pausedForCheckpoint = false;
   let lastError = "Executor stopped before finishing.";
 
   try {
@@ -221,6 +222,11 @@ async function streamV1Executor(opts: {
         // Strip v1 seq — v2 publisher re-numbers events.
         delete evt.seq;
         if (evt.type === "done") cleanDone = true;
+        // A `paused` with reason="time_budget" is a CLEAN checkpoint, not a
+        // failure — the client will auto-resume in a fresh invocation.
+        if (evt.type === "paused" && evt.reason === "time_budget") {
+          pausedForCheckpoint = true;
+        }
         if (evt.type === "error" && typeof evt.message === "string") lastError = evt.message;
         await opts.publish(evt);
       }
@@ -235,7 +241,8 @@ async function streamV1Executor(opts: {
   } finally {
     try { reader.cancel().catch(() => {}); } catch { /* noop */ }
   }
-  return cleanDone ? { ok: true } : { ok: false, errorMessage: lastError };
+  if (cleanDone || pausedForCheckpoint) return { ok: true };
+  return { ok: false, errorMessage: lastError };
 }
 
 // ─────────────────────────────────────────────────────────────────────
