@@ -32,7 +32,29 @@ const DEFAULT_APP = `export default function App() {
   );
 }`;
 
+// Runs FIRST inside every preview iframe, before Sandpack's CRA template wires
+// up react-error-overlay. We do three things:
+//   1) Stub the react-error-overlay global hook so the overlay never registers.
+//   2) Suppress known Sandpack/worker/lovable read-only "message"/"attributeName"
+//      noise from window.error, unhandledrejection and console.error.
+//   3) Use a MutationObserver to nuke any react-error-overlay <iframe> that
+//      Sandpack's CRA template still tries to inject (belt-and-braces).
 const PREVIEW_ERROR_GUARD_SCRIPT = `(function(){
+  // --- 1) Disable react-error-overlay before it can register ---
+  try {
+    var noopHook = {
+      iframeReady: function(){}, showCompileError: function(){}, showRuntimeError: function(){},
+      clearCompileError: function(){}, clearRuntimeErrors: function(){},
+      reportBuildError: function(){}, dismissBuildError: function(){},
+      reportRuntimeError: function(){}, dismissRuntimeErrors: function(){},
+      startReportingRuntimeErrors: function(){}, stopReportingRuntimeErrors: function(){},
+      setEditorHandler: function(){}, handleRuntimeError: function(){}
+    };
+    Object.defineProperty(window, '__REACT_ERROR_OVERLAY_GLOBAL_HOOK__', {
+      value: noopHook, writable: false, configurable: false
+    });
+  } catch(_) {}
+
   var readonlyRe = /(?:["']?(?:message|attributeName|attributes)["']?\\s+is\\s+read-only|setting getter-only property\\s+["']?(?:message|attributeName|attributes)["']?|has only a getter)/i;
   var internalRe = /sandpack\\.codesandbox\\.io|sandbox\\.[a-f0-9]+\\.js|\\/src\\/sandbox\\/compile\\.ts|handleCallResponse|react-error-overlay|loadWorker|cdn\\.gpteng\\.co\\/lovable\\.js|\\/lovable\\.js|processMutation|processMutations/i;
   var userSourceRe = /(?:\\/nodebox\\/src\\/|\\/src\\/(?!sandbox\\/)|\\bsrc\\/(?!sandbox\\/)[^\\s:]+\\.(?:tsx?|jsx?))/i;
@@ -71,6 +93,43 @@ const PREVIEW_ERROR_GUARD_SCRIPT = `(function(){
     if (isPreviewNoise(text, text)) return;
     return originalError.apply(console, arguments);
   };
+
+  // --- 3) DOM nuker: if react-error-overlay still injects an iframe, remove it ---
+  function nukeOverlay(root) {
+    if (!root || !root.querySelectorAll) return;
+    var nodes = root.querySelectorAll('iframe');
+    for (var i=0;i<nodes.length;i++) {
+      var f = nodes[i];
+      var id = (f.id || '') + ' ' + (f.getAttribute && f.getAttribute('name') || '');
+      if (/react-error-overlay|webpack-dev-server-client-overlay|sandpack-error/i.test(id)) {
+        try { f.remove(); } catch(_) {}
+      }
+      // CRA's overlay iframe has no id but body contains 'react-error-overlay' text
+      try {
+        var doc = f.contentDocument;
+        if (doc && doc.body && /react-error-overlay/i.test(doc.body.textContent || '')) {
+          try { f.remove(); } catch(_) {}
+        }
+      } catch(_) {}
+    }
+  }
+  function startObserver() {
+    try {
+      nukeOverlay(document.body);
+      var mo = new MutationObserver(function(muts){
+        for (var i=0;i<muts.length;i++){
+          var m = muts[i];
+          for (var j=0;j<m.addedNodes.length;j++){
+            var n = m.addedNodes[j];
+            if (n && n.nodeType === 1) nukeOverlay(n.parentNode || document.body);
+          }
+        }
+      });
+      mo.observe(document.documentElement, { childList: true, subtree: true });
+    } catch(_) {}
+  }
+  if (document.body) startObserver();
+  else document.addEventListener('DOMContentLoaded', startObserver, { once: true });
 })();`;
 
 const TAILWIND_INDEX_HTML = `<!DOCTYPE html>
