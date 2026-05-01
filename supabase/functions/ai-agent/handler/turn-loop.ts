@@ -25,7 +25,13 @@ import {
 } from "../config.ts";
 import { buildSystemPrompt } from "../prompts.ts";
 import type { ToolContext, AutoFix } from "../types.ts";
-import { normalizePath } from "../validation/parsers.ts";
+import {
+  normalizePath,
+  stripStringsAndComments,
+  bracketDelta,
+  jsxTagDelta,
+  requiresDefaultExport,
+} from "../validation/parsers.ts";
 import { validateProject } from "../validation/checks.ts";
 import { autoFixBatch } from "../autofix.ts";
 import { classifyRuntimeError } from "../quality-gates.ts";
