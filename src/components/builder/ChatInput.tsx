@@ -782,9 +782,18 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
         </div>
       </div>
 
-      {/* Token counter only — keep it minimal */}
-      <div className="mt-1.5 flex items-center justify-end text-[10px] font-mono text-[hsl(var(--foreground-subtle))] px-1">
-        <span className={cn("tabular-nums transition-colors", tokenColor)}>
+      {/* Token counter + build estimate pill */}
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] font-mono text-[hsl(var(--foreground-subtle))] px-1">
+        <div className="min-w-0">
+          {mode === "agent" && (
+            <EstimatePill
+              message={value}
+              isEmpty={(projectFiles?.length ?? 0) === 0}
+              fileCount={projectFiles?.length ?? 0}
+            />
+          )}
+        </div>
+        <span className={cn("tabular-nums transition-colors shrink-0", tokenColor)}>
           {tokenEstimate.toLocaleString()} / {TOKEN_LIMIT.toLocaleString()}
         </span>
       </div>
