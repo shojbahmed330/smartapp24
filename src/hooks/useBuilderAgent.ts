@@ -395,9 +395,19 @@ export function useBuilderAgent(deps: Deps) {
           } else if (event.type === "done") {
             runCompletedNaturally = true;
             const summary = event.summary || "Done.";
+            // Snapshot the live timeline so we can attach it to the persisted
+            // assistant message — lets the user re-expand any tool row later.
+            let stepsSnapshot: TimelineStep[] = [];
+            setAgentSteps((prev) => {
+              stepsSnapshot = prev;
+              return prev;
+            });
             addMessage(workingProject.id, { role: "assistant", content: summary, mode: "agent" })
               .then((saved) => {
-                setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, saved] } : prev));
+                const enriched = stepsSnapshot.length > 0
+                  ? { ...saved, timelineSteps: stepsSnapshot }
+                  : saved;
+                setProject((prev) => (prev ? { ...prev, messages: [...prev.messages, enriched] } : prev));
               })
               .catch(() => {
                 /* ignore */
