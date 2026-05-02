@@ -16,11 +16,10 @@ export const GROK_FALLBACK_MODEL = "openai/gpt-4o-mini";
 export const MAX_LOOP_ITERATIONS = 40;
 export const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
 export const LLM_STREAM_BODY_TIMEOUT_MS = 480_000;
-// Slower OpenRouter models (Claude/Gemini/etc.) can spend multiple minutes in
-// hidden reasoning on large scratch builds before emitting the next stream
-// event. These caps allow that without dropping the connection.
-export const LLM_FIRST_EVENT_TIMEOUT_MS = 240_000;
-export const LLM_NEXT_EVENT_TIMEOUT_MS = 240_000;
+// If a model stays silent, do not just wait for minutes. Abort the idle stream
+// quickly enough for the turn loop to force a fresh code-writing pass.
+export const LLM_FIRST_EVENT_TIMEOUT_MS = 55_000;
+export const LLM_NEXT_EVENT_TIMEOUT_MS = 55_000;
 export const LLM_IDLE_NOTICE_MS = 30_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,

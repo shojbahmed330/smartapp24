@@ -72,6 +72,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   const MAX_FILE_WRITES_PER_TURN = 30;
   let consecutiveBulkWriteTurns = 0;
   const MAX_CONSECUTIVE_BULK_WRITES = 6;
+  let noToolForceCount = 0;
 
   // ── Escalation state ──────────────────────────────────────────────────
   // When MAX_AUTO_HEAL is hit and issues remain, automatically switch to a
@@ -215,7 +216,28 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // model thinks. We still aggregate the full message at the end so
     // the rest of the loop sees the same shape it did before.
     let activeModel = currentModel;
-    let resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+    let resp: Response;
+    try {
+      resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+    } catch (requestErr: any) {
+      const nextModel = activeModel === GROK_FALLBACK_MODEL ? ESCALATION_MODEL_1 : GROK_FALLBACK_MODEL;
+      console.warn(`[ai-agent] model request failed before streaming on ${activeModel}; forcing retry on ${nextModel}:`, requestErr?.message ?? requestErr);
+      send({ type: "thinking", text: `Model did not start reliably, forcing a fresh executor pass with ${nextModel}…` });
+      conversation.push({
+        role: "user",
+        content:
+          `[RECOVERY: The previous model request did not start. Continue immediately with tool calls. ` +
+          `If files must change, read only the necessary file(s), then use edit_file/write_file/bulk_write_files. Do not wait or only explain.]`,
+      });
+      activeModel = nextModel;
+      try {
+        resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+      } catch (retryErr: any) {
+        console.error("LLM retry request failed:", retryErr);
+        send({ type: "error", message: `AI model did not start after forced retry: ${retryErr?.message || "unknown"}` });
+        break;
+      }
+    }
 
     if (!resp.ok && /^x-ai\/grok-4\.1-fast$/i.test(activeModel)) {
       const txt = await resp.text().catch(() => "");
@@ -258,24 +280,39 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       textContent = assembled.content;
       toolCalls = assembled.tool_calls;
     } catch (streamErr: any) {
-      if (/^x-ai\/grok-4\.1-fast$/i.test(activeModel) && /No model stream events/i.test(String(streamErr?.message ?? ""))) {
-        send({ type: "thinking", text: "Grok stayed silent, switching executor model…" });
-        activeModel = GROK_FALLBACK_MODEL;
-        const retryResp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
-        if (retryResp.ok) {
-          let sawRetryOutput = false;
-          const retryAssembled = await consumeLLMStream(retryResp, (delta) => {
-            sawRetryOutput = true;
-            send({ type: "thinking", text: delta });
-          }, (elapsedMs) => {
-            send({ type: "thinking", text: sawRetryOutput ? "\nStill waiting for the model to continue…" : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…` });
-          }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
-          textContent = retryAssembled.content;
-          toolCalls = retryAssembled.tool_calls;
-        } else {
-          const txt = await retryResp.text().catch(() => "");
-          console.error("Fallback gateway error:", retryResp.status, txt);
-          send({ type: "error", message: `AI gateway error (${retryResp.status})` });
+      const streamMessage = String(streamErr?.message ?? "");
+      const idleStream = /No model stream events|No further model stream events|stream body timed out/i.test(streamMessage);
+      if (idleStream) {
+        const retryModel = /^x-ai\/grok-4\.1-fast$/i.test(activeModel) ? GROK_FALLBACK_MODEL : ESCALATION_MODEL_1;
+        send({ type: "thinking", text: `Model stayed idle, forcing a fresh code-writing pass with ${retryModel}…` });
+        conversation.push({
+          role: "user",
+          content:
+            `[RECOVERY: The previous model stream went idle before making progress (${streamMessage}). ` +
+            `Continue immediately. Do not wait, do not only explain. Use the available tools now; for code changes call read_file only when needed, then edit_file/write_file/bulk_write_files.]`,
+        });
+        activeModel = retryModel;
+        try {
+          const retryResp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+          if (retryResp.ok) {
+            let sawRetryOutput = false;
+            const retryAssembled = await consumeLLMStream(retryResp, (delta) => {
+              sawRetryOutput = true;
+              send({ type: "thinking", text: delta });
+            }, (elapsedMs) => {
+              send({ type: "thinking", text: sawRetryOutput ? "\nStill waiting for the model to continue…" : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…` });
+            }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
+            textContent = retryAssembled.content;
+            toolCalls = retryAssembled.tool_calls;
+          } else {
+            const txt = await retryResp.text().catch(() => "");
+            console.error("Fallback gateway error:", retryResp.status, txt);
+            send({ type: "error", message: `AI gateway error (${retryResp.status})` });
+            break;
+          }
+        } catch (retryStreamErr: any) {
+          console.error("forced retry stream failed:", retryStreamErr);
+          send({ type: "error", message: `AI stayed idle after forced retry: ${retryStreamErr?.message || "unknown"}` });
           break;
         }
       } else {
@@ -289,6 +326,22 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // validation as a safety net. If issues remain and we still have
     // self-heal budget, force one more iteration.
     if (toolCalls.length === 0) {
+      const requestNeedsFileWork =
+        isEmptyProject ||
+        /\b(build|create|make|add|change|fix|update|edit|remove|implement|design|solve)\b|\b(koro|korbo|banai|banao|toiri|thik)\b/i.test(userMessage);
+      if (ctx.filesChanged.length === 0 && requestNeedsFileWork && noToolForceCount < 2) {
+        noToolForceCount++;
+        conversation.push({ role: "assistant", content: textContent || "I need to act on the project files." });
+        conversation.push({
+          role: "user",
+          content:
+            `[NO FILE WORK DETECTED — this is a build/edit request, but you did not call any tools and no files changed. ` +
+            `Start working now: inspect only the necessary files, then call edit_file/write_file/bulk_write_files. ` +
+            `Do not provide a final summary until at least one project file has been changed or you have asked the user a blocking question with ask_user.]`,
+        });
+        send({ type: "thinking", text: "No code changes detected yet, forcing the agent to start editing files…" });
+        continue;
+      }
       if (ctx.filesChanged.length > 0) {
         const finalCheck = await validateProject(ctx);
         const liveIssues = finalCheck.issues.filter((i) => !suppressedFiles.has(i.path));
