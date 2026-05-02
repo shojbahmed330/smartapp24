@@ -143,7 +143,7 @@ function validateFile(filePath: string, content: string): string[] {
 async function callClaude(
   apiKey: string,
   messages: Array<{ role: string; content: string }>,
-  maxTokens = 2000,
+  maxTokens = 4000,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; error: string }> {
   const resp = await fetch(GATEWAY, {
     method: "POST",
