@@ -17,6 +17,7 @@ export type FreshContext = {
   fileCount: number;
   hasAppEntry: boolean;
   autoBackend?: boolean;
+  supabaseLinked?: boolean;
 };
 
 export async function buildFreshContext(
@@ -215,6 +216,40 @@ export async function buildFreshContext(
     }
   } catch (_) { /* non-fatal */ }
 
+  // ── Per-user Supabase link status. The agent MUST know whether the
+  // generated app's __SUPABASE_URL__/__SUPABASE_ANON__ placeholders will
+  // actually resolve to a real database. If not, it should prompt the
+  // user to connect Supabase before scaffolding any backend code.
+  let supabaseLinked = false;
+  let linkSummary = "";
+  try {
+    const { data: link } = await supabase
+      .from("project_supabase_links")
+      .select("supabase_project_ref, supabase_project_name, api_url")
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (link?.supabase_project_ref) {
+      supabaseLinked = true;
+      linkSummary =
+        `🔗 SUPABASE LINK STATUS — CONNECTED\n` +
+        `  • Project: ${link.supabase_project_name || link.supabase_project_ref} (${link.supabase_project_ref})\n` +
+        `  • API URL: ${link.api_url}\n` +
+        `  All db_migration calls auto-execute against this Supabase. ` +
+        `Generated client.ts MUST use the literal placeholders __SUPABASE_URL__ and __SUPABASE_ANON__ ` +
+        `(NOT hardcoded keys) — they are substituted at write-time with the real credentials above. ` +
+        `NEVER paste a literal Supabase URL or anon key into generated code.`;
+    } else {
+      linkSummary =
+        `🔗 SUPABASE LINK STATUS — NOT CONNECTED\n` +
+        `  No Supabase project is linked to this app yet. If the user's request needs login, ` +
+        `signup, persistence, admin roles, or any backend data, you MUST first prompt them to ` +
+        `connect Supabase via the Cloud panel (useSupabaseIntegration → startConnect → linkProject). ` +
+        `Until that happens: do NOT call db_migration (it will save but not execute), do NOT write ` +
+        `src/integrations/supabase/client.ts. Build with mock data only and surface a clear ` +
+        `"Connect Supabase to enable real persistence" prompt in the UI.`;
+    }
+  } catch (_) { /* non-fatal */ }
+
   const projectStateHint =
     fileCount === 0
       ? `[Project state: EMPTY — no files yet. You are building from scratch. Skip list_files and start scaffolding directly: create components first, then /src/App.tsx as the entry point.]`
@@ -224,6 +259,7 @@ export async function buildFreshContext(
 
   const contextBlock = [
     projectStateHint,
+    linkSummary,
     lockedScopeSummary,
     structureSummary,
     inlineFilesSection,
@@ -233,5 +269,5 @@ export async function buildFreshContext(
     .filter(Boolean)
     .join("\n\n");
 
-  return { contextBlock, isEmptyProject, fileCount, hasAppEntry, autoBackend };
+  return { contextBlock, isEmptyProject, fileCount, hasAppEntry, autoBackend, supabaseLinked };
 }
