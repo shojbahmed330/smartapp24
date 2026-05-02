@@ -72,8 +72,6 @@ const Index = () => {
           <HeroReveal
             text="Build apps with"
             accent="AI"
-            mobileText="Build apps with"
-            mobileAccent="AI"
             className="text-[40px] leading-[1.05] sm:text-5xl md:text-7xl font-bold tracking-tight mb-5 sm:mb-6 sm:leading-[1.05]"
           />
 
