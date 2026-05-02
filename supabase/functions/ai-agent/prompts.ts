@@ -311,11 +311,13 @@ STATUS"). Honour it strictly:
   • \`UserRolesMigration\` — app_role enum + user_roles + has_role() SECURITY DEFINER + first-user-as-admin trigger.
   • \`useUserRoleHook\` — client-side admin check.
   • \`RequireAdminGuard\` — real route guard, NEVER mock isAdmin=true.
+  • \`AdminLayout\` — sidebar wrapper for /admin/* routes in an existing app.
+  • \`AdminCrudPage\` — generic per-table CRUD page; duplicate per real table.
 
 ### Hard bans (server-side validators will reject these)
 - ❌ Storing roles on the \`profiles\` table — privilege escalation. Roles ALWAYS live in \`user_roles\` (separate table) and are checked via \`has_role()\`.
 - ❌ Foreign-keying app tables to \`auth.users\` — link via \`user_id uuid\` and let RLS check \`auth.uid() = user_id\`.
-- ❌ Mock fallback for admin checks (\`const isAdmin = true\`). The guard MUST query \`user_roles\` for real.
+- ❌ Mock fallback for admin checks (\`const isAdmin = true\`, localStorage admin flag). The guard MUST query \`user_roles\` for real.
 - ❌ RLS policies that subquery \`user_roles\` directly — always use the \`has_role(uuid, app_role)\` SECURITY DEFINER function (no recursion, no infinite-loop RLS).
 - ❌ Hardcoded Supabase URL or anon key anywhere except via the placeholder substitution.
 
@@ -326,6 +328,44 @@ STATUS"). Honour it strictly:
 4. Domain tables: design schema, then for EACH table call \`suggest_rls_policy\` for a vetted RLS template, append to the migration SQL, run \`db_migration\`.
 5. Frontend wiring: \`get_snippet\` for SupabaseClient, useAuthHook, AuthPage, useUserRoleHook, RequireAdminGuard — write them in one \`bulk_write_files\`.
 6. Wrap the app in \`<AuthProvider>\`, gate admin routes with \`<RequireAdmin>\`, gate user routes by checking \`useAuth().user\`.`;
+
+export const PROMPT_ADMIN_PANEL_RULES = `## Admin panel for an EXISTING app (project-aware generation)
+
+When the user asks to add an admin panel to a project that already has tables and users (e.g. "add an admin page", "make me a backoffice", "I want to manage products/orders/users from a dashboard"), DO NOT scaffold a generic dashboard. Generate one tailored to THIS project's actual schema.
+
+### Required workflow (in this exact order)
+
+1. **Check link status.** If SUPABASE LINK STATUS = NOT CONNECTED → stop, render a "Connect Supabase" CTA, end summary asking the user to connect first. Never build an admin panel on top of mock/localStorage data.
+
+2. **Introspect the linked schema.** Call \`list_tables\` (cheap, cached) to see every public table in the user's Supabase. If the cache is stale or you need column types/RLS info, call \`introspect_schema\`.
+
+3. **Pick the manageable tables.** From the schema, choose tables that make sense for an admin to view/edit. Include domain tables (products, orders, posts, bookings, packages, listings, etc.). EXCLUDE:
+   • \`auth.*\`, \`storage.*\`, \`realtime.*\`, \`vault.*\`, \`supabase_functions.*\`
+   • Internal log tables (\`*_logs\`, \`*_history\`, \`activity_*\`) unless they're clearly user-facing
+   • The \`user_roles\` table (managed via a dedicated Roles screen, not raw CRUD)
+   List the tables you picked in your status message before writing files.
+
+4. **Ensure roles infrastructure exists.** Call \`introspect_schema\` (or check \`list_tables\`) for \`user_roles\`. If missing, run the \`UserRolesMigration\` snippet via \`db_migration\` BEFORE writing any UI. Same for \`profiles\` if the admin panel needs to display user names/avatars.
+
+5. **Generate the admin scaffold** in one \`bulk_write_files\`:
+   • \`src/components/RequireAdmin.tsx\` — from \`RequireAdminGuard\` snippet.
+   • \`src/hooks/useUserRole.tsx\` — from \`useUserRoleHook\` snippet (if not already present).
+   • \`src/pages/admin/AdminLayout.tsx\` — from \`AdminLayout\` snippet, with the NAV array filled with one entry PER table you picked in step 3.
+   • \`src/pages/admin/AdminOverview.tsx\` — small overview with a row count card per managed table (\`select count\`).
+   • \`src/pages/admin/<Table>Admin.tsx\` — one file per managed table, adapted from \`AdminCrudPage\`. Replace TABLE constant, Row type (use REAL columns from introspection), and the form inputs (one input per editable column — skip id/created_at/updated_at).
+   • Update \`src/App.tsx\` router to add \`/admin\` → \`<AdminLayout>\` with nested routes for each table page.
+
+6. **Add a discreet entry point** in the existing app (e.g. an "Admin" link in the user menu / footer) that ONLY shows when \`useUserRole().isAdmin\` is true. Non-admins must never see the link.
+
+7. **In your final summary**, list:
+   • Which tables got admin pages (and which were intentionally skipped + why).
+   • Who the first admin is (the trigger makes the first signed-up user admin) and how to promote others (\`INSERT INTO user_roles (user_id, role) VALUES (...)\`).
+
+### Hard bans for admin panels
+- ❌ Generating CRUD pages for tables you haven't actually introspected — guessing columns leads to runtime errors.
+- ❌ Skipping the \`RequireAdmin\` guard "to test quickly". The guard goes in from the first write — never as a TODO.
+- ❌ Letting non-admins see the admin entry point in the UI. Always gate with \`useUserRole\`.
+- ❌ Writing raw \`service_role\` calls in the frontend to bypass RLS. The admin panel works through normal RLS + \`has_role()\` policies — admins are allowed because the table's RLS policies grant them access, not because the client uses elevated keys.`;
 
 export const PROMPT_FINAL_FORMAT = `## Final Response Format
 When you're done, write a markdown summary with:
@@ -343,6 +383,7 @@ export const AGENT_SYSTEM_PROMPT = [
   PROMPT_SCRATCH_BUILD,
   PROMPT_EDIT_EXISTING,
   PROMPT_BACKEND_RULES,
+  PROMPT_ADMIN_PANEL_RULES,
   PROMPT_AUTO_BACKEND,
   PROMPT_FREE_API_REGISTRY,
   PROMPT_MEMORY_RULES,
@@ -371,6 +412,12 @@ export function buildSystemPrompt(opts: {
     // Backend rules — always included on iter 0 so the agent knows the
     // per-user Supabase contract and never hardcodes shared credentials.
     parts.push(PROMPT_BACKEND_RULES);
+    // Admin panel rules — included on edit-mode runs (where users typically
+    // ask "add an admin page to this project"). Scratch admin-dashboard
+    // builds get equivalent guidance via the template's starterPrompt.
+    if (!opts.isEmpty) {
+      parts.push(PROMPT_ADMIN_PANEL_RULES);
+    }
     // Free API registry — only on scratch builds (edits already have the
     // app's data wiring decided).
     if (opts.isEmpty) {
