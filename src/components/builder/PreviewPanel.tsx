@@ -212,12 +212,18 @@ function isSandpackInternalNoise(message: string, stack: string = ""): boolean {
   const m = message.toLowerCase();
   const s = stack.toLowerCase();
   const isReadOnlyMessage = /["']?message["']?\s+is\s+read-only/.test(m);
+  // Lovable's own MutationObserver tagger occasionally trips on getter-only
+  // DOM properties (attributeName / nodeType) — also not user code.
+  const isGetterOnly = /setting getter-only property/.test(m);
   const fromSandpack =
-    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handlecallresponse|react-error-overlay|loadworker/.test(s);
+    /sandpack\.codesandbox\.io|sandbox\.[a-f0-9]+\.js|handlecallresponse|handlemessage|loadworker|compile\.ts|react-error-overlay/.test(s);
+  const fromLovableTagger = /lovable\.js|gpteng\.co|processmutation/.test(s);
   // If the read-only-message error has no stack at all, it's still almost
   // certainly the Sandpack worker — user code that reassigns `message` would
   // surface with a real source location.
-  return isReadOnlyMessage && (fromSandpack || !s);
+  if (isReadOnlyMessage && (fromSandpack || !s)) return true;
+  if (isGetterOnly && (fromLovableTagger || !s)) return true;
+  return false;
 }
 
 const SandpackErrorBridge = forwardRef<
