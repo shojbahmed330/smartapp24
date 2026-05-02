@@ -286,6 +286,47 @@ useEffect(() => {
 
 NEVER hardcode 4-5 fake products when a real-data API matching the domain exists in this table.`;
 
+export const PROMPT_BACKEND_RULES = `## Backend rules — per-user Supabase (CRITICAL, READ FIRST)
+
+The platform supports per-user Supabase: every generated app talks to the
+USER's own Supabase project, never the platform's shared one. The current
+link status is shown at the top of your context block ("🔗 SUPABASE LINK
+STATUS"). Honour it strictly:
+
+### When SUPABASE LINK STATUS = NOT CONNECTED
+- DO NOT write \`src/integrations/supabase/client.ts\`.
+- DO NOT call \`db_migration\` for "real" tables (it will save the file but won't execute).
+- DO NOT scaffold auth, profiles, roles, or any backend wiring.
+- Instead: build with mock data, AND in the UI surface a clear, friendly call-to-action ("Connect Supabase to enable login & saved data") that links to the platform's Cloud panel. End your summary with: "💡 Connect Supabase from the Cloud panel and I'll wire login + database in the next turn."
+- One exception: if the user EXPLICITLY says "use mock data only / no backend", obey them.
+
+### When SUPABASE LINK STATUS = CONNECTED
+- All backend work auto-routes to the user's Supabase. \`db_migration\` executes immediately. \`read_query\`, \`introspect_schema\`, \`list_tables\` all read from there.
+- For \`src/integrations/supabase/client.ts\` you MUST use the literal placeholders \`__SUPABASE_URL__\` and \`__SUPABASE_ANON__\`. The file-write pipeline substitutes them with the linked project's real credentials at save-time. NEVER hardcode any URL or anon key — that would route the user's data into the wrong database (CRITICAL bug).
+- Fetch canonical patterns via \`get_snippet\` instead of writing them from scratch:
+  • \`SupabaseClient\` — the only correct client.ts shape.
+  • \`useAuthHook\` — auth context with onAuthStateChange-before-getSession.
+  • \`AuthPage\` — sign-in/up screen with correct emailRedirectTo.
+  • \`ProfilesMigration\` — public.profiles + handle_new_user trigger.
+  • \`UserRolesMigration\` — app_role enum + user_roles + has_role() SECURITY DEFINER + first-user-as-admin trigger.
+  • \`useUserRoleHook\` — client-side admin check.
+  • \`RequireAdminGuard\` — real route guard, NEVER mock isAdmin=true.
+
+### Hard bans (server-side validators will reject these)
+- ❌ Storing roles on the \`profiles\` table — privilege escalation. Roles ALWAYS live in \`user_roles\` (separate table) and are checked via \`has_role()\`.
+- ❌ Foreign-keying app tables to \`auth.users\` — link via \`user_id uuid\` and let RLS check \`auth.uid() = user_id\`.
+- ❌ Mock fallback for admin checks (\`const isAdmin = true\`). The guard MUST query \`user_roles\` for real.
+- ❌ RLS policies that subquery \`user_roles\` directly — always use the \`has_role(uuid, app_role)\` SECURITY DEFINER function (no recursion, no infinite-loop RLS).
+- ❌ Hardcoded Supabase URL or anon key anywhere except via the placeholder substitution.
+
+### Recommended sequence for an app that needs auth + database
+1. Check the link status banner. If not connected → stop here and prompt the user as described above.
+2. \`get_snippet({ name: "ProfilesMigration" })\` → paste into \`db_migration({ name: "init_profiles", sql: ... })\`.
+3. If admin role is needed: \`get_snippet({ name: "UserRolesMigration" })\` → \`db_migration({ name: "init_roles", ... })\`.
+4. Domain tables: design schema, then for EACH table call \`suggest_rls_policy\` for a vetted RLS template, append to the migration SQL, run \`db_migration\`.
+5. Frontend wiring: \`get_snippet\` for SupabaseClient, useAuthHook, AuthPage, useUserRoleHook, RequireAdminGuard — write them in one \`bulk_write_files\`.
+6. Wrap the app in \`<AuthProvider>\`, gate admin routes with \`<RequireAdmin>\`, gate user routes by checking \`useAuth().user\`.`;
+
 export const PROMPT_FINAL_FORMAT = `## Final Response Format
 When you're done, write a markdown summary with:
 - ✅ **What changed** — bullet list of files created/modified
@@ -301,6 +342,7 @@ export const AGENT_SYSTEM_PROMPT = [
   PROMPT_WORKFLOW,
   PROMPT_SCRATCH_BUILD,
   PROMPT_EDIT_EXISTING,
+  PROMPT_BACKEND_RULES,
   PROMPT_AUTO_BACKEND,
   PROMPT_FREE_API_REGISTRY,
   PROMPT_MEMORY_RULES,
@@ -326,6 +368,9 @@ export function buildSystemPrompt(opts: {
     // First iteration: full guidance.
     parts.push(PROMPT_WORKFLOW);
     parts.push(opts.isEmpty ? PROMPT_SCRATCH_BUILD : PROMPT_EDIT_EXISTING);
+    // Backend rules — always included on iter 0 so the agent knows the
+    // per-user Supabase contract and never hardcodes shared credentials.
+    parts.push(PROMPT_BACKEND_RULES);
     // Free API registry — only on scratch builds (edits already have the
     // app's data wiring decided).
     if (opts.isEmpty) {

@@ -3,6 +3,14 @@
 // ───────────────────────────────────────────────────────────────────────────
 // Handlers for tools defined in ../schemas/file-ops.ts. Dispatched by
 // ./index.ts → execTool(name, args, ctx, callId).
+//
+// Placeholder substitution (CRITICAL):
+//   Generated apps must use the user's LINKED Supabase project, not the
+//   platform's shared one. The agent writes files containing the literal
+//   placeholders __SUPABASE_URL__ and __SUPABASE_ANON__; we substitute them
+//   here at write-time using credentials from project_supabase_links. If no
+//   project is linked yet, the placeholders are left intact and a warning is
+//   surfaced — the agent should then prompt the user to connect Supabase.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";
@@ -13,6 +21,55 @@ export type ToolHandler = (
   ctx: ToolContext,
   callId: string,
 ) => Promise<{ result: any; askUser?: boolean }>;
+
+// ─── Placeholder substitution ──────────────────────────────────────────────
+// Uses the AES-GCM helper from _shared/sboauth.ts to decrypt the stored
+// anon key. Cached per-turn on ctx so we don't decrypt on every write.
+type LinkCreds = { url: string; anon: string } | null;
+
+async function getLinkedCreds(ctx: ToolContext): Promise<LinkCreds> {
+  const cached = (ctx as any).__linkCreds;
+  if (cached !== undefined) return cached as LinkCreds;
+  try {
+    const { data: link } = await ctx.supabase
+      .from("project_supabase_links")
+      .select("api_url, anon_key_encrypted")
+      .eq("project_id", ctx.projectId)
+      .maybeSingle();
+    if (!link?.api_url || !link?.anon_key_encrypted) {
+      (ctx as any).__linkCreds = null;
+      return null;
+    }
+    const { decrypt } = await import("../../../_shared/sboauth.ts");
+    const anon = await decrypt(link.anon_key_encrypted as string);
+    const creds = { url: String(link.api_url), anon };
+    (ctx as any).__linkCreds = creds;
+    return creds;
+  } catch (_e) {
+    (ctx as any).__linkCreds = null;
+    return null;
+  }
+}
+
+const PLACEHOLDER_RE = /__SUPABASE_(URL|ANON)__/;
+
+async function substitutePlaceholders(
+  ctx: ToolContext,
+  content: string,
+): Promise<{ content: string; substituted: boolean; missing_link: boolean }> {
+  if (!PLACEHOLDER_RE.test(content)) {
+    return { content, substituted: false, missing_link: false };
+  }
+  const creds = await getLinkedCreds(ctx);
+  if (!creds) {
+    return { content, substituted: false, missing_link: true };
+  }
+  const replaced = content
+    .replace(/__SUPABASE_URL__/g, creds.url)
+    .replace(/__SUPABASE_ANON__/g, creds.anon);
+  return { content: replaced, substituted: true, missing_link: false };
+}
+
 
 export const exec_read_file: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
@@ -78,6 +135,8 @@ export const exec_write_file: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.path !== "string" || typeof args.content !== "string") {
   return { result: { error: "path and content must be strings" } };
 }
+const sub = await substitutePlaceholders(ctx, args.content);
+const finalContent = sub.content;
 const { data: existing } = await ctx.supabase
   .from("project_files")
   .select("id")
@@ -90,7 +149,7 @@ const { error } = await (ctx.supabase.from("project_files") as any).upsert(
     project_id: ctx.projectId,
     user_id: ctx.userId,
     path: args.path,
-    content: args.content,
+    content: finalContent,
     updated_at: new Date().toISOString(),
   },
   { onConflict: "project_id,path" },
@@ -98,9 +157,21 @@ const { error } = await (ctx.supabase.from("project_files") as any).upsert(
 if (error) return { result: { error: error.message } };
 ctx.filesChanged.push({ path: args.path, action });
 // Refresh read cache so subsequent reads see new content (and reset counter).
-ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: args.content }, reads: 0 });
+ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0 });
 return {
-  result: { success: true, path: args.path, action, bytes: args.content.length },
+  result: {
+    success: true,
+    path: args.path,
+    action,
+    bytes: finalContent.length,
+    ...(sub.substituted ? { credentials_injected: true } : {}),
+    ...(sub.missing_link ? {
+      warning:
+        "File contains __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
+        "The placeholders were left intact — the app will NOT connect to a database until the user links " +
+        "their Supabase project (useSupabaseIntegration → startConnect → linkProject).",
+    } : {}),
+  },
 };
 };
 
@@ -111,7 +182,17 @@ if (files.length === 0) return { result: { error: "files must be a non-empty arr
 const valid = files.filter((f: any) => typeof f?.path === "string" && typeof f?.content === "string");
 if (valid.length !== files.length) return { result: { error: "every file needs string path and content" } };
 
-const paths = valid.map((f: any) => f.path);
+// Substitute placeholders in any file that contains them.
+let anySubstituted = false;
+let anyMissingLink = false;
+const processed = await Promise.all(valid.map(async (f: any) => {
+  const sub = await substitutePlaceholders(ctx, f.content);
+  if (sub.substituted) anySubstituted = true;
+  if (sub.missing_link) anyMissingLink = true;
+  return { ...f, content: sub.content };
+}));
+
+const paths = processed.map((f: any) => f.path);
 const { data: existing, error: readErr } = await ctx.supabase
   .from("project_files")
   .select("path")
@@ -121,14 +202,26 @@ if (readErr) return { result: { error: readErr.message } };
 
 const existingPaths = new Set(((existing ?? []) as { path: string }[]).map((r) => r.path));
 const now = new Date().toISOString();
-const rows = valid.map((f: any) => ({ project_id: ctx.projectId, user_id: ctx.userId, path: f.path, content: f.content, updated_at: now }));
+const rows = processed.map((f: any) => ({ project_id: ctx.projectId, user_id: ctx.userId, path: f.path, content: f.content, updated_at: now }));
 const { error } = await ctx.supabase.from("project_files").upsert(rows, { onConflict: "project_id,path" });
 if (error) return { result: { error: error.message } };
 
-const changed = valid.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
+const changed = processed.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
 for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
-for (const f of valid) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
-return { result: { success: true, files: changed, count: changed.length } };
+for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
+return {
+  result: {
+    success: true,
+    files: changed,
+    count: changed.length,
+    ...(anySubstituted ? { credentials_injected: true } : {}),
+    ...(anyMissingLink ? {
+      warning:
+        "One or more files contain __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
+        "Placeholders were left intact — prompt the user to connect Supabase before the app can talk to a database.",
+    } : {}),
+  },
+};
 };
 
 const decodeHtmlEntities = (value: string): string =>
@@ -224,7 +317,9 @@ if (!match.flexible && original.indexOf(match.search, idx + 1) !== -1) {
 const replacement = match.search !== args.search || match.flexible
   ? unescapeCommonLiterals(decodeHtmlEntities(args.replace)).replace(/\r\n/g, "\n")
   : args.replace;
-const updated = original.slice(0, idx) + replacement + original.slice(idx + match.length);
+const updatedRaw = original.slice(0, idx) + replacement + original.slice(idx + match.length);
+const sub = await substitutePlaceholders(ctx, updatedRaw);
+const updated = sub.content;
 const { error: writeErr } = await (ctx.supabase.from("project_files") as any).upsert(
   {
     project_id: ctx.projectId,
@@ -246,6 +341,8 @@ return {
     bytes_delta: replacement.length - match.length,
     normalized_search: match.search !== args.search || match.flexible,
     match_mode: match.flexible ? "flexible_whitespace" : "exact",
+    ...(sub.substituted ? { credentials_injected: true } : {}),
+    ...(sub.missing_link ? { warning: "Placeholder __SUPABASE_URL__/__SUPABASE_ANON__ left intact — no Supabase project linked." } : {}),
   },
 };
 };
