@@ -128,6 +128,7 @@ const App = () => (
         </AuthProvider>
       </BrowserRouter>
       </TooltipProvider>
+      </LazyMotion>
     </ThemeProvider>
   </QueryClientProvider>
 );
