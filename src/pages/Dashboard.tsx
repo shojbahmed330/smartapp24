@@ -44,6 +44,10 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const { balance } = useCredits();
+  const { profile } = useProfile();
+  const firstName = (profile?.display_name?.trim().split(/\s+/)[0]
+    || user?.email?.split("@")[0]
+    || "there");
 
   useEffect(() => {
     if (!loading && !user) navigate("/auth", { replace: true });
