@@ -22,6 +22,7 @@ import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 // We share importers with src/lib/prefetch.ts so a hover-prefetched chunk and
 // the actual navigation hit the same in-flight promise (no double download).
+const Index = lazy(() => import("./pages/Index.tsx"));
 const Projects = lazy(routeImporters.projects); // formerly /dashboard, now /projects
 const Builder = lazy(routeImporters.builder); // mounted at /dashboard
 const Profile = lazy(routeImporters.profile);
