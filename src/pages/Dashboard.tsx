@@ -395,6 +395,23 @@ const Dashboard = () => {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Mobile FAB — primary "New project" action in thumb zone.
+          Hidden on sm+ where the header button is shown instead. */}
+      <m.button
+        type="button"
+        aria-label="New project"
+        onClick={() => { haptic("light"); openWithTemplate(null); }}
+        initial={{ opacity: 0, scale: 0.6, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 360, damping: 22, delay: 0.2 }}
+        whileTap={{ scale: 0.92 }}
+        className="sm:hidden fixed right-4 z-40 inline-flex items-center gap-2 h-14 pl-4 pr-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-[0_12px_32px_-8px_hsl(var(--primary)/0.65)] active:shadow-[0_6px_16px_-4px_hsl(var(--primary)/0.6)]"
+        style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}
+      >
+        <Plus size={20} strokeWidth={2.5} />
+        <span className="text-[14px]">New project</span>
+      </m.button>
     </div>
   );
 };
