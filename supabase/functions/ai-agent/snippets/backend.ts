@@ -376,6 +376,170 @@ export function RequireAdmin({ children }: { children: React.ReactNode }) {
 `,
 };
 
+export const ADMIN_CRUD_PAGE: Snippet = {
+  name: "AdminCrudPage",
+  why:
+    "Generic per-table admin CRUD page template. Use this as the BLUEPRINT " +
+    "when generating an admin panel tailored to an existing app: introspect " +
+    "the linked Supabase schema with `list_tables` / `introspect_schema`, " +
+    "then create one of these per user-facing table (products, orders, " +
+    "posts, bookings, whatever the app actually has). Reads via RLS, edits " +
+    "gated by has_role(auth.uid(),'admin'). Never lists tables the admin " +
+    "shouldn't touch (auth.*, storage.*, internal log tables).",
+  uses: ["@/integrations/supabase/client", "react-router-dom", "sonner"],
+  code: `// src/pages/admin/<TableName>Admin.tsx — duplicate per table
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+// Replace TABLE + Row to match the actual table.
+const TABLE = "products";
+type Row = { id: string; name: string; price: number; created_at: string };
+
+export default function ProductsAdmin() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState<Partial<Row> | null>(null);
+  const [q, setQ] = useState("");
+
+  const load = async () => {
+    setLoading(true);
+    const { data, error } = await supabase.from(TABLE).select("*").order("created_at", { ascending: false }).limit(200);
+    if (error) toast.error(error.message); else setRows((data ?? []) as Row[]);
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, []);
+
+  const save = async () => {
+    if (!editing) return;
+    const payload = { ...editing };
+    const { error } = editing.id
+      ? await supabase.from(TABLE).update(payload).eq("id", editing.id)
+      : await supabase.from(TABLE).insert(payload);
+    if (error) return toast.error(error.message);
+    toast.success("Saved"); setEditing(null); load();
+  };
+
+  const remove = async (id: string) => {
+    if (!confirm("Delete this row?")) return;
+    const { error } = await supabase.from(TABLE).delete().eq("id", id);
+    if (error) toast.error(error.message); else { toast.success("Deleted"); load(); }
+  };
+
+  const filtered = rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q.toLowerCase()));
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <Input placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+        <Button onClick={() => setEditing({})}>New</Button>
+      </div>
+      <div className="rounded-xl border border-border overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead><TableHead>Price</TableHead><TableHead>Created</TableHead><TableHead className="w-32 text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? <TableRow><TableCell colSpan={4}>Loading…</TableCell></TableRow>
+              : filtered.length === 0 ? <TableRow><TableCell colSpan={4} className="text-muted-foreground">No rows</TableCell></TableRow>
+              : filtered.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>{r.name}</TableCell>
+                  <TableCell>{r.price}</TableCell>
+                  <TableCell>{new Date(r.created_at).toLocaleDateString()}</TableCell>
+                  <TableCell className="text-right space-x-2">
+                    <Button size="sm" variant="outline" onClick={() => setEditing(r)}>Edit</Button>
+                    <Button size="sm" variant="destructive" onClick={() => remove(r.id)}>Delete</Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{editing?.id ? "Edit" : "New"} row</DialogTitle></DialogHeader>
+          {editing && (
+            <div className="space-y-3">
+              <Input placeholder="Name" value={editing.name ?? ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+              <Input placeholder="Price" type="number" value={editing.price ?? 0} onChange={(e) => setEditing({ ...editing, price: Number(e.target.value) })} />
+              <Button className="w-full" onClick={save}>Save</Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+`,
+};
+
+export const ADMIN_LAYOUT: Snippet = {
+  name: "AdminLayout",
+  why:
+    "Sidebar + RequireAdmin wrapper for /admin/* routes in an EXISTING app. " +
+    "Use this when the user adds an admin panel on top of a project that " +
+    "already has its own design — it slots the admin section under /admin " +
+    "without disrupting the public app. Sidebar items are generated per " +
+    "table the admin should manage (passed via a simple array).",
+  uses: ["react-router-dom", "@/components/RequireAdmin", "lucide-react"],
+  code: `// src/pages/admin/AdminLayout.tsx
+import { NavLink, Outlet } from "react-router-dom";
+import { LayoutDashboard, LogOut } from "lucide-react";
+import { RequireAdmin } from "@/components/RequireAdmin";
+import { useAuth } from "@/hooks/useAuth";
+
+// One entry per table you want to manage. Generate this list from the
+// linked Supabase schema (skip auth.*, storage.*, role/log tables).
+const NAV: { to: string; label: string }[] = [
+  { to: "/admin", label: "Overview" },
+  // { to: "/admin/products", label: "Products" },
+  // { to: "/admin/orders", label: "Orders" },
+];
+
+export default function AdminLayout() {
+  const { signOut } = useAuth();
+  return (
+    <RequireAdmin>
+      <div className="min-h-[100dvh] flex w-full bg-background text-foreground">
+        <aside className="w-60 shrink-0 border-r border-border bg-card flex flex-col">
+          <div className="px-4 py-4 font-bold tracking-tight flex items-center gap-2">
+            <LayoutDashboard size={18} className="text-primary" /> Admin
+          </div>
+          <nav className="flex-1 px-2 space-y-1">
+            {NAV.map((n) => (
+              <NavLink
+                key={n.to} to={n.to} end={n.to === "/admin"}
+                className={({ isActive }) =>
+                  \`block rounded-lg px-3 py-2 text-sm \${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted text-foreground"}\`
+                }
+              >
+                {n.label}
+              </NavLink>
+            ))}
+          </nav>
+          <button
+            onClick={signOut}
+            className="m-2 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-muted text-foreground"
+          >
+            <LogOut size={14} /> Sign out
+          </button>
+        </aside>
+        <main className="flex-1 p-6 overflow-auto"><Outlet /></main>
+      </div>
+    </RequireAdmin>
+  );
+}
+`,
+};
+
 export const BACKEND_SNIPPETS: Snippet[] = [
   SUPABASE_CLIENT,
   USE_AUTH_HOOK,
@@ -384,4 +548,6 @@ export const BACKEND_SNIPPETS: Snippet[] = [
   ROLES_MIGRATION,
   USE_USER_ROLE_HOOK,
   REQUIRE_ADMIN,
+  ADMIN_CRUD_PAGE,
+  ADMIN_LAYOUT,
 ];
