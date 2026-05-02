@@ -57,6 +57,23 @@ type Deps = {
   onBuildResume: (wrapped: string) => Promise<void>;
 };
 
+const mergeFreshProjectWithLocalMessages = (fresh: Project, current: Project | null): Project => {
+  if (!current || current.id !== fresh.id) return fresh;
+  const byId = new Map(fresh.messages.map((message) => [message.id, message]));
+  for (const message of current.messages) {
+    const persisted = byId.get(message.id);
+    if (!persisted) {
+      byId.set(message.id, message);
+    } else if (!persisted.timelineSteps && message.timelineSteps) {
+      byId.set(message.id, { ...persisted, timelineSteps: message.timelineSteps });
+    }
+  }
+  return {
+    ...fresh,
+    messages: [...byId.values()].sort((a, b) => a.createdAt - b.createdAt),
+  };
+};
+
 export function useBuilderAgent(deps: Deps) {
   const {
     project,
