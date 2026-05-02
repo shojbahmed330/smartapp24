@@ -77,6 +77,12 @@ type Props = {
   children: ReactNode;
   /** Fired when the user requests this frame's screenshot to be saved (optional). */
   innerRef?: React.RefObject<HTMLDivElement>;
+  /**
+   * Optional CSS scale (1 = 100%). Used by the parent to auto-fit the frame
+   * inside small containers (e.g. the mobile Builder preview tab) so the full
+   * device — including bezels and home bar — is visible without scrolling.
+   */
+  scale?: number;
 };
 
 /**
