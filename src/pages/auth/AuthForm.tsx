@@ -149,24 +149,24 @@ export const AuthForm = () => {
         <div className="glass-strong rounded-2xl sm:rounded-3xl border border-border p-6 sm:p-8 shadow-elegant">
           {/* Mode toggle */}
           <div className="relative inline-flex w-full items-center bg-[hsl(var(--bg-muted))] border border-border rounded-xl p-1 mb-6">
-            {(["signin", "signup"] as const).map((m) => (
+            {(["signin", "signup"] as const).map((modeKey) => (
               <button
-                key={m}
+                key={modeKey}
                 type="button"
-                onClick={() => { setMode(m); setTouched({ email: false, password: false }); }}
+                onClick={() => { setMode(modeKey); setTouched({ email: false, password: false }); }}
                 className={cn(
                   "relative flex-1 text-[12.5px] font-semibold py-2 rounded-lg transition-colors",
-                  mode === m ? "text-primary-foreground" : "text-[hsl(var(--foreground-muted))] hover:text-foreground",
+                  mode === modeKey ? "text-primary-foreground" : "text-[hsl(var(--foreground-muted))] hover:text-foreground",
                 )}
               >
-                {mode === m && (
+                {mode === modeKey && (
                   <m.span
                     layoutId="auth-mode-pill"
                     className="absolute inset-0 rounded-lg bg-gradient-to-br from-primary to-primary-glow shadow-[0_4px_14px_-4px_hsl(var(--primary)/0.55)]"
                     transition={{ type: "spring", stiffness: 380, damping: 30 }}
                   />
                 )}
-                <span className="relative z-10">{m === "signin" ? "Sign in" : "Sign up"}</span>
+                <span className="relative z-10">{modeKey === "signin" ? "Sign in" : "Sign up"}</span>
               </button>
             ))}
           </div>
