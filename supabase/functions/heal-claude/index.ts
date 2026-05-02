@@ -155,7 +155,7 @@ async function callClaude(
     body: JSON.stringify({
       model: MODEL,
       temperature: 0.1,
-      max_tokens: 4000,
+      max_tokens: 2000,
       // Anthropic prompt caching via OpenRouter: wrap the system message
       // content in a block array with cache_control. The system prompt
       // (SYSTEM_PROMPT_FULL ~500 tokens) is identical across every heal
