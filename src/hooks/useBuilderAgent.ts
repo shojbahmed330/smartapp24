@@ -376,7 +376,7 @@ export function useBuilderAgent(deps: Deps) {
             filesTouched.add(event.path);
             loadProject(workingProject.id).then((p) => {
               if (!p) return;
-              setProject(p);
+              setProject((prev) => mergeFreshProjectWithLocalMessages(p, prev));
               setActivePath(event.path);
               // Desktop: jump to code so the user can watch files stream in.
               // Mobile: stay in chat — the user explicitly asked NOT to be
@@ -496,7 +496,7 @@ export function useBuilderAgent(deps: Deps) {
               });
             if (filesTouched.size > 0) {
               loadProject(workingProject.id).then((p) => {
-                if (p) setProject(p);
+                if (p) setProject((prev) => mergeFreshProjectWithLocalMessages(p, prev));
               });
               setRightView("preview");
               if (isMobile) setMobileView("preview");
