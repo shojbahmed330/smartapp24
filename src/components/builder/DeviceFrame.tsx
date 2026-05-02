@@ -142,9 +142,14 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef, s
         background: "linear-gradient(135deg,#1a1a1a,#0a0a0a)",
         boxShadow:
           "0 25px 60px -15px hsl(var(--primary) / 0.35), 0 0 0 1.5px hsl(0 0% 100% / 0.06), inset 0 0 0 1px rgba(255,255,255,0.04)",
-        transform: scaled ? `scale(${scale})` : undefined,
-        transformOrigin: "center center",
-      }}
+        // IMPORTANT: do NOT use `transform: scale(...)` here. CSS transforms on
+        // iframe ancestors cause Chromium to re-attach the iframe's document
+        // context, which kills Sandpack's compile worker mid-message and
+        // surfaces as: TypeError: "message" is read-only (sandbox compile.ts).
+        // `zoom` performs the same visual fit-to-container without triggering
+        // an iframe context reset.
+        zoom: scaled ? scale : undefined,
+      } as React.CSSProperties}
       className="relative shrink-0"
     >
       {/* Side buttons (subtle) — power on right, volume on left */}
@@ -206,17 +211,8 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef, s
     </m.div>
   );
 
-  // When scaled down, reserve only the visual footprint so the parent flex
-  // container centers the shrunken frame correctly (no extra empty bezel space).
-  if (scaled) {
-    return (
-      <div
-        className="flex items-center justify-center shrink-0"
-        style={{ width: w * scale, height: h * scale }}
-      >
-        {frame}
-      </div>
-    );
-  }
+  // `zoom` already changes the rendered layout box, so the parent flex
+  // container will reserve the correct (post-zoom) footprint automatically —
+  // no extra wrapper needed.
   return frame;
 };
