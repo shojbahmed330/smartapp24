@@ -279,9 +279,18 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       textContent = assembled.content;
       toolCalls = assembled.tool_calls;
     } catch (streamErr: any) {
-      if (/^x-ai\/grok-4\.1-fast$/i.test(activeModel) && /No model stream events/i.test(String(streamErr?.message ?? ""))) {
-        send({ type: "thinking", text: "Grok stayed silent, switching executor model…" });
-        activeModel = GROK_FALLBACK_MODEL;
+      const streamMessage = String(streamErr?.message ?? "");
+      const idleStream = /No model stream events|No further model stream events|stream body timed out/i.test(streamMessage);
+      if (idleStream) {
+        const retryModel = /^x-ai\/grok-4\.1-fast$/i.test(activeModel) ? GROK_FALLBACK_MODEL : ESCALATION_MODEL_1;
+        send({ type: "thinking", text: `Model stayed idle, forcing a fresh code-writing pass with ${retryModel}…` });
+        conversation.push({
+          role: "user",
+          content:
+            `[RECOVERY: The previous model stream went idle before making progress (${streamMessage}). ` +
+            `Continue immediately. Do not wait, do not only explain. Use the available tools now; for code changes call read_file only when needed, then edit_file/write_file/bulk_write_files.]`,
+        });
+        activeModel = retryModel;
         const retryResp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
         if (retryResp.ok) {
           let sawRetryOutput = false;
