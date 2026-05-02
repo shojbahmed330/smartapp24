@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock } from "lucide-react";
+import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock, LayoutGrid } from "lucide-react";
 import { Link } from "react-router-dom";
 import { m } from "framer-motion";
 import { Logo } from "@/components/Logo";
