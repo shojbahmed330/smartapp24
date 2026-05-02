@@ -90,7 +90,16 @@ export const ProjectCard = ({ project, index, onOpen, onDelete, onEdit, onCopyLi
   };
 
   const [hueA, hueB] = gradientFor(project.id);
-  const initials = project.name.trim().slice(0, 2).toUpperCase();
+  // Show a readable short title on the gradient thumbnail instead of cryptic
+  // 2-letter initials. Strip filler words, then take the first ~3 words capped
+  // at 22 chars so the user can recognise the project at a glance.
+  const FILLERS = new Set(["a", "an", "the", "and", "with", "for", "to", "of", "app", "ai"]);
+  const words = project.name.trim().split(/\s+/);
+  const meaningful = words.filter((w) => !FILLERS.has(w.toLowerCase()));
+  const source = meaningful.length > 0 ? meaningful : words;
+  let shortTitle = source.slice(0, 3).join(" ");
+  if (shortTitle.length > 22) shortTitle = shortTitle.slice(0, 21).trimEnd() + "…";
+  if (!shortTitle) shortTitle = project.name.slice(0, 22);
   const statusMeta = build ? STATUS_META[build.status] : null;
 
   return (
@@ -120,9 +129,9 @@ export const ProjectCard = ({ project, index, onOpen, onDelete, onEdit, onCopyLi
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,hsl(0_0%_100%/0.25),transparent_60%)]" />
           {/* Soft brand grid */}
           <div className="absolute inset-0 opacity-25 [background-image:linear-gradient(hsl(0_0%_100%/0.18)_1px,transparent_1px),linear-gradient(90deg,hsl(0_0%_100%/0.18)_1px,transparent_1px)] [background-size:22px_22px]" />
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-[42px] font-black text-white/85 tracking-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
-              {initials}
+          <div className="absolute inset-0 flex items-center justify-center px-4">
+            <span className="text-center text-[18px] sm:text-[20px] font-extrabold leading-tight text-white tracking-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)] line-clamp-2 break-words">
+              {shortTitle}
             </span>
           </div>
           {statusMeta && (
