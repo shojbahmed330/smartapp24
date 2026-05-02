@@ -143,6 +143,7 @@ function validateFile(filePath: string, content: string): string[] {
 async function callClaude(
   apiKey: string,
   messages: Array<{ role: string; content: string }>,
+  maxTokens = 2000,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; error: string }> {
   const resp = await fetch(GATEWAY, {
     method: "POST",
@@ -155,7 +156,7 @@ async function callClaude(
     body: JSON.stringify({
       model: MODEL,
       temperature: 0.1,
-      max_tokens: 2000,
+      max_tokens: maxTokens,
       // Anthropic prompt caching via OpenRouter: wrap the system message
       // content in a block array with cache_control. The system prompt
       // (SYSTEM_PROMPT_FULL ~500 tokens) is identical across every heal
