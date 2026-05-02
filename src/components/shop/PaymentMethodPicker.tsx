@@ -31,14 +31,14 @@ export const PaymentMethodPicker = ({
 }) => {
   return (
     <div className="grid grid-cols-2 gap-2.5">
-      {methods.map((m) => {
-        const active = selectedId === m.id;
+      {methods.map((method) => {
+        const active = selectedId === method.id;
         return (
           <m.button
-            key={m.id}
+            key={method.id}
             type="button"
             whileTap={{ scale: 0.97 }}
-            onClick={() => onSelect(m)}
+            onClick={() => onSelect(method)}
             className={cn(
               "relative flex items-center gap-3 rounded-xl p-3 text-left",
               "border bg-[hsl(var(--bg-elevated))] transition-all",
@@ -47,10 +47,10 @@ export const PaymentMethodPicker = ({
                 : "border-[hsl(0_0%_100%/0.08)] hover:border-[hsl(0_0%_100%/0.18)] hover:-translate-y-0.5",
             )}
           >
-            <PaymentLogo type={m.type} size={36} />
+            <PaymentLogo type={method.type} size={36} />
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold leading-tight">{TYPE_LABEL[m.type]}</div>
-              <div className="text-[11px] text-muted-foreground truncate">{m.label}</div>
+              <div className="text-sm font-semibold leading-tight">{TYPE_LABEL[method.type]}</div>
+              <div className="text-[11px] text-muted-foreground truncate">{method.label}</div>
             </div>
             {active && (
               <m.div
