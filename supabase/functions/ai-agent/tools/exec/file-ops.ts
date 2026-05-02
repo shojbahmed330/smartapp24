@@ -135,6 +135,8 @@ export const exec_write_file: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.path !== "string" || typeof args.content !== "string") {
   return { result: { error: "path and content must be strings" } };
 }
+const sub = await substitutePlaceholders(ctx, args.content);
+const finalContent = sub.content;
 const { data: existing } = await ctx.supabase
   .from("project_files")
   .select("id")
@@ -147,7 +149,7 @@ const { error } = await (ctx.supabase.from("project_files") as any).upsert(
     project_id: ctx.projectId,
     user_id: ctx.userId,
     path: args.path,
-    content: args.content,
+    content: finalContent,
     updated_at: new Date().toISOString(),
   },
   { onConflict: "project_id,path" },
@@ -155,9 +157,21 @@ const { error } = await (ctx.supabase.from("project_files") as any).upsert(
 if (error) return { result: { error: error.message } };
 ctx.filesChanged.push({ path: args.path, action });
 // Refresh read cache so subsequent reads see new content (and reset counter).
-ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: args.content }, reads: 0 });
+ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0 });
 return {
-  result: { success: true, path: args.path, action, bytes: args.content.length },
+  result: {
+    success: true,
+    path: args.path,
+    action,
+    bytes: finalContent.length,
+    ...(sub.substituted ? { credentials_injected: true } : {}),
+    ...(sub.missing_link ? {
+      warning:
+        "File contains __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
+        "The placeholders were left intact — the app will NOT connect to a database until the user links " +
+        "their Supabase project (useSupabaseIntegration → startConnect → linkProject).",
+    } : {}),
+  },
 };
 };
 
@@ -168,7 +182,17 @@ if (files.length === 0) return { result: { error: "files must be a non-empty arr
 const valid = files.filter((f: any) => typeof f?.path === "string" && typeof f?.content === "string");
 if (valid.length !== files.length) return { result: { error: "every file needs string path and content" } };
 
-const paths = valid.map((f: any) => f.path);
+// Substitute placeholders in any file that contains them.
+let anySubstituted = false;
+let anyMissingLink = false;
+const processed = await Promise.all(valid.map(async (f: any) => {
+  const sub = await substitutePlaceholders(ctx, f.content);
+  if (sub.substituted) anySubstituted = true;
+  if (sub.missing_link) anyMissingLink = true;
+  return { ...f, content: sub.content };
+}));
+
+const paths = processed.map((f: any) => f.path);
 const { data: existing, error: readErr } = await ctx.supabase
   .from("project_files")
   .select("path")
@@ -178,14 +202,26 @@ if (readErr) return { result: { error: readErr.message } };
 
 const existingPaths = new Set(((existing ?? []) as { path: string }[]).map((r) => r.path));
 const now = new Date().toISOString();
-const rows = valid.map((f: any) => ({ project_id: ctx.projectId, user_id: ctx.userId, path: f.path, content: f.content, updated_at: now }));
+const rows = processed.map((f: any) => ({ project_id: ctx.projectId, user_id: ctx.userId, path: f.path, content: f.content, updated_at: now }));
 const { error } = await ctx.supabase.from("project_files").upsert(rows, { onConflict: "project_id,path" });
 if (error) return { result: { error: error.message } };
 
-const changed = valid.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
+const changed = processed.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
 for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
-for (const f of valid) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
-return { result: { success: true, files: changed, count: changed.length } };
+for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
+return {
+  result: {
+    success: true,
+    files: changed,
+    count: changed.length,
+    ...(anySubstituted ? { credentials_injected: true } : {}),
+    ...(anyMissingLink ? {
+      warning:
+        "One or more files contain __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
+        "Placeholders were left intact — prompt the user to connect Supabase before the app can talk to a database.",
+    } : {}),
+  },
+};
 };
 
 const decodeHtmlEntities = (value: string): string =>
