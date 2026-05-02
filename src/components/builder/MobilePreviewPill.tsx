@@ -3,7 +3,7 @@
 // a successful generation completes; auto-hides after a short delay so it
 // doesn't linger forever.
 import { memo, useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Eye, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +41,7 @@ export const MobilePreviewPill = memo(function MobilePreviewPill({
   return (
     <AnimatePresence>
       {show && (
-        <motion.button
+        <m.button
           type="button"
           onClick={() => {
             setShow(false);
@@ -72,7 +72,7 @@ export const MobilePreviewPill = memo(function MobilePreviewPill({
           </span>
           View preview
           <Sparkles size={12} className="opacity-80" />
-        </motion.button>
+        </m.button>
       )}
     </AnimatePresence>
   );

@@ -1,7 +1,7 @@
 // Mobile bottom navigation: Chat / Code / Preview tabs with animated indicator,
 // glow, and haptic feedback. Pulled out of Builder.tsx for clarity.
 
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { MessageSquare, FileCode, Eye } from "lucide-react";
 import { haptic } from "@/lib/haptics";
 
@@ -39,14 +39,14 @@ export const BuilderMobileNav = ({
             aria-current={active ? "page" : undefined}
           >
             {active && (
-              <motion.span
+              <m.span
                 layoutId="mobile-tab-indicator"
                 className="absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-10 rounded-full bg-gradient-primary"
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
               />
             )}
             {active && (
-              <motion.span
+              <m.span
                 layoutId="mobile-tab-glow"
                 className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[60%] size-12 rounded-full pointer-events-none"
                 style={{
@@ -56,7 +56,7 @@ export const BuilderMobileNav = ({
                 aria-hidden
               />
             )}
-            <motion.span
+            <m.span
               animate={{ scale: active ? 1.22 : 1, y: active ? -1 : 0 }}
               transition={{ type: "spring", stiffness: 420, damping: 18 }}
               className="relative"
@@ -69,14 +69,14 @@ export const BuilderMobileNav = ({
                     : "text-[hsl(var(--foreground-muted))]"
                 }
               />
-            </motion.span>
-            <motion.span
+            </m.span>
+            <m.span
               animate={{ opacity: active ? 1 : 0.7, scale: active ? 1 : 0.96 }}
               transition={{ duration: 0.15 }}
               className={`text-[10px] font-medium ${active ? "text-foreground" : "text-[hsl(var(--foreground-muted))]"}`}
             >
               {label}
-            </motion.span>
+            </m.span>
           </button>
         );
       })}

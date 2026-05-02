@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -129,7 +129,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                   <span>{overallProgress}%</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                  <motion.div
+                  <m.div
                     className={cn(
                       "h-full rounded-full",
                       isFailed ? "bg-destructive" : isReady ? "bg-emerald-500" : "bg-primary",
@@ -185,7 +185,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
               {/* Ready: download + QR */}
               <AnimatePresence>
                 {isReady && build?.download_url && (
-                  <motion.div
+                  <m.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-4"
@@ -226,7 +226,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                         </div>
                       </div>
                     </div>
-                  </motion.div>
+                  </m.div>
                 )}
               </AnimatePresence>
             </div>

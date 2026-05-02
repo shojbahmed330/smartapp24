@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { Monitor, Moon, Sun } from "lucide-react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 const OPTIONS = [
@@ -47,7 +47,7 @@ export const ThemeSwitcher = ({ variant = "segmented", className }: Props) => {
             )}
           >
             {active === value && (
-              <motion.span
+              <m.span
                 layoutId="theme-pill-compact"
                 className="absolute inset-0 rounded-full bg-primary"
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
@@ -76,7 +76,7 @@ export const ThemeSwitcher = ({ variant = "segmented", className }: Props) => {
             )}
           >
             {isActive && (
-              <motion.span
+              <m.span
                 layoutId="theme-pill"
                 className="absolute inset-0 rounded-lg bg-gradient-to-br from-primary to-primary-glow shadow-[0_4px_14px_-4px_hsl(var(--primary)/0.55)]"
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}

@@ -2,7 +2,7 @@
 // has scrolled away from the bottom of a scroll container. Auto-hides when
 // the user is already near the bottom. Designed to sit above the chat input.
 import { memo, useEffect, useState, type RefObject } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { ArrowDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +50,7 @@ export const ScrollToBottomFAB = memo(function ScrollToBottomFAB({
   return (
     <AnimatePresence>
       {visible && (
-        <motion.button
+        <m.button
           type="button"
           onClick={jump}
           initial={{ opacity: 0, y: 12, scale: 0.85 }}
@@ -72,7 +72,7 @@ export const ScrollToBottomFAB = memo(function ScrollToBottomFAB({
         >
           <ArrowDown size={13} className="text-primary" />
           <span>{newCount && newCount > 0 ? `${newCount} new` : "Jump to latest"}</span>
-        </motion.button>
+        </m.button>
       )}
     </AnimatePresence>
   );

@@ -2,7 +2,7 @@
 // Driven by the `report_progress` tool (Phase 11). Shows current/total,
 // optional textual label, percentage, and an ETA derived server-side.
 import { memo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Clock, Hourglass } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ export const AgentProgressBar = memo(function AgentProgressBar({
   return (
     <AnimatePresence initial={false}>
       {progress && progress.total > 0 && (
-        <motion.div
+        <m.div
           key="agent-progress"
           initial={{ opacity: 0, y: -4, height: 0 }}
           animate={{ opacity: 1, y: 0, height: "auto" }}
@@ -69,7 +69,7 @@ export const AgentProgressBar = memo(function AgentProgressBar({
 
             {/* Track + fill */}
             <div className="relative mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-              <motion.div
+              <m.div
                 className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-primary via-primary to-[hsl(var(--accent-cyan))]"
                 initial={{ width: 0 }}
                 animate={{ width: `${Math.max(2, Math.min(100, progress.percent))}%` }}
@@ -88,7 +88,7 @@ export const AgentProgressBar = memo(function AgentProgressBar({
               />
             </div>
           </div>
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

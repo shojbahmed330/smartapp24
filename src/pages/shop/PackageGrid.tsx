@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Check, Coins } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ export const PackageGrid = ({ packages, isAdmin, onSelect }: Props) => {
   return (
     <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
       {packages.map((p, i) => (
-        <motion.div
+        <m.div
           key={p.id}
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -77,7 +77,7 @@ export const PackageGrid = ({ packages, isAdmin, onSelect }: Props) => {
               </Button>
             </div>
           </TiltCard>
-        </motion.div>
+        </m.div>
       ))}
     </div>
   );

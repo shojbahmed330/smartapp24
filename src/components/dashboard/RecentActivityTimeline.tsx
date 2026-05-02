@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Plus, Pencil, Trash2, Sparkles, FolderPlus, type LucideIcon } from "lucide-react";
 import type { Project } from "@/lib/store";
 
@@ -81,7 +81,7 @@ export const RecentActivityTimeline = ({ projects, onCreate }: Props) => {
           {activity.map((a, i) => {
             const { icon: Icon, tone } = META[a.kind];
             return (
-              <motion.li
+              <m.li
                 key={a.id}
                 initial={{ opacity: 0, x: -6 }}
                 animate={{ opacity: 1, x: 0 }}
@@ -95,7 +95,7 @@ export const RecentActivityTimeline = ({ projects, onCreate }: Props) => {
                   <div className="text-xs font-medium leading-snug truncate">{a.title}</div>
                   <div className="text-[10px] text-muted-foreground mt-0.5">{timeAgo(a.at)}</div>
                 </div>
-              </motion.li>
+              </m.li>
             );
           })}
         </ol>

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import {
   Sparkles,
   CheckSquare,
@@ -72,7 +72,7 @@ export const ChatEmpty = ({ onSelect }: Props) => {
   const quickActions = useMemo(() => pickRandom(QUICK_POOL, 3), []);
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
@@ -106,7 +106,7 @@ export const ChatEmpty = ({ onSelect }: Props) => {
           {quickActions.map((s, i) => {
             const Icon = s.icon;
             return (
-              <motion.button
+              <m.button
                 key={s.label}
                 initial={{ opacity: 0, scale: 0.92, y: 6 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -132,11 +132,11 @@ export const ChatEmpty = ({ onSelect }: Props) => {
                   <Icon size={15} className="text-primary" />
                 </div>
                 <span className="leading-tight">{s.label}</span>
-              </motion.button>
+              </m.button>
             );
           })}
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 };

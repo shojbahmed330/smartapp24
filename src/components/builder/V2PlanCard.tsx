@@ -6,7 +6,7 @@
 // so users feel a unified "plan-first" agent experience whether the plan came
 // from inline markdown (V1) or the V2 planner.
 
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import {
   Sparkles,
   Layers,
@@ -89,7 +89,7 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
   if (plan.scope === "discussion" || plan.steps.length === 0) {
     // Collapsed mode for discussion-only intents
     return (
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
         className="flex items-center gap-2 rounded-lg border border-violet-500/20 bg-violet-500/5 px-3 py-2 text-xs text-violet-200"
@@ -97,7 +97,7 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
         <Sparkles className="h-3.5 w-3.5 shrink-0" />
         <span className="opacity-80">Conversation mode</span>
         <span className="opacity-60 truncate">— {plan.intent}</span>
-      </motion.div>
+      </m.div>
     );
   }
 
@@ -106,7 +106,7 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
   const progress = total === 0 ? 0 : (completed / total) * 100;
 
   return (
-    <motion.div
+    <m.div
       layout
       initial={{ opacity: 0, y: 6, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -144,7 +144,7 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
 
       {/* Progress bar */}
       <div className="h-0.5 bg-white/5 overflow-hidden">
-        <motion.div
+        <m.div
           className="h-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-sky-400"
           initial={{ width: 0 }}
           animate={{ width: `${progress}%` }}
@@ -163,7 +163,7 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
           const isPending = !wasRolledBack && (idx > completed || (!active && idx >= completed));
 
           return (
-            <motion.li
+            <m.li
               key={step.id ?? idx}
               layout
               initial={{ opacity: 0, x: -4 }}
@@ -240,7 +240,7 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
                   </p>
                 )}
               </div>
-            </motion.li>
+            </m.li>
           );
         })}
       </ul>
@@ -250,6 +250,6 @@ export const V2PlanCard = ({ plan, currentStepIndex = -1, active = true, rolledB
           {plan.notes}
         </div>
       )}
-    </motion.div>
+    </m.div>
   );
 };

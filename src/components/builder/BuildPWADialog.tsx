@@ -9,7 +9,7 @@
 // it installable just means adding the right metadata files. Result: zero
 // extra cost, ~3 second export time.
 import { useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Globe, Download, Loader2, CheckCircle2, Smartphone, Sparkles, Image as ImageIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -329,7 +329,7 @@ export function BuildPWADialog({ open, onOpenChange, project }: Props) {
 
           <AnimatePresence>
             {done && (
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3"
@@ -350,7 +350,7 @@ export function BuildPWADialog({ open, onOpenChange, project }: Props) {
                     Done
                   </Button>
                 </div>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>

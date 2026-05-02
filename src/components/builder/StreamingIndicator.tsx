@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 
 const STATUSES = [
   { at: 0, label: "Thinking" },
@@ -25,7 +25,7 @@ export const StreamingIndicator = () => {
   }, []);
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
@@ -41,17 +41,17 @@ export const StreamingIndicator = () => {
       </div>
       {/* Status text + animated typing dots */}
       <div className="flex items-center gap-2 pt-0.5">
-        <motion.span
+        <m.span
           key={status}
           initial={{ opacity: 0, y: 2 }}
           animate={{ opacity: 1, y: 0 }}
           className="text-[11px] font-mono uppercase tracking-wider text-[hsl(var(--foreground-subtle))]"
         >
           {status}
-        </motion.span>
+        </m.span>
         <TypingDots />
       </div>
-    </motion.div>
+    </m.div>
   );
 };
 
@@ -59,7 +59,7 @@ export const StreamingIndicator = () => {
 const TypingDots = () => (
   <span className="inline-flex items-end gap-[3px] h-[10px]" aria-hidden>
     {[0, 1, 2].map((i) => (
-      <motion.span
+      <m.span
         key={i}
         className="block size-[5px] rounded-full bg-primary/80"
         animate={{ y: [0, -4, 0], opacity: [0.4, 1, 0.4] }}

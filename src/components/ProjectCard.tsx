@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { MoreVertical, Trash2, Copy, ExternalLink, X, Pencil, Sparkles } from "lucide-react";
 import { useLongPress } from "@/hooks/useLongPress";
 import { haptic } from "@/lib/haptics";
@@ -95,7 +95,7 @@ export const ProjectCard = ({ project, index, onOpen, onDelete, onEdit, onCopyLi
 
   return (
     <>
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: index * 0.05 }}
@@ -223,20 +223,20 @@ export const ProjectCard = ({ project, index, onOpen, onDelete, onEdit, onCopyLi
             </span>
           </div>
         </div>
-      </motion.div>
+      </m.div>
 
       {/* Mobile bottom sheet (long-press / kebab on small screens) */}
       <AnimatePresence>
         {sheetOpen && (
           <>
-            <motion.div
+            <m.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm sm:hidden"
               onClick={() => setSheetOpen(false)}
             />
-            <motion.div
+            <m.div
               initial={{ y: "100%", opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
@@ -268,7 +268,7 @@ export const ProjectCard = ({ project, index, onOpen, onDelete, onEdit, onCopyLi
                   <ActionRow icon={<Trash2 size={18} />} label="Delete project" destructive onClick={() => { setSheetOpen(false); haptic("warning"); onDelete(); }} />
                 </div>
               </div>
-            </motion.div>
+            </m.div>
           </>
         )}
       </AnimatePresence>

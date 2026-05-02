@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -136,7 +136,7 @@ export const AuthForm = () => {
 
   return (
     <main className="flex items-center justify-center px-4 sm:px-6 py-16 lg:py-12">
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
@@ -160,7 +160,7 @@ export const AuthForm = () => {
                 )}
               >
                 {mode === m && (
-                  <motion.span
+                  <m.span
                     layoutId="auth-mode-pill"
                     className="absolute inset-0 rounded-lg bg-gradient-to-br from-primary to-primary-glow shadow-[0_4px_14px_-4px_hsl(var(--primary)/0.55)]"
                     transition={{ type: "spring", stiffness: 380, damping: 30 }}
@@ -231,7 +231,7 @@ export const AuthForm = () => {
             <Link to="/" className="underline hover:text-foreground">Privacy Policy</Link>.
           </p>
         </div>
-      </motion.div>
+      </m.div>
     </main>
   );
 };

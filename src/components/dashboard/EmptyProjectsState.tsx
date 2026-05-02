@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Plus, ArrowRight, Sparkles } from "lucide-react";
 
 type Props = {
@@ -12,7 +12,7 @@ type Props = {
  */
 export const EmptyProjectsState = ({ onCreate }: Props) => {
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className="relative overflow-hidden glass rounded-3xl px-6 py-12 sm:py-16 text-center border border-border/60"
@@ -36,7 +36,7 @@ export const EmptyProjectsState = ({ onCreate }: Props) => {
           </defs>
 
           {/* Back card (tilted) */}
-          <motion.g
+          <m.g
             initial={{ rotate: -6, y: 4 }}
             animate={{ rotate: [-6, -4, -6], y: [4, 2, 4] }}
             transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
@@ -45,10 +45,10 @@ export const EmptyProjectsState = ({ onCreate }: Props) => {
             <rect x="20" y="36" width="80" height="100" rx="10" fill="url(#ep-card)" stroke="hsl(var(--border))" strokeWidth="1" />
             <rect x="30" y="48" width="50" height="6" rx="3" fill="hsl(var(--muted-foreground) / 0.3)" />
             <rect x="30" y="60" width="40" height="4" rx="2" fill="hsl(var(--muted-foreground) / 0.2)" />
-          </motion.g>
+          </m.g>
 
           {/* Front card */}
-          <motion.g
+          <m.g
             initial={{ rotate: 4, y: 0 }}
             animate={{ rotate: [4, 6, 4], y: [0, -2, 0] }}
             transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
@@ -59,16 +59,16 @@ export const EmptyProjectsState = ({ onCreate }: Props) => {
             <rect x="112" y="46" width="56" height="4" rx="2" fill="hsl(var(--muted-foreground) / 0.3)" />
             <rect x="112" y="56" width="38" height="4" rx="2" fill="hsl(var(--muted-foreground) / 0.2)" />
             <rect x="112" y="78" width="56" height="40" rx="6" fill="hsl(var(--primary) / 0.12)" />
-          </motion.g>
+          </m.g>
 
           {/* Sparkle */}
-          <motion.g
+          <m.g
             animate={{ scale: [1, 1.2, 1], opacity: [0.6, 1, 0.6] }}
             transition={{ duration: 2, repeat: Infinity }}
             style={{ transformOrigin: "160px 22px" }}
           >
             <path d="M160 12 L162 20 L170 22 L162 24 L160 32 L158 24 L150 22 L158 20 Z" fill="hsl(var(--primary))" />
-          </motion.g>
+          </m.g>
         </svg>
       </div>
 
@@ -81,14 +81,14 @@ export const EmptyProjectsState = ({ onCreate }: Props) => {
       </p>
 
       <div className="relative inline-flex items-center gap-3">
-        <motion.div
+        <m.div
           animate={{ x: [-4, 0, -4] }}
           transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
           className="text-primary"
           aria-hidden
         >
           <ArrowRight size={20} />
-        </motion.div>
+        </m.div>
         <button
           onClick={onCreate}
           className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-gradient-primary text-primary-foreground font-semibold shadow-glow hover:opacity-95 active:scale-95 transition"
@@ -97,6 +97,6 @@ export const EmptyProjectsState = ({ onCreate }: Props) => {
           Create project
         </button>
       </div>
-    </motion.div>
+    </m.div>
   );
 };

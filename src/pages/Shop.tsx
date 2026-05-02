@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useCredits } from "@/hooks/useCredits";
@@ -145,7 +145,7 @@ const Shop = () => {
       <ShopHeader balance={balance} isAdmin={isAdmin} />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           className="text-center mb-10"
@@ -167,7 +167,7 @@ const Shop = () => {
               <div className="text-xs text-muted-foreground">Lifetime</div>
             </div>
           </div>
-        </motion.div>
+        </m.div>
 
         <AnnouncementsBar />
 

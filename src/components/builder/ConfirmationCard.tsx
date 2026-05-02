@@ -5,7 +5,7 @@
 // arm the confirm button — same UX as GitHub destructive actions.
 
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { AlertTriangle, ShieldAlert, Info, X, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,7 +75,7 @@ export const ConfirmationCard = ({ question, onAnswer }: Props) => {
   const armed = !requiresTyped || typed.trim().toUpperCase() === TYPED_PHRASE;
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn("rounded-xl border-2 p-4 space-y-3", styles.wrap)}
@@ -135,6 +135,6 @@ export const ConfirmationCard = ({ question, onAnswer }: Props) => {
           {payload.confirm_label}
         </Button>
       </div>
-    </motion.div>
+    </m.div>
   );
 };

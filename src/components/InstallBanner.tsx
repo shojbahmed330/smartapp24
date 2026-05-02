@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X, Download } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { InstallAppButton } from "@/components/InstallAppButton";
 
@@ -45,7 +45,7 @@ export function InstallBanner() {
   return (
     <AnimatePresence>
       {show && canInstall && (
-        <motion.div
+        <m.div
           initial={{ y: 100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 100, opacity: 0 }}
@@ -69,7 +69,7 @@ export function InstallBanner() {
               <X className="h-4 w-4" />
             </button>
           </div>
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

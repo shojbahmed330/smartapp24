@@ -4,7 +4,7 @@
 // % progress and current step update without polling.
 
 import { useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Smartphone, Loader2, X } from "lucide-react";
 import { useBuildLive } from "@/hooks/useAppBuilds";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ export function BuildLiveBadge({ buildId, visible, onClick, onDismiss }: Props) 
   return (
     <AnimatePresence>
       {show && (
-        <motion.div
+        <m.div
           key={buildId}
           initial={{ opacity: 0, y: 16, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -64,7 +64,7 @@ export function BuildLiveBadge({ buildId, visible, onClick, onDismiss }: Props) 
             aria-label="Reopen build progress"
           >
             {/* shimmer */}
-            <motion.div
+            <m.div
               className="pointer-events-none absolute inset-0 opacity-50"
               initial={{ backgroundPosition: "0% 50%" }}
               animate={{ backgroundPosition: "200% 50%" }}
@@ -94,7 +94,7 @@ export function BuildLiveBadge({ buildId, visible, onClick, onDismiss }: Props) 
                 </div>
 
                 <div className="mt-1 h-1 rounded-full bg-muted overflow-hidden">
-                  <motion.div
+                  <m.div
                     className="h-full rounded-full bg-primary"
                     initial={{ width: 0 }}
                     animate={{ width: `${progress}%` }}
@@ -130,7 +130,7 @@ export function BuildLiveBadge({ buildId, visible, onClick, onDismiss }: Props) 
               )}
             </div>
           </button>
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

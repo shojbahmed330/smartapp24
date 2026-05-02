@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { RotateCcw, AlertCircle, Sparkles, Clock, UploadCloud } from "lucide-react";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { ChatInput, type ChatMode, type Attachment, type ChatInputHandle } from "./ChatInput";
@@ -323,7 +323,7 @@ export const ChatPanel = ({
           so it doesn't intercept the actual drop event. */}
       <AnimatePresence>
         {dragActive && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -341,7 +341,7 @@ export const ChatPanel = ({
                 </div>
               </div>
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -414,7 +414,7 @@ export const ChatPanel = ({
             when the agent is actively running). The pending question card is
             injected inline at the end so the conversation flows naturally. */}
         {(agentSteps.length > 0 || (agentQuestion && onAgentAnswer)) && (
-          <motion.div
+          <m.div
             ref={questionAnchorRef}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -516,11 +516,11 @@ export const ChatPanel = ({
                 ) : undefined
               }
             />
-          </motion.div>
+          </m.div>
         )}
 
         {loading && agentSteps.length === 0 && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18 }}
@@ -531,7 +531,7 @@ export const ChatPanel = ({
             <div className="mt-2 pl-10">
               <StreamingIndicator />
             </div>
-          </motion.div>
+          </m.div>
         )}
       </div>
 
@@ -539,7 +539,7 @@ export const ChatPanel = ({
           for 5+ minutes so the user can quickly jump back to it. */}
       <AnimatePresence>
         {idleTooLong && agentQuestion && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
@@ -564,14 +564,14 @@ export const ChatPanel = ({
               <RotateCcw className="size-3.5" aria-hidden />
               Resume
             </button>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
       {/* Retry banner — appears when the last AI request failed (network or server). */}
       <AnimatePresence>
         {lastFailed && onRetry && !loading && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
@@ -587,7 +587,7 @@ export const ChatPanel = ({
               <RotateCcw className="size-3.5" />
               Retry
             </button>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -596,7 +596,7 @@ export const ChatPanel = ({
           re-type their original request. */}
       <AnimatePresence>
         {buildInterrupted && onResumeBuild && !loading && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
@@ -618,7 +618,7 @@ export const ChatPanel = ({
               <Sparkles className="size-3.5" />
               Resume build
             </button>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 

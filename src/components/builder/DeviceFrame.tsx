@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export type DeviceId = "iphone15" | "pixel" | "ipad" | "desktop";
@@ -93,7 +93,7 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef }:
 
   if (device === "desktop") {
     return (
-      <motion.div
+      <m.div
         layout
         transition={{ type: "spring", stiffness: 220, damping: 24 }}
         className="relative h-full w-full max-w-5xl overflow-hidden rounded-lg border border-[hsl(0_0%_100%/0.08)] shadow-2xl"
@@ -116,12 +116,12 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef }:
           <span className="ml-3 truncate opacity-70">localhost:5173</span>
         </div>
         <div ref={innerRef} className="relative h-[calc(100%-26px)] w-full">{children}</div>
-      </motion.div>
+      </m.div>
     );
   }
 
   return (
-    <motion.div
+    <m.div
       layout
       transition={{ type: "spring", stiffness: 220, damping: 24 }}
       style={{
@@ -191,6 +191,6 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef }:
           />
         )}
       </div>
-    </motion.div>
+    </m.div>
   );
 };

@@ -6,7 +6,7 @@
 // We never let the secret value cross the agent stream. The user is directed
 // to the project secrets settings (or a dialog that calls the appropriate
 // platform API). When done, we resume the agent with a status string.
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { KeyRound, ExternalLink, ShieldAlert, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -28,7 +28,7 @@ export const SecretRequestCard = ({ question, options, onAnswer, disabled }: Pro
 
   if (isDelete) {
     return (
-      <motion.div
+      <m.div
         layout
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
@@ -66,14 +66,14 @@ export const SecretRequestCard = ({ question, options, onAnswer, disabled }: Pro
             <X size={13} /> Cancel
           </Button>
         </div>
-      </motion.div>
+      </m.div>
     );
   }
 
   if (!isRequest) return null;
 
   return (
-    <motion.div
+    <m.div
       layout
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
@@ -126,6 +126,6 @@ export const SecretRequestCard = ({ question, options, onAnswer, disabled }: Pro
           Skip for now
         </Button>
       </div>
-    </motion.div>
+    </m.div>
   );
 };

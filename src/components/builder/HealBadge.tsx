@@ -8,7 +8,7 @@
 // "Attempt 2/3 — fixing…", "Healed", or "Stopped — manual fix needed".
 
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import {
   ShieldAlert,
   ChevronDown,
@@ -117,7 +117,7 @@ export function HealBadge({ parsed }: { parsed: ParsedHeal }) {
   const Icon = tone.Icon;
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, scale: 0.96, y: 4 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
@@ -136,14 +136,14 @@ export function HealBadge({ parsed }: { parsed: ParsedHeal }) {
         aria-expanded={open}
       >
         {tone.pulse ? (
-          <motion.span
+          <m.span
             animate={{ scale: [1, 1.15, 1] }}
             transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
             className="inline-flex"
             aria-hidden
           >
             <Icon size={12} className={tone.iconClass} />
-          </motion.span>
+          </m.span>
         ) : (
           <span className="inline-flex" aria-hidden>
             <Icon size={12} className={tone.iconClass} />
@@ -156,14 +156,14 @@ export function HealBadge({ parsed }: { parsed: ParsedHeal }) {
             <span className="truncate">{fileName}</span>
           </span>
         )}
-        <motion.span
+        <m.span
           animate={{ rotate: open ? 180 : 0 }}
           transition={{ duration: 0.18 }}
           className="inline-flex text-[hsl(var(--foreground-muted))] group-hover/heal:text-foreground"
           aria-hidden
         >
           <ChevronDown size={12} />
-        </motion.span>
+        </m.span>
       </button>
 
       <span
@@ -181,7 +181,7 @@ export function HealBadge({ parsed }: { parsed: ParsedHeal }) {
 
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div
+          <m.div
             key="heal-full"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
@@ -192,9 +192,9 @@ export function HealBadge({ parsed }: { parsed: ParsedHeal }) {
             <pre className="mt-1 max-h-64 overflow-auto rounded-md border border-[hsl(0_0%_100%/0.08)] bg-[hsl(var(--bg-elevated))] p-2.5 text-[11px] leading-[1.55] font-mono text-[hsl(var(--foreground-muted))] whitespace-pre-wrap">
               {parsed.full}
             </pre>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </m.div>
   );
 }

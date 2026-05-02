@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { FilePlus2, FilePen, ChevronDown, FileStack, Eye } from "lucide-react";
 import { getFileIcon } from "./file-icons";
 import { cn } from "@/lib/utils";
@@ -100,7 +100,7 @@ export const FileDiffList = forwardRef<HTMLDivElement, Props>(
 
         <AnimatePresence initial={false}>
           {!effectiveCollapsed && (
-            <motion.div
+            <m.div
               key="diff-list"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
@@ -123,7 +123,7 @@ export const FileDiffList = forwardRef<HTMLDivElement, Props>(
                   />
                 ))}
               </div>
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
       </div>
@@ -165,7 +165,7 @@ const FileDiffCard = ({
 
   return (
     <div className="space-y-1">
-      <motion.button
+      <m.button
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.18, delay, ease: [0.4, 0, 0.2, 1] }}
@@ -218,11 +218,11 @@ const FileDiffCard = ({
             </span>
           )}
         </div>
-      </motion.button>
+      </m.button>
 
       <AnimatePresence initial={false}>
         {isStreaming && (
-          <motion.div
+          <m.div
             key="stream"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
@@ -231,7 +231,7 @@ const FileDiffCard = ({
             className="overflow-hidden px-1"
           >
             <StreamingFileWrite path={change.path} />
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

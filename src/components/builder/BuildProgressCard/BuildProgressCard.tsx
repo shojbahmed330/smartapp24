@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
   ChevronDown,
@@ -87,7 +87,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
   const StatusIcon = status === "error" ? XCircle : status === "done" ? Sparkles : Hammer;
 
   return (
-    <motion.div
+    <m.div
       layout
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
@@ -99,7 +99,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
       )}
     >
       {isRunning && (
-        <motion.div
+        <m.div
           className="pointer-events-none absolute inset-0 opacity-40"
           initial={{ backgroundPosition: "0% 50%" }}
           animate={{ backgroundPosition: "200% 50%" }}
@@ -155,7 +155,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
           </div>
 
           <AnimatePresence mode="wait">
-            <motion.div
+            <m.div
               key={isRunning ? latest?.id ?? "idle" : status}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
@@ -177,22 +177,22 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
               ) : (
                 <span className="truncate">Click to {open ? "hide" : "view"} details</span>
               )}
-            </motion.div>
+            </m.div>
           </AnimatePresence>
         </div>
 
-        <motion.div
+        <m.div
           animate={{ rotate: open ? 180 : 0 }}
           transition={{ duration: 0.2 }}
           className="shrink-0 text-[hsl(var(--foreground-muted))]"
         >
           <ChevronDown className="size-4" aria-hidden />
-        </motion.div>
+        </m.div>
       </button>
 
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div
+          <m.div
             key="body"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
@@ -210,7 +210,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
               {/* "Show details" toggle — only renders when there are hidden
                   internal/auto-fix events. Animated chevron + tabular count. */}
               {debugCount > 0 && (
-                <motion.button
+                <m.button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -244,19 +244,19 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
                   >
                     {showDebug ? "Visible" : "Hidden"}
                   </span>
-                  <motion.span
+                  <m.span
                     animate={{ rotate: showDebug ? 90 : 0 }}
                     transition={{ duration: 0.18 }}
                     className="text-[hsl(var(--foreground-muted))]"
                   >
                     <ChevronRight className="size-3" aria-hidden />
-                  </motion.span>
-                </motion.button>
+                  </m.span>
+                </m.button>
               )}
 
               {/* All-files-complete summary banner */}
               {allDone && (
-                <motion.div
+                <m.div
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   className={cn(
@@ -273,7 +273,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
                       • {stats.fixes} auto-fix{stats.fixes === 1 ? "" : "es"}
                     </span>
                   )}
-                </motion.div>
+                </m.div>
               )}
 
               {/* Per-file collapsible cards */}
@@ -292,7 +292,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
               {orphans.length > 0 && (
                 <div className="pt-1 space-y-0.5">
                   {orphans.map((e) => (
-                    <motion.div
+                    <m.div
                       key={e.id}
                       layout
                       initial={{ opacity: 0, x: -4 }}
@@ -314,7 +314,7 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
                       >
                         {e.message}
                       </span>
-                    </motion.div>
+                    </m.div>
                   ))}
                 </div>
               )}
@@ -334,9 +334,9 @@ export const BuildProgressCard = ({ events, status, startedAt, endedAt }: BuildP
                 )}
               </div>
             )}
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </m.div>
   );
 };

@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import {
   Accordion,
   AccordionContent,
@@ -38,20 +38,20 @@ export const FaqSection = () => {
     <section id="faq" className="py-16 sm:py-24 px-4 sm:px-6 relative">
       <div className="max-w-3xl mx-auto">
         <div className="text-center mb-10 sm:mb-14">
-          <motion.h2
+          <m.h2
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="text-3xl sm:text-4xl md:text-5xl font-bold mb-3"
           >
             Frequently asked <span className="text-gradient">questions</span>
-          </motion.h2>
+          </m.h2>
           <p className="text-muted-foreground text-base sm:text-lg">
             Everything you need to know before getting started.
           </p>
         </div>
 
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -73,7 +73,7 @@ export const FaqSection = () => {
               </AccordionItem>
             ))}
           </Accordion>
-        </motion.div>
+        </m.div>
       </div>
     </section>
   );

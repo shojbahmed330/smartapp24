@@ -5,7 +5,7 @@
 // Designed to sit at the TOP of the agent timeline so the user always knows
 // what stage of the V2 pipeline they're in.
 
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Brain, Cog, RefreshCw, FileText, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +62,7 @@ export const V2PhasePill = ({ phase, active = true }: Props) => {
   const meta = PHASE_META[phase];
   const Icon = meta.icon;
   return (
-    <motion.div
+    <m.div
       layout
       initial={{ opacity: 0, y: -4, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -89,6 +89,6 @@ export const V2PhasePill = ({ phase, active = true }: Props) => {
           <span className="relative h-1.5 w-1.5 rounded-full bg-current" />
         </span>
       )}
-    </motion.div>
+    </m.div>
   );
 };

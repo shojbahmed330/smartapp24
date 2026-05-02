@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { useState } from "react";
 import { Check, Sparkles, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -62,14 +62,14 @@ export const PricingSection = () => {
     <section id="pricing" className="py-16 sm:py-24 px-4 sm:px-6 relative">
       <div className="container-page">
         <div className="text-center mb-10 sm:mb-14">
-          <motion.h2
+          <m.h2
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="text-3xl sm:text-4xl md:text-5xl font-bold mb-3"
           >
             Simple, <span className="text-gradient">credit-based</span> pricing
-          </motion.h2>
+          </m.h2>
           <p className="text-muted-foreground text-base sm:text-lg max-w-xl mx-auto">
             Pay only for what the AI generates. Cancel anytime.
           </p>
@@ -117,7 +117,7 @@ export const PricingSection = () => {
           {TIERS.map((t, i) => {
             const price = yearly ? t.yearly : t.monthly;
             return (
-              <motion.div
+              <m.div
                 key={t.name}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -190,7 +190,7 @@ export const PricingSection = () => {
                     <ArrowRight size={16} className="ml-1.5 group-hover:translate-x-0.5 transition-transform" />
                   </Button>
                 </Link>
-              </motion.div>
+              </m.div>
             );
           })}
         </div>

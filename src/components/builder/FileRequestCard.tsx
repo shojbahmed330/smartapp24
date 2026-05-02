@@ -6,7 +6,7 @@
 // can read back.
 
 import { useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Upload, FileText, Image as ImageIcon, X, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -85,7 +85,7 @@ export const FileRequestCard = ({ question, onAnswer }: Props) => {
   const skip = () => onAnswer("Skip");
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       className="rounded-xl border border-border bg-card p-4 space-y-3"
@@ -169,6 +169,6 @@ export const FileRequestCard = ({ question, onAnswer }: Props) => {
           Send {files.length > 0 ? `(${files.length})` : ""}
         </Button>
       </div>
-    </motion.div>
+    </m.div>
   );
 };

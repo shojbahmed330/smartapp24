@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { ArrowRight, Bot, Code2, Eye, MessageSquare, Sparkles, Zap, Layers, Rocket } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -45,7 +45,7 @@ const Index = () => {
         <AuroraBackground />
 
         <div className="relative max-w-5xl mx-auto text-center">
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: -10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.7, ease: "easeOut" }}
@@ -58,16 +58,16 @@ const Index = () => {
               className="relative w-full h-auto select-none drop-shadow-[0_8px_40px_hsl(var(--primary)/0.35)] mix-blend-screen"
               loading="eager"
             />
-          </motion.div>
+          </m.div>
 
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass border-primary/30 text-xs sm:text-sm mb-6 sm:mb-8 shadow-glow"
           >
             <Zap size={14} className="text-primary" />
             <span className="text-foreground/80">AI-powered app engineering</span>
-          </motion.div>
+          </m.div>
 
           <HeroReveal
             text="Build apps with an"
@@ -75,7 +75,7 @@ const Index = () => {
             className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight mb-5 sm:mb-6 leading-[1.1] sm:leading-[1.05]"
           />
 
-          <motion.p
+          <m.p
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.6 }}
@@ -83,9 +83,9 @@ const Index = () => {
           >
             Plan, generate and edit production-grade applications through conversation.
             Visual editing, live preview, and surgical AI-powered diffs.
-          </motion.p>
+          </m.p>
 
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.75 }}
@@ -102,10 +102,10 @@ const Index = () => {
                 Sign in
               </Button>
             </Link>
-          </motion.div>
+          </m.div>
 
           {/* Live mini-builder demo */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 1, duration: 0.7 }}
@@ -113,7 +113,7 @@ const Index = () => {
           >
             <div className="absolute inset-x-0 -top-10 h-40 bg-gradient-hero opacity-20 blur-3xl pointer-events-none" />
             <MiniBuilderDemo />
-          </motion.div>
+          </m.div>
         </div>
       </section>
 
@@ -129,7 +129,7 @@ const Index = () => {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {features.map((f, i) => (
-              <motion.div
+              <m.div
                 key={f.title}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -142,7 +142,7 @@ const Index = () => {
                 </div>
                 <h3 className="font-semibold text-base sm:text-lg mb-1.5 sm:mb-2">{f.title}</h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">{f.desc}</p>
-              </motion.div>
+              </m.div>
             ))}
           </div>
         </div>
@@ -160,7 +160,7 @@ const Index = () => {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {steps.map((s, i) => (
-              <motion.div
+              <m.div
                 key={s.n}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -174,7 +174,7 @@ const Index = () => {
                   <h3 className="font-semibold mb-2">{s.title}</h3>
                   <p className="text-sm text-muted-foreground">{s.desc}</p>
                 </div>
-              </motion.div>
+              </m.div>
             ))}
           </div>
         </div>

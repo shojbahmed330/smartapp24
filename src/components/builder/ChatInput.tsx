@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import {
   Paperclip,
   Image as ImageIcon,
@@ -431,7 +431,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
       {/* Mention picker */}
       <AnimatePresence>
         {mentionState && filteredMentions.length > 0 && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
@@ -472,14 +472,14 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
                 );
               })}
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
       {/* Slash command palette */}
       <AnimatePresence>
         {showSlash && filteredSlash.length > 0 && !mentionState && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
@@ -533,7 +533,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
                 );
               })}
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 

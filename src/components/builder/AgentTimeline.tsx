@@ -4,7 +4,7 @@
 // and inlines answered-question history + the active pending question card
 // so the whole conversation flows naturally in one column.
 import { memo, useState, type ReactNode } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import {
   FileText,
   FileSearch,
@@ -277,7 +277,7 @@ const ToolRow = memo(function ToolRow({
   };
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, x: -4 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.18 }}
@@ -295,7 +295,7 @@ const ToolRow = memo(function ToolRow({
       )}
     >
       {step.status === "running" && (
-        <motion.div
+        <m.div
           className="pointer-events-none absolute inset-0 opacity-50"
           initial={{ backgroundPosition: "0% 50%" }}
           animate={{ backgroundPosition: "200% 50%" }}
@@ -390,7 +390,7 @@ const ToolRow = memo(function ToolRow({
       {/* Collapsible body — args + result preview */}
       <AnimatePresence initial={false}>
         {open && expandable && (
-          <motion.div
+          <m.div
             key="body"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
@@ -433,10 +433,10 @@ const ToolRow = memo(function ToolRow({
                 </div>
               )}
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </m.div>
   );
 });
 
@@ -446,7 +446,7 @@ const AnsweredQuestionRow = memo(function AnsweredQuestionRow({
   step: Extract<TimelineStep, { kind: "answered_question" }>;
 }) {
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 2 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
@@ -463,7 +463,7 @@ const AnsweredQuestionRow = memo(function AnsweredQuestionRow({
       <span className="shrink-0 text-[hsl(var(--foreground-muted))]">A:</span>
       <span className="truncate min-w-0 font-medium text-foreground">{step.answer}</span>
       <CheckCircle2 size={12} className="ml-auto shrink-0 text-primary" />
-    </motion.div>
+    </m.div>
   );
 });
 
@@ -478,7 +478,7 @@ const VerifyRow = memo(function VerifyRow({
   const hasIssues = !step.ok && step.issueCount > 0;
   const visibleIssues = step.issues ?? [];
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, x: -4 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.18 }}
@@ -544,7 +544,7 @@ const VerifyRow = memo(function VerifyRow({
           ))}
         </ul>
       )}
-    </motion.div>
+    </m.div>
   );
 });
 
@@ -554,7 +554,7 @@ const MemoryRow = memo(function MemoryRow({
   step: Extract<TimelineStep, { kind: "memory" }>;
 }) {
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, x: -4 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.18 }}
@@ -567,7 +567,7 @@ const MemoryRow = memo(function MemoryRow({
         {step.key}
       </code>
       <CheckCircle2 size={12} className="ml-auto shrink-0 text-violet-400" />
-    </motion.div>
+    </m.div>
   );
 });
 
@@ -595,7 +595,7 @@ const VisualRow = memo(function VisualRow({
       ? "text-violet-400"
       : "text-amber-400";
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, x: -4 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.18 }}
@@ -617,7 +617,7 @@ const VisualRow = memo(function VisualRow({
           pass {step.attempt}
         </span>
       )}
-    </motion.div>
+    </m.div>
   );
 });
 // headings, code styled like the rest of the chat.
@@ -696,7 +696,7 @@ const SubAgentBadges = memo(function SubAgentBadges({
         const Icon = meta.icon;
         if (!isActive) return null;
         return (
-          <motion.span
+          <m.span
             key={key}
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -714,7 +714,7 @@ const SubAgentBadges = memo(function SubAgentBadges({
             {isCurrent && (
               <span className="ml-0.5 h-1 w-1 rounded-full bg-current animate-pulse" />
             )}
-          </motion.span>
+          </m.span>
         );
       })}
     </div>
@@ -764,9 +764,9 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent, onOpenFi
   const renderStep = (step: TimelineStep) => {
     if (step.kind === "thinking") {
       return (
-        <motion.div key={step.id} initial={{ opacity: 0, y: 2 }} animate={{ opacity: 1, y: 0 }}>
+        <m.div key={step.id} initial={{ opacity: 0, y: 2 }} animate={{ opacity: 1, y: 0 }}>
           <ThinkingMarkdown text={step.text} />
-        </motion.div>
+        </m.div>
       );
     }
     if (step.kind === "tool")
@@ -794,7 +794,7 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent, onOpenFi
     }
     if (step.kind === "v2_summary") {
       return (
-        <motion.div
+        <m.div
           key={step.id}
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
@@ -804,7 +804,7 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent, onOpenFi
             Context summary
           </div>
           <div className="leading-relaxed whitespace-pre-wrap">{step.text}</div>
-        </motion.div>
+        </m.div>
       );
     }
     if (step.kind === "answered_question") {
@@ -875,7 +875,7 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent, onOpenFi
           </button>
           <AnimatePresence initial={false}>
             {detailsOpen && (
-              <motion.div
+              <m.div
                 key="details-body"
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: "auto", opacity: 1 }}
@@ -886,14 +886,14 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent, onOpenFi
                 <div className="border-t border-white/[0.06] p-2 space-y-1.5">
                   {details.map(renderStep)}
                 </div>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>
       )}
 
       {activeQuestion && (
-        <motion.div
+        <m.div
           layout
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
@@ -905,7 +905,7 @@ export const AgentTimeline = ({ steps, activeQuestion, currentSubAgent, onOpenFi
           )}
         >
           <div className="relative">{activeQuestion}</div>
-        </motion.div>
+        </m.div>
       )}
     </div>
   );

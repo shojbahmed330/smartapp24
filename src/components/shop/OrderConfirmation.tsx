@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import confetti from "canvas-confetti";
 import { CheckCircle2, Coins, Clock, Receipt, ArrowRight } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -85,34 +85,34 @@ export const OrderConfirmation = ({
 
         {/* Success header */}
         <div className="relative bg-gradient-to-br from-emerald-500/20 via-primary/10 to-cyan-500/20 px-6 pt-8 pb-6 text-center">
-          <motion.div
+          <m.div
             initial={{ scale: 0, rotate: -180 }}
             animate={{ scale: 1, rotate: 0 }}
             transition={{ type: "spring", stiffness: 260, damping: 18 }}
             className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500 shadow-[0_0_32px_hsl(150_80%_50%/0.5)]"
           >
             <CheckCircle2 size={36} className="text-white" strokeWidth={2.5} />
-          </motion.div>
-          <motion.h2
+          </m.div>
+          <m.h2
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.15 }}
             className="mt-4 text-xl font-bold tracking-tight"
           >
             Order submitted!
-          </motion.h2>
-          <motion.p
+          </m.h2>
+          <m.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.25 }}
             className="mt-1 text-sm text-muted-foreground"
           >
             Admin approval er por credits add hobe.
-          </motion.p>
+          </m.p>
         </div>
 
         {/* Receipt body */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
@@ -161,7 +161,7 @@ export const OrderConfirmation = ({
           <Button className="mt-5 w-full" onClick={onClose} rightIcon={<ArrowRight size={16} />}>
             Continue
           </Button>
-        </motion.div>
+        </m.div>
       </DialogContent>
     </Dialog>
   );
