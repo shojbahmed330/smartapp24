@@ -77,7 +77,7 @@ export const EmptyProjectsState = ({ onCreate }: Props) => {
         Build your first app
       </h2>
       <p className="relative text-sm text-muted-foreground mb-6 max-w-md mx-auto">
-        Start from scratch or pick a template above. Our AI will turn your idea into a working mobile app in minutes.
+        Start from scratch or open the <span className="font-semibold text-foreground">Templates</span> menu in the header. Our AI will turn your idea into a working mobile app in minutes.
       </p>
 
       <div className="relative inline-flex items-center gap-3">
