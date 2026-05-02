@@ -112,6 +112,7 @@ const Dashboard = () => {
     setSelectedTemplate(tpl);
     setName(tpl?.defaultName ?? "");
     setDesc(tpl?.defaultDescription ?? "");
+    setTemplatesOpen(false);
     setOpen(true);
   };
 
