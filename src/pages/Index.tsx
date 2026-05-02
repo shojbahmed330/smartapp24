@@ -70,9 +70,9 @@ const Index = () => {
           </m.div>
 
           <HeroReveal
-            text="Build apps with an"
-            accent="AI software engineer"
-            className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight mb-5 sm:mb-6 leading-[1.1] sm:leading-[1.05]"
+            text="Build apps with"
+            accent="AI"
+            className="text-[40px] leading-[1.05] sm:text-5xl md:text-7xl font-bold tracking-tight mb-5 sm:mb-6 sm:leading-[1.05]"
           />
 
           <m.p
@@ -81,15 +81,18 @@ const Index = () => {
             transition={{ delay: 0.6 }}
             className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-8 sm:mb-10 px-2"
           >
-            Plan, generate and edit production-grade applications through conversation.
-            Visual editing, live preview, and surgical AI-powered diffs.
+            <span className="sm:hidden">Your AI software engineer — ship in minutes.</span>
+            <span className="hidden sm:inline">
+              Plan, generate and edit production-grade applications through conversation.
+              Visual editing, live preview, and surgical AI-powered diffs.
+            </span>
           </m.p>
 
           <m.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.75 }}
-            className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center px-4 sm:px-0"
+            className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4 sm:justify-center px-4 sm:px-0"
           >
             <Link to="/dashboard" className="w-full sm:w-auto">
               <Button size="lg" className="w-full sm:w-auto h-12 bg-gradient-primary hover:opacity-90 text-primary-foreground font-semibold shadow-glow group">
@@ -97,8 +100,16 @@ const Index = () => {
                 <ArrowRight className="ml-2 group-hover:translate-x-1 transition-transform" size={18} />
               </Button>
             </Link>
-            <Link to="/auth" className="w-full sm:w-auto">
-              <Button size="lg" variant="outline" className="w-full sm:w-auto h-12 border-border bg-card/50 backdrop-blur">
+            {/* Mobile: secondary action as plain link, not a heavy button */}
+            <Link
+              to="/auth"
+              className="sm:hidden text-sm text-muted-foreground hover:text-foreground transition-colors py-1"
+            >
+              Already have an account? <span className="text-primary font-medium">Sign in</span>
+            </Link>
+            {/* Desktop keeps the dual-button layout */}
+            <Link to="/auth" className="hidden sm:block">
+              <Button size="lg" variant="outline" className="h-12 border-border bg-card/50 backdrop-blur">
                 Sign in
               </Button>
             </Link>

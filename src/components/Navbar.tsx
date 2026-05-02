@@ -34,7 +34,7 @@ export const Navbar = () => {
           : "backdrop-blur-md bg-background/30 border-b border-transparent",
       ].join(" ")}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         <Link to="/" onClick={close} className="shrink-0">
           <Logo size="sm" />
         </Link>
@@ -78,12 +78,11 @@ export const Navbar = () => {
           )}
         </div>
 
-        {/* Mobile: theme toggle + primary CTA + hamburger */}
+        {/* Mobile: primary CTA + hamburger only (theme switcher moved into menu) */}
         <div className="flex md:hidden items-center gap-1.5">
-          <ThemeSwitcher variant="compact" />
           {onLanding && (
             <Link to="/dashboard" onClick={close}>
-              <Button size="sm" className="h-8 px-3 text-xs bg-gradient-primary text-primary-foreground font-semibold shadow-glow">
+              <Button size="sm" className="h-9 px-3.5 text-xs bg-gradient-primary text-primary-foreground font-semibold shadow-glow">
                 Start
               </Button>
             </Link>
@@ -92,7 +91,7 @@ export const Navbar = () => {
             onClick={() => setOpen((v) => !v)}
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
-            className="p-2 rounded-md text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors active:scale-95"
+            className="grid place-items-center w-11 h-11 rounded-md text-foreground hover:bg-[hsl(0_0%_100%/0.06)] transition-colors active:scale-95"
           >
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -120,7 +119,17 @@ export const Navbar = () => {
               >
                 <Command size={14} /> Quick jump
               </button>
+
               <div className="h-px bg-border/50 my-2" />
+
+              {/* Theme switcher inside menu — clears navbar visual noise */}
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-[13px] font-medium text-muted-foreground">Theme</span>
+                <ThemeSwitcher variant="compact" />
+              </div>
+
+              <div className="h-px bg-border/50 my-2" />
+
               <InstallAppButton variant="outline" size="default" className="w-full h-11" label="Install app" />
               {onLanding ? (
                 <Link to="/auth" onClick={close}>
