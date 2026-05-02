@@ -317,7 +317,9 @@ if (!match.flexible && original.indexOf(match.search, idx + 1) !== -1) {
 const replacement = match.search !== args.search || match.flexible
   ? unescapeCommonLiterals(decodeHtmlEntities(args.replace)).replace(/\r\n/g, "\n")
   : args.replace;
-const updated = original.slice(0, idx) + replacement + original.slice(idx + match.length);
+const updatedRaw = original.slice(0, idx) + replacement + original.slice(idx + match.length);
+const sub = await substitutePlaceholders(ctx, updatedRaw);
+const updated = sub.content;
 const { error: writeErr } = await (ctx.supabase.from("project_files") as any).upsert(
   {
     project_id: ctx.projectId,
@@ -339,6 +341,8 @@ return {
     bytes_delta: replacement.length - match.length,
     normalized_search: match.search !== args.search || match.flexible,
     match_mode: match.flexible ? "flexible_whitespace" : "exact",
+    ...(sub.substituted ? { credentials_injected: true } : {}),
+    ...(sub.missing_link ? { warning: "Placeholder __SUPABASE_URL__/__SUPABASE_ANON__ left intact — no Supabase project linked." } : {}),
   },
 };
 };
