@@ -181,21 +181,31 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-[100dvh]">
-      <header className="sticky top-0 z-10 backdrop-blur-xl bg-background/70 border-b border-border/60 shadow-[0_2px_24px_-12px_hsl(var(--primary)/0.35)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-10 backdrop-blur-2xl bg-background/80 border-b border-border/60 shadow-[0_2px_24px_-12px_hsl(var(--primary)/0.35)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {/* Back to home — icon-only on mobile */}
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground px-2 py-1.5 -ml-2 rounded-md hover:bg-muted transition shrink-0"
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground p-2 -ml-2 rounded-md hover:bg-muted transition shrink-0"
               aria-label="Home"
             >
               <ArrowLeft size={16} />
               <span className="hidden sm:inline">Home</span>
             </Link>
-            <div className="h-5 w-px bg-border hidden sm:block" />
-            <Logo size="sm" />
-            <div className="hidden md:block ml-2">
-              <Breadcrumbs />
+
+            {/* Mobile: page title only — no logo / divider clutter */}
+            <h1 className="sm:hidden text-[15px] font-semibold tracking-tight truncate">
+              Dashboard
+            </h1>
+
+            {/* Desktop: divider + logo + breadcrumbs */}
+            <div className="hidden sm:flex items-center gap-3 min-w-0">
+              <div className="h-5 w-px bg-border" />
+              <Logo size="sm" />
+              <div className="hidden md:block ml-2">
+                <Breadcrumbs />
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2">
@@ -205,18 +215,31 @@ const Dashboard = () => {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-20">
-        {/* Page header */}
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Welcome back 👋</h1>
-            <p className="text-sm sm:text-base text-muted-foreground mt-1">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-28 sm:pb-20">
+        {/* Page header — compact one-liner on mobile, full greeting on desktop */}
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-5 sm:mb-6">
+          <div className="min-w-0">
+            {/* Mobile: single line, no paragraph */}
+            <h2 className="sm:hidden text-xl font-bold tracking-tight truncate">
+              Hi, {firstName} <span className="inline-block">👋</span>
+            </h2>
+
+            {/* Desktop: full greeting + helper */}
+            <h2 className="hidden sm:block text-2xl sm:text-3xl font-bold tracking-tight">
+              Welcome back 👋
+            </h2>
+            <p className="hidden sm:block text-sm sm:text-base text-muted-foreground mt-1">
               Here's a snapshot of your workspace.
             </p>
           </div>
+
+          {/* Desktop "New project" button — mobile uses FAB below */}
           <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setSelectedTemplate(null); }}>
             <DialogTrigger asChild>
-              <Button onClick={() => openWithTemplate(null)} className="w-full sm:w-auto h-11 bg-gradient-primary text-primary-foreground shadow-glow">
+              <Button
+                onClick={() => openWithTemplate(null)}
+                className="hidden sm:inline-flex w-full sm:w-auto h-11 bg-gradient-primary text-primary-foreground shadow-glow"
+              >
                 <Plus size={16} className="mr-2" /> New project
               </Button>
             </DialogTrigger>
