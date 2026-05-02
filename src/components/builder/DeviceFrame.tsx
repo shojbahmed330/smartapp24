@@ -211,17 +211,8 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef, s
     </m.div>
   );
 
-  // When scaled down, reserve only the visual footprint so the parent flex
-  // container centers the shrunken frame correctly (no extra empty bezel space).
-  if (scaled) {
-    return (
-      <div
-        className="flex items-center justify-center shrink-0"
-        style={{ width: w * scale, height: h * scale }}
-      >
-        {frame}
-      </div>
-    );
-  }
+  // `zoom` already changes the rendered layout box, so the parent flex
+  // container will reserve the correct (post-zoom) footprint automatically —
+  // no extra wrapper needed.
   return frame;
 };
