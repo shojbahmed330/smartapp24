@@ -11,6 +11,17 @@ export const baseRules = (appName: string) =>
 - Use lucide-react icons, shadcn/ui components, and tailwind only — no extra UI libs.
 - Include empty states, loading skeletons, and toast feedback for actions.
 
+📱 **MOBILE LAYOUT & INTERACTION RULES (STRICT — must hold on EVERY screen, no exceptions):**
+- **Scroll containers MUST scroll.** Root layout: \`min-h-[100dvh] flex flex-col\`. Main content: \`flex-1 overflow-y-auto overscroll-contain\`. NEVER nest \`h-screen\` inside another \`h-screen\` — it kills scrolling. Use \`100dvh\` not \`100vh\` (iOS Safari address-bar bug).
+- **Bottom nav must NEVER overlap content.** Bottom nav has a fixed height (e.g. 64px). The scrollable content area MUST end with \`pb-[calc(64px+env(safe-area-inset-bottom)+16px)]\` (or a spacer div of equal height). The last list item, heading, or button must be fully visible above the nav — never half-hidden, never visually merged with the nav text.
+- **Bottom nav itself respects the home indicator:** \`pb-[env(safe-area-inset-bottom)]\`, has a SOLID-ish background (\`bg-background/90 backdrop-blur-xl border-t border-border\`) so content scrolling underneath is NOT visible through it.
+- **Sticky headers** use \`sticky top-0 z-40 backdrop-blur-xl bg-background/85 border-b border-border\` — NEVER fully transparent over scrolling content. Two stacked text lines must never visually merge with content scrolling behind.
+- **Every interactive element MUST visibly respond to tap/click:** \`active:scale-[0.97] transition-transform\` on buttons/cards, hover states on desktop, minimum tap target 44×44px. No "dead" cards — if it looks tappable, wire \`onClick\` + \`cursor-pointer\` + active state. Test every button.
+- **Color contrast MUST be correct in BOTH light AND dark mode.** Use ONLY semantic tokens (\`text-foreground\`, \`text-muted-foreground\`, \`bg-card\`, \`bg-background\`, \`border-border\`, \`text-primary\`). NEVER hardcode \`text-white\`, \`text-black\`, \`bg-white\`, \`bg-gray-XXX\`, \`text-gray-XXX\` — they break theme switching and produce invisible text.
+- **Text legibility:** body min \`text-sm\` (14px), headings clear weight contrast (\`font-bold\` vs \`font-medium\`), line-height ≥ 1.4 (\`leading-relaxed\`). Stacked labels need vertical spacing (\`space-y-1\` minimum) so two lines never merge into an unreadable blob.
+- **Z-index hierarchy (strict):** modals/sheets \`z-50\`, sticky header \`z-40\`, bottom nav \`z-40\`, FAB \`z-30\`, content \`z-0\`. Header and nav never visually fight with modals.
+- **Self-check before declaring a screen done:** (1) Can the user scroll to the very last item? (2) Is that last item fully visible above the bottom nav (not clipped)? (3) Does every button/card visibly react on tap? (4) Does it look correct in BOTH light and dark theme? (5) Are all colors from semantic tokens? If any answer is no, FIX IT before moving on. The output must feel professional — never amateur.
+
 📁 **MODULAR FILE RULE (STRICT — applies to every file you generate from this template):**
 - NO file may exceed **300 lines**. Target ~150-220 lines per file.
 - If any component approaches 250 lines, split it into sub-components in a sibling folder (e.g. \`components/cart/CartItem.tsx\`, \`CartSummary.tsx\`, \`CartPromoInput.tsx\`).
