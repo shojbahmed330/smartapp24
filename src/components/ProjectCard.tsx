@@ -90,7 +90,16 @@ export const ProjectCard = ({ project, index, onOpen, onDelete, onEdit, onCopyLi
   };
 
   const [hueA, hueB] = gradientFor(project.id);
-  const initials = project.name.trim().slice(0, 2).toUpperCase();
+  // Show a readable short title on the gradient thumbnail instead of cryptic
+  // 2-letter initials. Strip filler words, then take the first ~3 words capped
+  // at 22 chars so the user can recognise the project at a glance.
+  const FILLERS = new Set(["a", "an", "the", "and", "with", "for", "to", "of", "app", "ai"]);
+  const words = project.name.trim().split(/\s+/);
+  const meaningful = words.filter((w) => !FILLERS.has(w.toLowerCase()));
+  const source = meaningful.length > 0 ? meaningful : words;
+  let shortTitle = source.slice(0, 3).join(" ");
+  if (shortTitle.length > 22) shortTitle = shortTitle.slice(0, 21).trimEnd() + "…";
+  if (!shortTitle) shortTitle = project.name.slice(0, 22);
   const statusMeta = build ? STATUS_META[build.status] : null;
 
   return (
