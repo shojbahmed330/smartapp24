@@ -273,42 +273,71 @@ const Dashboard = () => {
           </Dialog>
         </div>
 
-        {/* Stats hero */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
-          <StatCard
-            label="Total projects"
-            value={projects.length}
-            icon={<FolderKanban size={16} />}
-            spark={projectsTrend}
-            gradient="from-violet-500/25 to-fuchsia-500/10"
-            caption={projects.length === 0 ? "Start your first" : "Last 14 days"}
-            delay={0.0}
-          />
-          <StatCard
-            label="Credits left"
-            value={balance}
-            icon={<Coins size={16} />}
-            gradient="from-amber-500/25 to-orange-500/10"
-            caption="Top up in Shop"
-            delay={0.05}
-          />
-          <StatCard
-            label="Apps built"
-            value={buildsCount}
-            icon={<Hammer size={16} />}
-            spark={buildsTrend}
-            gradient="from-cyan-500/25 to-sky-500/10"
-            caption="Last 14 days"
-            delay={0.1}
-          />
-          <StatCard
-            label="Last active"
-            value={lastActive.value}
-            icon={<Clock size={16} />}
-            gradient="from-emerald-500/25 to-teal-500/10"
-            caption={lastActive.caption}
-            delay={0.15}
-          />
+        {/* Stats hero
+            Mobile: horizontal snap-scroll carousel (iOS Wallet/Health pattern) — one prominent
+            card visible at a time, swipe for the rest. Desktop: 4-up grid as before. */}
+        <div className="mb-8">
+          {/* Mobile carousel */}
+          <div className="sm:hidden -mx-4 px-4">
+            <div
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+              role="list"
+              aria-label="Workspace stats"
+            >
+              {[
+                { label: "Total projects", value: projects.length, icon: <FolderKanban size={16} />, spark: projectsTrend, gradient: "from-violet-500/25 to-fuchsia-500/10", caption: projects.length === 0 ? "Start your first" : "Last 14 days" },
+                { label: "Credits left", value: balance, icon: <Coins size={16} />, gradient: "from-amber-500/25 to-orange-500/10", caption: "Top up in Shop" },
+                { label: "Apps built", value: buildsCount, icon: <Hammer size={16} />, spark: buildsTrend, gradient: "from-cyan-500/25 to-sky-500/10", caption: "Last 14 days" },
+                { label: "Last active", value: lastActive.value, icon: <Clock size={16} />, gradient: "from-emerald-500/25 to-teal-500/10", caption: lastActive.caption },
+              ].map((s, i) => (
+                <div
+                  key={s.label}
+                  role="listitem"
+                  className="snap-start shrink-0 w-[78%] first:ml-0"
+                >
+                  <StatCard {...s} delay={i * 0.05} />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Desktop grid */}
+          <div className="hidden sm:grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              label="Total projects"
+              value={projects.length}
+              icon={<FolderKanban size={16} />}
+              spark={projectsTrend}
+              gradient="from-violet-500/25 to-fuchsia-500/10"
+              caption={projects.length === 0 ? "Start your first" : "Last 14 days"}
+              delay={0.0}
+            />
+            <StatCard
+              label="Credits left"
+              value={balance}
+              icon={<Coins size={16} />}
+              gradient="from-amber-500/25 to-orange-500/10"
+              caption="Top up in Shop"
+              delay={0.05}
+            />
+            <StatCard
+              label="Apps built"
+              value={buildsCount}
+              icon={<Hammer size={16} />}
+              spark={buildsTrend}
+              gradient="from-cyan-500/25 to-sky-500/10"
+              caption="Last 14 days"
+              delay={0.1}
+            />
+            <StatCard
+              label="Last active"
+              value={lastActive.value}
+              icon={<Clock size={16} />}
+              gradient="from-emerald-500/25 to-teal-500/10"
+              caption={lastActive.caption}
+              delay={0.15}
+            />
+          </div>
         </div>
 
         {/* 2-column layout: main + activity timeline */}
