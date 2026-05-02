@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock } from "lucide-react";
+import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock, LayoutGrid } from "lucide-react";
 import { Link } from "react-router-dom";
 import { m } from "framer-motion";
 import { Logo } from "@/components/Logo";
@@ -41,6 +41,7 @@ const Dashboard = () => {
   const [editBusy, setEditBusy] = useState(false);
   const [buildsCount, setBuildsCount] = useState(0);
   const [buildsTrend, setBuildsTrend] = useState<number[]>([]);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const { balance } = useCredits();
@@ -111,6 +112,7 @@ const Dashboard = () => {
     setSelectedTemplate(tpl);
     setName(tpl?.defaultName ?? "");
     setDesc(tpl?.defaultDescription ?? "");
+    setTemplatesOpen(false);
     setOpen(true);
   };
 
@@ -209,6 +211,16 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Templates menu — opens a gallery sheet/dialog. Lives in the header
+                so the projects section below stays clean and focused. */}
+            <button
+              onClick={() => { haptic("light"); setTemplatesOpen(true); }}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 border border-border/60 transition"
+              aria-label="Browse templates"
+            >
+              <LayoutGrid size={15} />
+              <span className="hidden sm:inline">Templates</span>
+            </button>
             <NotificationBell />
             <UserMenu />
           </div>
@@ -343,10 +355,7 @@ const Dashboard = () => {
         {/* 2-column layout: main + activity timeline */}
         <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-6">
           <div className="min-w-0">
-            {/* Templates */}
-            <TemplateGallery onPick={openWithTemplate} />
-
-            {/* Projects */}
+            {/* Projects header — Templates moved to the header menu */}
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg sm:text-xl font-bold">Your projects</h2>
               {projects.length > 0 && (
@@ -422,6 +431,19 @@ const Dashboard = () => {
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Templates gallery dialog — opens from the header "Templates" button.
+          Picking a template closes this and opens the create-project dialog. */}
+      <Dialog open={templatesOpen} onOpenChange={setTemplatesOpen}>
+        <DialogContent className="glass-strong w-[calc(100vw-1.5rem)] sm:max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Templates</DialogTitle>
+          </DialogHeader>
+          <div className="mt-2">
+            <TemplateGallery onPick={openWithTemplate} />
+          </div>
         </DialogContent>
       </Dialog>
 
