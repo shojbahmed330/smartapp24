@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { LazyMotion, domAnimation } from "framer-motion";
 import { lazy, Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-// Landing + Auth load eagerly — they're tiny and the first thing users see.
-import Index from "./pages/Index.tsx";
+// Auth loads eagerly — tiny and on the critical path for sign-in.
+// Landing (Index) is lazy: pulls framer-motion + many landing sections.
+// Signed-in users redirect to /dashboard, so they don't pay for it.
 import Auth from "./pages/Auth.tsx";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { PageTransition } from "./components/motion/PageTransition";
@@ -21,6 +23,7 @@ import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 // We share importers with src/lib/prefetch.ts so a hover-prefetched chunk and
 // the actual navigation hit the same in-flight promise (no double download).
+const Index = lazy(() => import("./pages/Index.tsx"));
 const Projects = lazy(routeImporters.projects); // formerly /dashboard, now /projects
 const Builder = lazy(routeImporters.builder); // mounted at /dashboard
 const Profile = lazy(routeImporters.profile);
@@ -80,6 +83,7 @@ const Lazy = ({ children, heavy = false }: { children: React.ReactNode; heavy?: 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <ThemeProvider>
+      <LazyMotion features={domAnimation} strict={false}>
       <TooltipProvider>
         <Toaster />
         <Sonner />
@@ -92,7 +96,7 @@ const App = () => (
               <CommandPalette />
               <InstallBanner />
               <Routes>
-                <Route path="/" element={<Index />} />
+                <Route path="/" element={<Lazy><Index /></Lazy>} />
                 <Route path="/auth" element={<Auth />} />
 
                 {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
@@ -124,6 +128,7 @@ const App = () => (
         </AuthProvider>
       </BrowserRouter>
       </TooltipProvider>
+      </LazyMotion>
     </ThemeProvider>
   </QueryClientProvider>
 );

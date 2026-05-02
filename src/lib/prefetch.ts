@@ -34,10 +34,17 @@ export const prefetchRoute = (name: RouteName) => {
   routeImporters[name]().catch(() => started.delete(name));
 };
 
-/** Warm the most common signed-in destinations when the browser is idle. */
+/**
+ * Warm the most common signed-in destinations when the browser is idle.
+ *
+ * NOTE: We deliberately exclude `builder` here — it pulls in Monaco (~2 MB)
+ * and only a fraction of sessions actually open the editor. Builder is still
+ * hover/touch-prefetched the moment a user points at a project card via
+ * `prefetchRoute("builder")`, so the click→navigation feel stays instant
+ * without burning bandwidth on first paint.
+ */
 export const prefetchLikelyRoutes = () => {
   const run = () => {
-    prefetchRoute("builder");
     prefetchRoute("projects");
     prefetchRoute("profile");
     prefetchRoute("shop");
