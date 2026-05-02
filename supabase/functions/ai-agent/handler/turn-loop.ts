@@ -72,6 +72,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   const MAX_FILE_WRITES_PER_TURN = 30;
   let consecutiveBulkWriteTurns = 0;
   const MAX_CONSECUTIVE_BULK_WRITES = 6;
+  let noToolForceCount = 0;
 
   // ── Escalation state ──────────────────────────────────────────────────
   // When MAX_AUTO_HEAL is hit and issues remain, automatically switch to a
@@ -319,6 +320,22 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // validation as a safety net. If issues remain and we still have
     // self-heal budget, force one more iteration.
     if (toolCalls.length === 0) {
+      const requestNeedsFileWork =
+        isEmptyProject ||
+        /\b(build|create|make|add|change|fix|update|edit|remove|implement|design|solve)\b|\b(koro|korbo|banai|banao|toiri|thik)\b/i.test(userMessage);
+      if (ctx.filesChanged.length === 0 && requestNeedsFileWork && noToolForceCount < 2) {
+        noToolForceCount++;
+        conversation.push({ role: "assistant", content: textContent || "I need to act on the project files." });
+        conversation.push({
+          role: "user",
+          content:
+            `[NO FILE WORK DETECTED — this is a build/edit request, but you did not call any tools and no files changed. ` +
+            `Start working now: inspect only the necessary files, then call edit_file/write_file/bulk_write_files. ` +
+            `Do not provide a final summary until at least one project file has been changed or you have asked the user a blocking question with ask_user.]`,
+        });
+        send({ type: "thinking", text: "No code changes detected yet, forcing the agent to start editing files…" });
+        continue;
+      }
       if (ctx.filesChanged.length > 0) {
         const finalCheck = await validateProject(ctx);
         const liveIssues = finalCheck.issues.filter((i) => !suppressedFiles.has(i.path));
