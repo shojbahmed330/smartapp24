@@ -334,7 +334,17 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
       if (pass >= 2) {
         messages[0] = { role: "system", content: SYSTEM_PROMPT_BRIEF };
       }
-      const result = await callClaude(OPENROUTER_API_KEY, messages);
+      let result = await callClaude(OPENROUTER_API_KEY, messages);
+      // OpenRouter 402 with "can only afford N tokens" → retry once with
+      // the affordable budget instead of failing the whole heal.
+      if (!result.ok && result.status === 402) {
+        const m = result.error.match(/can only afford (\d+)/i);
+        const affordable = m ? Math.max(512, Math.floor(parseInt(m[1], 10) * 0.9)) : 0;
+        if (affordable >= 512) {
+          console.warn(`[heal-claude] retrying pass ${pass} with max_tokens=${affordable}`);
+          result = await callClaude(OPENROUTER_API_KEY, messages, affordable);
+        }
+      }
       if (!result.ok) {
         console.error(`[heal-claude] gateway pass ${pass} ${result.status}: ${result.error}`);
         if (result.status === 429) {
@@ -344,10 +354,13 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
           });
         }
         if (result.status === 402) {
-          return new Response(JSON.stringify({ error: "Heal credits exhausted." }), {
-            status: 402,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({
+              error:
+                "Heal provider (OpenRouter) is out of credits. Top up the OPENROUTER_API_KEY account balance to resume auto-heal.",
+            }),
+            { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
         }
         return new Response(JSON.stringify({ error: `Gateway error (${result.status})` }), {
           status: 502,
