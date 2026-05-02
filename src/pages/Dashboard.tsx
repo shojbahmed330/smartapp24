@@ -434,6 +434,19 @@ const Dashboard = () => {
         </DialogContent>
       </Dialog>
 
+      {/* Templates gallery dialog — opens from the header "Templates" button.
+          Picking a template closes this and opens the create-project dialog. */}
+      <Dialog open={templatesOpen} onOpenChange={setTemplatesOpen}>
+        <DialogContent className="glass-strong w-[calc(100vw-1.5rem)] sm:max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Templates</DialogTitle>
+          </DialogHeader>
+          <div className="mt-2">
+            <TemplateGallery onPick={openWithTemplate} />
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Mobile FAB — primary "New project" action in thumb zone.
           Hidden on sm+ where the header button is shown instead. */}
       <m.button
