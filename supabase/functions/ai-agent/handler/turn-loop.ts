@@ -292,21 +292,27 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
             `Continue immediately. Do not wait, do not only explain. Use the available tools now; for code changes call read_file only when needed, then edit_file/write_file/bulk_write_files.]`,
         });
         activeModel = retryModel;
-        const retryResp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
-        if (retryResp.ok) {
-          let sawRetryOutput = false;
-          const retryAssembled = await consumeLLMStream(retryResp, (delta) => {
-            sawRetryOutput = true;
-            send({ type: "thinking", text: delta });
-          }, (elapsedMs) => {
-            send({ type: "thinking", text: sawRetryOutput ? "\nStill waiting for the model to continue…" : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…` });
-          }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
-          textContent = retryAssembled.content;
-          toolCalls = retryAssembled.tool_calls;
-        } else {
-          const txt = await retryResp.text().catch(() => "");
-          console.error("Fallback gateway error:", retryResp.status, txt);
-          send({ type: "error", message: `AI gateway error (${retryResp.status})` });
+        try {
+          const retryResp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+          if (retryResp.ok) {
+            let sawRetryOutput = false;
+            const retryAssembled = await consumeLLMStream(retryResp, (delta) => {
+              sawRetryOutput = true;
+              send({ type: "thinking", text: delta });
+            }, (elapsedMs) => {
+              send({ type: "thinking", text: sawRetryOutput ? "\nStill waiting for the model to continue…" : `Waiting for ${activeModel} to start code generation (${Math.round(elapsedMs / 1000)}s)…` });
+            }, { firstEventTimeoutMs: LLM_FIRST_EVENT_TIMEOUT_MS, idleNoticeMs: LLM_IDLE_NOTICE_MS });
+            textContent = retryAssembled.content;
+            toolCalls = retryAssembled.tool_calls;
+          } else {
+            const txt = await retryResp.text().catch(() => "");
+            console.error("Fallback gateway error:", retryResp.status, txt);
+            send({ type: "error", message: `AI gateway error (${retryResp.status})` });
+            break;
+          }
+        } catch (retryStreamErr: any) {
+          console.error("forced retry stream failed:", retryStreamErr);
+          send({ type: "error", message: `AI stayed idle after forced retry: ${retryStreamErr?.message || "unknown"}` });
           break;
         }
       } else {
