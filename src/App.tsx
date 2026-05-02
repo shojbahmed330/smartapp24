@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { LazyMotion, domAnimation } from "framer-motion";
 import { lazy, Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
@@ -82,6 +83,7 @@ const Lazy = ({ children, heavy = false }: { children: React.ReactNode; heavy?: 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <ThemeProvider>
+      <LazyMotion features={domAnimation} strict={false}>
       <TooltipProvider>
         <Toaster />
         <Sonner />
