@@ -412,6 +412,12 @@ export function buildSystemPrompt(opts: {
     // Backend rules — always included on iter 0 so the agent knows the
     // per-user Supabase contract and never hardcodes shared credentials.
     parts.push(PROMPT_BACKEND_RULES);
+    // Admin panel rules — included on edit-mode runs (where users typically
+    // ask "add an admin page to this project"). Scratch admin-dashboard
+    // builds get equivalent guidance via the template's starterPrompt.
+    if (!opts.isEmpty) {
+      parts.push(PROMPT_ADMIN_PANEL_RULES);
+    }
     // Free API registry — only on scratch builds (edits already have the
     // app's data wiring decided).
     if (opts.isEmpty) {
