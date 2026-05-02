@@ -332,6 +332,9 @@ export const PreviewPanel = ({
   const [visualSummary, setVisualSummary] = useState<string>("");
   const [showVisual, setShowVisual] = useState(false);
   const previewWrapRef = useRef<HTMLDivElement>(null);
+  // Auto-fit: measured size of the preview stage so the device frame can
+  // shrink to fit on small viewports (e.g. the mobile Builder preview tab).
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
 
