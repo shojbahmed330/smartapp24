@@ -4,8 +4,9 @@ import { lazy, Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-// Landing + Auth load eagerly — they're tiny and the first thing users see.
-import Index from "./pages/Index.tsx";
+// Auth loads eagerly — tiny and on the critical path for sign-in.
+// Landing (Index) is lazy: pulls framer-motion + many landing sections.
+// Signed-in users redirect to /dashboard, so they don't pay for it.
 import Auth from "./pages/Auth.tsx";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { PageTransition } from "./components/motion/PageTransition";
@@ -92,7 +93,7 @@ const App = () => (
               <CommandPalette />
               <InstallBanner />
               <Routes>
-                <Route path="/" element={<Index />} />
+                <Route path="/" element={<Lazy><Index /></Lazy>} />
                 <Route path="/auth" element={<Auth />} />
 
                 {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
