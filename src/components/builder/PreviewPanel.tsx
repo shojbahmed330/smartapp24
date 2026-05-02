@@ -356,6 +356,22 @@ export const PreviewPanel = ({
     setPreviewReady(isReady);
   }, [isReady]);
 
+  // Track the available stage size so the device frame can auto-scale to fit.
+  // Without this the fixed-px iPhone/iPad/Desktop frames overflow on small
+  // mobile viewports and the bottom of the preview gets clipped.
+  useEffect(() => {
+    const el = previewWrapRef.current;
+    if (!el) return;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      setStageSize({ w: r.width, h: r.height });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // Sync the preview iframe's color scheme so apps using Tailwind `dark:` or
   // `prefers-color-scheme` actually flip when the user toggles the Sun/Moon button.
   useEffect(() => {
