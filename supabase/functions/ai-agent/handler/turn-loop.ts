@@ -215,7 +215,28 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // model thinks. We still aggregate the full message at the end so
     // the rest of the loop sees the same shape it did before.
     let activeModel = currentModel;
-    let resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+    let resp: Response;
+    try {
+      resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+    } catch (requestErr: any) {
+      const nextModel = activeModel === GROK_FALLBACK_MODEL ? ESCALATION_MODEL_1 : GROK_FALLBACK_MODEL;
+      console.warn(`[ai-agent] model request failed before streaming on ${activeModel}; forcing retry on ${nextModel}:`, requestErr?.message ?? requestErr);
+      send({ type: "thinking", text: `Model did not start reliably, forcing a fresh executor pass with ${nextModel}…` });
+      conversation.push({
+        role: "user",
+        content:
+          `[RECOVERY: The previous model request did not start. Continue immediately with tool calls. ` +
+          `If files must change, read only the necessary file(s), then use edit_file/write_file/bulk_write_files. Do not wait or only explain.]`,
+      });
+      activeModel = nextModel;
+      try {
+        resp = await callLLM(conversation, apiKey, activeModel, true, toolsForIter);
+      } catch (retryErr: any) {
+        console.error("LLM retry request failed:", retryErr);
+        send({ type: "error", message: `AI model did not start after forced retry: ${retryErr?.message || "unknown"}` });
+        break;
+      }
+    }
 
     if (!resp.ok && /^x-ai\/grok-4\.1-fast$/i.test(activeModel)) {
       const txt = await resp.text().catch(() => "");
