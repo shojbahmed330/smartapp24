@@ -130,7 +130,7 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef, s
     );
   }
 
-  return (
+  const frame = (
     <m.div
       layout
       transition={{ type: "spring", stiffness: 220, damping: 24 }}
@@ -142,6 +142,8 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef, s
         background: "linear-gradient(135deg,#1a1a1a,#0a0a0a)",
         boxShadow:
           "0 25px 60px -15px hsl(var(--primary) / 0.35), 0 0 0 1.5px hsl(0 0% 100% / 0.06), inset 0 0 0 1px rgba(255,255,255,0.04)",
+        transform: scaled ? `scale(${scale})` : undefined,
+        transformOrigin: "center center",
       }}
       className="relative shrink-0"
     >
@@ -203,4 +205,18 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef, s
       </div>
     </m.div>
   );
+
+  // When scaled down, reserve only the visual footprint so the parent flex
+  // container centers the shrunken frame correctly (no extra empty bezel space).
+  if (scaled) {
+    return (
+      <div
+        className="flex items-center justify-center shrink-0"
+        style={{ width: w * scale, height: h * scale }}
+      >
+        {frame}
+      </div>
+    );
+  }
+  return frame;
 };
