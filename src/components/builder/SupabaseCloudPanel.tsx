@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -177,7 +177,7 @@ export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
   return (
     <div className="flex flex-col gap-4 p-4">
       {/* Connection card */}
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         className="rounded-xl border border-border bg-card p-4"
@@ -225,11 +225,11 @@ export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
             </Button>
           )}
         </div>
-      </motion.div>
+      </m.div>
 
       {/* Project link card */}
       {connection && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05 }}
@@ -420,7 +420,7 @@ export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
               Pick Supabase project
             </Button>
           )}
-        </motion.div>
+        </m.div>
       )}
 
       {/* Notice */}
@@ -461,7 +461,7 @@ export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
               <div className="space-y-2 pr-3">
                 <AnimatePresence>
                   {pickerProjects.map((p) => (
-                    <motion.button
+                    <m.button
                       key={p.id}
                       initial={{ opacity: 0, y: 4 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -483,7 +483,7 @@ export const SupabaseCloudPanel = ({ projectId }: { projectId: string }) => {
                       ) : (
                         <Link2 className="h-4 w-4 text-muted-foreground" />
                       )}
-                    </motion.button>
+                    </m.button>
                   ))}
                 </AnimatePresence>
               </div>

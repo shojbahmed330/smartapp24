@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { HelpCircle, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -60,7 +60,7 @@ export const FaqSection = () => {
 
   return (
     <section className="mt-16">
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
@@ -72,7 +72,7 @@ export const FaqSection = () => {
         </div>
         <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Got questions?</h2>
         <p className="mt-2 text-muted-foreground text-sm">Common queries about credits, payments and more.</p>
-      </motion.div>
+      </m.div>
 
       <div className="max-w-3xl mx-auto">
         <div className="flex flex-col sm:flex-row gap-3 mb-5">

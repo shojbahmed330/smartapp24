@@ -9,7 +9,7 @@
 import { useEffect, useRef } from "react";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { ChevronsDown, FileCode } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStreamingFile, skipStreaming } from "@/lib/streamingFiles";
@@ -53,7 +53,7 @@ export const StreamingFileWrite = ({ path, maxHeight = 280 }: Props) => {
   const filename = path.split("/").pop() ?? path;
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
@@ -97,7 +97,7 @@ export const StreamingFileWrite = ({ path, maxHeight = 280 }: Props) => {
 
       {/* Progress bar */}
       <div className="h-[2px] w-full bg-[hsl(0_0%_100%/0.05)] overflow-hidden">
-        <motion.div
+        <m.div
           className="h-full bg-gradient-to-r from-primary/60 via-primary to-primary/60"
           initial={{ width: 0 }}
           animate={{ width: `${percent}%` }}
@@ -146,6 +146,6 @@ export const StreamingFileWrite = ({ path, maxHeight = 280 }: Props) => {
         </span>
         <span>{percent}%</span>
       </div>
-    </motion.div>
+    </m.div>
   );
 };

@@ -1,4 +1,4 @@
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 
@@ -15,7 +15,7 @@ export const PageTransition = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
   return (
     <AnimatePresence mode="popLayout" initial={false}>
-      <motion.div
+      <m.div
         key={location.pathname}
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
@@ -23,7 +23,7 @@ export const PageTransition = ({ children }: { children: ReactNode }) => {
         className="min-h-full"
       >
         {children}
-      </motion.div>
+      </m.div>
     </AnimatePresence>
   );
 };
@@ -40,7 +40,7 @@ export const StaggerGroup = ({
   stagger?: number;
   className?: string;
 }) => (
-  <motion.div
+  <m.div
     className={className}
     initial="hidden"
     animate="show"
@@ -50,7 +50,7 @@ export const StaggerGroup = ({
     }}
   >
     {children}
-  </motion.div>
+  </m.div>
 );
 
 export const StaggerItem = ({
@@ -60,7 +60,7 @@ export const StaggerItem = ({
   children: ReactNode;
   className?: string;
 }) => (
-  <motion.div
+  <m.div
     className={className}
     variants={{
       hidden: { opacity: 0, y: 12 },
@@ -72,5 +72,5 @@ export const StaggerItem = ({
     }}
   >
     {children}
-  </motion.div>
+  </m.div>
 );

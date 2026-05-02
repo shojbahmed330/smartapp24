@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { type ReactNode } from "react";
 
 type Props = {
@@ -44,7 +44,7 @@ export const StatCard = ({ label, value, icon, spark = [], gradient = "from-viol
   const gradId = `sg-${label.replace(/\s+/g, "")}`;
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
@@ -90,6 +90,6 @@ export const StatCard = ({ label, value, icon, spark = [], gradient = "from-viol
           />
         </svg>
       )}
-    </motion.div>
+    </m.div>
   );
 };

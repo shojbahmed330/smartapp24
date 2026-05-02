@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 
 interface Props {
   text: string;
@@ -29,7 +29,7 @@ export const HeroReveal = ({ text, accent, className }: Props) => {
     <h1 className={className}>
       <span className="inline-block">
         {words.map((w, i) => (
-          <motion.span
+          <m.span
             key={`w-${i}`}
             custom={i}
             variants={variants}
@@ -38,7 +38,7 @@ export const HeroReveal = ({ text, accent, className }: Props) => {
             className="inline-block mr-[0.25em]"
           >
             {w}
-          </motion.span>
+          </m.span>
         ))}
       </span>
       {accent && (
@@ -46,7 +46,7 @@ export const HeroReveal = ({ text, accent, className }: Props) => {
           <br className="hidden sm:block" />
           <span className="inline-block">
             {accentWords.map((w, i) => (
-              <motion.span
+              <m.span
                 key={`a-${i}`}
                 custom={words.length + i}
                 variants={variants}
@@ -55,7 +55,7 @@ export const HeroReveal = ({ text, accent, className }: Props) => {
                 className="inline-block mr-[0.25em] text-gradient"
               >
                 {w}
-              </motion.span>
+              </m.span>
             ))}
           </span>
         </>

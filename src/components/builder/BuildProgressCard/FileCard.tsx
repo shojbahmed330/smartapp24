@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
   ChevronRight,
@@ -55,7 +55,7 @@ export function FileCard({
   };
 
   return (
-    <motion.div
+    <m.div
       layout
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
@@ -83,19 +83,19 @@ export function FileCard({
           <span className="text-[10px] tabular-nums text-[hsl(var(--foreground-muted))]">
             {events.length}
           </span>
-          <motion.span
+          <m.span
             animate={{ rotate: open ? 90 : 0 }}
             transition={{ duration: 0.18 }}
             className="text-[hsl(var(--foreground-muted))]"
           >
             <ChevronRight className="size-3.5" aria-hidden />
-          </motion.span>
+          </m.span>
         </span>
       </button>
 
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div
+          <m.div
             key="file-body"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
@@ -125,9 +125,9 @@ export function FileCard({
                 </div>
               ))}
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </m.div>
   );
 }

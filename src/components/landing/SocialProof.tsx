@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Star, Users, Rocket, Code2 } from "lucide-react";
 
 const STATS = [
@@ -40,7 +40,7 @@ export const SocialProof = () => {
     <section className="py-16 sm:py-20 px-4 sm:px-6 relative">
       <div className="container-page">
         {/* Stats bar */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -51,7 +51,7 @@ export const SocialProof = () => {
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
             {STATS.map((s, i) => (
-              <motion.div
+              <m.div
                 key={s.label}
                 initial={{ opacity: 0, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -64,15 +64,15 @@ export const SocialProof = () => {
                 </div>
                 <div className="text-2xl sm:text-3xl font-bold text-gradient">{s.value}</div>
                 <div className="text-xs sm:text-sm text-muted-foreground mt-1">{s.label}</div>
-              </motion.div>
+              </m.div>
             ))}
           </div>
-        </motion.div>
+        </m.div>
 
         {/* Testimonials */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
           {TESTIMONIALS.map((t, i) => (
-            <motion.figure
+            <m.figure
               key={t.name}
               initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -99,7 +99,7 @@ export const SocialProof = () => {
                   <div className="text-xs text-muted-foreground">{t.role}</div>
                 </div>
               </figcaption>
-            </motion.figure>
+            </m.figure>
           ))}
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import logoMark from "@/assets/oneclick-mark.png";
 import logoWordmark from "@/assets/oneclick-wordmark.png";
 
@@ -23,7 +23,7 @@ export const Logo = ({
 
   if (variant === "wordmark") {
     return (
-      <motion.img
+      <m.img
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
@@ -37,14 +37,14 @@ export const Logo = ({
   }
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.4, ease: "easeOut" }}
       className="flex items-center gap-2.5 select-none"
     >
       <div className="relative shrink-0" style={{ width: s.box, height: s.box }}>
-        <motion.span
+        <m.span
           aria-hidden
           className="absolute inset-0 rounded-full bg-gradient-primary blur-md opacity-60"
           animate={{ opacity: [0.4, 0.7, 0.4] }}
@@ -62,6 +62,6 @@ export const Logo = ({
         <span className="text-gradient">OneClick</span>
         <span className="text-foreground/90"> Studio</span>
       </span>
-    </motion.div>
+    </m.div>
   );
 };

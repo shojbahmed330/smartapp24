@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { Check, Loader2, Tag, X as XIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -89,21 +89,21 @@ export const PromoInput = ({
 
       <AnimatePresence mode="wait" initial={false}>
         {applied ? (
-          <motion.div
+          <m.div
             key="applied"
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             className="mt-1.5 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2"
           >
-            <motion.div
+            <m.div
               initial={{ scale: 0, rotate: -90 }}
               animate={{ scale: 1, rotate: 0 }}
               transition={{ type: "spring", stiffness: 400, damping: 18 }}
               className="grid h-6 w-6 place-items-center rounded-full bg-emerald-500 text-white"
             >
               <Check size={14} strokeWidth={3} />
-            </motion.div>
+            </m.div>
             <span className="font-mono text-sm font-semibold text-emerald-300">{applied.code}</span>
             <span className="ml-auto text-xs text-muted-foreground">
               -৳{applied.discount}
@@ -120,9 +120,9 @@ export const PromoInput = ({
             >
               <XIcon size={14} />
             </Button>
-          </motion.div>
+          </m.div>
         ) : (
-          <motion.div key="input" className="mt-1.5">
+          <m.div key="input" className="mt-1.5">
             <div className="relative">
               <Input
                 value={value}
@@ -137,17 +137,17 @@ export const PromoInput = ({
               <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
                 <AnimatePresence mode="wait" initial={false}>
                   {status === "checking" && (
-                    <motion.div
+                    <m.div
                       key="loading"
                       initial={{ opacity: 0, scale: 0.6 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.6 }}
                     >
                       <Loader2 size={16} className="animate-spin text-muted-foreground" />
-                    </motion.div>
+                    </m.div>
                   )}
                   {status === "invalid" && (
-                    <motion.div
+                    <m.div
                       key="invalid"
                       initial={{ opacity: 0, scale: 0.4, rotate: -90 }}
                       animate={{ opacity: 1, scale: 1, rotate: 0 }}
@@ -156,24 +156,24 @@ export const PromoInput = ({
                       className="grid h-5 w-5 place-items-center rounded-full bg-destructive text-destructive-foreground"
                     >
                       <XIcon size={12} strokeWidth={3} />
-                    </motion.div>
+                    </m.div>
                   )}
                 </AnimatePresence>
               </div>
             </div>
             <AnimatePresence>
               {error && (
-                <motion.p
+                <m.p
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
                   className="mt-1 text-xs text-destructive"
                 >
                   {error}
-                </motion.p>
+                </m.p>
               )}
             </AnimatePresence>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

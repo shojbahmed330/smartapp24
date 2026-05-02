@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { WifiOff, Gauge, Clock } from "lucide-react";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
 
@@ -19,7 +19,7 @@ export const NetworkStatusBanner = ({ queuedCount = 0 }: Props) => {
   return (
     <AnimatePresence>
       {variant && (
-        <motion.div
+        <m.div
           key={variant}
           initial={{ y: -40, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -56,7 +56,7 @@ export const NetworkStatusBanner = ({ queuedCount = 0 }: Props) => {
               </>
             )}
           </div>
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

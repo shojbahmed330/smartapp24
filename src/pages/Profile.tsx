@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import {
   ArrowLeft, Bell, CreditCard, ImagePlus, KeyRound,
   Loader2, LogOut, Mail, Save, Shield, Trash2, Upload, User as UserIcon,
@@ -187,7 +187,7 @@ const Profile = () => {
 
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
         {/* Identity hero */}
-        <motion.section
+        <m.section
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
@@ -256,7 +256,7 @@ const Profile = () => {
               </div>
             </div>
           </div>
-        </motion.section>
+        </m.section>
 
         {/* Tabs */}
         <Tabs defaultValue="profile" className="w-full">

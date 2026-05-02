@@ -1,4 +1,4 @@
-import { motion, useReducedMotion as useFramerReduce } from "framer-motion";
+import { m, useReducedMotion as useFramerReduce } from "framer-motion";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +50,7 @@ export const Reveal = ({
     : direction === "right"? { x: -distance, y: 0 }
     : { x: 0, y: 0 };
 
-  const MotionTag = motion[as] as typeof motion.div;
+  const MotionTag = motion[as] as typeof m.div;
 
   return (
     <MotionTag
@@ -87,7 +87,7 @@ export const RevealGroup = ({
 }) => {
   const reduce = useFramerReduce();
   return (
-    <motion.div
+    <m.div
       className={cn(className)}
       initial="hidden"
       whileInView="show"
@@ -103,6 +103,6 @@ export const RevealGroup = ({
       }}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 };

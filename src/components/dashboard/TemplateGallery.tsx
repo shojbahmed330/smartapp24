@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { TEMPLATES, type Template } from "@/lib/templates";
 
@@ -63,7 +63,7 @@ export const TemplateGallery = ({ onPick }: Props) => {
         {filtered.map((tpl, i) => {
           const isHover = hovered === tpl.id;
           return (
-            <motion.button
+            <m.button
               key={tpl.id}
               layout
               initial={{ opacity: 0, y: 8 }}
@@ -79,13 +79,13 @@ export const TemplateGallery = ({ onPick }: Props) => {
 
               {/* Floating emoji preview */}
               <div className="relative p-4 flex-1">
-                <motion.div
+                <m.div
                   animate={isHover ? { scale: 1.15, rotate: -6 } : { scale: 1, rotate: 0 }}
                   transition={{ type: "spring", stiffness: 220, damping: 14 }}
                   className="text-3xl mb-2"
                 >
                   {tpl.emoji}
-                </motion.div>
+                </m.div>
                 <div className="font-semibold text-sm group-hover:text-white transition-colors">{tpl.name}</div>
                 <div className="text-xs text-muted-foreground group-hover:text-white/80 transition-colors line-clamp-2 mt-0.5">
                   {tpl.tagline}
@@ -96,15 +96,15 @@ export const TemplateGallery = ({ onPick }: Props) => {
               <div className="relative px-4 pb-3">
                 <div className="flex items-center justify-between gap-2 text-xs font-semibold text-foreground group-hover:text-white transition-colors">
                   <span className="opacity-70 group-hover:opacity-100">Use template</span>
-                  <motion.span
+                  <m.span
                     animate={isHover ? { x: 4 } : { x: 0 }}
                     transition={{ type: "spring", stiffness: 260, damping: 18 }}
                   >
                     <ArrowRight size={14} />
-                  </motion.span>
+                  </m.span>
                 </div>
               </div>
-            </motion.button>
+            </m.button>
           );
         })}
       </div>

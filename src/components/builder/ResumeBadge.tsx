@@ -8,7 +8,7 @@
 // `parseResumeMarker` returns null when the string isn't a resume marker, so
 // the chat bubble can fall back to its normal markdown render.
 
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { RotateCw, Zap } from "lucide-react";
 
 export const RESUME_PREFIX = "▶︎RESUME:";
@@ -55,7 +55,7 @@ export function ResumeBadge({ parsed }: { parsed: ParsedResume }) {
       : "";
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, scale: 0.96, y: 4 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
@@ -72,21 +72,21 @@ export function ResumeBadge({ parsed }: { parsed: ParsedResume }) {
         ].join(" ")}
       >
         {/* Spinning ring while the resume is in flight */}
-        <motion.span
+        <m.span
           animate={{ rotate: 360 }}
           transition={{ duration: 2.4, ease: "linear", repeat: Infinity }}
           className="inline-flex"
           aria-hidden
         >
           <RotateCw size={12} className="text-primary" />
-        </motion.span>
+        </m.span>
 
         <span className="tracking-tight">
           Resuming build
         </span>
 
         {/* Animated attempt counter chip */}
-        <motion.span
+        <m.span
           key={attempt}
           initial={{ scale: 0.7, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -100,11 +100,11 @@ export function ResumeBadge({ parsed }: { parsed: ParsedResume }) {
         >
           <Zap size={9} className="opacity-90" />
           {attempt}/{max}
-        </motion.span>
+        </m.span>
       </div>
 
       {showIntentSnippet && (
-        <motion.span
+        <m.span
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.08, duration: 0.2 }}
@@ -112,8 +112,8 @@ export function ResumeBadge({ parsed }: { parsed: ParsedResume }) {
           title={intent}
         >
           “{showIntentSnippet}”
-        </motion.span>
+        </m.span>
       )}
-    </motion.div>
+    </m.div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Megaphone, X, ExternalLink, Sparkles, AlertTriangle, Info, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -94,7 +94,7 @@ export const AnnouncementsBar = () => {
         {visible.map((a) => {
           const v = VARIANT_STYLE[a.variant] ?? VARIANT_STYLE.info;
           return (
-            <motion.div
+            <m.div
               key={a.id}
               initial={{ opacity: 0, y: -8, height: 0 }}
               animate={{ opacity: 1, y: 0, height: "auto" }}
@@ -135,7 +135,7 @@ export const AnnouncementsBar = () => {
                   <X size={14} />
                 </button>
               </div>
-            </motion.div>
+            </m.div>
           );
         })}
       </AnimatePresence>

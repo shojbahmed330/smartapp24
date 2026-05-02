@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, Send, Smartphone } from "lucide-react";
 
@@ -87,7 +87,7 @@ export const MiniBuilderDemo = () => {
           </div>
           {/* AI bubble */}
           {phase !== "typing" && (
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               className="flex"
@@ -107,7 +107,7 @@ export const MiniBuilderDemo = () => {
                   </span>
                 )}
               </div>
-            </motion.div>
+            </m.div>
           )}
         </div>
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs text-muted-foreground/60">
@@ -128,7 +128,7 @@ export const MiniBuilderDemo = () => {
         </div>
         <pre className="p-4 text-[11.5px] leading-relaxed font-mono text-foreground/90 min-h-[220px]">
           {CODE_LINES.slice(0, codeIdx).map((line, i) => (
-            <motion.div
+            <m.div
               key={`${cycleRef.current}-${i}`}
               initial={{ opacity: 0, x: -8 }}
               animate={{ opacity: 1, x: 0 }}
@@ -136,7 +136,7 @@ export const MiniBuilderDemo = () => {
             >
               <span className="text-muted-foreground/60 mr-3 select-none">{String(i + 1).padStart(2, "0")}</span>
               <span dangerouslySetInnerHTML={{ __html: highlight(line) }} />
-            </motion.div>
+            </m.div>
           ))}
           {phase === "coding" && codeIdx < CODE_LINES.length && (
             <span className="inline-block w-2 h-3.5 bg-primary align-middle animate-blink ml-8" />
@@ -152,14 +152,14 @@ export const MiniBuilderDemo = () => {
           {/* screen */}
           <div className="absolute inset-1.5 rounded-[1.9rem] overflow-hidden bg-gradient-to-b from-surface-elevated to-surface-muted">
             {phase === "rendered" ? (
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 className="h-full p-3 pt-7 flex flex-col gap-2"
               >
                 <div className="text-[11px] font-bold text-foreground">Recipes</div>
                 {[1, 2, 3].map((i) => (
-                  <motion.div
+                  <m.div
                     key={i}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -171,9 +171,9 @@ export const MiniBuilderDemo = () => {
                       <div className="h-1.5 w-3/4 bg-foreground/70 rounded-full mb-1" />
                       <div className="h-1 w-1/2 bg-muted-foreground/50 rounded-full" />
                     </div>
-                  </motion.div>
+                  </m.div>
                 ))}
-              </motion.div>
+              </m.div>
             ) : (
               <div className="h-full flex flex-col items-center justify-center gap-2 text-muted-foreground/60">
                 <Smartphone size={26} />

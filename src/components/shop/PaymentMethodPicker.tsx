@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Check } from "lucide-react";
 import { PaymentLogo } from "./PaymentLogo";
 import { cn } from "@/lib/utils";
@@ -34,7 +34,7 @@ export const PaymentMethodPicker = ({
       {methods.map((m) => {
         const active = selectedId === m.id;
         return (
-          <motion.button
+          <m.button
             key={m.id}
             type="button"
             whileTap={{ scale: 0.97 }}
@@ -53,14 +53,14 @@ export const PaymentMethodPicker = ({
               <div className="text-[11px] text-muted-foreground truncate">{m.label}</div>
             </div>
             {active && (
-              <motion.div
+              <m.div
                 layoutId="pm-check"
                 className="grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground"
               >
                 <Check size={12} strokeWidth={3} />
-              </motion.div>
+              </m.div>
             )}
-          </motion.button>
+          </m.button>
         );
       })}
     </div>

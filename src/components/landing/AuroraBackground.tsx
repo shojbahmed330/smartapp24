@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 /**
@@ -51,7 +51,7 @@ export const AuroraBackground = () => {
             style={{ background: o.bg }}
           />
         ) : (
-          <motion.div
+          <m.div
             key={i}
             className={`absolute rounded-full blur-3xl ${o.className}`}
             style={{ background: o.bg }}

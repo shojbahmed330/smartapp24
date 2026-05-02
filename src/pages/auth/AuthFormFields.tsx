@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { Check, Eye, EyeOff, Lock, Mail, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +22,7 @@ export const EmailField = ({
   showEmailErr: string | null | false;
   shake: boolean;
 }) => (
-  <motion.div animate={shake ? { x: [0, -8, 8, -6, 6, -3, 3, 0] } : { x: 0 }} transition={{ duration: 0.4 }}>
+  <m.div animate={shake ? { x: [0, -8, 8, -6, 6, -3, 3, 0] } : { x: 0 }} transition={{ duration: 0.4 }}>
     <Label htmlFor="email" className="text-[11px] uppercase tracking-wider text-[hsl(var(--foreground-subtle))] mb-1.5 block">
       Email
     </Label>
@@ -53,7 +53,7 @@ export const EmailField = ({
     </div>
     <AnimatePresence>
       {showEmailErr && (
-        <motion.p
+        <m.p
           id="email-err"
           initial={{ opacity: 0, y: -4, height: 0 }}
           animate={{ opacity: 1, y: 0, height: "auto" }}
@@ -61,10 +61,10 @@ export const EmailField = ({
           className="text-[11.5px] text-destructive mt-1.5 ml-0.5"
         >
           {emailError}
-        </motion.p>
+        </m.p>
       )}
     </AnimatePresence>
-  </motion.div>
+  </m.div>
 );
 
 export const PasswordField = ({
@@ -94,7 +94,7 @@ export const PasswordField = ({
 }) => {
   const strength = STRENGTH_META[pwInfo.score];
   return (
-    <motion.div animate={shake ? { x: [0, -8, 8, -6, 6, -3, 3, 0] } : { x: 0 }} transition={{ duration: 0.4 }}>
+    <m.div animate={shake ? { x: [0, -8, 8, -6, 6, -3, 3, 0] } : { x: 0 }} transition={{ duration: 0.4 }}>
       <div className="flex items-center justify-between mb-1.5">
         <Label htmlFor="password" className="text-[11px] uppercase tracking-wider text-[hsl(var(--foreground-subtle))]">
           Password
@@ -135,7 +135,7 @@ export const PasswordField = ({
       {/* Strength meter (signup only) */}
       <AnimatePresence>
         {mode === "signup" && password.length > 0 && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
@@ -145,7 +145,7 @@ export const PasswordField = ({
               <div className="flex gap-1.5">
                 {[0, 1, 2, 3].map((i) => (
                   <div key={i} className="h-1.5 flex-1 rounded-full bg-border overflow-hidden">
-                    <motion.div
+                    <m.div
                       initial={{ scaleX: 0 }}
                       animate={{ scaleX: i < pwInfo.score ? 1 : 0 }}
                       transition={{ duration: 0.3, delay: i * 0.05 }}
@@ -174,13 +174,13 @@ export const PasswordField = ({
                 ))}
               </ul>
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
       <AnimatePresence>
         {showPwErr && mode === "signin" && (
-          <motion.p
+          <m.p
             id="pw-err"
             initial={{ opacity: 0, y: -4, height: 0 }}
             animate={{ opacity: 1, y: 0, height: "auto" }}
@@ -188,9 +188,9 @@ export const PasswordField = ({
             className="text-[11.5px] text-destructive mt-1.5 ml-0.5"
           >
             {passwordError}
-          </motion.p>
+          </m.p>
         )}
       </AnimatePresence>
-    </motion.div>
+    </m.div>
   );
 };

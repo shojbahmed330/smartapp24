@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Bot, User, ChevronRight } from "lucide-react";
 import remarkGfm from "remark-gfm";
 import { FileDiffList, type FileChange } from "../FileDiffCard";
@@ -80,7 +80,7 @@ export const ChatMessage = ({
     : ts.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
   return (
-    <motion.div
+    <m.div
       layout="position"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
@@ -187,7 +187,7 @@ export const ChatMessage = ({
 
         <AnimatePresence initial={false}>
           {!resume && !heal && (!collapsible || expanded) && rawContent && (
-            <motion.div
+            <m.div
               key="body"
               initial={collapsible ? { opacity: 0, height: 0 } : false}
               animate={{ opacity: 1, height: "auto" }}
@@ -210,7 +210,7 @@ export const ChatMessage = ({
                   Hide details
                 </button>
               )}
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
 
@@ -234,6 +234,6 @@ export const ChatMessage = ({
           />
         )}
       </div>
-    </motion.div>
+    </m.div>
   );
 };

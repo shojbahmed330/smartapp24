@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronRight, Pencil, Trash2, Copy, FilePlus } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import type { ProjectFile } from "@/lib/store";
 import { getFileIcon, folderIcon } from "./file-icons";
 import {
@@ -124,7 +124,7 @@ const FolderRow = ({
       </button>
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div
+          <m.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -138,7 +138,7 @@ const FolderRow = ({
                 <FolderRow key={c.path} node={c} depth={depth + 1} active={active} onSelect={onSelect} onAction={onAction} />
               ),
             )}
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

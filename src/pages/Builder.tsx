@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Eye, MessageSquare } from "lucide-react";
 import { SupabaseCloudPanel } from "@/components/builder/SupabaseCloudPanel";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -685,7 +685,7 @@ const Builder = () => {
 
       {isMobile ? (
         <div className="flex-1 min-h-0 flex flex-col">
-          <motion.div
+          <m.div
             className="flex-1 min-h-0 relative touch-pan-y"
             drag="x"
             dragConstraints={{ left: 0, right: 0 }}
@@ -707,7 +707,7 @@ const Builder = () => {
             }}
           >
             <AnimatePresence mode="wait">
-              <motion.div
+              <m.div
                 key={mobileView}
                 initial={{ opacity: 0, x: 8 }}
                 animate={{ opacity: 1, x: 0 }}
@@ -764,7 +764,7 @@ const Builder = () => {
                 {mobileView === "preview" && (
                   <div className="h-full relative">
                     {previewNode}
-                    <motion.button
+                    <m.button
                       initial={{ opacity: 0, scale: 0.6, y: 20 }}
                       animate={{ opacity: 1, scale: 1, y: 0 }}
                       transition={{ type: "spring", stiffness: 380, damping: 24, delay: 0.15 }}
@@ -779,12 +779,12 @@ const Builder = () => {
                     >
                       <MessageSquare size={22} />
                       <span className="absolute -top-1 -right-1 size-3 rounded-full bg-success ring-2 ring-[hsl(var(--bg-subtle))]" />
-                    </motion.button>
+                    </m.button>
                   </div>
                 )}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
-          </motion.div>
+          </m.div>
 
           <BuilderMobileNav mobileView={mobileView} setMobileView={setMobileView} />
           <MobilePreviewPill
@@ -837,7 +837,7 @@ const Builder = () => {
 
           <ResizablePanel defaultSize={62} minSize={40}>
             <AnimatePresence mode="wait">
-              <motion.div
+              <m.div
                 key={rightView}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -872,7 +872,7 @@ const Builder = () => {
                 ) : (
                   previewNode
                 )}
-              </motion.div>
+              </m.div>
             </AnimatePresence>
           </ResizablePanel>
         </ResizablePanelGroup>

@@ -14,7 +14,7 @@
 //   - Post-answer "thinking…" pulse so the user knows the agent is working
 //   - role="radiogroup" + aria-labelledby + aria-live announcement
 import { useEffect, useId, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { Sparkles, Send, Check, Pencil, ChevronDown, SkipForward, RotateCcw, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -126,7 +126,7 @@ export const QuestionCard = ({
   // Collapsed answered pill — click to re-expand history.
   if (collapsed && picked && !lastError) {
     return (
-      <motion.button
+      <m.button
         layout
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -145,12 +145,12 @@ export const QuestionCard = ({
           aria-hidden
           className="ml-auto text-[hsl(var(--foreground-muted))] shrink-0 transition-transform group-hover:translate-y-0.5"
         />
-      </motion.button>
+      </m.button>
     );
   }
 
   return (
-    <motion.div
+    <m.div
       layout
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
@@ -188,7 +188,7 @@ export const QuestionCard = ({
 
       {/* Network failure banner — pre-fills the failed answer & offers retry */}
       {lastError && onRetry && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: -2 }}
           animate={{ opacity: 1, y: 0 }}
           className={cn(
@@ -211,7 +211,7 @@ export const QuestionCard = ({
             <RotateCcw size={13} aria-hidden />
             Retry
           </button>
-        </motion.div>
+        </m.div>
       )}
 
       {/* Options */}
@@ -224,7 +224,7 @@ export const QuestionCard = ({
           const active = picked === opt;
           const dimmed = picked !== null && !active;
           return (
-            <motion.button
+            <m.button
               key={opt}
               ref={(el) => (optionRefs.current[i] = el)}
               role="radio"
@@ -263,7 +263,7 @@ export const QuestionCard = ({
               <span className="flex-1 min-w-0 truncate">{opt}</span>
               <AnimatePresence>
                 {active && (
-                  <motion.span
+                  <m.span
                     initial={{ scale: 0, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ type: "spring", stiffness: 500, damping: 22 }}
@@ -271,10 +271,10 @@ export const QuestionCard = ({
                     aria-hidden
                   >
                     <Check size={14} className="text-primary" />
-                  </motion.span>
+                  </m.span>
                 )}
               </AnimatePresence>
-            </motion.button>
+            </m.button>
           );
         })}
       </div>
@@ -283,7 +283,7 @@ export const QuestionCard = ({
       {allowOther && picked === null && (
         <AnimatePresence initial={false} mode="wait">
           {!showOther ? (
-            <motion.div
+            <m.div
               key="open-other"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -316,9 +316,9 @@ export const QuestionCard = ({
                 <SkipForward size={11} aria-hidden />
                 Skip this question
               </button>
-            </motion.div>
+            </m.div>
           ) : (
-            <motion.div
+            <m.div
               key="other-input"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
@@ -362,7 +362,7 @@ export const QuestionCard = ({
                 submit · <kbd className="px-1 rounded bg-[hsl(0_0%_100%/0.06)] font-mono">Esc</kbd>{" "}
                 to cancel
               </p>
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
       )}
@@ -370,7 +370,7 @@ export const QuestionCard = ({
       {/* Post-answer "thinking…" pulse (suppressed when an error is shown) */}
       <AnimatePresence>
         {picked && !lastError && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: -2 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
@@ -385,7 +385,7 @@ export const QuestionCard = ({
             <span className="text-[11.5px] text-[hsl(var(--foreground-muted))]">
               Agent is thinking…
             </span>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -398,6 +398,6 @@ export const QuestionCard = ({
           <kbd className="px-1 rounded bg-[hsl(0_0%_100%/0.06)] font-mono">Esc</kbd> custom
         </p>
       )}
-    </motion.div>
+    </m.div>
   );
 };

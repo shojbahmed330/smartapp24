@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { Quote, Sparkles } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { cn } from "@/lib/utils";
@@ -39,7 +39,7 @@ export const AuthBrandShowcase = () => {
 
         <ul className="space-y-4">
           {FEATURES.map(({ Icon, title, body }, i) => (
-            <motion.li
+            <m.li
               key={title}
               initial={{ opacity: 0, x: -12 }}
               animate={{ opacity: 1, x: 0 }}
@@ -53,7 +53,7 @@ export const AuthBrandShowcase = () => {
                 <div className="text-sm font-semibold">{title}</div>
                 <div className="text-[12.5px] text-[hsl(var(--foreground-muted))] leading-relaxed">{body}</div>
               </div>
-            </motion.li>
+            </m.li>
           ))}
         </ul>
       </div>
@@ -64,7 +64,7 @@ export const AuthBrandShowcase = () => {
           <Quote className="text-primary mb-2" size={18} />
           <div className="relative h-[88px]">
             <AnimatePresence mode="wait">
-              <motion.div
+              <m.div
                 key={tIdx}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -80,7 +80,7 @@ export const AuthBrandShowcase = () => {
                   <span className="mx-1.5">·</span>
                   {TESTIMONIALS[tIdx].role}
                 </div>
-              </motion.div>
+              </m.div>
             </AnimatePresence>
           </div>
           <div className="flex gap-1.5 mt-2">

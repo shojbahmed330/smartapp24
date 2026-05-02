@@ -10,7 +10,7 @@
 // `completedCount` to override). By default we mark all items pending while
 // streaming and all done once the message is complete.
 import { memo } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { CheckCircle2, Circle, ListChecks, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +37,7 @@ export const PlanBlock = memo(function PlanBlock({
   const allDone = done === total;
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
@@ -59,7 +59,7 @@ export const PlanBlock = memo(function PlanBlock({
           </span>
         </div>
         <div className="mt-1.5 h-1 w-full rounded-full bg-white/5 overflow-hidden">
-          <motion.div
+          <m.div
             initial={{ width: 0 }}
             animate={{ width: `${pct}%` }}
             transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
@@ -83,7 +83,7 @@ export const PlanBlock = memo(function PlanBlock({
                 ? Loader2
                 : Circle;
           return (
-            <motion.li
+            <m.li
               key={i}
               initial={{ opacity: 0, x: -4 }}
               animate={{ opacity: 1, x: 0 }}
@@ -112,11 +112,11 @@ export const PlanBlock = memo(function PlanBlock({
               >
                 {item.text}
               </span>
-            </motion.li>
+            </m.li>
           );
         })}
       </ul>
-    </motion.div>
+    </m.div>
   );
 });
 

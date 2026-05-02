@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { ArrowLeft, FolderOpen, Plus, Sparkles, Loader2, Clock, Pin, PinOff } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -75,7 +75,7 @@ export const BuilderProjectPicker = () => {
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {/* Hero */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
@@ -93,7 +93,7 @@ export const BuilderProjectPicker = () => {
           <p className="text-sm text-[hsl(var(--foreground-muted))]">
             Or open the projects list to start a new one.
           </p>
-        </motion.div>
+        </m.div>
 
         {/* Quick actions */}
         <div className="flex flex-col sm:flex-row gap-2 mb-6">
@@ -146,7 +146,7 @@ export const BuilderProjectPicker = () => {
           ) : (
             <ul className="divide-y divide-[hsl(0_0%_100%/0.05)]">
               {projects.map((p, i) => (
-                <motion.li
+                <m.li
                   key={p.id}
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -207,7 +207,7 @@ export const BuilderProjectPicker = () => {
                       {p.pinned ? <Pin size={14} className="fill-current" /> : <PinOff size={14} />}
                     </button>
                   </div>
-                </motion.li>
+                </m.li>
               ))}
             </ul>
           )}

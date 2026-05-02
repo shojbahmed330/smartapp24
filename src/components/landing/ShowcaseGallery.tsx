@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 
 /**
  * Auto-scrolling marquee of "apps built with OneClick" rendered as
@@ -125,21 +125,21 @@ export const ShowcaseGallery = () => {
   return (
     <section className="py-16 sm:py-24 relative overflow-hidden">
       <div className="container-page text-center mb-10 sm:mb-14">
-        <motion.h2
+        <m.h2
           initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           className="text-3xl sm:text-4xl md:text-5xl font-bold mb-3"
         >
           Built with <span className="text-gradient">OneClick Studio</span>
-        </motion.h2>
+        </m.h2>
         <p className="text-muted-foreground text-base sm:text-lg max-w-2xl mx-auto">
           Real apps, shipped by founders, designers and indie hackers — in hours, not months.
         </p>
       </div>
 
       <div className="edge-fade overflow-hidden">
-        <motion.div
+        <m.div
           className="flex w-max"
           animate={{ x: ["0%", "-50%"] }}
           transition={{ duration: 45, ease: "linear", repeat: Infinity }}
@@ -147,7 +147,7 @@ export const ShowcaseGallery = () => {
           {items.map((it, i) => (
             <PhoneMock key={`${it.name}-${i}`} item={it} />
           ))}
-        </motion.div>
+        </m.div>
       </div>
     </section>
   );
