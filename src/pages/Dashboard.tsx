@@ -355,10 +355,7 @@ const Dashboard = () => {
         {/* 2-column layout: main + activity timeline */}
         <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-6">
           <div className="min-w-0">
-            {/* Templates */}
-            <TemplateGallery onPick={openWithTemplate} />
-
-            {/* Projects */}
+            {/* Projects header — Templates moved to the header menu */}
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg sm:text-xl font-bold">Your projects</h2>
               {projects.length > 0 && (
