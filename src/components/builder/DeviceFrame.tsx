@@ -77,6 +77,12 @@ type Props = {
   children: ReactNode;
   /** Fired when the user requests this frame's screenshot to be saved (optional). */
   innerRef?: React.RefObject<HTMLDivElement>;
+  /**
+   * Optional CSS scale (1 = 100%). Used by the parent to auto-fit the frame
+   * inside small containers (e.g. the mobile Builder preview tab) so the full
+   * device — including bezels and home bar — is visible without scrolling.
+   */
+  scale?: number;
 };
 
 /**
@@ -85,11 +91,15 @@ type Props = {
  * Sandpack iframe is passed in as `children` and stretches to fill the inner
  * screen area.
  */
-export const DeviceFrame = ({ device, orientation, scheme, children, innerRef }: Props) => {
+export const DeviceFrame = ({ device, orientation, scheme, children, innerRef, scale = 1 }: Props) => {
   const spec = DEVICE_SPECS[device];
   const isLandscape = orientation === "landscape" && device !== "desktop";
   const w = isLandscape ? spec.height : spec.width;
   const h = isLandscape ? spec.width : spec.height;
+  // When auto-fit shrinks the frame we wrap it in a sized box so the parent
+  // flex container reserves the *visual* (post-scale) footprint, otherwise the
+  // un-scaled element keeps its original bounds and clips against the panel.
+  const scaled = scale > 0 && scale < 0.999;
 
   if (device === "desktop") {
     return (
@@ -120,7 +130,7 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef }:
     );
   }
 
-  return (
+  const frame = (
     <m.div
       layout
       transition={{ type: "spring", stiffness: 220, damping: 24 }}
@@ -132,6 +142,8 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef }:
         background: "linear-gradient(135deg,#1a1a1a,#0a0a0a)",
         boxShadow:
           "0 25px 60px -15px hsl(var(--primary) / 0.35), 0 0 0 1.5px hsl(0 0% 100% / 0.06), inset 0 0 0 1px rgba(255,255,255,0.04)",
+        transform: scaled ? `scale(${scale})` : undefined,
+        transformOrigin: "center center",
       }}
       className="relative shrink-0"
     >
@@ -193,4 +205,18 @@ export const DeviceFrame = ({ device, orientation, scheme, children, innerRef }:
       </div>
     </m.div>
   );
+
+  // When scaled down, reserve only the visual footprint so the parent flex
+  // container centers the shrunken frame correctly (no extra empty bezel space).
+  if (scaled) {
+    return (
+      <div
+        className="flex items-center justify-center shrink-0"
+        style={{ width: w * scale, height: h * scale }}
+      >
+        {frame}
+      </div>
+    );
+  }
+  return frame;
 };

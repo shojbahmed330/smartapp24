@@ -332,6 +332,9 @@ export const PreviewPanel = ({
   const [visualSummary, setVisualSummary] = useState<string>("");
   const [showVisual, setShowVisual] = useState(false);
   const previewWrapRef = useRef<HTMLDivElement>(null);
+  // Auto-fit: measured size of the preview stage so the device frame can
+  // shrink to fit on small viewports (e.g. the mobile Builder preview tab).
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
 
@@ -352,6 +355,22 @@ export const PreviewPanel = ({
   useEffect(() => {
     setPreviewReady(isReady);
   }, [isReady]);
+
+  // Track the available stage size so the device frame can auto-scale to fit.
+  // Without this the fixed-px iPhone/iPad/Desktop frames overflow on small
+  // mobile viewports and the bottom of the preview gets clipped.
+  useEffect(() => {
+    const el = previewWrapRef.current;
+    if (!el) return;
+    const update = () => {
+      const r = el.getBoundingClientRect();
+      setStageSize({ w: r.width, h: r.height });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Sync the preview iframe's color scheme so apps using Tailwind `dark:` or
   // `prefers-color-scheme` actually flip when the user toggles the Sun/Moon button.
@@ -714,10 +733,38 @@ export const PreviewPanel = ({
         </div>
       </div>
 
-      <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
-        <DeviceFrame device={device} orientation={orientation} scheme={scheme}>
-          {previewArea}
-        </DeviceFrame>
+      <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-hidden bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-3 sm:p-6 relative">
+        {(() => {
+          // Auto-fit: shrink the device frame to fit the available stage.
+          // Desktop "frame" is fluid (uses 100%) so it doesn't need scaling.
+          if (device === "desktop") {
+            return (
+              <DeviceFrame device={device} orientation={orientation} scheme={scheme}>
+                {previewArea}
+              </DeviceFrame>
+            );
+          }
+          const spec = DEVICE_SPECS[device];
+          const isLandscape = orientation === "landscape";
+          const fw = isLandscape ? spec.height : spec.width;
+          const fh = isLandscape ? spec.width : spec.height;
+          // Leave a small margin (12px on each axis) so shadows aren't clipped.
+          const availW = Math.max(0, stageSize.w - 12);
+          const availH = Math.max(0, stageSize.h - 12);
+          const fit = stageSize.w > 0 && stageSize.h > 0
+            ? Math.min(1, availW / fw, availH / fh)
+            : 1;
+          return (
+            <DeviceFrame
+              device={device}
+              orientation={orientation}
+              scheme={scheme}
+              scale={fit}
+            >
+              {previewArea}
+            </DeviceFrame>
+          );
+        })()}
       </div>
 
       {showConsole && errorMsg && (
