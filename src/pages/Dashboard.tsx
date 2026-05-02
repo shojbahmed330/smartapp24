@@ -41,6 +41,7 @@ const Dashboard = () => {
   const [editBusy, setEditBusy] = useState(false);
   const [buildsCount, setBuildsCount] = useState(0);
   const [buildsTrend, setBuildsTrend] = useState<number[]>([]);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const { balance } = useCredits();
