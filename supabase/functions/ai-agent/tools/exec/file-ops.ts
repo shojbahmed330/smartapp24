@@ -3,6 +3,14 @@
 // ───────────────────────────────────────────────────────────────────────────
 // Handlers for tools defined in ../schemas/file-ops.ts. Dispatched by
 // ./index.ts → execTool(name, args, ctx, callId).
+//
+// Placeholder substitution (CRITICAL):
+//   Generated apps must use the user's LINKED Supabase project, not the
+//   platform's shared one. The agent writes files containing the literal
+//   placeholders __SUPABASE_URL__ and __SUPABASE_ANON__; we substitute them
+//   here at write-time using credentials from project_supabase_links. If no
+//   project is linked yet, the placeholders are left intact and a warning is
+//   surfaced — the agent should then prompt the user to connect Supabase.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";
@@ -13,6 +21,55 @@ export type ToolHandler = (
   ctx: ToolContext,
   callId: string,
 ) => Promise<{ result: any; askUser?: boolean }>;
+
+// ─── Placeholder substitution ──────────────────────────────────────────────
+// Uses the AES-GCM helper from _shared/sboauth.ts to decrypt the stored
+// anon key. Cached per-turn on ctx so we don't decrypt on every write.
+type LinkCreds = { url: string; anon: string } | null;
+
+async function getLinkedCreds(ctx: ToolContext): Promise<LinkCreds> {
+  const cached = (ctx as any).__linkCreds;
+  if (cached !== undefined) return cached as LinkCreds;
+  try {
+    const { data: link } = await ctx.supabase
+      .from("project_supabase_links")
+      .select("api_url, anon_key_encrypted")
+      .eq("project_id", ctx.projectId)
+      .maybeSingle();
+    if (!link?.api_url || !link?.anon_key_encrypted) {
+      (ctx as any).__linkCreds = null;
+      return null;
+    }
+    const { decrypt } = await import("../../../_shared/sboauth.ts");
+    const anon = await decrypt(link.anon_key_encrypted as string);
+    const creds = { url: String(link.api_url), anon };
+    (ctx as any).__linkCreds = creds;
+    return creds;
+  } catch (_e) {
+    (ctx as any).__linkCreds = null;
+    return null;
+  }
+}
+
+const PLACEHOLDER_RE = /__SUPABASE_(URL|ANON)__/;
+
+async function substitutePlaceholders(
+  ctx: ToolContext,
+  content: string,
+): Promise<{ content: string; substituted: boolean; missing_link: boolean }> {
+  if (!PLACEHOLDER_RE.test(content)) {
+    return { content, substituted: false, missing_link: false };
+  }
+  const creds = await getLinkedCreds(ctx);
+  if (!creds) {
+    return { content, substituted: false, missing_link: true };
+  }
+  const replaced = content
+    .replace(/__SUPABASE_URL__/g, creds.url)
+    .replace(/__SUPABASE_ANON__/g, creds.anon);
+  return { content: replaced, substituted: true, missing_link: false };
+}
+
 
 export const exec_read_file: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
