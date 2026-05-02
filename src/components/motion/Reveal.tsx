@@ -50,7 +50,7 @@ export const Reveal = ({
     : direction === "right"? { x: -distance, y: 0 }
     : { x: 0, y: 0 };
 
-  const MotionTag = motion[as] as typeof m.div;
+  const MotionTag = m[as] as typeof m.div;
 
   return (
     <MotionTag
