@@ -733,10 +733,38 @@ export const PreviewPanel = ({
         </div>
       </div>
 
-      <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-auto bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-6 relative">
-        <DeviceFrame device={device} orientation={orientation} scheme={scheme}>
-          {previewArea}
-        </DeviceFrame>
+      <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-hidden bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-3 sm:p-6 relative">
+        {(() => {
+          // Auto-fit: shrink the device frame to fit the available stage.
+          // Desktop "frame" is fluid (uses 100%) so it doesn't need scaling.
+          if (device === "desktop") {
+            return (
+              <DeviceFrame device={device} orientation={orientation} scheme={scheme}>
+                {previewArea}
+              </DeviceFrame>
+            );
+          }
+          const spec = DEVICE_SPECS[device];
+          const isLandscape = orientation === "landscape";
+          const fw = isLandscape ? spec.height : spec.width;
+          const fh = isLandscape ? spec.width : spec.height;
+          // Leave a small margin (12px on each axis) so shadows aren't clipped.
+          const availW = Math.max(0, stageSize.w - 12);
+          const availH = Math.max(0, stageSize.h - 12);
+          const fit = stageSize.w > 0 && stageSize.h > 0
+            ? Math.min(1, availW / fw, availH / fh)
+            : 1;
+          return (
+            <DeviceFrame
+              device={device}
+              orientation={orientation}
+              scheme={scheme}
+              scale={fit}
+            >
+              {previewArea}
+            </DeviceFrame>
+          );
+        })()}
       </div>
 
       {showConsole && errorMsg && (
