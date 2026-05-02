@@ -18,8 +18,8 @@ export const LLM_STREAM_IDLE_HEARTBEAT_MS = 15_000;
 export const LLM_STREAM_BODY_TIMEOUT_MS = 480_000;
 // If a model stays silent, do not just wait for minutes. Abort the idle stream
 // quickly enough for the turn loop to force a fresh code-writing pass.
-export const LLM_FIRST_EVENT_TIMEOUT_MS = 90_000;
-export const LLM_NEXT_EVENT_TIMEOUT_MS = 90_000;
+export const LLM_FIRST_EVENT_TIMEOUT_MS = 55_000;
+export const LLM_NEXT_EVENT_TIMEOUT_MS = 55_000;
 export const LLM_IDLE_NOTICE_MS = 30_000;
 
 // Self-heal cap — if validation keeps failing after this many auto-fix turns,
