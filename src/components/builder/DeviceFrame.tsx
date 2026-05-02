@@ -91,11 +91,15 @@ type Props = {
  * Sandpack iframe is passed in as `children` and stretches to fill the inner
  * screen area.
  */
-export const DeviceFrame = ({ device, orientation, scheme, children, innerRef }: Props) => {
+export const DeviceFrame = ({ device, orientation, scheme, children, innerRef, scale = 1 }: Props) => {
   const spec = DEVICE_SPECS[device];
   const isLandscape = orientation === "landscape" && device !== "desktop";
   const w = isLandscape ? spec.height : spec.width;
   const h = isLandscape ? spec.width : spec.height;
+  // When auto-fit shrinks the frame we wrap it in a sized box so the parent
+  // flex container reserves the *visual* (post-scale) footprint, otherwise the
+  // un-scaled element keeps its original bounds and clips against the panel.
+  const scaled = scale > 0 && scale < 0.999;
 
   if (device === "desktop") {
     return (
