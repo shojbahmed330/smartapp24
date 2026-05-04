@@ -15,6 +15,7 @@
 
 import type { ToolContext } from "../../types.ts";
 import { normalizePath } from "../../validation/parsers.ts";
+import { buildDependentsPayload } from "./dependents.ts";
 
 export type ToolHandler = (
   args: any,
