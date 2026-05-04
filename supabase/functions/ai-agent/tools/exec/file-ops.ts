@@ -359,6 +359,7 @@ const { error: writeErr } = await (ctx.supabase.from("project_files") as any).up
 if (writeErr) return { result: { error: writeErr.message } };
 ctx.filesChanged.push({ path: file.path, action: "updated" });
 ctx.readCache.set(normalizePath(file.path), { result: { path: file.path, content: updated }, reads: 0 });
+const dependents = await buildDependentsPayload(ctx, file.path);
 return {
   result: {
     success: true,
@@ -368,7 +369,8 @@ return {
     normalized_search: match.search !== args.search || match.flexible,
     match_mode: match.flexible ? "flexible_whitespace" : "exact",
     ...(sub.substituted ? { credentials_injected: true } : {}),
-    ...(sub.missing_link ? { warning: "Placeholder __SUPABASE_URL__/__SUPABASE_ANON__ left intact — no Supabase project linked." } : {}),
+    ...(sub.missing_link ? { warning: "Placeholder __SUPABASE_URL__/__SUPABASE_ANON__ left intact — render `[[supabase-connect]]` in your reply." } : {}),
+    ...(dependents ? { dependents } : {}),
   },
 };
 };
