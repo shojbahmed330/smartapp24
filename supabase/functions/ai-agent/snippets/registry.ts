@@ -5,6 +5,7 @@ import * as Koko from "./koko.ts";
 import * as Ace from "./aceternity.ts";
 import * as Magic from "./magic.ts";
 import { BACKEND_SNIPPETS } from "./backend.ts";
+import { EDGE_CASE_SNIPPETS } from "./patterns.ts";
 
 // Re-export shared array for fallback use
 const { SHARED, HERO_GRADIENT, STAT_PILL, SECTION_HEADER, BOTTOM_NAV } = Shared;
@@ -193,6 +194,7 @@ export function getSnippetByName(name: string): Snippet | null {
   }
   for (const s of SHARED) seen.add(s);
   for (const s of BACKEND_SNIPPETS) seen.add(s);
+  for (const s of EDGE_CASE_SNIPPETS) seen.add(s);
   for (const s of seen) {
     if (s.name === name) return s;
   }
