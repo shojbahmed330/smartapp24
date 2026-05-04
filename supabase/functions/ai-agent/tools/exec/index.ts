@@ -23,9 +23,11 @@ import { EDGE_FUNCTIONS_EXEC } from "./edge-functions.ts";
 import { SECRETS_EXEC } from "./secrets.ts";
 import { MEDIA_EXEC } from "./media.ts";
 import { SCOPE_LOCK_EXEC } from "./scope-lock.ts";
+import { RENAME_EXEC } from "./rename.ts";
 
 export const EXEC_REGISTRY: Record<string, ToolHandler> = {
   ...FILE_OPS_EXEC,
+  ...RENAME_EXEC,
   ...SEARCH_EXEC,
   ...MEMORY_EXEC,
   ...USER_INTERACTION_EXEC,

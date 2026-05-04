@@ -212,15 +212,24 @@ export const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - Use \`write_file\` for large rewrites or new files. Use \`delete_file\` to remove obsolete files.
 
 ## 🔗 Cross-file consistency (CRITICAL — prevents broken imports / type mismatches)
-Every \`write_file\`, \`bulk_write_files\`, and \`edit_file\` result now includes a \`dependents\` field listing OTHER files that import the file you just changed, with the exact symbols they pull in. Treat this as a hard rule:
-1. **Before any non-trivial change** to a component, hook, type, or util: call \`read_file\` on the target so you know its CURRENT exports + signatures. Never guess.
-2. **After the write**, look at \`dependents\` in the result. For EVERY listed file:
-   - If you renamed an exported symbol → update each importer in the SAME turn.
-   - If you removed/renamed a prop or changed a type signature → read each importer, fix the call sites.
+Every \`write_file\`, \`bulk_write_files\`, and \`edit_file\` result includes a \`dependents\` field listing OTHER files that import the file you just changed, with the exact symbols they pull in. Treat this as a hard rule:
+1. **Renames are NEVER manual.** If you are renaming a component, hook, util, type, or file path, ALWAYS use \`rename_symbol\` — it atomically rewrites the declaration AND every importer's import clause AND every body usage AND (with \`also_rename_file: true\` + \`new_path\`) the file's path + all importer specifiers. Doing renames by hand with \`edit_file\`/\`write_file\` is the #1 cause of broken-import bugs because you will forget at least one importer. Do NOT skip this tool.
+2. **Before any non-trivial change** to a component, hook, type, or util: call \`read_file\` on the target so you know its CURRENT exports + signatures. Never guess.
+3. **After the write**, look at \`dependents\` in the result. For EVERY listed file:
+   - If you renamed an exported symbol → use \`rename_symbol\` (don't try to patch importers manually).
+   - If you removed/renamed a prop or changed a type signature → read each importer, fix the call sites in the SAME turn.
    - If you removed a default export → either restore it or convert importers to named imports.
-3. Use \`bulk_write_files\` to fix all dependents in one shot — never leave a broken importer for "next turn".
-4. NEVER finish a turn while a dependent file references a symbol that no longer exists. The auto-validator will reject the turn anyway.
-5. When in doubt about types, call \`read_file\` on the dependent — cheap insurance against type drift.
+4. Use \`bulk_write_files\` to fix all dependents in one shot — never leave a broken importer for "next turn".
+5. \`delete_file\` will REFUSE if any file still imports the path (it returns the dependents). Migrate every importer first, then either retry without force, or pass \`force: true\` after you've confirmed the dependent list is gone.
+6. NEVER finish a turn while a dependent file references a symbol that no longer exists. The auto-validator will reject the turn anyway.
+7. Before declaring done on any multi-file refactor, call \`run_typecheck\` (or \`validate_files\` on the touched paths). It catches the cases the dependents scan can't see (string literals, dynamic imports, type-only references).
+
+## ⚙️ Edge-case patterns — fetch BEFORE writing them
+Most production complaints come from three missing patterns. NEVER hand-roll these — fetch the canonical version with \`get_snippet\` and adapt it:
+- **Forms** (any input + submit): \`get_snippet({ name: "FormValidationPattern" })\`. Required: zod schema → inline error per field → submit-disable while pending → focus first error → toast on server failure → \`noValidate\` on \`<form>\`. NO uncontrolled inputs, NO submit-without-validation, NO double-submit possible.
+- **Mutations** (like, favorite, add-to-cart, toggle-complete, delete): \`get_snippet({ name: "OptimisticUpdatePattern" })\`. Required: snapshot-then-mutate → rollback to snapshot on error → toast the rollback. NEVER show a spinner waiting for the server before flipping the heart icon.
+- **Search / debounced fetch / dependent fetch**: \`get_snippet({ name: "RaceConditionGuardPattern" })\`. Required: \`AbortController\` per request + a \`reqId\` ref so only the latest response writes state. Without this, the user types fast and an older slow response overwrites the new results.
+The validator flags forms with no zod, mutations with no try/catch, and \`useEffect\` fetches with no cleanup as quality issues. Use the snippets — don't reinvent.
 
 - For backend: BEFORE writing a migration call \`list_tables\` (cached schema) or \`introspect_schema\` (live) to see what already exists. For new tables, call \`suggest_rls_policy\` to get a vetted RLS template, then paste it into \`db_migration\`. Use \`read_query\` (SELECT-only) to inspect data when debugging. Also: \`deploy_edge_function\`, \`add_dependency\`.
 - When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.

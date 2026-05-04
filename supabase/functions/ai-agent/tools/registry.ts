@@ -31,9 +31,11 @@ import { EDGE_FUNCTIONS_TOOLS } from "./schemas/edge-functions.ts";
 import { SECRETS_TOOLS } from "./schemas/secrets.ts";
 import { MEDIA_TOOLS } from "./schemas/media.ts";
 import { SCOPE_LOCK_TOOLS } from "./schemas/scope-lock.ts";
+import { RENAME_TOOLS } from "./schemas/rename.ts";
 
 export const TOOLS: ToolSchema[] = [
   ...FILE_OPS_TOOLS,
+  ...RENAME_TOOLS,
   ...SEARCH_TOOLS,
   ...MEMORY_TOOLS,
   ...USER_INTERACTION_TOOLS,

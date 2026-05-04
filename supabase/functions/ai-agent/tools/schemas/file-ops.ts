@@ -104,11 +104,15 @@ export const FILE_OPS_TOOLS: ToolSchema[] = [
     function: {
       name: "delete_file",
       description:
-        "Permanently remove a file from the project. Use when a file is no longer needed (e.g., refactored away, replaced by another). Cannot be undone in this turn — be sure first.",
+        "Permanently remove a file. The tool REFUSES the delete if other files still import this path (returns a dependents list). Migrate or rewrite every importer first (use rename_symbol or bulk_write_files) — then either the dependents list is empty or you pass `force: true` to override.",
       parameters: {
         type: "object",
         properties: {
           path: { type: "string", description: "Project-relative file path to delete" },
+          force: {
+            type: "boolean",
+            description: "Bypass the dependents-still-importing safety check. Only set true after you have already updated every importer in this same turn.",
+          },
         },
         required: ["path"],
         additionalProperties: false,

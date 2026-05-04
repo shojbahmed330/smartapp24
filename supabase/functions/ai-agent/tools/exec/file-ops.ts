@@ -377,6 +377,21 @@ return {
 
 export const exec_delete_file: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.path !== "string") return { result: { error: "path required" } };
+// Refuse to delete if other files still import this one — unless the agent
+// passes force=true (meaning it has already migrated callers in this turn).
+if (!args.force) {
+  const deps = await buildDependentsPayload(ctx, args.path);
+  if (deps && deps.count > 0) {
+    return {
+      result: {
+        error: `Refusing to delete ${args.path}: ${deps.count} file(s) still import it.`,
+        dependents: deps,
+        hint:
+          "Either (a) call rename_symbol / write_file on every dependent in the SAME turn so they no longer reference this file, then retry with force=true, or (b) keep the file and just edit it instead of deleting.",
+      },
+    };
+  }
+}
 const { error } = await ctx.supabase
   .from("project_files")
   .delete()
@@ -385,6 +400,7 @@ const { error } = await ctx.supabase
 if (error) return { result: { error: error.message } };
 ctx.filesChanged.push({ path: args.path, action: "updated" });
 ctx.readCache.delete(normalizePath(args.path));
+delete (ctx as any).__deps_files;
 return { result: { success: true, path: args.path, deleted: true } };
 };
 
