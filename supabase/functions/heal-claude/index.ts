@@ -344,7 +344,7 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
       if (pass >= 2) {
         messages[0] = { role: "system", content: SYSTEM_PROMPT_BRIEF };
       }
-      let result = await callClaude(OPENROUTER_API_KEY, messages);
+      let result = await callModel(OPENROUTER_API_KEY, model, messages);
       // OpenRouter 402 with "can only afford N tokens" → retry once with
       // the affordable budget instead of failing the whole heal.
       if (!result.ok && result.status === 402) {
