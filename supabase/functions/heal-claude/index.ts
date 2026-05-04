@@ -236,7 +236,13 @@ Deno.serve(async (req) => {
       componentStack,
       errorLine,
       errorColumn,
+      model: requestedModel,
     } = body ?? {};
+
+    const model =
+      typeof requestedModel === "string" && requestedModel.trim()
+        ? requestedModel.trim()
+        : DEFAULT_MODEL;
 
     if (!projectId || !filePath) {
       return new Response(
