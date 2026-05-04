@@ -158,7 +158,7 @@ async function callModel(
       "X-Title": "Lovable Heal Layer 2",
     },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       temperature: 0.1,
       max_tokens: maxTokens,
       // Anthropic prompt caching via OpenRouter: wrap the system message
