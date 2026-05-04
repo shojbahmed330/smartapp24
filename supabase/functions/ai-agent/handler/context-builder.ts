@@ -114,7 +114,74 @@ export async function buildFreshContext(
     }
   }
 
-  // ── Persistent memory + scope-lock detection.
+  // ── Project-wide dependency map (edit-mode only).
+  // For every project source file, list (a) which files it imports and
+  // (b) which files import it. The agent can use this to know — without
+  // any tool calls — which neighbour files it must also read/update when
+  // editing a given component. Caps at 60 entries to bound prompt size;
+  // skipped entirely on empty/scratch projects (nothing to map).
+  let depGraphSection = "";
+  if (!isEmptyProject && fileCount > 0 && fileCount <= 400) {
+    try {
+      const { data: srcRows } = await supabase
+        .from("project_files")
+        .select("path, content")
+        .eq("project_id", projectId);
+      if (srcRows && srcRows.length > 0) {
+        const rows = (srcRows as { path: string; content: string }[]).filter(
+          (r) => /\.(tsx?|jsx?)$/.test(r.path),
+        );
+        const allPathSet = new Set(rows.map((r) => normalizePath(r.path)));
+        const forward = new Map<string, Set<string>>();
+        const reverse = new Map<string, Set<string>>();
+        for (const r of rows) {
+          const from = normalizePath(r.path);
+          const specs = extractImports(r.content);
+          const resolved = new Set<string>();
+          for (const spec of specs) {
+            if (!spec.startsWith(".") && !spec.startsWith("/")) continue;
+            const { resolved: rp } = resolveRelativeImport(from, spec, allPathSet);
+            if (rp) resolved.add(rp);
+          }
+          forward.set(from, resolved);
+          for (const target of resolved) {
+            if (!reverse.has(target)) reverse.set(target, new Set());
+            reverse.get(target)!.add(from);
+          }
+        }
+        const entries = rows
+          .map((r) => {
+            const p = normalizePath(r.path);
+            return {
+              path: p,
+              imports: [...(forward.get(p) ?? [])],
+              importers: [...(reverse.get(p) ?? [])],
+            };
+          })
+          .sort((a, b) => b.importers.length - a.importers.length)
+          .slice(0, 60);
+        const lines: string[] = [];
+        for (const e of entries) {
+          if (e.importers.length === 0 && e.imports.length === 0) continue;
+          const importerStr = e.importers.length > 0
+            ? `← imported by [${e.importers.slice(0, 5).map((p) => p.split("/").pop()).join(", ")}${e.importers.length > 5 ? `, +${e.importers.length - 5}` : ""}]`
+            : "";
+          const importStr = e.imports.length > 0
+            ? `→ imports [${e.imports.slice(0, 5).map((p) => p.split("/").pop()).join(", ")}${e.imports.length > 5 ? `, +${e.imports.length - 5}` : ""}]`
+            : "";
+          lines.push(`  ${e.path}  ${importerStr}${importerStr && importStr ? "  " : ""}${importStr}`);
+        }
+        if (lines.length > 0) {
+          depGraphSection =
+            "Project dependency map (top files by importer count — use this BEFORE editing to know which neighbours are affected):\n" +
+            lines.join("\n") +
+            "\n\nRule: when you edit any file shown above, you ALREADY know its importers — no list_files/grep_files needed. " +
+            "If you change an exported symbol, read each importer in the SAME turn and patch them with bulk_write_files (or use rename_symbol for atomic renames).";
+        }
+      }
+    } catch (_) { /* non-fatal */ }
+  }
+
   // Scope locks live in project_memory under reserved category prefixes
   // (locked_feature:* / locked_design:*). They get pulled out of the
   // generic memory list and rendered as their own prominent block at
