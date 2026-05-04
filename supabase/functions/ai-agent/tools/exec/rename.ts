@@ -160,8 +160,7 @@ export const exec_rename_symbol: ToolHandler = async (args, ctx) => {
     content: w.content,
     updated_at: now,
   }));
-  const { error: writeErr } = await ctx.supabase
-    .from("project_files")
+  const { error: writeErr } = await (ctx.supabase.from("project_files") as any)
     .upsert(upsertRows, { onConflict: "project_id,path" });
   if (writeErr) return { result: { error: writeErr.message } };
 
