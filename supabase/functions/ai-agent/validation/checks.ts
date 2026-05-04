@@ -21,6 +21,7 @@ import {
   isComponentFile,
   scanRuntimeSafety,
   scanFunctionalCompleteness,
+  scanThemeConsistency,
   fileExports,
   parseImportNames,
 } from "./parsers.ts";
@@ -204,6 +205,12 @@ export function validateFile(
     // throws. WARN-level so it doesn't block — the agent gets actionable
     // hints to flesh things out before declaring "done".
     for (const w of scanFunctionalCompleteness(scrubbed)) {
+      issues.push({ ...w, path });
+    }
+    // ── Theme consistency scan ───────────────────────────────────────────
+    // Hardcoded grayscale (text-white, bg-gray-100), raw hex/rgb literals,
+    // mixed gradient directions, and dark-mode-unreadable muted text.
+    for (const w of scanThemeConsistency(content, path)) {
       issues.push({ ...w, path });
     }
   }

@@ -231,6 +231,20 @@ Most production complaints come from three missing patterns. NEVER hand-roll the
 - **Search / debounced fetch / dependent fetch**: \`get_snippet({ name: "RaceConditionGuardPattern" })\`. Required: \`AbortController\` per request + a \`reqId\` ref so only the latest response writes state. Without this, the user types fast and an older slow response overwrites the new results.
 The validator flags forms with no zod, mutations with no try/catch, and \`useEffect\` fetches with no cleanup as quality issues. Use the snippets — don't reinvent.
 
+## 🎨 Theme contract — NEVER drift from the design system
+The validator runs a theme-consistency scan on every component file. These are HARD rules — break them and your turn is rejected:
+1. **Hardcoded grayscale BANNED.** No \`text-white\`, \`bg-black\`, \`text-gray-500\`, \`bg-slate-100\`, \`border-zinc-200\`, \`from-neutral-50\`, etc. ALWAYS use the semantic tokens defined in \`src/index.css\`:
+   - Surfaces: \`bg-background\`, \`bg-card\`, \`bg-muted\`, \`bg-popover\`
+   - Text: \`text-foreground\`, \`text-muted-foreground\`, \`text-card-foreground\`, \`text-primary\`, \`text-primary-foreground\`
+   - Borders/rings: \`border-border\`, \`border-input\`, \`ring-ring\`
+   - Brand: \`text-primary\`, \`bg-primary\`, \`bg-accent\`, \`text-accent-foreground\`, \`bg-destructive\`, \`text-destructive-foreground\`
+   If you need a NEW brand color, edit \`src/index.css\` (add an HSL CSS variable) and \`tailwind.config.ts\` (extend colors). Do NOT inline a new hex anywhere.
+2. **No raw \`#hex\`, \`rgb()\`, \`rgba()\`, \`hsl()\` literals** in \`className\` or inline \`style\`. They live in \`index.css\` as CSS variables only.
+3. **Dark-mode contrast.** \`text-gray-300/400/500\` is invisible on dark surfaces. ALWAYS use \`text-muted-foreground\` for secondary copy — it auto-adapts because the token is redefined under \`.dark\`. Verify every screen mentally renders both light and dark before finishing. The validator flags low-contrast tokens.
+4. **Gradient direction is LOCKED per app.** Pick ONE direction (recommend \`bg-gradient-to-br\` for hero/cards, \`bg-gradient-to-r\` for chips/buttons) at the start of a build, save it in \`design/guidelines\` memory under \`palette.gradient\`, and use the SAME direction in every page. Mixing \`to-br\` on one page and \`to-tr\` on another is a top complaint. The validator flags >1 direction in the same file; the design memory makes it consistent across files.
+5. **Edit-mode token check.** When adding a new component to an existing app, FIRST read 1–2 existing components in the same folder to copy their token usage, OR read \`src/index.css\` to see the available tokens. Never invent your own palette mid-app — that's how an existing project ends up with one screen using \`bg-slate-900\` and another using \`bg-background\`.
+
+
 - For backend: BEFORE writing a migration call \`list_tables\` (cached schema) or \`introspect_schema\` (live) to see what already exists. For new tables, call \`suggest_rls_policy\` to get a vetted RLS template, then paste it into \`db_migration\`. Use \`read_query\` (SELECT-only) to inspect data when debugging. Also: \`deploy_edge_function\`, \`add_dependency\`.
 - When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.
 - If the user explicitly asks to redesign or change theme, UPDATE \`design/guidelines\` with \`write_memory\` BEFORE writing files.`;
