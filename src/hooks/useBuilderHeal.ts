@@ -364,6 +364,12 @@ export function useBuilderHeal({
           `Layer-2: asking Claude to deeply review ${culpritFile.path.split("/").pop()}…`,
         );
         try {
+          // Use the user-selected model (from ModelSettingsMenu) instead of
+          // hardcoded Claude. Falls back to backend default when unset.
+          const selectedModel =
+            (typeof window !== "undefined" &&
+              window.localStorage.getItem("lovable_agent_model")?.trim()) ||
+            null;
           const { data, error } = await supabase.functions.invoke("heal-claude", {
             body: {
               projectId: project.id,
@@ -373,6 +379,7 @@ export function useBuilderHeal({
               componentStack,
               errorLine: culprit.line,
               errorColumn: culprit.column,
+              model: selectedModel,
             },
           });
           if (error) throw new Error(error.message || "Claude heal failed");
