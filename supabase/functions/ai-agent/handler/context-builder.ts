@@ -242,11 +242,11 @@ export async function buildFreshContext(
       linkSummary =
         `🔗 SUPABASE LINK STATUS — NOT CONNECTED\n` +
         `  No Supabase project is linked to this app yet. If the user's request needs login, ` +
-        `signup, persistence, admin roles, or any backend data, you MUST first prompt them to ` +
-        `connect Supabase via the Cloud panel (useSupabaseIntegration → startConnect → linkProject). ` +
-        `Until that happens: do NOT call db_migration (it will save but not execute), do NOT write ` +
-        `src/integrations/supabase/client.ts. Build with mock data only and surface a clear ` +
-        `"Connect Supabase to enable real persistence" prompt in the UI.`;
+        `signup, persistence, admin roles, or any backend data, you MUST emit the literal token ` +
+        `\`[[supabase-connect]]\` on its own line in your reply — the chat UI renders it as a ` +
+        `one-click "Connect Supabase" card with step-by-step guidance for non-technical users. ` +
+        `Until they connect: do NOT call db_migration, do NOT write src/integrations/supabase/client.ts, ` +
+        `do NOT scaffold auth/roles. Build with mock data only.`;
     }
   } catch (_) { /* non-fatal */ }
 
