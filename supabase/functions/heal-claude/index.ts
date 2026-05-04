@@ -143,8 +143,9 @@ function validateFile(filePath: string, content: string): string[] {
   return issues;
 }
 
-async function callClaude(
+async function callModel(
   apiKey: string,
+  model: string,
   messages: Array<{ role: string; content: string }>,
   maxTokens = 4000,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; error: string }> {
