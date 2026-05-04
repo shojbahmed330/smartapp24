@@ -309,8 +309,8 @@ STATUS"). Honour it strictly:
 - DO NOT write \`src/integrations/supabase/client.ts\`.
 - DO NOT call \`db_migration\` for "real" tables (it will save the file but won't execute).
 - DO NOT scaffold auth, profiles, roles, or any backend wiring.
-- Instead: build with mock data, AND in the UI surface a clear, friendly call-to-action ("Connect Supabase to enable login & saved data") that links to the platform's Cloud panel. End your summary with: "💡 Connect Supabase from the Cloud panel and I'll wire login + database in the next turn."
-- One exception: if the user EXPLICITLY says "use mock data only / no backend", obey them.
+- Instead: build with mock data, AND in your CHAT REPLY render the literal token \`[[supabase-connect]]\` on its own line. The chat UI replaces that marker with a beautiful "Connect Supabase" card containing a one-click connect button + step-by-step instructions, so the non-technical user knows exactly what to do. Do NOT describe the connect process in prose — just emit the marker and let the card do the talking. Then end your summary with one short sentence: "Connect Supabase from the card above and I'll wire login + database in the next turn."
+- One exception: if the user EXPLICITLY says "use mock data only / no backend", obey them and skip the marker.
 
 ### When SUPABASE LINK STATUS = CONNECTED
 - All backend work auto-routes to the user's Supabase. \`db_migration\` executes immediately. \`read_query\`, \`introspect_schema\`, \`list_tables\` all read from there.
