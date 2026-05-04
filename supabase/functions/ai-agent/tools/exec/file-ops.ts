@@ -212,6 +212,28 @@ if (error) return { result: { error: error.message } };
 const changed = processed.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
 for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
 for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
+// Aggregate dependents across all written files (dedupe by path).
+const depsMap = new Map<string, { path: string; symbols: string[] }>();
+let depsTotal = 0;
+for (const f of processed) {
+  const dp = await buildDependentsPayload(ctx, f.path);
+  if (dp) {
+    depsTotal += dp.count;
+    for (const file of dp.files) {
+      if (!depsMap.has(file.path)) depsMap.set(file.path, file);
+    }
+  }
+}
+const dependents = depsMap.size > 0
+  ? {
+      count: depsMap.size,
+      files: [...depsMap.values()].slice(0, 12),
+      hint:
+        "These files import one or more files you just wrote. If you renamed/removed an export or changed a type, " +
+        "read each dependent and patch it in the SAME turn — never finish leaving a broken importer.",
+    }
+  : null;
+
 return {
   result: {
     success: true,
@@ -221,8 +243,9 @@ return {
     ...(anyMissingLink ? {
       warning:
         "One or more files contain __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
-        "Placeholders were left intact — prompt the user to connect Supabase before the app can talk to a database.",
+        "Placeholders were left intact — render `[[supabase-connect]]` in your reply so the user sees the connect card.",
     } : {}),
+    ...(dependents ? { dependents } : {}),
   },
 };
 };
