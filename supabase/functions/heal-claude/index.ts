@@ -352,7 +352,7 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
         const affordable = m ? Math.max(512, Math.floor(parseInt(m[1], 10) * 0.9)) : 0;
         if (affordable >= 512) {
           console.warn(`[heal-claude] retrying pass ${pass} with max_tokens=${affordable}`);
-          result = await callClaude(OPENROUTER_API_KEY, messages, affordable);
+          result = await callModel(OPENROUTER_API_KEY, model, messages, affordable);
         }
       }
       if (!result.ok) {
