@@ -21,7 +21,10 @@ const corsHeaders = {
 };
 
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = "anthropic/claude-sonnet-4.6";
+// Default heal model — used when caller doesn't pass an override.
+// Claude fallback disabled per user preference; uses the same default as the
+// main agent so heals respect the user's model selection.
+const DEFAULT_MODEL = "google/gemini-2.5-flash";
 const MAX_PASSES = 3;
 
 // Pass 1 — full system prompt (rules + runtime safety guidance).
