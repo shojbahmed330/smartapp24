@@ -21,7 +21,10 @@ const corsHeaders = {
 };
 
 const GATEWAY = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = "anthropic/claude-sonnet-4.6";
+// Default heal model — used when caller doesn't pass an override.
+// Claude fallback disabled per user preference; uses the same default as the
+// main agent so heals respect the user's model selection.
+const DEFAULT_MODEL = "google/gemini-2.5-flash";
 const MAX_PASSES = 3;
 
 // Pass 1 — full system prompt (rules + runtime safety guidance).
@@ -140,8 +143,9 @@ function validateFile(filePath: string, content: string): string[] {
   return issues;
 }
 
-async function callClaude(
+async function callModel(
   apiKey: string,
+  model: string,
   messages: Array<{ role: string; content: string }>,
   maxTokens = 4000,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; error: string }> {
@@ -154,7 +158,7 @@ async function callClaude(
       "X-Title": "Lovable Heal Layer 2",
     },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       temperature: 0.1,
       max_tokens: maxTokens,
       // Anthropic prompt caching via OpenRouter: wrap the system message
@@ -232,7 +236,13 @@ Deno.serve(async (req) => {
       componentStack,
       errorLine,
       errorColumn,
+      model: requestedModel,
     } = body ?? {};
+
+    const model =
+      typeof requestedModel === "string" && requestedModel.trim()
+        ? requestedModel.trim()
+        : DEFAULT_MODEL;
 
     if (!projectId || !filePath) {
       return new Response(
@@ -334,7 +344,7 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
       if (pass >= 2) {
         messages[0] = { role: "system", content: SYSTEM_PROMPT_BRIEF };
       }
-      let result = await callClaude(OPENROUTER_API_KEY, messages);
+      let result = await callModel(OPENROUTER_API_KEY, model, messages);
       // OpenRouter 402 with "can only afford N tokens" → retry once with
       // the affordable budget instead of failing the whole heal.
       if (!result.ok && result.status === 402) {
@@ -342,7 +352,7 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
         const affordable = m ? Math.max(512, Math.floor(parseInt(m[1], 10) * 0.9)) : 0;
         if (affordable >= 512) {
           console.warn(`[heal-claude] retrying pass ${pass} with max_tokens=${affordable}`);
-          result = await callClaude(OPENROUTER_API_KEY, messages, affordable);
+          result = await callModel(OPENROUTER_API_KEY, model, messages, affordable);
         }
       }
       if (!result.ok) {
