@@ -330,6 +330,7 @@ export async function buildFreshContext(
     linkSummary,
     lockedScopeSummary,
     structureSummary,
+    depGraphSection,
     inlineFilesSection,
     memorySummary,
     errorHistorySummary,
