@@ -701,7 +701,24 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
         console.warn("[ai-agent] auto-fix engine failed:", afErr);
       }
 
-      const v = await validateProject(ctx, writtenThisTurn);
+      // Mini-validation scope:
+      //   • Default: the files written THIS iteration (cheap, fast feedback).
+      //   • Every 3rd write-batch in the same turn: expand to ALL files
+      //     touched in this turn — catches drift where an earlier-edited
+      //     file has now been broken by a later edit elsewhere.
+      const allTouchedThisTurn = [...new Set(
+        ctx.filesChanged
+          .map((c) => c.path)
+          .filter((p) => /\.(tsx?|jsx?|css)$/.test(p)),
+      )];
+      const expandScope = consecutiveBulkWriteTurns > 0 && consecutiveBulkWriteTurns % 3 === 0;
+      const validateScope = expandScope && allTouchedThisTurn.length > 0
+        ? allTouchedThisTurn
+        : writtenThisTurn;
+      if (expandScope) {
+        console.log(`[ai-agent] mini-validation scope expanded to all ${validateScope.length} touched files (write-batch ${consecutiveBulkWriteTurns})`);
+      }
+      const v = await validateProject(ctx, validateScope);
       const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
       if (!v.ok && liveIssues.length > 0) {
         // Heal budget exhausted? Escalate to a stronger model with a fresh

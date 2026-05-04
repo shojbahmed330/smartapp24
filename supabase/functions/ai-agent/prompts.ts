@@ -211,6 +211,17 @@ export const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - Prefer \`edit_file\` for small targeted changes (rename a variable, change a string, add an import) — much cheaper than rewriting. The \`search\` value MUST be copied from the latest raw \`read_file\` output exactly once. Never use stale snippets, guessed JSX, or HTML/JSON-escaped code in \`search\`; if \`edit_file\` returns "search text not found", use the file content already returned (or call \`read_file\` once if you have not read it) and retry with a fresh exact block, not the same failed text.
 - Use \`write_file\` for large rewrites or new files. Use \`delete_file\` to remove obsolete files.
 
+## 🧠 Type-aware editing (MANDATORY before any non-trivial edit)
+Before \`edit_file\` / \`write_file\` on an existing component, hook, util, or type module, you MUST gather type context — never edit blind:
+1. **Use the dependency map** in your context block. It already shows, for every file, which neighbours import it and which it imports. NO list_files / grep_files needed for this.
+2. **Read the target** with \`read_file\` so you see its CURRENT exports and prop/type signatures.
+3. **Read any imported types/utils** the target uses (e.g. \`/src/types.ts\`, the hook it calls). If you're touching a function signature, you need the types it consumes.
+4. **Read the top 1-2 importers** shown in the dep map for that file — confirm what props/symbols they expect. Skip this only when the change is purely internal (no exported surface touched).
+5. After all reads → THEN call \`edit_file\` / \`write_file\`. The \`dependents\` field in the result tells you who else now needs patching.
+
+Editing without these reads is the #1 cause of "Property X does not exist" / "Cannot find name" / "expected 2 args, got 3" errors. Spend the cheap reads up-front; you'll save 3-5 heal iterations later.
+
+
 ## 🔗 Cross-file consistency (CRITICAL — prevents broken imports / type mismatches)
 Every \`write_file\`, \`bulk_write_files\`, and \`edit_file\` result includes a \`dependents\` field listing OTHER files that import the file you just changed, with the exact symbols they pull in. Treat this as a hard rule:
 1. **Renames are NEVER manual.** If you are renaming a component, hook, util, type, or file path, ALWAYS use \`rename_symbol\` — it atomically rewrites the declaration AND every importer's import clause AND every body usage AND (with \`also_rename_file: true\` + \`new_path\`) the file's path + all importer specifiers. Doing renames by hand with \`edit_file\`/\`write_file\` is the #1 cause of broken-import bugs because you will forget at least one importer. Do NOT skip this tool.
