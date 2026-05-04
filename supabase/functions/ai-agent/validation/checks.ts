@@ -207,6 +207,12 @@ export function validateFile(
     for (const w of scanFunctionalCompleteness(scrubbed)) {
       issues.push({ ...w, path });
     }
+    // ── Theme consistency scan ───────────────────────────────────────────
+    // Hardcoded grayscale (text-white, bg-gray-100), raw hex/rgb literals,
+    // mixed gradient directions, and dark-mode-unreadable muted text.
+    for (const w of scanThemeConsistency(content, path)) {
+      issues.push({ ...w, path });
+    }
   }
 
   return issues;
