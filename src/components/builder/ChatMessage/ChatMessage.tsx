@@ -11,6 +11,7 @@ import { PlanBlock, extractPlan, deriveStatuses } from "../PlanBlock";
 import type { ChatMessage as ChatMessageType } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { MessageActions } from "./MessageActions";
+import { SupabaseConnectCard } from "../SupabaseConnectCard";
 import {
   STATUS_LINE_RE,
   isLongContent,
@@ -18,6 +19,14 @@ import {
   markdownComponents,
   ReactMarkdown,
 } from "./markdown";
+
+const SUPABASE_CONNECT_MARKER = /\[\[supabase-connect\]\]/g;
+const splitOnConnectMarker = (text: string): { parts: string[]; hasMarker: boolean } => {
+  if (!SUPABASE_CONNECT_MARKER.test(text)) return { parts: [text], hasMarker: false };
+  // Reset because .test() advances lastIndex on global regex.
+  SUPABASE_CONNECT_MARKER.lastIndex = 0;
+  return { parts: text.split(SUPABASE_CONNECT_MARKER), hasMarker: true };
+};
 
 type Props = {
   message: ChatMessageType;
@@ -196,9 +205,26 @@ export const ChatMessage = ({
               className="overflow-hidden"
             >
               <div className="chat-prose max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                  {rawContent}
-                </ReactMarkdown>
+                {(() => {
+                  const { parts, hasMarker } = splitOnConnectMarker(rawContent);
+                  if (!hasMarker) {
+                    return (
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                        {rawContent}
+                      </ReactMarkdown>
+                    );
+                  }
+                  return parts.map((segment, i) => (
+                    <div key={i}>
+                      {segment.trim() && (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                          {segment}
+                        </ReactMarkdown>
+                      )}
+                      {i < parts.length - 1 && <SupabaseConnectCard />}
+                    </div>
+                  ));
+                })()}
                 {isStreaming && <span className="streaming-caret" aria-hidden />}
               </div>
               {collapsible && expanded && (

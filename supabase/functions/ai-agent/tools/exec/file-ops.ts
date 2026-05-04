@@ -15,6 +15,7 @@
 
 import type { ToolContext } from "../../types.ts";
 import { normalizePath } from "../../validation/parsers.ts";
+import { buildDependentsPayload } from "./dependents.ts";
 
 export type ToolHandler = (
   args: any,
@@ -158,6 +159,7 @@ if (error) return { result: { error: error.message } };
 ctx.filesChanged.push({ path: args.path, action });
 // Refresh read cache so subsequent reads see new content (and reset counter).
 ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0 });
+const dependents = await buildDependentsPayload(ctx, args.path);
 return {
   result: {
     success: true,
@@ -169,8 +171,9 @@ return {
       warning:
         "File contains __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
         "The placeholders were left intact — the app will NOT connect to a database until the user links " +
-        "their Supabase project (useSupabaseIntegration → startConnect → linkProject).",
+        "their Supabase project. Render `[[supabase-connect]]` in your reply so the user sees the connect card.",
     } : {}),
+    ...(dependents ? { dependents } : {}),
   },
 };
 };
@@ -209,6 +212,28 @@ if (error) return { result: { error: error.message } };
 const changed = processed.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
 for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
 for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
+// Aggregate dependents across all written files (dedupe by path).
+const depsMap = new Map<string, { path: string; symbols: string[] }>();
+let depsTotal = 0;
+for (const f of processed) {
+  const dp = await buildDependentsPayload(ctx, f.path);
+  if (dp) {
+    depsTotal += dp.count;
+    for (const file of dp.files) {
+      if (!depsMap.has(file.path)) depsMap.set(file.path, file);
+    }
+  }
+}
+const dependents = depsMap.size > 0
+  ? {
+      count: depsMap.size,
+      files: [...depsMap.values()].slice(0, 12),
+      hint:
+        "These files import one or more files you just wrote. If you renamed/removed an export or changed a type, " +
+        "read each dependent and patch it in the SAME turn — never finish leaving a broken importer.",
+    }
+  : null;
+
 return {
   result: {
     success: true,
@@ -218,8 +243,9 @@ return {
     ...(anyMissingLink ? {
       warning:
         "One or more files contain __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
-        "Placeholders were left intact — prompt the user to connect Supabase before the app can talk to a database.",
+        "Placeholders were left intact — render `[[supabase-connect]]` in your reply so the user sees the connect card.",
     } : {}),
+    ...(dependents ? { dependents } : {}),
   },
 };
 };
@@ -333,6 +359,7 @@ const { error: writeErr } = await (ctx.supabase.from("project_files") as any).up
 if (writeErr) return { result: { error: writeErr.message } };
 ctx.filesChanged.push({ path: file.path, action: "updated" });
 ctx.readCache.set(normalizePath(file.path), { result: { path: file.path, content: updated }, reads: 0 });
+const dependents = await buildDependentsPayload(ctx, file.path);
 return {
   result: {
     success: true,
@@ -342,7 +369,8 @@ return {
     normalized_search: match.search !== args.search || match.flexible,
     match_mode: match.flexible ? "flexible_whitespace" : "exact",
     ...(sub.substituted ? { credentials_injected: true } : {}),
-    ...(sub.missing_link ? { warning: "Placeholder __SUPABASE_URL__/__SUPABASE_ANON__ left intact — no Supabase project linked." } : {}),
+    ...(sub.missing_link ? { warning: "Placeholder __SUPABASE_URL__/__SUPABASE_ANON__ left intact — render `[[supabase-connect]]` in your reply." } : {}),
+    ...(dependents ? { dependents } : {}),
   },
 };
 };
