@@ -359,7 +359,115 @@ export function scanFunctionalCompleteness(src: string): ValidationIssue[] {
   return issues;
 }
 
-// Verify that a named import actually exists in the target file. We do a
+// ─────────────────────────────────────────────────────────────────────────
+// THEME CONSISTENCY SCAN — token drift, gradient drift, dark-mode contrast
+// ─────────────────────────────────────────────────────────────────────────
+// Generated apps must use semantic Tailwind tokens (text-foreground,
+// bg-background, text-muted-foreground, border-border, etc.) so light/dark
+// themes work and the design feels cohesive. The agent occasionally drifts
+// to hardcoded colors (text-white, bg-gray-100, #ffffff, "rgb(0,0,0)"),
+// inconsistent gradient angles, or dark-mode-unfriendly muted text.
+// This scan emits WARN issues so the agent fixes them before declaring done.
+
+// Hardcoded Tailwind color utilities — banned in component files.
+// Captures: text-white, bg-black, text-gray-500, border-slate-200,
+// from-zinc-900, via-neutral-100, to-stone-50, ring-gray-300, etc.
+const HARDCODED_COLOR_RE =
+  /\b(?:text|bg|border|ring|from|via|to|fill|stroke|divide|placeholder|caret|accent|outline|shadow|decoration)-(?:white|black|gray|slate|zinc|neutral|stone)(?:-\d{2,3})?\b/g;
+
+// Raw hex / rgb / hsl literals inside className/style strings.
+const RAW_HEX_RE = /["'`][^"'`\n]*#[0-9a-fA-F]{3,8}\b[^"'`\n]*["'`]/g;
+const RAW_RGB_RE = /\b(?:rgb|rgba|hsl|hsla)\s*\(/g;
+
+// Gradient direction tokens — we only flag presence, the prompt enforces
+// "all gradients in this app must use the same direction".
+const GRADIENT_DIR_RE = /\bbg-gradient-to-(t|tr|r|br|b|bl|l|tl)\b/g;
+
+// Tokens that look readable in light mode but disappear in dark mode.
+// `text-gray-400` / `text-slate-500` etc. on a white card → fine.
+// On a dark card → invisible. Since we can't statically know the surface,
+// we flag any non-semantic muted-color token used on text and recommend
+// `text-muted-foreground` which adapts to both themes.
+const LIGHT_MUTED_TEXT_RE =
+  /\btext-(?:gray|slate|zinc|neutral|stone)-(?:300|400|500)\b/g;
+
+// Files exempt from theme rules (these define the tokens themselves).
+function isThemeDefinitionFile(path: string): boolean {
+  return (
+    /\/(?:index|globals?|app)\.css$/i.test(path) ||
+    /tailwind\.config\.(?:ts|js|cjs|mjs)$/i.test(path) ||
+    /\/components\/ui\//.test(path) // shadcn primitives use raw tokens internally
+  );
+}
+
+export function scanThemeConsistency(
+  src: string,
+  path: string,
+): ValidationIssue[] {
+  if (isThemeDefinitionFile(path)) return [];
+  const issues: ValidationIssue[] = [];
+  const seen = new Set<string>();
+  const push = (problem: string, hint: string) => {
+    if (seen.has(problem)) return;
+    seen.add(problem);
+    issues.push({ path: "", problem, severity: "warn", hint });
+  };
+
+  // 1. Hardcoded Tailwind grayscale / white / black tokens.
+  HARDCODED_COLOR_RE.lastIndex = 0;
+  const hardcoded = new Set<string>();
+  let m: RegExpExecArray | null;
+  while ((m = HARDCODED_COLOR_RE.exec(src)) !== null) {
+    hardcoded.add(m[0]);
+    if (hardcoded.size >= 6) break;
+  }
+  if (hardcoded.size > 0) {
+    push(
+      `Hardcoded color utilities found: ${[...hardcoded].slice(0, 4).join(", ")}${hardcoded.size > 4 ? "…" : ""}`,
+      "Replace with semantic tokens defined in index.css: text-foreground / text-muted-foreground / bg-background / bg-card / bg-muted / border-border / text-primary / text-primary-foreground. Hardcoded grayscale breaks dark mode and theme consistency.",
+    );
+  }
+
+  // 2. Raw hex / rgb / hsl literals (ignored inside .css files).
+  RAW_HEX_RE.lastIndex = 0;
+  if (RAW_HEX_RE.test(src)) {
+    push(
+      "Raw hex color literal in className/style (e.g. `#ffffff`, `#1a1a1a`)",
+      "Move the color to index.css as an HSL CSS variable (e.g. `--brand: 220 90% 56%;`), then reference via a Tailwind token. Hardcoded hex values can't follow the theme.",
+    );
+  }
+  RAW_RGB_RE.lastIndex = 0;
+  if (RAW_RGB_RE.test(src) && !/from\s+["'`][^"'`]*["'`]/.test(src)) {
+    push(
+      "Raw rgb()/rgba()/hsl() literal in component code",
+      "Use a semantic token (`hsl(var(--accent))`) or a Tailwind opacity utility. Inline color literals defeat the design system.",
+    );
+  }
+
+  // 3. Gradient direction inventory — flag if file mixes >1 direction.
+  GRADIENT_DIR_RE.lastIndex = 0;
+  const dirs = new Set<string>();
+  while ((m = GRADIENT_DIR_RE.exec(src)) !== null) dirs.add(m[1]);
+  if (dirs.size > 1) {
+    push(
+      `Multiple gradient directions in one file: ${[...dirs].map((d) => "to-" + d).join(", ")}`,
+      "Pick ONE gradient direction for the whole app (recommend `bg-gradient-to-br` for hero/cards). Mixing directions breaks visual consistency across pages.",
+    );
+  }
+
+  // 4. Dark-mode-unfriendly muted text.
+  LIGHT_MUTED_TEXT_RE.lastIndex = 0;
+  const muted = new Set<string>();
+  while ((m = LIGHT_MUTED_TEXT_RE.exec(src)) !== null) muted.add(m[0]);
+  if (muted.size > 0) {
+    push(
+      `Low-contrast muted text token(s): ${[...muted].slice(0, 3).join(", ")}`,
+      "Replace with `text-muted-foreground` so the contrast adapts to both themes. Raw `text-gray-400` is unreadable on dark surfaces.",
+    );
+  }
+
+  return issues;
+}
 // shallow scan — looks for `export const X`, `export function X`,
 // `export class/interface/type/enum X`, `export { X }`, `export default ... X`.
 
