@@ -128,7 +128,7 @@ export async function buildFreshContext(
         .select("path, content")
         .eq("project_id", projectId);
       if (srcRows && srcRows.length > 0) {
-        const rows = (srcRows as { path: string; content: string }[]).filter(
+        const rows = ((srcRows as unknown) as { path: string; content: string }[]).filter(
           (r) => /\.(tsx?|jsx?)$/.test(r.path),
         );
         const allPathSet = new Set(rows.map((r) => normalizePath(r.path)));
