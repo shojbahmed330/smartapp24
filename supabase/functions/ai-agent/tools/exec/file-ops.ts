@@ -159,6 +159,7 @@ if (error) return { result: { error: error.message } };
 ctx.filesChanged.push({ path: args.path, action });
 // Refresh read cache so subsequent reads see new content (and reset counter).
 ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0 });
+const dependents = await buildDependentsPayload(ctx, args.path);
 return {
   result: {
     success: true,
@@ -170,8 +171,9 @@ return {
       warning:
         "File contains __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
         "The placeholders were left intact — the app will NOT connect to a database until the user links " +
-        "their Supabase project (useSupabaseIntegration → startConnect → linkProject).",
+        "their Supabase project. Render `[[supabase-connect]]` in your reply so the user sees the connect card.",
     } : {}),
+    ...(dependents ? { dependents } : {}),
   },
 };
 };
