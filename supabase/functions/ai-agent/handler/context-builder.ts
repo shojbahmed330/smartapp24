@@ -10,6 +10,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { extractImports, normalizePath, resolveRelativeImport } from "../validation/parsers.ts";
 
 export type FreshContext = {
   contextBlock: string;
