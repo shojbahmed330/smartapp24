@@ -205,9 +205,26 @@ export const ChatMessage = ({
               className="overflow-hidden"
             >
               <div className="chat-prose max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                  {rawContent}
-                </ReactMarkdown>
+                {(() => {
+                  const { parts, hasMarker } = splitOnConnectMarker(rawContent);
+                  if (!hasMarker) {
+                    return (
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                        {rawContent}
+                      </ReactMarkdown>
+                    );
+                  }
+                  return parts.map((segment, i) => (
+                    <div key={i}>
+                      {segment.trim() && (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                          {segment}
+                        </ReactMarkdown>
+                      )}
+                      {i < parts.length - 1 && <SupabaseConnectCard />}
+                    </div>
+                  ));
+                })()}
                 {isStreaming && <span className="streaming-caret" aria-hidden />}
               </div>
               {collapsible && expanded && (
