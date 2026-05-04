@@ -21,6 +21,7 @@ import {
   isComponentFile,
   scanRuntimeSafety,
   scanFunctionalCompleteness,
+  scanThemeConsistency,
   fileExports,
   parseImportNames,
 } from "./parsers.ts";
