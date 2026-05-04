@@ -9,7 +9,10 @@ export const isLongContent = (s: string) => s.length > 280 || s.split(/\n\s*\n/)
 
 // Pull a short 1-line headline from the first non-empty line (strip markdown).
 export const extractHeadline = (s: string): string => {
-  const first = s.split("\n").find((l) => l.trim().length > 0) ?? "";
+  const first = s
+    .split("\n")
+    .map((l) => l.replace(/\[\[supabase-connect\]\]/g, "").trim())
+    .find((l) => l.length > 0) ?? "";
   const clean = first
     .replace(/^#+\s*/, "")
     .replace(/[*_`]/g, "")
