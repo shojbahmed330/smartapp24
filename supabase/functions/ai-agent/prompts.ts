@@ -210,6 +210,18 @@ export const PROMPT_EDIT_EXISTING = `## Edit existing projects
 - **FIRST step for any UI change**: call \`read_memory\` with key \`design/guidelines\` to load the project's locked-in palette, mood, typography, and signature interaction. Match these exactly so new screens feel like the same app. Skip this only for pure logic/data fixes that touch no JSX.
 - Prefer \`edit_file\` for small targeted changes (rename a variable, change a string, add an import) — much cheaper than rewriting. The \`search\` value MUST be copied from the latest raw \`read_file\` output exactly once. Never use stale snippets, guessed JSX, or HTML/JSON-escaped code in \`search\`; if \`edit_file\` returns "search text not found", use the file content already returned (or call \`read_file\` once if you have not read it) and retry with a fresh exact block, not the same failed text.
 - Use \`write_file\` for large rewrites or new files. Use \`delete_file\` to remove obsolete files.
+
+## 🔗 Cross-file consistency (CRITICAL — prevents broken imports / type mismatches)
+Every \`write_file\`, \`bulk_write_files\`, and \`edit_file\` result now includes a \`dependents\` field listing OTHER files that import the file you just changed, with the exact symbols they pull in. Treat this as a hard rule:
+1. **Before any non-trivial change** to a component, hook, type, or util: call \`read_file\` on the target so you know its CURRENT exports + signatures. Never guess.
+2. **After the write**, look at \`dependents\` in the result. For EVERY listed file:
+   - If you renamed an exported symbol → update each importer in the SAME turn.
+   - If you removed/renamed a prop or changed a type signature → read each importer, fix the call sites.
+   - If you removed a default export → either restore it or convert importers to named imports.
+3. Use \`bulk_write_files\` to fix all dependents in one shot — never leave a broken importer for "next turn".
+4. NEVER finish a turn while a dependent file references a symbol that no longer exists. The auto-validator will reject the turn anyway.
+5. When in doubt about types, call \`read_file\` on the dependent — cheap insurance against type drift.
+
 - For backend: BEFORE writing a migration call \`list_tables\` (cached schema) or \`introspect_schema\` (live) to see what already exists. For new tables, call \`suggest_rls_policy\` to get a vetted RLS template, then paste it into \`db_migration\`. Use \`read_query\` (SELECT-only) to inspect data when debugging. Also: \`deploy_edge_function\`, \`add_dependency\`.
 - When the user reports a bug, call \`read_console_logs\` first to see real runtime errors.
 - If the user explicitly asks to redesign or change theme, UPDATE \`design/guidelines\` with \`write_memory\` BEFORE writing files.`;
