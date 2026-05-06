@@ -482,7 +482,16 @@ export function useBuilderHeal({
 
       const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${readonlyDomHint}${importResolutionHint}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- For missing-import errors: prefer adding the package via the \`add_dependency\` tool over deleting the feature.\n- For runtime crashes: add optional chaining / default values.\n- Never assign to read-only DOM/Event/Error/MutationRecord fields; copy into a plain object instead.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
 
-      await onHealPrompt(prompt);
+      healInFlightRef.current = true;
+      try {
+        await onHealPrompt(prompt);
+      } finally {
+        healInFlightRef.current = false;
+        lastHealFinishedAtRef.current = Date.now();
+        // Reset the signature counter for this error so the cooldown window
+        // gives the new code a clean shot before we count repeats again.
+        errorSignatureCountRef.current.delete(signature);
+      }
 
       void recordErrorHistory({
         projectId: project.id,
