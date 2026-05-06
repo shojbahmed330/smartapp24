@@ -363,6 +363,16 @@ export const FraudReview = () => {
                   </Button>
                 </>
               )}
+              <Button
+                variant="destructive"
+                onClick={rejectAndBan}
+                disabled={busy}
+                leftIcon={<Ban size={14} />}
+                className="flex-1 bg-red-700 hover:bg-red-800 text-white"
+                title="Reject this order and permanently ban the user"
+              >
+                Reject &amp; ban user
+              </Button>
             </DialogFooter>
           )}
         </DialogContent>
