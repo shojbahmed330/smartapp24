@@ -171,7 +171,7 @@ const { error } = await (ctx.supabase.from("project_files") as any).upsert(
 if (error) return { result: { error: error.message } };
 ctx.filesChanged.push({ path: args.path, action });
 // Refresh read cache so subsequent reads see new content (and reset counter).
-ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0 });
+ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0, mutatedSinceLastRead: true });
 const dependents = await buildDependentsPayload(ctx, args.path);
 return {
   result: {
@@ -224,7 +224,7 @@ if (error) return { result: { error: error.message } };
 
 const changed = processed.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
 for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
-for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0 });
+for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0, mutatedSinceLastRead: true });
 // Aggregate dependents across all written files (dedupe by path).
 const depsMap = new Map<string, { path: string; symbols: string[] }>();
 let depsTotal = 0;
@@ -371,7 +371,7 @@ const { error: writeErr } = await (ctx.supabase.from("project_files") as any).up
 );
 if (writeErr) return { result: { error: writeErr.message } };
 ctx.filesChanged.push({ path: file.path, action: "updated" });
-ctx.readCache.set(normalizePath(file.path), { result: { path: file.path, content: updated }, reads: 0 });
+ctx.readCache.set(normalizePath(file.path), { result: { path: file.path, content: updated }, reads: 0, mutatedSinceLastRead: true });
 const dependents = await buildDependentsPayload(ctx, file.path);
 return {
   result: {

@@ -177,7 +177,7 @@ export const exec_rename_symbol: ToolHandler = async (args, ctx) => {
   for (const w of writes) {
     const existed = byPath.has(normalizePath(w.path)) || w.path === target.path;
     ctx.filesChanged.push({ path: w.path, action: existed ? "updated" : "created" });
-    ctx.readCache.set(normalizePath(w.path), { result: { path: w.path, content: w.content }, reads: 0 });
+    ctx.readCache.set(normalizePath(w.path), { result: { path: w.path, content: w.content }, reads: 0, mutatedSinceLastRead: true });
   }
   // Invalidate the dependents cache (file structure changed)
   delete (ctx as any).__deps_files;
