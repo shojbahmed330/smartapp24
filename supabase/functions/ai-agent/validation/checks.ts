@@ -109,6 +109,35 @@ export function validateFile(
     }
   }
 
+  // ── Hardcoded Supabase credentials guard (CRITICAL) ────────────────────
+  // Generated apps MUST use the __SUPABASE_URL__ / __SUPABASE_ANON__
+  // placeholders so the user's linked Supabase creds get substituted at
+  // write-time. Any literal supabase.co URL or JWT-shaped anon key in source
+  // means the app is hard-pinned to one project — a privacy/data-leak bug.
+  // Only flag client-side files (not tool definitions or this validator).
+  if (/^src\//.test(path) || /\.tsx?$/.test(path)) {
+    const literalUrl = /https:\/\/[a-z0-9-]+\.supabase\.co/i;
+    const jwtAnon = /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/;
+    if (literalUrl.test(content)) {
+      issues.push({
+        path,
+        problem: "Hardcoded Supabase URL detected — must use the literal placeholder `__SUPABASE_URL__` instead.",
+        severity: "error",
+        hint:
+          "Replace the literal `https://<ref>.supabase.co` string with `__SUPABASE_URL__`. The file-write pipeline substitutes it with the linked project's real URL at save-time. Hardcoding routes user data into the WRONG Supabase project.",
+      });
+    }
+    if (jwtAnon.test(content)) {
+      issues.push({
+        path,
+        problem: "Hardcoded Supabase anon/JWT key detected — must use the literal placeholder `__SUPABASE_ANON__` instead.",
+        severity: "error",
+        hint:
+          "Replace the literal `eyJ…` JWT string with `__SUPABASE_ANON__`. The file-write pipeline substitutes it with the linked project's anon key at save-time.",
+      });
+    }
+  }
+
   // ── Default export requirement ─────────────────────────────────────────
   if (requiresDefaultExport(path) && !/export\s+default\s/.test(scrubbed)) {
     issues.push({
