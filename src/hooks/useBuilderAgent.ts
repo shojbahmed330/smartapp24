@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { runAgent, type AgentMessage } from "@/lib/aiAgent";
+import { getAgentVersionCached, warmAgentVersionCache } from "./useAgentVersion";
 import {
   saveAgentSession,
   loadAgentSession,
@@ -283,11 +284,15 @@ export function useBuilderAgent(deps: Deps) {
     let runCompletedNaturally = false;
 
     try {
-      // Background-queue architecture (Inngest + agent_runs Realtime).
-      // Always use V2 — the legacy SSE path is deprecated because
-      // edge-function timeouts and proxy idle-kills made it unreliable
-      // for long generation runs.
-      const useV2 = true;
+      // Agent-version selection.
+      //   - Admins can toggle between v1 (single-pass executor, stable) and
+      //     v2 (background-queue planner, experimental) via Model Settings.
+      //   - Non-admins always get v1 — the cached helper enforces this.
+      // We warm the cache once (no-op on subsequent calls) so the first
+      // request after page load reflects the persisted preference.
+      await warmAgentVersionCache().catch(() => undefined);
+      const { isAdmin, preferV2 } = getAgentVersionCached();
+      const useV2 = isAdmin && preferV2;
 
       await runAgent(
         {

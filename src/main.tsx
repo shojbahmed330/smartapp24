@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { registerServiceWorker } from "./lib/registerSW";
 
 // ─── Chunk-load recovery ───
 // When the published HTML references a JS chunk hash that no longer exists
@@ -54,3 +55,7 @@ window.addEventListener("pageshow", (e) => {
 });
 
 createRoot(document.getElementById("root")!).render(<App />);
+
+// Register service worker AFTER first paint so it never blocks initial render.
+// Internally guards against preview / iframe contexts.
+registerServiceWorker();

@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
+import { VitePWA } from "vite-plugin-pwa";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -12,7 +13,83 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [
+    react(),
+    mode === "development" && componentTagger(),
+    // PWA — installable + offline-capable on the published domain.
+    // Disabled in dev so the SW never interferes with HMR / Lovable preview.
+    // Registration in src/main.tsx is also iframe + preview-host guarded.
+    VitePWA({
+      registerType: "autoUpdate",
+      injectRegister: null, // we register manually in main.tsx with guards
+      devOptions: { enabled: false },
+      includeAssets: [
+        "favicon.png",
+        "icon-192.png",
+        "icon-512.png",
+        "apple-touch-icon.png",
+      ],
+      manifest: false, // keep our hand-written /manifest.webmanifest
+      workbox: {
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: false, // wait for next visit so we don't yank in-flight SSE
+        // Don't try to cache OAuth callback / Supabase function endpoints.
+        navigateFallbackDenylist: [
+          /^\/~oauth/,
+          /^\/api\//,
+          /^\/auth\//,
+          /^\/functions\//,
+        ],
+        // Vendor chunks (monaco, sandpack) can be huge — bump the limit so
+        // they get precached on first visit and instant-serve afterwards.
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            // HTML navigations: always try network first (3s), fall back to cache.
+            // Prevents stale-shell lock-in across deploys.
+            urlPattern: ({ request }) => request.mode === "navigate",
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "html-navigations",
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 32, maxAgeSeconds: 60 * 60 * 24 },
+            },
+          },
+          {
+            // Google Fonts CSS — short cache, refresh frequently.
+            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+            handler: "StaleWhileRevalidate",
+            options: { cacheName: "google-fonts-stylesheets" },
+          },
+          {
+            // Google Fonts files — long cache.
+            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "google-fonts-webfonts",
+              expiration: { maxEntries: 32, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            // App images & icons.
+            urlPattern: ({ request }) => request.destination === "image",
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "app-images",
+              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
+          {
+            // Supabase REST / functions — NEVER cache. Always go to network.
+            urlPattern: /^https:\/\/[a-z0-9]+\.supabase\.co\/.*/i,
+            handler: "NetworkOnly",
+          },
+        ],
+      },
+    }),
+  ].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

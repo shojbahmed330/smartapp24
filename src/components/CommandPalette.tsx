@@ -20,6 +20,7 @@ import {
   Home,
   LogOut,
   ExternalLink,
+  Eye,
 } from "lucide-react";
 import { listProjects, type Project } from "@/lib/store";
 import { useAuth } from "@/hooks/useAuth";
@@ -131,6 +132,16 @@ export const CommandPalette = () => {
         <CommandGroup heading="Actions">
           <CommandItem onSelect={() => go("/projects")}>
             <Sparkles className="mr-2 size-4" /> New project
+          </CommandItem>
+          <CommandItem
+            onSelect={() => {
+              setOpen(false);
+              // Dispatch a global event — PreviewPanel listens and runs the
+              // review on the currently-mounted preview iframe.
+              window.dispatchEvent(new CustomEvent("oneclick:run-visual-review"));
+            }}
+          >
+            <Eye className="mr-2 size-4" /> Run AI visual review
           </CommandItem>
           {user && (
             <CommandItem
