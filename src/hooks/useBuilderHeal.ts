@@ -22,7 +22,15 @@ import { makeHealKey, publishHealState } from "@/lib/healState";
 
 const MAX_HEAL_ATTEMPTS = 3;
 const CLAUDE_ATTEMPT = 3; // Last attempt switches to Claude Layer-2.
-const REPEAT_BAIL_LIMIT = 2; // Same signature fires >= this many times → stop.
+// Same signature fires >= this many times AFTER a heal completes → stop.
+// Bumped from 2 → 4 because React error boundaries re-fire the same error
+// every render until the actual file is fixed; counting those as "repeats"
+// caused us to bail before the very first heal even finished.
+const REPEAT_BAIL_LIMIT = 4;
+// Cool-down after a heal attempt completes — errors that fire during this
+// window are NOT counted toward the repeat limit. Gives Sandpack time to
+// pick up the new file content and re-render cleanly.
+const HEAL_COOLDOWN_MS = 6000;
 const SANDBOX_INTERNAL_ERROR_RE = /\bmessage\b is read-only|\bmessage\b.*read.?only/i;
 
 type Culprit = { path: string | null; line: number | null; column: number | null };
