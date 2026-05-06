@@ -248,6 +248,11 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   let contextStripped = false;
   let lastRefreshedFileCount = 0;
   const REFRESH_EVERY = 3;
+  // Don't strip the original context block (which carries the file tree)
+  // until iter ≥ STRIP_AFTER_ITER AND the model is no longer actively
+  // writing files in this stretch. Without the file tree the model guesses
+  // relative import paths and they fail. We track "writes since last strip
+  // check" via lastWriteIterRef set lower in the loop.
 
   for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
     // Checkpoint guard — fire BEFORE iteration event so client knows the
