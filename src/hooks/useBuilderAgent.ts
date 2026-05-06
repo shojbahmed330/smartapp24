@@ -457,14 +457,15 @@ export function useBuilderAgent(deps: Deps) {
               autoResumeCountRef.current < MAX_AUTO_RESUMES
             ) {
               autoResumeCountRef.current += 1;
+              // Reset stream-drop budget on a clean checkpoint — the
+              // server pause itself proves the previous leg succeeded.
+              streamDropRetryRef.current = 0;
               const elapsedSec = Math.round(((event as any).elapsed_ms ?? 0) / 1000);
               console.log(
                 `[agent] auto-resume #${autoResumeCountRef.current} after checkpoint at ~${elapsedSec}s`,
               );
-              toast.info(
-                `Continuing… (resume ${autoResumeCountRef.current}/${MAX_AUTO_RESUMES})`,
-                { duration: 2000 },
-              );
+              // Silent resume — user wanted no visible "Continuing…" toast.
+              // The build should look like one continuous run from their POV.
               // Defer so the current event handler returns first; the runAgent
               // promise will resolve and `finally` will run before the next
               // handleAgent call recurses.
