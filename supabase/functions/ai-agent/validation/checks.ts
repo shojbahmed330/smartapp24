@@ -39,6 +39,7 @@ export function validateFile(
   allPaths: Set<string>,
   contentByPath?: Map<string, string>,
   enforceSize: boolean = false,
+  enforceTheme: boolean = false,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (!/\.(tsx?|jsx?)$/.test(path)) return issues;
