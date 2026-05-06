@@ -12,7 +12,7 @@ import { ShowcaseGallery } from "@/components/landing/ShowcaseGallery";
 import { SocialProof } from "@/components/landing/SocialProof";
 import { PricingSection } from "@/components/landing/PricingSection";
 import { FaqSection } from "@/components/landing/FaqSection";
-import heroLockup from "@/assets/oneclick-hero-lockup.png";
+import heroLockup from "@/assets/oneclick-hero-lockup.webp";
 
 const features = [
   { icon: Bot, title: "Plan Mode", desc: "AI architects your app with screens, features and data models before writing a single line.", color: "from-cyan-400 to-blue-500" },
