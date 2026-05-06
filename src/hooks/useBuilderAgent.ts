@@ -536,6 +536,39 @@ export function useBuilderAgent(deps: Deps) {
               } as any,
             ]);
           } else if (event.type === "error") {
+            // ─── Silent stream-drop retry ──────────────────────────────
+            // Transient SSE drops ("Stream interrupted", "Agent stream
+            // closed unexpectedly", network error, BodyStreamBuffer) are
+            // almost always upstream/edge restarts. Retry up to N times
+            // with short backoff BEFORE telling the user anything. The
+            // user should just see the build keep going.
+            const msg = String(event.message || "");
+            const isTransientStreamDrop =
+              /stream (?:interrupted|closed unexpectedly)|network error|fetch failed|connection (?:closed|reset|aborted)|body ?stream|terminated|EPIPE|ECONNRESET|502|503|504/i.test(
+                msg,
+              );
+            if (
+              isTransientStreamDrop &&
+              streamDropRetryRef.current < MAX_STREAM_DROP_RETRIES
+            ) {
+              streamDropRetryRef.current += 1;
+              const attempt = streamDropRetryRef.current;
+              const backoff = 800 * attempt; // 0.8s, 1.6s, 2.4s
+              console.warn(
+                `[agent] silent stream-drop retry ${attempt}/${MAX_STREAM_DROP_RETRIES} in ${backoff}ms — "${msg}"`,
+              );
+              // Treat this exactly like a checkpointed pause: resume in a
+              // fresh edge invocation, no toast, no error step in timeline.
+              setTimeout(() => {
+                handleAgent("__AUTO_RESUME__", false, false, undefined, true).catch(() => {
+                  /* swallowed — next attempt or final error will surface */
+                });
+              }, backoff);
+              return;
+            }
+
+            // Real, user-visible error path (not a transient drop, or
+            // we've exhausted silent retries).
             toast.error(event.message);
             const errorStep = {
               kind: "tool" as const,
