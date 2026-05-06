@@ -188,7 +188,9 @@ export async function buildFreshContext(
   // the top of the context, so the agent always sees them first.
   let memorySummary = "";
   let lockedScopeSummary = "";
-  let autoBackend = false;
+  // Default ON. Persistence-implying apps should auto-wire Supabase unless
+  // the user has explicitly opted out via memory (`auto_backend: false`).
+  let autoBackend = true;
   try {
     const { data: mem } = await supabase
       .from("project_memory")
