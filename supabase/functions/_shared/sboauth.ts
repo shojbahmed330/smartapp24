@@ -67,6 +67,58 @@ export async function decrypt(b64: string): Promise<string> {
   return new TextDecoder().decode(plain);
 }
 
+// ── HMAC-signed OAuth state (prevents uid tampering / CSRF) ──
+async function getHmacKey(): Promise<CryptoKey> {
+  const raw = Deno.env.get("SBOAUTH_ENCRYPTION_KEY");
+  if (!raw) throw new Error("SBOAUTH_ENCRYPTION_KEY not set");
+  const keyBytes = Uint8Array.from(atob(normalizeBase64(raw)), (c) => c.charCodeAt(0));
+  return await crypto.subtle.importKey(
+    "raw",
+    keyBytes.buffer.slice(keyBytes.byteOffset, keyBytes.byteOffset + keyBytes.byteLength) as ArrayBuffer,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+}
+
+function b64urlEncode(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64urlDecode(s: string): Uint8Array {
+  const pad = s.length % 4 === 0 ? "" : "=".repeat(4 - (s.length % 4));
+  const norm = s.replace(/-/g, "+").replace(/_/g, "/") + pad;
+  return Uint8Array.from(atob(norm), (c) => c.charCodeAt(0));
+}
+
+export async function signState(payload: Record<string, unknown>): Promise<string> {
+  const key = await getHmacKey();
+  const json = JSON.stringify(payload);
+  const payloadB64 = b64urlEncode(new TextEncoder().encode(json));
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
+  const sigB64 = b64urlEncode(new Uint8Array(sigBuf));
+  return `${payloadB64}.${sigB64}`;
+}
+
+export async function verifyState<T = any>(state: string): Promise<T | null> {
+  // Backwards-compat: legacy plain base64 JSON has no "." separator.
+  if (!state.includes(".")) return null;
+  const [payloadB64, sigB64] = state.split(".");
+  if (!payloadB64 || !sigB64) return null;
+  const key = await getHmacKey();
+  const ok = await crypto.subtle.verify(
+    "HMAC",
+    key,
+    b64urlDecode(sigB64),
+    new TextEncoder().encode(payloadB64),
+  ).catch(() => false);
+  if (!ok) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(b64urlDecode(payloadB64))) as T;
+  } catch {
+    return null;
+  }
+}
+
 export function getRedirectUri(): string {
   const base = Deno.env.get("SUPABASE_URL");
   return `${base}/functions/v1/supabase-oauth-callback`;

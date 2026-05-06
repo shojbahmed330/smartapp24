@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { corsHeaders, SBOAUTH_AUTHORIZE_URL, getRedirectUri } from "../_shared/sboauth.ts";
+import { corsHeaders, SBOAUTH_AUTHORIZE_URL, getRedirectUri, signState } from "../_shared/sboauth.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -40,13 +40,13 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const returnTo: string = body.return_to || "/dashboard";
 
-    // State carries: userId + returnTo (signed-ish via random nonce)
-    const state = btoa(JSON.stringify({
+    // State carries: userId + returnTo, HMAC-signed to prevent tampering
+    const state = await signState({
       uid: userData.user.id,
       rt: returnTo,
       n: crypto.randomUUID(),
       ts: Date.now(),
-    }));
+    });
 
     const params = new URLSearchParams({
       client_id: clientId,
