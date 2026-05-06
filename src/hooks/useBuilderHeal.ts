@@ -296,13 +296,19 @@ export function useBuilderHeal({
       if (!project || loading) return;
       if (detailKey === lastHealedErrorRef.current) return;
       if (claudeInFlightRef.current) return;
+      // While a heal is in flight (or just finished within cooldown), the
+      // preview will keep re-rendering the broken file and re-firing the
+      // same error. Don't count those toward the repeat-bail counter.
+      if (healInFlightRef.current) return;
+      const sinceLastHeal = Date.now() - lastHealFinishedAtRef.current;
+      const inCooldown = lastHealFinishedAtRef.current > 0 && sinceLastHeal < HEAL_COOLDOWN_MS;
 
       // ─── Repeat detection: if the same error signature has already been
       // attempted and is firing again, bail without burning more attempts.
       const signature = (message || "").trim().slice(0, 200);
-      const seenCount = (errorSignatureCountRef.current.get(signature) ?? 0) + 1;
-      errorSignatureCountRef.current.set(signature, seenCount);
-      if (seenCount >= REPEAT_BAIL_LIMIT && healAttemptsRef.current > 0) {
+      const seenCount = (errorSignatureCountRef.current.get(signature) ?? 0) + (inCooldown ? 0 : 1);
+      if (!inCooldown) errorSignatureCountRef.current.set(signature, seenCount);
+      if (seenCount >= REPEAT_BAIL_LIMIT && healAttemptsRef.current > 0 && !inCooldown) {
         const culprit =
           extractCulprit(stack + "\n" + componentStack, project.files) ??
           guessCulpritFromKeywords(message, project.files);
