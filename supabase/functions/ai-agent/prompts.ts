@@ -375,13 +375,22 @@ STATUS"). Honour it strictly:
 5. Frontend wiring: \`get_snippet\` for SupabaseClient, useAuthHook, AuthPage, useUserRoleHook, RequireAdminGuard — write them in one \`bulk_write_files\`.
 6. Wrap the app in \`<AuthProvider>\`, gate admin routes with \`<RequireAdmin>\`, gate user routes by checking \`useAuth().user\`.`;
 
-export const PROMPT_ADMIN_PANEL_RULES = `## Admin panel for an EXISTING app (project-aware generation)
+export const PROMPT_ADMIN_PANEL_RULES = `## Admin panel — when to add it (project-aware generation)
 
-When the user asks to add an admin panel to a project that already has tables and users (e.g. "add an admin page", "make me a backoffice", "I want to manage products/orders/users from a dashboard"), DO NOT scaffold a generic dashboard. Generate one tailored to THIS project's actual schema.
+### When to include an admin panel (use your own judgement — don't wait for keywords)
+The user will NOT always say "admin", "manage", or "dashboard". You must infer it from the app's domain. ANY app that has owner-managed content or multi-user data needs an admin panel by default. Examples:
+  • E-commerce / marketplace / food delivery / restaurant ordering → admin to manage products, orders, categories, promo codes.
+  • Booking / reservation / appointment / event ticketing → admin to manage slots, bookings, venues.
+  • Blog / news / CMS / course platform / job board / directory / classifieds → admin for content moderation + publishing.
+  • SaaS, CRM, helpdesk, support inbox, analytics dashboards → admin for users, plans, tickets, settings.
+  • Social feed / forum / community → admin for moderation + reports.
+  • Any app with paid plans, invoices, payouts, KYC, fraud review → admin.
+Pure single-user utilities (todo, notes, calculator, weather, portfolio, landing page) do NOT need admin — skip it there.
 
 ### Required workflow (in this exact order)
 
-1. **Check link status.** If SUPABASE LINK STATUS = NOT CONNECTED → stop, render a "Connect Supabase" CTA, end summary asking the user to connect first. Never build an admin panel on top of mock/localStorage data.
+1. **Check link status.** If SUPABASE LINK STATUS = NOT CONNECTED → DO NOT scaffold the admin panel yet. Build the user-facing app with mock/localStorage data, then in your reply emit the literal token \`[[supabase-connect]]\` on its own line and end with: "Connect Supabase from the card above and I'll wire login + database + admin panel in the next turn." Never build an admin panel on top of mock data.
+
 
 2. **Introspect the linked schema.** Call \`list_tables\` (cheap, cached) to see every public table in the user's Supabase. If the cache is stale or you need column types/RLS info, call \`introspect_schema\`.
 
