@@ -163,10 +163,37 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
 
 
   // Classify the user's intent ONCE — drives tool subsetting per iter.
-  const intent: Intent = classifyIntent(userMessage);
+  // On RESUME the current `userMessage` is usually an auto-generated
+  // "continue" string with no signal at all → intent would be empty and
+  // backend/deps/debug tools would be wrongly hidden. To avoid that we also
+  // mine the prior user messages in `resumedHistory` and union the flags.
+  // As a final safety net: on any resume, force backend/deps/research/debug
+  // ON regardless — the original turn could have been about anything and
+  // locking the model out of db_migration / add_dependency mid-build is
+  // worse than sending a few extra tool defs.
+  const priorUserText = (resumedHistory || [])
+    .filter((m: any) => m && m.role === "user")
+    .map((m: any) => typeof m.content === "string" ? m.content : JSON.stringify(m.content))
+    .join("\n");
+  const baseIntent: Intent = classifyIntent(userMessage);
+  const intent: Intent = priorUserText
+    ? (() => {
+        const prior = classifyIntent(priorUserText);
+        return {
+          backend: baseIntent.backend || prior.backend || true,
+          deps: baseIntent.deps || prior.deps,
+          debug: baseIntent.debug || prior.debug,
+          destructive: baseIntent.destructive || prior.destructive,
+          ambiguous: baseIntent.ambiguous && prior.ambiguous,
+          uiOnly: baseIntent.uiOnly && prior.uiOnly,
+          research: baseIntent.research || prior.research || true,
+          assets: baseIntent.assets || prior.assets,
+        };
+      })()
+    : baseIntent;
   const forcedCategories = new Set<string>();
   console.log(
-    `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly}`,
+    `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly} (resume=${resumedHistory.length > 0})`,
   );
 
   // ── Auto-feed runtime/console errors on bug-report intent ─────────────
@@ -221,6 +248,11 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   let contextStripped = false;
   let lastRefreshedFileCount = 0;
   const REFRESH_EVERY = 3;
+  // Don't strip the original context block (which carries the file tree)
+  // until iter ≥ STRIP_AFTER_ITER AND the model is no longer actively
+  // writing files in this stretch. Without the file tree the model guesses
+  // relative import paths and they fail. We track "writes since last strip
+  // check" via lastWriteIterRef set lower in the loop.
 
   for (let iter = 0; iter < MAX_LOOP_ITERATIONS; iter++) {
     // Checkpoint guard — fire BEFORE iteration event so client knows the
@@ -261,30 +293,57 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       }),
     };
 
-    // Priority 3: At iter==REFRESH_EVERY, strip the original context block
-    // from the first user message. At every multiple of REFRESH_EVERY
-    // thereafter, append a small delta refresh if anything changed.
-    if (isFreshTurn && originalFirstUser && iter > 0 && iter % REFRESH_EVERY === 0) {
-      if (!contextStripped) {
+    // Priority 3: Strip the original context block (file tree + memory +
+    // error history) only AFTER the model has had time to absorb it AND is
+    // no longer actively writing files. While the model is still writing,
+    // it needs the file tree so relative imports resolve — stripping early
+    // makes it guess paths and they fail. Once strip happens, every
+    // REFRESH_EVERY iters we append a delta listing of newly changed files.
+    const writingActively =
+      ctx.filesChanged.length > lastRefreshedFileCount;
+    if (
+      isFreshTurn &&
+      originalFirstUser &&
+      iter > 0 &&
+      iter % REFRESH_EVERY === 0
+    ) {
+      if (!contextStripped && iter >= REFRESH_EVERY * 2 && !writingActively) {
         conversation[firstUserIdx] = {
           role: "user",
           content:
             `[Context block (file tree + memory + error history) shown earlier in this turn — trimmed to save tokens. The original request follows.]\n\n${userMessage}`,
         };
         contextStripped = true;
-        console.log(`[ai-agent] iter ${iter}: stripped context block from first user message`);
+        console.log(`[ai-agent] iter ${iter}: stripped context block (no active writes)`);
       }
       const newChanges = ctx.filesChanged.slice(lastRefreshedFileCount);
       if (newChanges.length > 0) {
         const lines = newChanges.slice(0, 30).map((c) => `  • ${c.action}: ${c.path}`);
         const more = newChanges.length > 30 ? `\n  … +${newChanges.length - 30} more` : "";
+        // After strip, also re-list the full set of project file paths so
+        // the model can still resolve relative imports without the original
+        // context block.
+        let fileTreeBlock = "";
+        if (contextStripped) {
+          try {
+            const { data: allFiles } = await ctx.supabase
+              .from("project_files")
+              .select("path")
+              .eq("project_id", ctx.projectId);
+            const paths = (allFiles ?? []).map((r: any) => r.path).sort();
+            const shown = paths.slice(0, 200);
+            fileTreeBlock =
+              `\n\nCurrent project files (${paths.length}${paths.length > shown.length ? `, showing first ${shown.length}` : ""}):\n` +
+              shown.map((p: string) => `  • ${p}`).join("\n");
+          } catch (_) { /* non-fatal */ }
+        }
         conversation.push({
           role: "user",
           content:
-            `[Context refresh — files changed since the last refresh (${newChanges.length} total):\n${lines.join("\n")}${more}]`,
+            `[Context refresh — files changed since the last refresh (${newChanges.length} total):\n${lines.join("\n")}${more}]${fileTreeBlock}`,
         });
         lastRefreshedFileCount = ctx.filesChanged.length;
-        console.log(`[ai-agent] iter ${iter}: injected delta refresh (${newChanges.length} file changes)`);
+        console.log(`[ai-agent] iter ${iter}: injected delta refresh (${newChanges.length} changes, fileTree=${contextStripped})`);
       }
     }
 
