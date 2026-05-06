@@ -282,7 +282,8 @@ export async function validateProject(
     // files. Pre-existing oversized files are left alone so we don't gate
     // unrelated edits on legacy bloat.
     const enforceSize = filterSet ? filterSet.has(norm) : false;
-    issues.push(...validateFile(row.path, row.content, allPaths, contentByPath, enforceSize));
+    const enforceTheme = filterSet ? filterSet.has(norm) : false;
+    issues.push(...validateFile(row.path, row.content, allPaths, contentByPath, enforceSize, enforceTheme));
   }
   // Errors first, warns last — agent always sees the must-fix items at top.
   issues.sort((a, b) => {
