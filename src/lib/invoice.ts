@@ -1,4 +1,6 @@
-import jsPDF from "jspdf";
+// jsPDF is dynamically imported inside downloadInvoicePdf so the ~400KB
+// PDF library never enters the main bundle — only loaded when an invoice
+// is actually downloaded.
 
 export type InvoiceData = {
   invoice_number: string;
@@ -27,7 +29,8 @@ export type InvoiceData = {
 const money = (n: number, c: string) => `${c === "BDT" ? "৳" : c + " "}${Number(n).toFixed(2)}`;
 
 // Generate a clean A4 PDF invoice and trigger browser download.
-export const downloadInvoicePdf = (d: InvoiceData) => {
+export const downloadInvoicePdf = async (d: InvoiceData) => {
+  const { default: jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
   const M = 48;
