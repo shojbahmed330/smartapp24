@@ -78,6 +78,19 @@ const requestedPath = args.path;
 const path = normalizePath(requestedPath);
 const cached = ctx.readCache.get(path);
 if (cached) {
+  // If the file was mutated (write_file / edit_file / bulk_write_files /
+  // autofix) since the last read, this re-read is LEGITIMATE — return the
+  // updated content with no nag, reset the counter, and clear the flag.
+  if (cached.mutatedSinceLastRead) {
+    cached.mutatedSinceLastRead = false;
+    cached.reads = 1;
+    return {
+      result: {
+        ...cached.result,
+        _note: "File was modified since your last read — this is the fresh content.",
+      },
+    };
+  }
   cached.reads++;
   // 2nd read → soft warning. 3rd+ read → hard block (return cached, no DB hit).
   if (cached.reads >= 3) {
