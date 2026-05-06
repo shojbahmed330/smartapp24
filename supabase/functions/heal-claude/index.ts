@@ -353,8 +353,14 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
     let fixed = "";
     let lastIssues: string[] = [];
     let pass = 0;
+    const startedAt = Date.now();
 
     while (pass < MAX_PASSES) {
+      // Wall-clock guard — bail before Supabase kills us at 150s.
+      if (Date.now() - startedAt > TOTAL_BUDGET_MS) {
+        console.warn(`[heal-claude] wall budget exceeded after pass ${pass}, returning best-effort`);
+        break;
+      }
       pass += 1;
       // Pass 2+ swap: model already has the full rules in context from
       // pass 1's system message. Replace with a brief stub for subsequent
