@@ -154,7 +154,7 @@ ${s.code}
 \`\`\``;
   });
 
-  return [
+  const out = [
     ``,
     `---`,
     ``,
@@ -177,6 +177,8 @@ ${s.code}
     `4. Wire it to real props from your data layer.`,
     `5. NEVER ship a screen that's just "<div>{title}</div>" when one of these patterns fits — the user will notice.`,
   ].join("\n");
+  _renderFullCache.set(domainId, out);
+  return out;
 }
 
 /**
@@ -185,15 +187,20 @@ ${s.code}
  * Cuts iter-0 system prompt by ~10-25K tokens vs renderDomainSnippets().
  */
 export function renderDomainSnippetIndex(domainId: string): string {
+  const cached = _renderIndexCache.get(domainId);
+  if (cached !== undefined) return cached;
   const list = DOMAIN_SNIPPETS[domainId] ?? SHARED.slice(0, 3);
-  if (list.length === 0) return "";
+  if (list.length === 0) {
+    _renderIndexCache.set(domainId, "");
+    return "";
+  }
 
   const rows = list.map((s, i) => {
     const usesLine = s.uses?.length ? ` _(uses: ${s.uses.join(", ")})_` : "";
     return `${i + 1}. **${s.name}** — ${s.why}${usesLine}`;
   });
 
-  return [
+  const out = [
     ``,
     `---`,
     ``,
@@ -209,24 +216,17 @@ export function renderDomainSnippetIndex(domainId: string): string {
     `3. Adapt: rename identifiers, swap colors to your palette, wire to real props. Never copy verbatim.`,
     `4. NEVER ship a screen that's just "<div>{title}</div>" when one of these patterns fits.`,
   ].join("\n");
+  _renderIndexCache.set(domainId, out);
+  return out;
 }
 
 /**
  * Look up a snippet by exact name across ALL snippets (domain + shared).
- * Used by the `get_snippet` tool handler.
+ * Backed by an O(1) name→Snippet map built once per worker.
  */
 export function getSnippetByName(name: string): Snippet | null {
-  const seen = new Set<Snippet>();
-  for (const list of Object.values(DOMAIN_SNIPPETS)) {
-    for (const s of list) seen.add(s);
-  }
-  for (const s of SHARED) seen.add(s);
-  for (const s of BACKEND_SNIPPETS) seen.add(s);
-  for (const s of EDGE_CASE_SNIPPETS) seen.add(s);
-  for (const s of seen) {
-    if (s.name === name) return s;
-  }
-  return null;
+  _buildSnippetIndex();
+  return _snippetByNameCache.get(name) ?? null;
 }
 
 /**
@@ -234,6 +234,10 @@ export function getSnippetByName(name: string): Snippet | null {
  * when the agent passes an unknown name (we suggest valid options).
  */
 export function listSnippetNamesForDomain(domainId: string): string[] {
+  const cached = _domainNamesCache.get(domainId);
+  if (cached) return cached;
   const list = DOMAIN_SNIPPETS[domainId] ?? SHARED;
-  return list.map((s) => s.name);
+  const names = list.map((s) => s.name);
+  _domainNamesCache.set(domainId, names);
+  return names;
 }
