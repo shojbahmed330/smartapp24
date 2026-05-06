@@ -191,6 +191,12 @@ async function callModel(
       }),
     }),
   });
+  } catch (e: any) {
+    clearTimeout(timer);
+    const aborted = e?.name === "AbortError";
+    return { ok: false, status: aborted ? 504 : 502, error: aborted ? `timeout after ${PER_CALL_TIMEOUT_MS}ms` : (e?.message ?? String(e)) };
+  }
+  clearTimeout(timer);
   if (!resp.ok) {
     const txt = await resp.text().catch(() => "");
     return { ok: false, status: resp.status, error: txt.slice(0, 200) };
