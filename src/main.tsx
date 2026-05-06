@@ -55,3 +55,7 @@ window.addEventListener("pageshow", (e) => {
 });
 
 createRoot(document.getElementById("root")!).render(<App />);
+
+// Register service worker AFTER first paint so it never blocks initial render.
+// Internally guards against preview / iframe contexts.
+registerServiceWorker();
