@@ -319,12 +319,13 @@ export async function buildFreshContext(
     } else {
       linkSummary =
         `🔗 SUPABASE LINK STATUS — NOT CONNECTED\n` +
-        `  No Supabase project is linked to this app yet. If the user's request needs login, ` +
-        `signup, persistence, admin roles, or any backend data, you MUST emit the literal token ` +
-        `\`[[supabase-connect]]\` on its own line in your reply — the chat UI renders it as a ` +
-        `one-click "Connect Supabase" card with step-by-step guidance for non-technical users. ` +
-        `Until they connect: do NOT call db_migration, do NOT write src/integrations/supabase/client.ts, ` +
-        `do NOT scaffold auth/roles. Build with mock data only.`;
+        `  No Supabase project is linked to this app yet.\n` +
+        `  HARD RULE: if the user's request needs login, signup, persistence, admin roles, dashboard with real data, ` +
+        `or any backend feature → DO NOT WRITE ANY FILES. Do NOT scaffold a placeholder "Connect Supabase" screen, ` +
+        `do NOT modify App.tsx, do NOT create any component. Reply ONLY with the literal token ` +
+        `\`[[supabase-connect]]\` on its own line + one short sentence asking the user to connect from the Cloud panel. ` +
+        `The preview must stay unchanged. The chat connect card IS the entire UI for this turn. ` +
+        `Only build (with mock data) when the request is a pure UI demo with no persistence implied.`;
     }
   } catch (_) { /* non-fatal */ }
 
