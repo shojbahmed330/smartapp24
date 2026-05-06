@@ -656,11 +656,16 @@ export async function classifyDomainWithLLM(
 
 /**
  * Render a domain template as compact prompt text the agent receives.
- * ~150-250 tokens per call — only injected on first iteration of scratch builds.
+ * ~150-250 tokens per call — only injected on first iteration of scratch
+ * builds. Memoized per worker since the output is deterministic.
  */
+const _renderHintCache = new Map<string, string>();
 export function renderDomainHint(d: DomainTemplate): string {
+  const cached = _renderHintCache.get(d.id);
+  if (cached !== undefined) return cached;
+  let out: string;
   if (d.id === "generic") {
-    return [
+    out = [
       `## Domain hint: GENERIC`,
       `No specific archetype matched the request — apply the universal quality bar.`,
       `Decide a bold visual direction yourself: ${d.dna}`,
@@ -668,22 +673,25 @@ export function renderDomainHint(d: DomainTemplate): string {
       `Signature interaction to design around: ${d.signature}`,
       `Must-have elements: ${d.mustHave.join(" · ")}`,
     ].join("\n");
+  } else {
+    out = [
+      `## Domain hint: ${d.label.toUpperCase()}`,
+      `This build IS a ${d.label}. Execute the patterns below — they're what makes the app feel real, not a prototype.`,
+      ``,
+      `**Visual DNA:** ${d.dna}`,
+      `**Palette suggestion:** ${d.palette}`,
+      `**Signature interaction (the spine of the app):** ${d.signature}`,
+      ``,
+      `**Must-have elements (every one of these):**`,
+      ...d.mustHave.map((m) => `- ${m}`),
+      ``,
+      `**Suggested component files to create:** ${d.components.join(", ")}`,
+      ``,
+      `Don't copy these literally — interpret the spirit. But if any must-have is missing from your final build, the result is incomplete.`,
+    ].join("\n");
   }
-  return [
-    `## Domain hint: ${d.label.toUpperCase()}`,
-    `This build IS a ${d.label}. Execute the patterns below — they're what makes the app feel real, not a prototype.`,
-    ``,
-    `**Visual DNA:** ${d.dna}`,
-    `**Palette suggestion:** ${d.palette}`,
-    `**Signature interaction (the spine of the app):** ${d.signature}`,
-    ``,
-    `**Must-have elements (every one of these):**`,
-    ...d.mustHave.map((m) => `- ${m}`),
-    ``,
-    `**Suggested component files to create:** ${d.components.join(", ")}`,
-    ``,
-    `Don't copy these literally — interpret the spirit. But if any must-have is missing from your final build, the result is incomplete.`,
-  ].join("\n");
+  _renderHintCache.set(d.id, out);
+  return out;
 }
 
 export { GENERIC };
