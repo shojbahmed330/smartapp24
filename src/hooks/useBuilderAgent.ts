@@ -218,7 +218,7 @@ export function useBuilderAgent(deps: Deps) {
       setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
       autoResumeCountRef.current = 0;
-    } else if (!isResumeAnswer) {
+      streamDropRetryRef.current = 0;
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
