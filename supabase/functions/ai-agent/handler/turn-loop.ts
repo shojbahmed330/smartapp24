@@ -293,30 +293,57 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       }),
     };
 
-    // Priority 3: At iter==REFRESH_EVERY, strip the original context block
-    // from the first user message. At every multiple of REFRESH_EVERY
-    // thereafter, append a small delta refresh if anything changed.
-    if (isFreshTurn && originalFirstUser && iter > 0 && iter % REFRESH_EVERY === 0) {
-      if (!contextStripped) {
+    // Priority 3: Strip the original context block (file tree + memory +
+    // error history) only AFTER the model has had time to absorb it AND is
+    // no longer actively writing files. While the model is still writing,
+    // it needs the file tree so relative imports resolve — stripping early
+    // makes it guess paths and they fail. Once strip happens, every
+    // REFRESH_EVERY iters we append a delta listing of newly changed files.
+    const writingActively =
+      ctx.filesChanged.length > lastRefreshedFileCount;
+    if (
+      isFreshTurn &&
+      originalFirstUser &&
+      iter > 0 &&
+      iter % REFRESH_EVERY === 0
+    ) {
+      if (!contextStripped && iter >= REFRESH_EVERY * 2 && !writingActively) {
         conversation[firstUserIdx] = {
           role: "user",
           content:
             `[Context block (file tree + memory + error history) shown earlier in this turn — trimmed to save tokens. The original request follows.]\n\n${userMessage}`,
         };
         contextStripped = true;
-        console.log(`[ai-agent] iter ${iter}: stripped context block from first user message`);
+        console.log(`[ai-agent] iter ${iter}: stripped context block (no active writes)`);
       }
       const newChanges = ctx.filesChanged.slice(lastRefreshedFileCount);
       if (newChanges.length > 0) {
         const lines = newChanges.slice(0, 30).map((c) => `  • ${c.action}: ${c.path}`);
         const more = newChanges.length > 30 ? `\n  … +${newChanges.length - 30} more` : "";
+        // After strip, also re-list the full set of project file paths so
+        // the model can still resolve relative imports without the original
+        // context block.
+        let fileTreeBlock = "";
+        if (contextStripped) {
+          try {
+            const { data: allFiles } = await ctx.supabase
+              .from("project_files")
+              .select("path")
+              .eq("project_id", ctx.projectId);
+            const paths = (allFiles ?? []).map((r: any) => r.path).sort();
+            const shown = paths.slice(0, 200);
+            fileTreeBlock =
+              `\n\nCurrent project files (${paths.length}${paths.length > shown.length ? `, showing first ${shown.length}` : ""}):\n` +
+              shown.map((p: string) => `  • ${p}`).join("\n");
+          } catch (_) { /* non-fatal */ }
+        }
         conversation.push({
           role: "user",
           content:
-            `[Context refresh — files changed since the last refresh (${newChanges.length} total):\n${lines.join("\n")}${more}]`,
+            `[Context refresh — files changed since the last refresh (${newChanges.length} total):\n${lines.join("\n")}${more}]${fileTreeBlock}`,
         });
         lastRefreshedFileCount = ctx.filesChanged.length;
-        console.log(`[ai-agent] iter ${iter}: injected delta refresh (${newChanges.length} file changes)`);
+        console.log(`[ai-agent] iter ${iter}: injected delta refresh (${newChanges.length} changes, fileTree=${contextStripped})`);
       }
     }
 
