@@ -345,6 +345,29 @@ Return the corrected full file content as raw text. No fences, no explanation.`;
         messages[0] = { role: "system", content: SYSTEM_PROMPT_BRIEF };
       }
       let result = await callModel(OPENROUTER_API_KEY, model, messages);
+      // Silent retries for transient gateway hiccups. The OpenRouter edge
+      // occasionally returns an empty body (status 502 here) or a real 5xx
+      // status — both are almost always transient and resolve on a single
+      // re-roll. Retry up to TWICE with a tiny backoff before surfacing
+      // anything to the user. The frontend will never see a 502 toast for
+      // these cases.
+      let transientRetries = 0;
+      while (
+        !result.ok &&
+        (result.status === 502 ||
+          result.status === 503 ||
+          result.status === 504 ||
+          /Empty response/i.test(result.error)) &&
+        transientRetries < 2
+      ) {
+        transientRetries += 1;
+        const backoff = 600 * transientRetries; // 600ms, then 1.2s
+        console.warn(
+          `[heal-claude] transient ${result.status} on pass ${pass}, silent retry ${transientRetries}/2 in ${backoff}ms`,
+        );
+        await new Promise((r) => setTimeout(r, backoff));
+        result = await callModel(OPENROUTER_API_KEY, model, messages);
+      }
       // OpenRouter 402 with "can only afford N tokens" → retry once with
       // the affordable budget instead of failing the whole heal.
       if (!result.ok && result.status === 402) {
