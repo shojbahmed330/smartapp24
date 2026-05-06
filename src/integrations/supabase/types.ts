@@ -1551,6 +1551,10 @@ export type Database = {
         Args: { _delta: number; _reason?: string; _user_id: string }
         Returns: undefined
       }
+      admin_ban_user: {
+        Args: { _reason?: string; _user_id: string }
+        Returns: undefined
+      }
       admin_bulk_adjust_prices: {
         Args: {
           _flat_delta?: number
@@ -1721,6 +1725,7 @@ export type Database = {
         Returns: undefined
       }
       admin_support_stats: { Args: never; Returns: Json }
+      admin_unban_user: { Args: { _user_id: string }; Returns: undefined }
       auto_reject_stale_orders: { Args: never; Returns: number }
       auto_reject_stale_orders_cron: { Args: never; Returns: number }
       cleanup_ai_cache: { Args: never; Returns: number }
