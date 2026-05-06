@@ -169,6 +169,45 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly}`,
   );
 
+  // ── Auto-feed runtime/console errors on bug-report intent ─────────────
+  // Heuristic trigger: explicit debug intent OR common "it's broken" phrases
+  // in any language we routinely see (English + Bangla romanised). Without
+  // this, the model only sees runtime errors if it remembers to call
+  // read_console_logs — which it usually skips. We fetch the last 10 captured
+  // errors for this project and prepend them as a [RUNTIME ERRORS] block to
+  // the user message so the model has the real failure on iter 0.
+  const brokenPhrase = /\b(doesn'?t work|not working|broken|blank|crash(?:es|ed)?|error|exception|fail(?:s|ed|ing)?|stuck|kaj kore na|kaaj kore na|hocche na|hochhe na|kaj korche na|somossa|problem|bug|issue|white screen|blank screen)\b/i;
+  if (intent.debug || brokenPhrase.test(userMessage)) {
+    try {
+      const { data: recentErrs } = await ctx.supabase
+        .from("project_error_history")
+        .select("file_path, error_message, created_at")
+        .eq("project_id", ctx.projectId)
+        .order("created_at", { ascending: false })
+        .limit(10);
+      const rows = (recentErrs ?? []) as any[];
+      if (rows.length > 0) {
+        const lines = rows.map((e) => {
+          const hint = classifyRuntimeError(e.error_message);
+          const where = e.file_path ? ` [${e.file_path}]` : "";
+          const hintTxt = hint ? `\n   → ${hint}` : "";
+          return `• ${String(e.error_message || "").slice(0, 240)}${where}${hintTxt}`;
+        }).join("\n");
+        const block = `\n\n[RUNTIME ERRORS — auto-attached because the message looks like a bug report. Fix these FIRST before any other work.]\n${lines}`;
+        // Append to the most recent user message in the conversation.
+        for (let i = conversation.length - 1; i >= 0; i--) {
+          if (conversation[i]?.role === "user") {
+            const c = conversation[i].content;
+            conversation[i].content = (typeof c === "string" ? c : JSON.stringify(c)) + block;
+            break;
+          }
+        }
+        console.log(`[ai-agent] auto-fed ${rows.length} runtime errors into turn (debug intent / broken phrase)`);
+      }
+    } catch (_) { /* non-fatal */ }
+  }
+
+
   // ── Priority 3: Context block lifecycle ─────────────────────────
   // The big context block (file tree + memory + error history) was
   // injected into the first user message of this turn. It can be
