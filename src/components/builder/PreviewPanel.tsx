@@ -410,14 +410,31 @@ export const PreviewPanel = ({
     const win = iframe?.contentWindow;
     if (!win) return;
 
+    // Buffer + auto-heal trigger. We dispatch `preview-error` so the
+    // useBuilderHeal pipeline picks up runtime crashes that Sandpack itself
+    // never surfaces (rejected promises in async effects, render-time throws
+    // caught only by React's error boundary, etc.).
+    const dispatchHeal = (message: string, stack: string) => {
+      try {
+        window.dispatchEvent(
+          new CustomEvent("preview-error", {
+            detail: { message, stack, componentStack: "" },
+          }),
+        );
+      } catch { /* ignore */ }
+    };
     const onError = (ev: ErrorEvent) => {
       const msg = ev.message || (ev.error && String(ev.error)) || "Unknown runtime error";
       const where = ev.filename ? ` (${ev.filename}:${ev.lineno || 0})` : "";
+      const stack = (ev.error && (ev.error as Error).stack) || `${msg}${where}`;
       recordPreviewConsoleError(`Runtime: ${msg}${where}`);
+      dispatchHeal(msg, stack);
     };
     const onRejection = (ev: PromiseRejectionEvent) => {
       const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason);
+      const stack = (ev.reason instanceof Error && ev.reason.stack) || reason;
       recordPreviewConsoleError(`UnhandledRejection: ${reason}`);
+      dispatchHeal(reason, stack);
     };
     // Wrap console.error inside the iframe.
     let originalConsoleError: typeof console.error | null = null;
