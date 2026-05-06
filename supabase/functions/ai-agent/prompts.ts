@@ -504,6 +504,10 @@ export function buildSystemPrompt(opts: {
     // "manage", or "dashboard". If admin is needed and Supabase is not
     // connected, emit `[[supabase-connect]]` and ask the user to connect.
     parts.push(PROMPT_ADMIN_PANEL_RULES);
+    // Interaction tools — always on iter 0 so the model is reminded to
+    // proactively call request_file_upload / request_confirmation /
+    // report_progress instead of skipping them.
+    parts.push(PROMPT_INTERACTION_TOOLS);
     // Free API registry — only on scratch builds (edits already have the
     // app's data wiring decided).
     if (opts.isEmpty) {
