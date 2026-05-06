@@ -516,6 +516,11 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
             if (next >= MAX_AUTO_HEAL) {
               suppressedFiles.add(i.path);
               console.log(`[ai-agent] suppressing validator for ${i.path} after ${next} failed heal attempts (likely false positive)`);
+              // Tell the user — silent suppression is the worst outcome.
+              send({
+                type: "thinking",
+                text: `⚠️ ${i.path} could not be auto-healed after ${next} attempts. The file is saved but may have issues — review it manually if behaviour is off.`,
+              });
             }
           }
           autoHealAttempts++;
