@@ -457,6 +457,71 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       break;
     }
 
+    // ── Design guidelines enforcement (scratch builds only) ────────────────
+    // PROMPT_SCRATCH_BUILD step 0.5 REQUIRES the agent to call
+    // `write_memory({ key: "design/guidelines", ... })` BEFORE the first
+    // write_file. Without it, edit-mode runs lose palette/typography/mood
+    // and the app drifts. Check the project_memory table — if missing AND
+    // this batch wants to write files, intercept and inject a corrective
+    // tool result so the model writes memory first, then retries the writes.
+    if (
+      isEmptyProject &&
+      writePrepared.length > 0 &&
+      ctx.filesChanged.length === 0 &&
+      !(ctx as any).__designGuidelinesChecked
+    ) {
+      (ctx as any).__designGuidelinesChecked = true;
+      const { data: memRow } = await ctx.supabase
+        .from("project_memory")
+        .select("id")
+        .eq("project_id", ctx.projectId)
+        .eq("category", "agent:design/guidelines")
+        .eq("source", "agent")
+        .maybeSingle();
+      const wroteMemoryThisBatch = prepared.some(
+        (p) => p.fnName === "write_memory" && p.args?.key === "design/guidelines",
+      );
+      if (!memRow && !wroteMemoryThisBatch) {
+        console.warn(
+          "[ai-agent] DESIGN-GUIDELINES MISSING — intercepting first write batch to force memory write",
+        );
+        // Push the assistant message + synthetic tool error results so the
+        // model sees its writes were rejected with a clear corrective hint.
+        conversation.push({
+          role: "assistant",
+          content: textContent || null,
+          tool_calls: toolCalls,
+        });
+        for (const p of prepared) {
+          conversation.push({
+            role: "tool",
+            tool_call_id: p.callId,
+            content: JSON.stringify({
+              error:
+                "BLOCKED: scratch build cannot write files until design guidelines are saved to memory.",
+              required_action:
+                "Call write_memory({ key: 'design/guidelines', value: '<JSON: archetype, mood, direction, palette, typography, radius, signature, notes>' }) FIRST in your next tool batch, then re-issue your write_file/bulk_write_files calls. This is mandatory per PROMPT_SCRATCH_BUILD step 0.5.",
+            }),
+          });
+        }
+        conversation.push({
+          role: "user",
+          content:
+            `[ENFORCEMENT — design/guidelines memory not found.\n` +
+            `Before ANY write_file in a scratch build you MUST call write_memory with key "design/guidelines".\n` +
+            `Value MUST be a JSON string with: archetype, mood, direction, palette {primary, accent, bg, gradient}, typography {display, body}, radius, signature, notes.\n` +
+            `Once saved, immediately re-issue the write_file / bulk_write_files calls you just attempted.]`,
+        });
+        send({
+          type: "thinking",
+          text:
+            "⚠️ Design guidelines memory missing — blocking first write batch and asking the model to save design tokens first.",
+        });
+        continue; // restart the iteration with the correction in place
+      }
+    }
+
+
     // UI noise guard: models sometimes call read_file for the same path
     // repeatedly. The LLM still gets a valid tool result for every call_id,
     // but the timeline only shows the first visible read per path.
