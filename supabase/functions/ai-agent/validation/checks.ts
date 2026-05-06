@@ -240,8 +240,14 @@ export function validateFile(
     // ── Theme consistency scan ───────────────────────────────────────────
     // Hardcoded grayscale (text-white, bg-gray-100), raw hex/rgb literals,
     // mixed gradient directions, and dark-mode-unreadable muted text.
-    for (const w of scanThemeConsistency(content, path)) {
-      issues.push({ ...w, path });
+    // Only run on newly-written / edited files (enforceTheme=true) — pre-
+    // existing legacy files with text-white / bg-gray-* would otherwise
+    // trigger ERRORs on EVERY unrelated edit and chew up the heal budget,
+    // pushing the agent into a "rewrite the whole project" spiral.
+    if (enforceTheme) {
+      for (const w of scanThemeConsistency(content, path)) {
+        issues.push({ ...w, path });
+      }
     }
   }
 
