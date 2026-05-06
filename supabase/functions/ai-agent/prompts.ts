@@ -488,43 +488,45 @@ export function buildSystemPrompt(opts: {
    * rules when they actually apply (saves tokens on every other run).
    */
   autoBackend?: boolean;
+  /**
+   * True when this turn is an auto-resume continuation of a prior turn that
+   * checkpointed mid-build. The project will no longer be "empty" (files
+   * already written) but the scratch-build / domain blueprint context MUST
+   * still be present so the agent doesn't drift into edit-mode and lose the
+   * design system, palette, layout, etc. Set by the turn loop.
+   */
+  isResume?: boolean;
 }): string {
   const parts: string[] = [PROMPT_CORE, PROMPT_MEMORY_RULES];
+  // Treat a resumed in-progress build like a fresh scratch build for prompt
+  // purposes — the agent needs the same design + backend + admin rules and
+  // the same domain blueprint to keep palette/layout/architecture consistent.
+  const treatAsScratch = opts.isEmpty || opts.isResume === true;
   if (opts.iter === 0) {
     // First iteration: full guidance.
     parts.push(PROMPT_WORKFLOW);
-    parts.push(opts.isEmpty ? PROMPT_SCRATCH_BUILD : PROMPT_EDIT_EXISTING);
-    // Backend rules — always included on iter 0 so the agent knows the
-    // per-user Supabase contract and never hardcodes shared credentials.
+    parts.push(treatAsScratch ? PROMPT_SCRATCH_BUILD : PROMPT_EDIT_EXISTING);
     parts.push(PROMPT_BACKEND_RULES);
-    // Admin panel rules — ALWAYS included on iter 0. The agent must use its
-    // own judgement to decide whether the app needs an admin panel based on
-    // the app's domain (e-commerce, restaurant, booking, CRM, blog, course,
-    // job board, directory, food delivery, marketplace, SaaS with users,
-    // etc. all need admin), even if the user did not say the words "admin",
-    // "manage", or "dashboard". If admin is needed and Supabase is not
-    // connected, emit `[[supabase-connect]]` and ask the user to connect.
     parts.push(PROMPT_ADMIN_PANEL_RULES);
-    // Interaction tools — always on iter 0 so the model is reminded to
-    // proactively call request_file_upload / request_confirmation /
-    // report_progress instead of skipping them.
     parts.push(PROMPT_INTERACTION_TOOLS);
-    // Free API registry — only on scratch builds (edits already have the
-    // app's data wiring decided).
-    if (opts.isEmpty) {
+    if (treatAsScratch) {
       parts.push(PROMPT_FREE_API_REGISTRY);
     }
-    // Auto-backend rules — only when the user has opted in via memory.
     if (opts.autoBackend) {
       parts.push(PROMPT_AUTO_BACKEND);
     }
-    // Domain-specific blueprint — only on iter 0 of a scratch build.
-    if (opts.isEmpty && opts.domainHint) {
+    // Domain blueprint — keep on resume too so design/architecture context
+    // doesn't disappear after a checkpoint.
+    if (treatAsScratch && opts.domainHint) {
       parts.push(opts.domainHint);
     }
-    // Multi-modal / research guidance — only when actually needed (saves tokens).
     if (opts.hasAttachments) {
       parts.push(PROMPT_MULTIMODAL_RESEARCH);
+    }
+    if (opts.isResume) {
+      parts.push(
+        "## Resume context\n\nThis turn is a CONTINUATION of an in-progress build that was checkpointed mid-way. The project already has files but the build is NOT done. BEFORE writing new files: (1) call `read_memory({ key: 'design/guidelines' })` to recover the palette / typography / mood you committed to earlier, and (2) keep the same design system, routing, and backend wiring you started with. Do NOT switch tone, restart the design, or treat this as an edit-mode tweak — finish what you started.",
+      );
     }
   }
   if (opts.finalLikely) {
