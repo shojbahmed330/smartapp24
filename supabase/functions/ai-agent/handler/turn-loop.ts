@@ -163,10 +163,37 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
 
 
   // Classify the user's intent ONCE — drives tool subsetting per iter.
-  const intent: Intent = classifyIntent(userMessage);
+  // On RESUME the current `userMessage` is usually an auto-generated
+  // "continue" string with no signal at all → intent would be empty and
+  // backend/deps/debug tools would be wrongly hidden. To avoid that we also
+  // mine the prior user messages in `resumedHistory` and union the flags.
+  // As a final safety net: on any resume, force backend/deps/research/debug
+  // ON regardless — the original turn could have been about anything and
+  // locking the model out of db_migration / add_dependency mid-build is
+  // worse than sending a few extra tool defs.
+  const priorUserText = (resumedHistory || [])
+    .filter((m: any) => m && m.role === "user")
+    .map((m: any) => typeof m.content === "string" ? m.content : JSON.stringify(m.content))
+    .join("\n");
+  const baseIntent: Intent = classifyIntent(userMessage);
+  const intent: Intent = priorUserText
+    ? (() => {
+        const prior = classifyIntent(priorUserText);
+        return {
+          backend: baseIntent.backend || prior.backend || true,
+          deps: baseIntent.deps || prior.deps,
+          debug: baseIntent.debug || prior.debug,
+          destructive: baseIntent.destructive || prior.destructive,
+          ambiguous: baseIntent.ambiguous && prior.ambiguous,
+          uiOnly: baseIntent.uiOnly && prior.uiOnly,
+          research: baseIntent.research || prior.research || true,
+          assets: baseIntent.assets || prior.assets,
+        };
+      })()
+    : baseIntent;
   const forcedCategories = new Set<string>();
   console.log(
-    `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly}`,
+    `[ai-agent] intent: backend=${intent.backend} deps=${intent.deps} debug=${intent.debug} destructive=${intent.destructive} ambiguous=${intent.ambiguous} uiOnly=${intent.uiOnly} (resume=${resumedHistory.length > 0})`,
   );
 
   // ── Auto-feed runtime/console errors on bug-report intent ─────────────
