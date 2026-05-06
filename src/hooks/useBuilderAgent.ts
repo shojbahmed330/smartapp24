@@ -159,7 +159,13 @@ export function useBuilderAgent(deps: Deps) {
   // Track auto-resumes (server-initiated checkpoints) for the current
   // user request, to bound runaway resume chains.
   const autoResumeCountRef = useRef(0);
-  const MAX_AUTO_RESUMES = 8;
+  const MAX_AUTO_RESUMES = 16;
+  // Silent retry on transient stream drops (network blip, edge-function
+  // restart, upstream 502). We retry up to 3 times with short backoff
+  // BEFORE showing the user anything — they should just see the run
+  // continue, not an "Agent stream closed" error.
+  const streamDropRetryRef = useRef(0);
+  const MAX_STREAM_DROP_RETRIES = 3;
 
   const handleAgent = async (
     text: string,
@@ -212,7 +218,7 @@ export function useBuilderAgent(deps: Deps) {
       setAgentSteps([]); setAgentProgress(null);
       setAgentIteration(0);
       autoResumeCountRef.current = 0;
-    } else if (!isResumeAnswer) {
+      streamDropRetryRef.current = 0;
       agentOriginalMessageRef.current = text;
       agentPendingQuestionRef.current = "";
       agentResumedHistoryRef.current = [];
@@ -237,6 +243,7 @@ export function useBuilderAgent(deps: Deps) {
       polishIterationsRef.current = 0;
       completenessHealUsedRef.current = false;
       autoResumeCountRef.current = 0;
+      streamDropRetryRef.current = 0;
       originalDescriptionRef.current = text;
       // Wipe any stale runtime errors from a previous run so they don't
       // pollute this run's "did it actually work?" check.
@@ -450,14 +457,15 @@ export function useBuilderAgent(deps: Deps) {
               autoResumeCountRef.current < MAX_AUTO_RESUMES
             ) {
               autoResumeCountRef.current += 1;
+              // Reset stream-drop budget on a clean checkpoint — the
+              // server pause itself proves the previous leg succeeded.
+              streamDropRetryRef.current = 0;
               const elapsedSec = Math.round(((event as any).elapsed_ms ?? 0) / 1000);
               console.log(
                 `[agent] auto-resume #${autoResumeCountRef.current} after checkpoint at ~${elapsedSec}s`,
               );
-              toast.info(
-                `Continuing… (resume ${autoResumeCountRef.current}/${MAX_AUTO_RESUMES})`,
-                { duration: 2000 },
-              );
+              // Silent resume — user wanted no visible "Continuing…" toast.
+              // The build should look like one continuous run from their POV.
               // Defer so the current event handler returns first; the runAgent
               // promise will resolve and `finally` will run before the next
               // handleAgent call recurses.
@@ -473,6 +481,8 @@ export function useBuilderAgent(deps: Deps) {
             }
           } else if (event.type === "done") {
             runCompletedNaturally = true;
+            // Successful turn — reset silent-retry budget for the next leg.
+            streamDropRetryRef.current = 0;
             const summary = event.summary || "Done.";
             // Snapshot the live timeline so we can attach it to the persisted
             // assistant message — lets the user re-expand any tool row later.
@@ -529,6 +539,39 @@ export function useBuilderAgent(deps: Deps) {
               } as any,
             ]);
           } else if (event.type === "error") {
+            // ─── Silent stream-drop retry ──────────────────────────────
+            // Transient SSE drops ("Stream interrupted", "Agent stream
+            // closed unexpectedly", network error, BodyStreamBuffer) are
+            // almost always upstream/edge restarts. Retry up to N times
+            // with short backoff BEFORE telling the user anything. The
+            // user should just see the build keep going.
+            const msg = String(event.message || "");
+            const isTransientStreamDrop =
+              /stream (?:interrupted|closed unexpectedly)|network error|fetch failed|connection (?:closed|reset|aborted)|body ?stream|terminated|EPIPE|ECONNRESET|502|503|504/i.test(
+                msg,
+              );
+            if (
+              isTransientStreamDrop &&
+              streamDropRetryRef.current < MAX_STREAM_DROP_RETRIES
+            ) {
+              streamDropRetryRef.current += 1;
+              const attempt = streamDropRetryRef.current;
+              const backoff = 800 * attempt; // 0.8s, 1.6s, 2.4s
+              console.warn(
+                `[agent] silent stream-drop retry ${attempt}/${MAX_STREAM_DROP_RETRIES} in ${backoff}ms — "${msg}"`,
+              );
+              // Treat this exactly like a checkpointed pause: resume in a
+              // fresh edge invocation, no toast, no error step in timeline.
+              setTimeout(() => {
+                handleAgent("__AUTO_RESUME__", false, false, undefined, true).catch(() => {
+                  /* swallowed — next attempt or final error will surface */
+                });
+              }, backoff);
+              return;
+            }
+
+            // Real, user-visible error path (not a transient drop, or
+            // we've exhausted silent retries).
             toast.error(event.message);
             const errorStep = {
               kind: "tool" as const,
@@ -647,7 +690,30 @@ export function useBuilderAgent(deps: Deps) {
       );
     } catch (err: any) {
       if (err?.name !== "AbortError") {
-        toast.error(err?.message ?? "Agent run failed");
+        const msg = String(err?.message ?? "Agent run failed");
+        const isTransientStreamDrop =
+          /stream (?:interrupted|closed unexpectedly)|network error|fetch failed|connection (?:closed|reset|aborted)|body ?stream|terminated|EPIPE|ECONNRESET|502|503|504/i.test(
+            msg,
+          );
+        if (
+          isTransientStreamDrop &&
+          streamDropRetryRef.current < MAX_STREAM_DROP_RETRIES
+        ) {
+          streamDropRetryRef.current += 1;
+          const attempt = streamDropRetryRef.current;
+          const backoff = 800 * attempt;
+          console.warn(
+            `[agent] silent stream-drop retry (catch) ${attempt}/${MAX_STREAM_DROP_RETRIES} in ${backoff}ms — "${msg}"`,
+          );
+          abortRef.current = null;
+          agentRunningRef.current = false;
+          setLoading(false);
+          setTimeout(() => {
+            handleAgent("__AUTO_RESUME__", false, false, undefined, true).catch(() => {});
+          }, backoff);
+          return;
+        }
+        toast.error(msg);
       }
     } finally {
       abortRef.current = null;
