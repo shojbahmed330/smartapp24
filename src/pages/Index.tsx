@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { m } from "framer-motion";
 import { ArrowRight, Bot, Code2, Eye, MessageSquare, Sparkles, Zap, Layers, Rocket } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
@@ -7,12 +8,26 @@ import { Navbar } from "@/components/Navbar";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { AuroraBackground } from "@/components/landing/AuroraBackground";
 import { HeroReveal } from "@/components/landing/HeroReveal";
-import { MiniBuilderDemo } from "@/components/landing/MiniBuilderDemo";
-import { ShowcaseGallery } from "@/components/landing/ShowcaseGallery";
-import { SocialProof } from "@/components/landing/SocialProof";
-import { PricingSection } from "@/components/landing/PricingSection";
-import { FaqSection } from "@/components/landing/FaqSection";
+import { LazyInView } from "@/components/landing/LazyInView";
 import heroLockup from "@/assets/oneclick-hero-lockup.webp";
+
+// Below-the-fold landing sections — split into separate chunks and only
+// fetched/rendered when their slot is about to enter the viewport.
+const MiniBuilderDemo = lazy(() =>
+  import("@/components/landing/MiniBuilderDemo").then((m) => ({ default: m.MiniBuilderDemo })),
+);
+const ShowcaseGallery = lazy(() =>
+  import("@/components/landing/ShowcaseGallery").then((m) => ({ default: m.ShowcaseGallery })),
+);
+const SocialProof = lazy(() =>
+  import("@/components/landing/SocialProof").then((m) => ({ default: m.SocialProof })),
+);
+const PricingSection = lazy(() =>
+  import("@/components/landing/PricingSection").then((m) => ({ default: m.PricingSection })),
+);
+const FaqSection = lazy(() =>
+  import("@/components/landing/FaqSection").then((m) => ({ default: m.FaqSection })),
+);
 
 const features = [
   { icon: Bot, title: "Plan Mode", desc: "AI architects your app with screens, features and data models before writing a single line.", color: "from-cyan-400 to-blue-500" },
