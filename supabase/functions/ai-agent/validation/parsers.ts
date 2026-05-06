@@ -10,7 +10,6 @@ import type { ValidationIssue } from "../types.ts";
 
 export const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string; hint: string }[] = [
   { pattern: /^next(\/|$)/, reason: "next/* not allowed (Vite project, not Next.js)", hint: "Replace with plain React + relative imports." },
-  { pattern: /^react-router/, reason: "react-router* not allowed in this stack", hint: "Use local component state for navigation (single-screen / tab state)." },
   { pattern: /^react-native/, reason: "react-native not allowed (web project)", hint: "Use plain divs + Tailwind classes." },
   { pattern: /^axios$/, reason: "axios not allowed — use fetch()", hint: "Swap `axios.get(url)` for `fetch(url).then(r => r.json())`." },
   { pattern: /^@\//, reason: "@/ path alias not configured — use relative imports", hint: "Convert `@/components/X` to `./components/X` (or `../`)." },
@@ -26,6 +25,8 @@ export const ALLOWED_BARE_PACKAGES = new Set<string>([
   "react-dom",
   "react/jsx-runtime",
   "react-dom/client",
+  "react-router-dom",
+  "react-router",
   "lucide-react",
   "framer-motion",
   "@supabase/supabase-js",

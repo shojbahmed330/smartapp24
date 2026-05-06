@@ -225,13 +225,8 @@ export function autoFixFile(
     return _full;
   });
 
-  // 3. Strip forbidden react-router imports (leave a comment so the LLM can
-  //    re-implement nav using local state).
-  const rrRe = /(?:^|\n)\s*import\s[^\n]*from\s*['"]react-router(?:-dom)?['"];?/g;
-  if (rrRe.test(src)) {
-    src = src.replace(rrRe, "\n// [auto-fix] removed react-router import — use local state for navigation");
-    fixes.push({ path, fix: "Stripped forbidden react-router import" });
-  }
+  // 3. (react-router-dom is now an allowed package — admin panels and multi-
+  //    route apps depend on it. No autofix strip here.)
 
   // 4. Auto-add missing imports (lucide-react icons + React named exports).
   const importMap = parseImportMap(src);
