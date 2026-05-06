@@ -76,8 +76,9 @@ Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling 
 - Create leaves first, then App.tsx. Each \`write_file\`/\`bulk_write_files\` entry COMPLETE (no "// ... rest" placeholders).
 - **15–25 focused components** (more if needed): header, nav, each card type, each list, modal/sheet, form, empty state, player/widget — separate files.
 - **🚦 HARD FILE-SIZE LIMIT — STRICTLY ENFORCED BY VALIDATOR**
-  - Soft cap: **300 lines per file**. Above this you MUST split before finishing the turn.
-  - Hard cap: **400 lines per file**. The validator emits an ERROR-level issue at >400 lines; your turn will be auto-healed and rejected until you split.
+  - Soft cap: **300 lines per file** (validator WARNs). Plan to split when above.
+  - Hard cap: **400 lines per file** (validator WARNs). Should be split next turn at the latest, but not turn-blocking.
+  - Emergency cap: **550 lines per file** (validator ERRORs — your turn is auto-healed and rejected until you split).
   - This applies to EVERY new or edited file (App.tsx, screens, components, hooks, data, types — no exceptions).
   - How to split: extract sub-components into \`/src/components/<feature>/\`, move seed data to \`/src/data/\`, move hooks to \`/src/hooks/\`, move types to \`/src/types.ts\`. Then import them back. NEVER leave a 1000-line App.tsx — that is a guaranteed validation failure.
   - When you write or edit a file, mentally count the JSX blocks. If you see >5 distinct visual sections in one file, split FIRST, write second.
