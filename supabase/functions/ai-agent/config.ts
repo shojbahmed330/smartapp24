@@ -60,8 +60,8 @@ export const MAX_ESCALATION_ROUNDS = 3;
 // risks an upstream 502 or a hard kill. The wall-clock soft-limit on Supabase
 // edge runtime is ~150s; we now bail at ~80s, leaving a comfortable cushion
 // for the final flush + the resume handshake.
-export const CHECKPOINT_MAX_ITERATIONS = 6;
-export const CHECKPOINT_MAX_ELAPSED_MS = 80_000; // 80s — leaves >60s headroom under the 150s soft limit
+export const CHECKPOINT_MAX_ITERATIONS = 10;
+export const CHECKPOINT_MAX_ELAPSED_MS = 110_000; // 110s — leaves >40s headroom under the 150s soft limit
 // Hard ceiling on how many times a single user request can auto-resume.
 // Bumped from 8 → 16 so very large multi-page generations finish silently
 // without ever surfacing a "stopped — send continue" message to the user.
