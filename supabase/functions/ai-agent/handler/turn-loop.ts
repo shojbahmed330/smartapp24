@@ -389,9 +389,9 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
               conversation.push({
                 role: "user",
                 content:
-                  `[Switching to a stronger model (${currentModel}) to resolve ${liveIssues.length} remaining issue(s). ` +
-                  `You have a fresh budget of ${MAX_AUTO_HEAL} attempts. ` +
-                  `Read the affected files carefully and fix every issue with write_file/edit_file.]`,
+                  `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s).\n\n` +
+                  `${lastEscalationHint}\n\n` +
+                  `Apply the strategy above to every listed issue, then re-validate.]`,
               });
               continue;
             }
