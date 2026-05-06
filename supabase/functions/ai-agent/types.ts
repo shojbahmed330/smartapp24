@@ -18,7 +18,9 @@ export interface ToolContext {
   // Per-run read cache: tracks how many times each path has been read this turn.
   // Prevents infinite read-loop bugs where the model keeps re-reading the same file.
   // Caches both success AND not-found/error results so bad paths don't cause DB spam.
-  readCache: Map<string, { result: any; reads: number }>;
+  // `mutatedSinceLastRead`: set true when a write/edit/autofix updates the cached
+  // entry — re-reads after a mutation are FREE (no nag, reads counter resets).
+  readCache: Map<string, { result: any; reads: number; mutatedSinceLastRead?: boolean }>;
   // Matched domain id from the iter-0 keyword classifier (used by get_snippet
   // to suggest valid snippet names when the model passes an unknown one).
   matchedDomainId: string | null;
