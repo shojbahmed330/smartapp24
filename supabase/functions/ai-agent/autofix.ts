@@ -312,7 +312,7 @@ export async function autoFixBatch(
       });
       changedPaths.push(row.path);
       allFixes.push(...fixes);
-      ctx.readCache.set(normalizePath(row.path), { result: { path: row.path, content: fixed }, reads: 0 });
+      ctx.readCache.set(normalizePath(row.path), { result: { path: row.path, content: fixed }, reads: 0, mutatedSinceLastRead: true });
     }
   }
 
