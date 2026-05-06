@@ -439,6 +439,8 @@ export function useBuilderHeal({
           });
         } finally {
           claudeInFlightRef.current = false;
+          lastHealFinishedAtRef.current = Date.now();
+          errorSignatureCountRef.current.delete(signature);
         }
         return;
       }
