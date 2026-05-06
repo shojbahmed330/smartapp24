@@ -168,6 +168,36 @@ export const FraudReview = () => {
     load();
   };
 
+  // Reject the order AND ban the user — for clear-cut fraud cases.
+  const rejectAndBan = async () => {
+    if (!selected) return;
+    if (!confirm(`Ban user ${selected.user_email ?? selected.user_id} permanently?\nThey will no longer be able to create orders, builds, or support tickets.`)) {
+      return;
+    }
+    setBusy(true);
+    const note = resolveNote.trim() || "Fraud — order rejected and user banned";
+    const { error: rErr } = await supabase.rpc("admin_resolve_order_flags", {
+      _order_id: selected.order_id,
+      _note: note,
+    });
+    if (rErr) { setBusy(false); return toast.error(rErr.message); }
+    const { error: oErr } = await supabase
+      .from("orders")
+      .update({ status: "rejected", admin_notes: note })
+      .eq("id", selected.order_id);
+    if (oErr) { setBusy(false); return toast.error(oErr.message); }
+    const { error: bErr } = await supabase.rpc("admin_ban_user", {
+      _user_id: selected.user_id,
+      _reason: note,
+    });
+    setBusy(false);
+    if (bErr) return toast.error(bErr.message);
+    toast.success("Order rejected and user banned");
+    setSelected(null);
+    setResolveNote("");
+    load();
+  };
+
   return (
     <div className="space-y-4">
       {/* Stat cards */}
