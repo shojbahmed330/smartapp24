@@ -261,6 +261,8 @@ export function useBuilderHeal({
   const errorSignatureCountRef = useRef<Map<string, number>>(new Map());
   const healHistoryRef = useRef<string[]>([]);
   const claudeInFlightRef = useRef(false);
+  const healInFlightRef = useRef(false);
+  const lastHealFinishedAtRef = useRef<number>(0);
 
   const resetHeal = () => {
     healAttemptsRef.current = 0;
@@ -269,6 +271,8 @@ export function useBuilderHeal({
     errorSignatureCountRef.current.clear();
     healHistoryRef.current = [];
     claudeInFlightRef.current = false;
+    healInFlightRef.current = false;
+    lastHealFinishedAtRef.current = 0;
   };
 
   useEffect(() => {
