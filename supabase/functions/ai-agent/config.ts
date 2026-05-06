@@ -47,8 +47,14 @@ export const MAX_ESCALATION_ROUNDS = 2;
 // edge-function invocation. The full conversation is echoed via the
 // `paused` event (reason="time_budget"), so the next invocation continues
 // from the exact same OpenAI tool-call state.
+// User wanted: keep iterations the same (don't reduce productivity per turn),
+// just lower the elapsed-time threshold so we checkpoint BEFORE the function
+// risks an upstream 502 or a hard kill. The wall-clock soft-limit on Supabase
+// edge runtime is ~150s; we now bail at ~80s, leaving a comfortable cushion
+// for the final flush + the resume handshake.
 export const CHECKPOINT_MAX_ITERATIONS = 6;
-export const CHECKPOINT_MAX_ELAPSED_MS = 100_000; // 100s — well under 150s soft limit
+export const CHECKPOINT_MAX_ELAPSED_MS = 80_000; // 80s — leaves >60s headroom under the 150s soft limit
 // Hard ceiling on how many times a single user request can auto-resume.
-// Prevents runaway resume chains (e.g. model never returning a final answer).
-export const MAX_AUTO_RESUMES = 8;
+// Bumped from 8 → 16 so very large multi-page generations finish silently
+// without ever surfacing a "stopped — send continue" message to the user.
+export const MAX_AUTO_RESUMES = 16;
