@@ -143,13 +143,25 @@ function validateFile(filePath: string, content: string): string[] {
   return issues;
 }
 
+// Per-call upstream timeout. Supabase edge functions die at 150s idle.
+// With up to 3 passes × up to 3 attempts each, we MUST cap each call so the
+// total stays under the wall budget below.
+const PER_CALL_TIMEOUT_MS = 35_000;
+// Hard wall budget for the whole heal request — leaves >30s headroom under 150s.
+const TOTAL_BUDGET_MS = 115_000;
+
 async function callModel(
   apiKey: string,
   model: string,
   messages: Array<{ role: string; content: string }>,
   maxTokens = 4000,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; error: string }> {
-  const resp = await fetch(GATEWAY, {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), PER_CALL_TIMEOUT_MS);
+  let resp: Response;
+  try {
+    resp = await fetch(GATEWAY, {
+    signal: ctrl.signal,
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
