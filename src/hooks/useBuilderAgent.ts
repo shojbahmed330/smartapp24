@@ -480,6 +480,8 @@ export function useBuilderAgent(deps: Deps) {
             }
           } else if (event.type === "done") {
             runCompletedNaturally = true;
+            // Successful turn — reset silent-retry budget for the next leg.
+            streamDropRetryRef.current = 0;
             const summary = event.summary || "Done.";
             // Snapshot the live timeline so we can attach it to the persisted
             // assistant message — lets the user re-expand any tool row later.
