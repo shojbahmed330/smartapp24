@@ -179,7 +179,9 @@ const Index = () => {
       </section>
 
       {/* ─── Showcase gallery ─── */}
-      <ShowcaseGallery />
+      <LazyInView minHeight={300}>
+        <ShowcaseGallery />
+      </LazyInView>
 
       {/* ─── How it works ─── */}
       <section id="how" className="py-16 sm:py-24 px-4 sm:px-6 relative">
@@ -211,10 +213,14 @@ const Index = () => {
       </section>
 
       {/* ─── Pricing ─── */}
-      <PricingSection />
+      <LazyInView minHeight={400}>
+        <PricingSection />
+      </LazyInView>
 
       {/* ─── FAQ ─── */}
-      <FaqSection />
+      <LazyInView minHeight={300}>
+        <FaqSection />
+      </LazyInView>
 
       {/* ─── Final CTA ─── */}
       <section className="py-16 sm:py-24 px-4 sm:px-6">
