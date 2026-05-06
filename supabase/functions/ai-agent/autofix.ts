@@ -24,6 +24,29 @@ import {
   isComponentFile,
 } from "./validation/parsers.ts";
 import { validateFile } from "./validation/checks.ts";
+import { ALLOWED_BARE_PACKAGES } from "./validation/parsers.ts";
+
+// Known-good versions for whitelisted bare packages. Used when the model
+// imports a package (e.g. `react-router-dom`) that isn't yet listed in
+// package.json — we auto-insert it so Vite can resolve it instead of crashing
+// with "Could not find dependency".
+export const PACKAGE_VERSIONS: Record<string, string> = {
+  "react-router-dom": "^6.30.0",
+  "react-router": "^6.30.0",
+  "framer-motion": "^11.11.0",
+  "lucide-react": "^0.462.0",
+  "qrcode.react": "^4.2.0",
+  "sonner": "^1.7.0",
+  "clsx": "^2.1.1",
+  "tailwind-merge": "^2.5.5",
+  "@supabase/supabase-js": "^2.45.0",
+  "zustand": "^5.0.0",
+  "date-fns": "^3.6.0",
+  "recharts": "^2.12.7",
+  "zod": "^3.23.8",
+  "react-hook-form": "^7.53.0",
+  "@hookform/resolvers": "^3.9.0",
+};
 
 export const LUCIDE_ICONS = new Set<string>([
   "Activity","AlertCircle","AlertTriangle","AlignCenter","AlignJustify","AlignLeft","AlignRight",
