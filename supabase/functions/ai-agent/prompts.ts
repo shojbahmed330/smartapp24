@@ -458,12 +458,14 @@ export function buildSystemPrompt(opts: {
     // Backend rules — always included on iter 0 so the agent knows the
     // per-user Supabase contract and never hardcodes shared credentials.
     parts.push(PROMPT_BACKEND_RULES);
-    // Admin panel rules — included on edit-mode runs (where users typically
-    // ask "add an admin page to this project"). Scratch admin-dashboard
-    // builds get equivalent guidance via the template's starterPrompt.
-    if (!opts.isEmpty) {
-      parts.push(PROMPT_ADMIN_PANEL_RULES);
-    }
+    // Admin panel rules — ALWAYS included on iter 0. The agent must use its
+    // own judgement to decide whether the app needs an admin panel based on
+    // the app's domain (e-commerce, restaurant, booking, CRM, blog, course,
+    // job board, directory, food delivery, marketplace, SaaS with users,
+    // etc. all need admin), even if the user did not say the words "admin",
+    // "manage", or "dashboard". If admin is needed and Supabase is not
+    // connected, emit `[[supabase-connect]]` and ask the user to connect.
+    parts.push(PROMPT_ADMIN_PANEL_RULES);
     // Free API registry — only on scratch builds (edits already have the
     // app's data wiring decided).
     if (opts.isEmpty) {
