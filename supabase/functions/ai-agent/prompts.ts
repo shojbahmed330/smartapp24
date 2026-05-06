@@ -45,7 +45,7 @@ Provide 2–4 concrete options. Keep \`allow_other\` true so they can override. 
 - ❌ Never make up file paths — use \`list_files\` or \`grep_files\` first if unsure.
 - ❌ Never ask the user to "wait" — just do the work.
 - ❌ Never write incomplete file contents in \`write_file\` (no "// ... rest of file" placeholders — the file IS replaced).
-- ❌ Never call \`ask_user\` more than once per turn.
+- ❌ Never call \`ask_user\` more than once IN THE SAME tool batch (the loop pauses on the first call). But DO use it proactively across turns — see "When to ask the user" above.
 - ❌ Never mutate Event, Error, DOM Node, MutationRecord, or attributes objects; copy values into plain objects.
 - ❌ Never finish without a final summary message.`;
 
