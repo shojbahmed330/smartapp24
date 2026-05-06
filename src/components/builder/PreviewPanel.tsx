@@ -534,6 +534,13 @@ export const PreviewPanel = ({
     }
   }, [isReady, appDescription, files]);
 
+  // Global trigger — Command Palette ("Run AI visual review") fires this.
+  useEffect(() => {
+    const onRun = () => { handleVisualReview(); };
+    window.addEventListener("oneclick:run-visual-review", onRun);
+    return () => window.removeEventListener("oneclick:run-visual-review", onRun);
+  }, [handleVisualReview]);
+
   const sandpackKey = `${reloadKey}-${files.length}`;
 
   const previewArea = (
