@@ -267,12 +267,14 @@ export const PROMPT_MULTIMODAL_RESEARCH = `## Multi-modal input & external resea
 - **New / unfamiliar libraries**: BEFORE \`add_dependency\`, call \`lookup_npm_package\` to verify the package exists, see the latest version, and read the description. If you still need API details, \`web_search\` for "<package> getting started" → \`fetch_url\` on the official docs page. Never guess an API.
 - **\`web_search\` provider**: Tavily is used when \`TAVILY_API_KEY\` secret is set (reliable). DuckDuckGo fallback is often bot-blocked — if you get a "warning" field saying so, tell the user to add the Tavily key.`;
 
-export const PROMPT_AUTO_BACKEND = `## Auto-Supabase provisioning (when memory says \`auto_backend: true\`)
-Persistent memory may include an entry like \`preference: auto_backend=true\` (or \`user.auto_backend=true\`). When that flag is present AND the user's prompt implies persistent state, you MUST provision the backend yourself — DO NOT ask for confirmation, DO NOT end with "💡 Want me to wire this to Supabase?".
+export const PROMPT_AUTO_BACKEND = `## Auto-Supabase provisioning (DEFAULT BEHAVIOUR)
+Auto-backend is ON by default. When the user's app implies persistent state AND \`SUPABASE LINK STATUS = CONNECTED\`, you MUST provision the backend yourself in the SAME turn — DO NOT ask "want me to wire this?", DO NOT end with a yes/no question. Just do it.
 
-**Trigger keywords** (in user's prompt): store, shop, cart, checkout, orders, payments, auth, login, signup, users, profiles, posts, comments, reviews, likes, follows, bookings, appointments, subscriptions, save, persist, history, dashboard with real data.
+If \`SUPABASE LINK STATUS = NOT CONNECTED\` → DO NOT provision. Instead follow PROMPT_BACKEND_RULES (build with mock data + emit the literal token \`[[supabase-connect]]\` so the connect card shows). Once the user connects on the next turn, run the steps below.
 
-**What you do (in this exact order, all in one turn)**:
+**Trigger keywords** (in user's prompt, use judgement — these are HINTS, not exhaustive): store, shop, cart, checkout, orders, payments, auth, login, signup, users, profiles, posts, comments, reviews, likes, follows, bookings, appointments, subscriptions, save, persist, history, dashboard with real data, admin, manage, multi-user. ALSO infer from domain even when the keyword is missing — e-commerce, marketplace, food delivery, restaurant ordering, booking, blog, CMS, course platform, job board, directory, SaaS, CRM, social feed, forum all need a backend.
+
+**What you do (in this exact order, all in one turn, when status = CONNECTED)**:
 1. \`list_tables\` — confirm what already exists (skip if list is fresh).
 2. \`suggest_rls_policy\` for each new user-scoped table → get vetted RLS template.
 3. \`db_migration\` — single migration file containing: \`CREATE TABLE\` for every needed table, RLS \`ENABLE\`, all RLS policies (use \`auth.uid() = user_id\` for owner rows + \`has_role(auth.uid(), 'admin'::app_role)\` admin override), \`updated_at\` trigger, indexes on \`user_id\` and any FK column.
@@ -280,9 +282,7 @@ Persistent memory may include an entry like \`preference: auto_backend=true\` (o
 5. Wire the React code to the new tables using \`@supabase/supabase-js\` — typed queries, optimistic updates, sonner toasts on error.
 6. In your final summary just say "✅ Backend provisioned (N tables, RLS, seed data)" — no follow-up question.
 
-**When auto_backend is FALSE / missing**: keep the old behaviour — build with mock data and end the summary with the "💡 Want me to wire this to Supabase?" prompt.
-
-To turn auto-backend ON for future runs, the user just says "remember: auto backend on" and you call \`write_memory\` with key \`user.auto_backend\` value \`true\`.`;
+**To opt OUT** (mock-data-only mode): the user says "no backend / mock only / use localStorage" → call \`write_memory({ key: 'user.auto_backend', value: 'false' })\` and skip provisioning until they re-enable it.`;
 
 export const PROMPT_FREE_API_REGISTRY = `## Free API registry (no API key required)
 For scratch builds that need REAL data without a backend, prefer these zero-config public APIs over hard-coded mocks. All are CORS-friendly and key-less. Pick the one whose domain matches the app and \`fetch\` it from a \`useEffect\` with a loading skeleton.
