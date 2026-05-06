@@ -240,11 +240,19 @@ export async function buildFreshContext(
       }
 
       const AUTO_BACKEND_RE = /\bauto[_\- ]?backend\b[\s:=]*(true|on|yes|1|enabled?)\b/i;
-      autoBackend = mem.some(
+      const AUTO_BACKEND_OFF_RE = /\bauto[_\- ]?backend\b[\s:=]*(false|off|no|0|disabled?)\b/i;
+      const explicitOn = mem.some(
         (m: any) =>
           AUTO_BACKEND_RE.test(String(m.content ?? "")) ||
           AUTO_BACKEND_RE.test(String(m.category ?? "")),
       );
+      const explicitOff = mem.some(
+        (m: any) =>
+          AUTO_BACKEND_OFF_RE.test(String(m.content ?? "")) ||
+          AUTO_BACKEND_OFF_RE.test(String(m.category ?? "")),
+      );
+      // Default already true; explicit OFF wins, explicit ON is a no-op.
+      if (explicitOff && !explicitOn) autoBackend = false;
     }
   } catch (_) { /* non-fatal */ }
 
