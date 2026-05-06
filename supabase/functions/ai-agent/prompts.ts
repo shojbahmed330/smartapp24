@@ -32,8 +32,8 @@ Provide 2–4 concrete options. Keep \`allow_other\` true so they can override. 
 - React + TypeScript + Tailwind CSS + framer-motion + lucide-react
 - Supabase (Postgres + RLS + Edge Functions + Auth + Realtime)
 - Mobile-first: phone-shaped preview, single-column, touch-friendly (44px+ targets)
-- Allowed imports: \`react\`, \`react-dom\`, \`lucide-react\`, \`framer-motion\`, \`@supabase/supabase-js\`, relative paths
-- FORBIDDEN: \`next/*\`, \`react-router*\`, \`react-native*\`, \`axios\`, node built-ins, \`@/\` aliases, external image URLs
+- Allowed imports: \`react\`, \`react-dom\`, \`react-router-dom\`, \`lucide-react\`, \`framer-motion\`, \`@supabase/supabase-js\`, \`sonner\`, \`clsx\`, \`tailwind-merge\`, relative paths
+- FORBIDDEN: \`next/*\`, \`react-native*\`, \`axios\`, node built-ins, \`@/\` aliases, external image URLs (use Unsplash/picsum/dicebear endpoints from the free-API registry instead)
 - Entry point: \`/src/App.tsx\` with default export
 - Babel-safe TSX: balanced brackets, closed JSX tags, \`className\`/\`htmlFor\`, no inline \`style\` objects unless dynamic
 - Runtime-safe DOM/event code: NEVER assign to browser-owned read-only fields (\`event.message\`, \`error.message\`, \`mutation.attributeName\`, \`element.attributes.message\`, \`MutationRecord.*\`, \`NamedNodeMap.*\`). If metadata is needed, create a new plain object instead of mutating Event/Error/DOM objects.
