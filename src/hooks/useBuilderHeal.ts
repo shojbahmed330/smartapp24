@@ -22,7 +22,15 @@ import { makeHealKey, publishHealState } from "@/lib/healState";
 
 const MAX_HEAL_ATTEMPTS = 3;
 const CLAUDE_ATTEMPT = 3; // Last attempt switches to Claude Layer-2.
-const REPEAT_BAIL_LIMIT = 2; // Same signature fires >= this many times → stop.
+// Same signature fires >= this many times AFTER a heal completes → stop.
+// Bumped from 2 → 4 because React error boundaries re-fire the same error
+// every render until the actual file is fixed; counting those as "repeats"
+// caused us to bail before the very first heal even finished.
+const REPEAT_BAIL_LIMIT = 4;
+// Cool-down after a heal attempt completes — errors that fire during this
+// window are NOT counted toward the repeat limit. Gives Sandpack time to
+// pick up the new file content and re-render cleanly.
+const HEAL_COOLDOWN_MS = 6000;
 const SANDBOX_INTERNAL_ERROR_RE = /\bmessage\b is read-only|\bmessage\b.*read.?only/i;
 
 type Culprit = { path: string | null; line: number | null; column: number | null };
@@ -253,6 +261,8 @@ export function useBuilderHeal({
   const errorSignatureCountRef = useRef<Map<string, number>>(new Map());
   const healHistoryRef = useRef<string[]>([]);
   const claudeInFlightRef = useRef(false);
+  const healInFlightRef = useRef(false);
+  const lastHealFinishedAtRef = useRef<number>(0);
 
   const resetHeal = () => {
     healAttemptsRef.current = 0;
@@ -261,6 +271,8 @@ export function useBuilderHeal({
     errorSignatureCountRef.current.clear();
     healHistoryRef.current = [];
     claudeInFlightRef.current = false;
+    healInFlightRef.current = false;
+    lastHealFinishedAtRef.current = 0;
   };
 
   useEffect(() => {
@@ -284,13 +296,19 @@ export function useBuilderHeal({
       if (!project || loading) return;
       if (detailKey === lastHealedErrorRef.current) return;
       if (claudeInFlightRef.current) return;
+      // While a heal is in flight (or just finished within cooldown), the
+      // preview will keep re-rendering the broken file and re-firing the
+      // same error. Don't count those toward the repeat-bail counter.
+      if (healInFlightRef.current) return;
+      const sinceLastHeal = Date.now() - lastHealFinishedAtRef.current;
+      const inCooldown = lastHealFinishedAtRef.current > 0 && sinceLastHeal < HEAL_COOLDOWN_MS;
 
       // ─── Repeat detection: if the same error signature has already been
       // attempted and is firing again, bail without burning more attempts.
       const signature = (message || "").trim().slice(0, 200);
-      const seenCount = (errorSignatureCountRef.current.get(signature) ?? 0) + 1;
-      errorSignatureCountRef.current.set(signature, seenCount);
-      if (seenCount >= REPEAT_BAIL_LIMIT && healAttemptsRef.current > 0) {
+      const seenCount = (errorSignatureCountRef.current.get(signature) ?? 0) + (inCooldown ? 0 : 1);
+      if (!inCooldown) errorSignatureCountRef.current.set(signature, seenCount);
+      if (seenCount >= REPEAT_BAIL_LIMIT && healAttemptsRef.current > 0 && !inCooldown) {
         const culprit =
           extractCulprit(stack + "\n" + componentStack, project.files) ??
           guessCulpritFromKeywords(message, project.files);
@@ -421,6 +439,8 @@ export function useBuilderHeal({
           });
         } finally {
           claudeInFlightRef.current = false;
+          lastHealFinishedAtRef.current = Date.now();
+          errorSignatureCountRef.current.delete(signature);
         }
         return;
       }
@@ -464,7 +484,16 @@ export function useBuilderHeal({
 
       const prompt = `The live preview crashed with a runtime error. Apply a SURGICAL fix to the suspected file only.\n\n═══ ERROR MESSAGE ═══\n${message || "(no message)"}\n\n═══ STACK TRACE ═══\n${trimmedStack || "(no stack)"}${trimmedCompStack ? `\n\n═══ REACT COMPONENT STACK ═══\n${trimmedCompStack}` : ""}${readonlyDomHint}${importResolutionHint}${targetBlock}${previousAttempts}\n\nRules:\n- Edit ONLY the suspected file (or at most one closely-related file).\n- For missing-import errors: prefer adding the package via the \`add_dependency\` tool over deleting the feature.\n- For runtime crashes: add optional chaining / default values.\n- Never assign to read-only DOM/Event/Error/MutationRecord fields; copy into a plain object instead.\n- Do NOT change unrelated logic or styling.\n- Do NOT re-plan the project.`;
 
-      await onHealPrompt(prompt);
+      healInFlightRef.current = true;
+      try {
+        await onHealPrompt(prompt);
+      } finally {
+        healInFlightRef.current = false;
+        lastHealFinishedAtRef.current = Date.now();
+        // Reset the signature counter for this error so the cooldown window
+        // gives the new code a clean shot before we count repeats again.
+        errorSignatureCountRef.current.delete(signature);
+      }
 
       void recordErrorHistory({
         projectId: project.id,
