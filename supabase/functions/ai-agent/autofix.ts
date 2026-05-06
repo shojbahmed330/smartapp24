@@ -345,6 +345,60 @@ export async function autoFixBatch(
       ctx.filesChanged.push({ path: u.path, action: "updated" });
     }
   }
+
+  // ── package.json sync ────────────────────────────────────────────────
+  // Scan every project file for bare imports and ensure each whitelisted
+  // package is listed in package.json. Prevents Vite "Could not find
+  // dependency" crashes when the model imports react-router-dom / zustand
+  // / etc. without remembering to add it to package.json.
+  try {
+    const pkgRow = rows.find((r) => normalizePath(r.path) === "/package.json");
+    if (pkgRow) {
+      let pkg: any;
+      try { pkg = JSON.parse(pkgRow.content); } catch { pkg = null; }
+      if (pkg && typeof pkg === "object") {
+        pkg.dependencies = pkg.dependencies || {};
+        const used = new Set<string>();
+        for (const r of rows) {
+          if (!/\.(tsx?|jsx?)$/.test(r.path)) continue;
+          // include freshly written content from this batch
+          const content = updates.find((u) => u.path === r.path)?.content ?? r.content;
+          for (const spec of extractImports(content)) {
+            if (spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("@/")) continue;
+            // Bare module: take the package root (handles scoped pkgs).
+            const root = spec.startsWith("@")
+              ? spec.split("/").slice(0, 2).join("/")
+              : spec.split("/")[0];
+            used.add(root);
+          }
+        }
+        let added = false;
+        const addedPkgs: string[] = [];
+        for (const name of used) {
+          if (!ALLOWED_BARE_PACKAGES.has(name) && !PACKAGE_VERSIONS[name]) continue;
+          if (pkg.dependencies[name] || pkg.devDependencies?.[name]) continue;
+          pkg.dependencies[name] = PACKAGE_VERSIONS[name] ?? "latest";
+          added = true;
+          addedPkgs.push(name);
+        }
+        if (added) {
+          const newContent = JSON.stringify(pkg, null, 2) + "\n";
+          await ctx.supabase.from("project_files").upsert({
+            project_id: ctx.projectId,
+            user_id: ctx.userId,
+            path: "/package.json",
+            content: newContent,
+            updated_at: now,
+          }, { onConflict: "project_id,path" });
+          ctx.filesChanged.push({ path: "/package.json", action: "updated" });
+          ctx.readCache.set("/package.json", { result: { path: "/package.json", content: newContent }, reads: 0, mutatedSinceLastRead: true });
+          allFixes.push({ path: "/package.json", fix: `Added missing deps to package.json: ${addedPkgs.join(", ")}` });
+          changedPaths.push("/package.json");
+        }
+      }
+    }
+  } catch (_e) { /* best-effort */ }
+
   return { fixes: allFixes, changedPaths };
 }
 
