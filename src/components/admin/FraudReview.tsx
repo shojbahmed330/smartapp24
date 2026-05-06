@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/select";
 import {
   AlertOctagon, AlertTriangle, ShieldAlert, RefreshCw, Check, X,
-  Eye, Globe, Hash, Phone, Zap, UserX, Info,
+  Eye, Globe, Hash, Phone, Zap, UserX, Info, Ban,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
