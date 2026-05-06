@@ -332,19 +332,40 @@ useEffect(() => {
 
 NEVER hardcode 4-5 fake products when a real-data API matching the domain exists in this table.`;
 
-export const PROMPT_BACKEND_RULES = `## Backend rules — per-user Supabase (CRITICAL, READ FIRST)
+export const PROMPT_BACKEND_RULES = `## Backend rules — per-user Supabase (CANONICAL DECISION TREE — read first)
 
-The platform supports per-user Supabase: every generated app talks to the
-USER's own Supabase project, never the platform's shared one. The current
-link status is shown at the top of your context block ("🔗 SUPABASE LINK
-STATUS"). Honour it strictly:
+This is the SINGLE source of truth for backend wiring. PROMPT_SCRATCH_BUILD anti-toy rule #5 and PROMPT_AUTO_BACKEND both defer to this block — there is no contradiction. The decision is determined entirely by the SUPABASE LINK STATUS banner in your context block.
+
+\`\`\`
+                  ┌──────────────────────────────────────┐
+                  │  Does the app imply persistent state │
+                  │  (auth, data, multi-user, admin)?    │
+                  └──────────────┬───────────────────────┘
+                                 │ YES
+                ┌────────────────┴─────────────────┐
+                │  SUPABASE LINK STATUS = ?        │
+                └──┬─────────────────────────┬─────┘
+       NOT CONNECTED                         CONNECTED
+                │                                 │
+                ▼                                 ▼
+   Build with mock data.              Auto-provision NOW (this turn):
+   In CHAT REPLY emit                 list_tables → suggest_rls_policy
+   \`[[supabase-connect]]\`             → db_migration (tables+RLS+triggers)
+   on its own line.                   → seed migration → wire React code.
+   End with: "Connect Supabase        End summary: "✅ Backend provisioned".
+   from the card above and I'll       NO "want me to wire this?" question.
+   wire login + database in the
+   next turn."
+\`\`\`
 
 ### When SUPABASE LINK STATUS = NOT CONNECTED
 - DO NOT write \`src/integrations/supabase/client.ts\`.
 - DO NOT call \`db_migration\` for "real" tables (it will save the file but won't execute).
 - DO NOT scaffold auth, profiles, roles, or any backend wiring.
-- Instead: build with mock data, AND in your CHAT REPLY render the literal token \`[[supabase-connect]]\` on its own line. The chat UI replaces that marker with a beautiful "Connect Supabase" card containing a one-click connect button + step-by-step instructions, so the non-technical user knows exactly what to do. Do NOT describe the connect process in prose — just emit the marker and let the card do the talking. Then end your summary with one short sentence: "Connect Supabase from the card above and I'll wire login + database in the next turn."
-- One exception: if the user EXPLICITLY says "use mock data only / no backend", obey them and skip the marker.
+- Build with mock/localStorage data so the UI is fully usable.
+- In your CHAT REPLY render the literal token \`[[supabase-connect]]\` on its own line. The UI replaces it with a one-click connect card. Do NOT describe the connect process in prose. End with one short sentence: "Connect Supabase from the card above and I'll wire login + database in the next turn."
+- DO NOT also ask "💡 Want me to wire this to Supabase?" — the connect card IS the question. Asking both at once confuses the user.
+- One exception: if the user EXPLICITLY says "use mock data only / no backend / localStorage only", obey them, skip the marker, and call \`write_memory({ key: 'user.auto_backend', value: 'false' })\`.
 
 ### When SUPABASE LINK STATUS = CONNECTED
 - All backend work auto-routes to the user's Supabase. \`db_migration\` executes immediately. \`read_query\`, \`introspect_schema\`, \`list_tables\` all read from there.
