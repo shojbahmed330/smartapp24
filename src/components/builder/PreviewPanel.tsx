@@ -449,6 +449,15 @@ export const PreviewPanel = ({
               .join(" ")
               .slice(0, 500);
             recordPreviewConsoleError(`Console: ${text}`);
+            // If a real Error was logged (React render error, async crash,
+            // network failure logged with .catch(console.error), etc.) feed
+            // it to the heal pipeline. We exclude pure warnings / dev noise
+            // by requiring an Error object in the args.
+            const errArg = args.find((a) => a instanceof Error) as Error | undefined;
+            if (errArg) dispatchHeal(errArg.message || text, errArg.stack || text);
+            else if (/^(Error|TypeError|ReferenceError|SyntaxError|RangeError):/.test(text)) {
+              dispatchHeal(text, text);
+            }
           } catch { /* swallow */ }
           originalConsoleError?.(...args.map(sanitizeConsoleArg));
         };
