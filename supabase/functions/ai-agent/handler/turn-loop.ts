@@ -83,17 +83,48 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   // stronger model and reset the heal budget. For no-code users who can't
   // fix issues manually — we keep trying with smarter models instead of
   // silently giving up.
-  let escalationRound = 0; // 0 = original model, 1 = ESCALATION_MODEL_1, 2 = ESCALATION_MODEL_2
+  let escalationRound = 0; // 0 = original, 1 = ESCALATION_MODEL_1, 2 = ESCALATION_MODEL_2, 3 = splitter pass on original
   let currentModel = model;
+  // Per-round approach hint surfaced via `lastEscalationHint` and consumed by
+  // the next heal prompt. Each round forces a DIFFERENT strategy so we don't
+  // just throw the same problem at the same kind of model again.
+  let lastEscalationHint = "";
+  const APPROACH_HINTS: Record<number, string> = {
+    1:
+      "STRATEGY SWITCH — surgical mode. Stop rewriting whole files. For every remaining issue:\n" +
+      "  • Use `edit_file` (search_replace) to patch ONLY the broken region.\n" +
+      "  • If a file is >400 lines, FIRST extract a sub-component into a NEW small file via bulk_write_files, THEN search_replace the import in the original.\n" +
+      "  • Read the affected file with read_file ONCE if you don't already have it cached.\n" +
+      "  • Fix every listed issue in this single pass.",
+    2:
+      "STRATEGY SWITCH — splitter mode. The previous attempts failed because files are too large for one model response.\n" +
+      "  • For every file >300 lines, split it into 2-3 smaller files (one per logical section) using bulk_write_files in ONE batch.\n" +
+      "  • Then search_replace the original to import the new files and remove the moved code.\n" +
+      "  • Do NOT touch files that already validate clean.\n" +
+      "  • Aim for: every file <250 lines, single responsibility.",
+    3:
+      "STRATEGY SWITCH — minimal-fix mode. We're running out of budget. ONLY fix the issues blocking compile (errors, not warnings).\n" +
+      "  • Skip any `warn`-severity issue.\n" +
+      "  • For each `error` issue: read the file, apply the smallest possible search_replace, move on.\n" +
+      "  • Do NOT refactor, do NOT redesign, do NOT add features.\n" +
+      "  • If an error keeps recurring on a single file after 2 tries, DELETE that file and inline a minimal stub elsewhere.",
+  };
   const tryEscalate = (reason: string): boolean => {
     if (escalationRound >= MAX_ESCALATION_ROUNDS) return false;
     escalationRound++;
-    const nextModel = escalationRound === 1 ? ESCALATION_MODEL_1 : ESCALATION_MODEL_2;
+    // Round 3 returns to the original model with a hard "minimal-fix" hint —
+    // sometimes the issue is approach, not capability.
+    const nextModel = escalationRound === 1
+      ? ESCALATION_MODEL_1
+      : escalationRound === 2
+      ? ESCALATION_MODEL_2
+      : model;
     const prevModel = currentModel;
     currentModel = nextModel;
     autoHealAttempts = 0;
     perFileHealCount.clear();
     suppressedFiles.clear();
+    lastEscalationHint = APPROACH_HINTS[escalationRound] ?? "";
     console.log(
       `[ai-agent] ESCALATING model ${prevModel} → ${nextModel} (round ${escalationRound}/${MAX_ESCALATION_ROUNDS}) reason=${reason}`,
     );
