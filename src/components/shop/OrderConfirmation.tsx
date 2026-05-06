@@ -1,6 +1,15 @@
 import { useEffect } from "react";
 import { m } from "framer-motion";
-import confetti from "canvas-confetti";
+// canvas-confetti is dynamically imported on first burst — keeps
+// ~30KB out of the main shop bundle until checkout actually completes.
+type ConfettiFn = (opts: Record<string, unknown>) => void;
+let _confettiPromise: Promise<ConfettiFn> | null = null;
+const loadConfetti = (): Promise<ConfettiFn> => {
+  if (!_confettiPromise) {
+    _confettiPromise = import("canvas-confetti").then((m) => m.default as unknown as ConfettiFn);
+  }
+  return _confettiPromise;
+};
 import { CheckCircle2, Coins, Clock, Receipt, ArrowRight } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -25,7 +34,8 @@ const TYPE_LABEL: Record<MethodType, string> = {
   crypto: "Crypto",
 };
 
-const fireConfetti = () => {
+const fireConfetti = async () => {
+  const confetti = await loadConfetti();
   const end = Date.now() + 1200;
   const colors = ["#a855f7", "#22d3ee", "#10b981", "#f59e0b"];
   const frame = () => {
