@@ -12,7 +12,8 @@ export const FORBIDDEN_IMPORT_PATTERNS: { pattern: RegExp; reason: string; hint:
   { pattern: /^next(\/|$)/, reason: "next/* not allowed (Vite project, not Next.js)", hint: "Replace with plain React + relative imports." },
   { pattern: /^react-native/, reason: "react-native not allowed (web project)", hint: "Use plain divs + Tailwind classes." },
   { pattern: /^axios$/, reason: "axios not allowed — use fetch()", hint: "Swap `axios.get(url)` for `fetch(url).then(r => r.json())`." },
-  { pattern: /^@\//, reason: "@/ path alias not configured — use relative imports", hint: "Convert `@/components/X` to `./components/X` (or `../`)." },
+  // (@/ alias is configured in vite.config.ts + tsconfig.json — DO NOT ban it.
+  //  Existing template, shadcn/ui components, and snippets all use it.)
   { pattern: /^node:/, reason: "node: built-ins not available in browser", hint: "Remove or replace with browser equivalents." },
   { pattern: /^(fs|path|child_process|crypto|http|https|os|stream)$/, reason: "Node built-in not available in the browser", hint: "Use a browser-native API instead." },
 ];

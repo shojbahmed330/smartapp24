@@ -68,14 +68,17 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   const perFileWriteCount = new Map<string, number>();
   // Per-file guard catches the REAL runaway pattern (same file rewritten over
   // and over). Per-turn batch caps are intentionally generous so legitimate
-  // multi-page scratch builds (8–12 distinct files via single write_file calls)
-  // don't get falsely flagged when the model skips bulk_write_files.
-  const MAX_WRITES_PER_FILE = 3;
-  const MAX_WRITE_TOOL_CALLS_PER_TURN = 8;
-  const MAX_BULK_WRITE_CALLS_PER_TURN = 6;
-  const MAX_FILE_WRITES_PER_TURN = 30;
+  // multi-page scratch builds (15–25 distinct components per PROMPT_SCRATCH_BUILD)
+  // can land in 1-2 invocations instead of 4+ resumes that drift on design.
+  // MAX_WRITES_PER_FILE = 5 lets legitimate split-then-fix-dependents flows
+  // (1 write to split + 1 update of importers + 1 heal pass) finish without
+  // hitting the suppression list.
+  const MAX_WRITES_PER_FILE = 5;
+  const MAX_WRITE_TOOL_CALLS_PER_TURN = 16;
+  const MAX_BULK_WRITE_CALLS_PER_TURN = 10;
+  const MAX_FILE_WRITES_PER_TURN = 60;
   let consecutiveBulkWriteTurns = 0;
-  const MAX_CONSECUTIVE_BULK_WRITES = 6;
+  const MAX_CONSECUTIVE_BULK_WRITES = 8;
   let noToolForceCount = 0;
 
   // ── Escalation state ──────────────────────────────────────────────────
@@ -513,6 +516,11 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
             if (next >= MAX_AUTO_HEAL) {
               suppressedFiles.add(i.path);
               console.log(`[ai-agent] suppressing validator for ${i.path} after ${next} failed heal attempts (likely false positive)`);
+              // Tell the user — silent suppression is the worst outcome.
+              send({
+                type: "thinking",
+                text: `⚠️ ${i.path} could not be auto-healed after ${next} attempts. The file is saved but may have issues — review it manually if behaviour is off.`,
+              });
             }
           }
           autoHealAttempts++;
@@ -956,6 +964,10 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
           if (next >= MAX_AUTO_HEAL) {
             suppressedFiles.add(i.path);
             console.log(`[ai-agent] suppressing validator for ${i.path} after ${next} failed heal attempts (likely false positive)`);
+            send({
+              type: "thinking",
+              text: `⚠️ ${i.path} could not be auto-healed after ${next} attempts. The file is saved but may have issues — review it manually if behaviour is off.`,
+            });
           }
         }
         autoHealAttempts++;

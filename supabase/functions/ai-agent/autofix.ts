@@ -214,16 +214,9 @@ export function autoFixFile(
     fixes.push({ path, fix: "Removed truncation placeholder comment" });
   }
 
-  // 2. Rewrite @/ alias imports to relative paths when resolvable.
-  const aliasRe = /(\bfrom\s*['"])@\/([^'"]+)(['"])/g;
-  src = src.replace(aliasRe, (_full, lead, sub, tail) => {
-    const rel = resolveAliasToRelative(normalizePath(path), "@/" + sub, allPaths);
-    if (rel) {
-      fixes.push({ path, fix: `Rewrote alias import "@/${sub}" → "${rel}"` });
-      return `${lead}${rel}${tail}`;
-    }
-    return _full;
-  });
+  // 2. (@/ alias is configured in vite.config.ts + tsconfig.json. Do NOT
+  //    rewrite to relative paths — that breaks consistency with the existing
+  //    template, shadcn/ui components, and the backend snippets.)
 
   // 3. (react-router-dom is now an allowed package — admin panels and multi-
   //    route apps depend on it. No autofix strip here.)

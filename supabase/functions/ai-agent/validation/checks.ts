@@ -27,11 +27,18 @@ import {
 } from "./parsers.ts";
 
 
-// File-size policy (strict). Applied only when `enforceSize` is true — the
-// project-wide pass disables it so we don't endlessly nag about pre-existing
-// large files; new/edited files passed via `filterPaths` get full enforcement.
+// File-size policy. Applied only when `enforceSize` is true — the project-
+// wide pass disables it so we don't endlessly nag about pre-existing large
+// files; new/edited files passed via `filterPaths` get enforcement.
+//
+// IMPORTANT: only the EMERGENCY cap (550) is an ERROR. The "hard" cap (400)
+// and soft cap (300) are WARNs — they nudge the agent to split but do NOT
+// burn the heal budget chasing splits + dependent rewrites for an otherwise
+// working 410-line file. The split-then-update-importers loop was the #1
+// cause of files hitting MAX_WRITES_PER_FILE and getting silently suppressed.
 const FILE_SIZE_SOFT = 300;
 const FILE_SIZE_HARD = 400;
+const FILE_SIZE_EMERGENCY = 550;
 
 export function validateFile(
   path: string,
@@ -49,14 +56,21 @@ export function validateFile(
   // ── File size guard (only for newly written / edited files) ───────────
   if (enforceSize) {
     const lineCount = content.split("\n").length;
-    if (lineCount > FILE_SIZE_HARD) {
+    if (lineCount > FILE_SIZE_EMERGENCY) {
       issues.push({
         path,
-        problem: `File is ${lineCount} lines — exceeds the hard cap of ${FILE_SIZE_HARD}. Split it before finishing this turn.`,
+        problem: `File is ${lineCount} lines — exceeds the emergency cap of ${FILE_SIZE_EMERGENCY}. Split it before finishing this turn.`,
         severity: "error",
         hint:
           `Extract sub-components into /src/components/<feature>/, move seed data into /src/data/, hooks into /src/hooks/, and types into /src/types.ts. ` +
           `Then re-import them. Use bulk_write_files to write the new small files in one batch, then search_replace ${path} to remove the extracted code and add the imports.`,
+      });
+    } else if (lineCount > FILE_SIZE_HARD) {
+      issues.push({
+        path,
+        problem: `File is ${lineCount} lines — above the hard cap of ${FILE_SIZE_HARD}. Should be split, but not blocking this turn.`,
+        severity: "warn",
+        hint: `Extract sub-components / data / hooks into their own files. Acceptable to defer 1 turn if you're mid-feature, but don't grow it further.`,
       });
     } else if (lineCount > FILE_SIZE_SOFT) {
       issues.push({

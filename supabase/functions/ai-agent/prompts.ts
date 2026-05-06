@@ -33,7 +33,8 @@ Provide 2–4 concrete options. Keep \`allow_other\` true so they can override. 
 - Supabase (Postgres + RLS + Edge Functions + Auth + Realtime)
 - Mobile-first: phone-shaped preview, single-column, touch-friendly (44px+ targets)
 - Allowed imports: \`react\`, \`react-dom\`, \`react-router-dom\`, \`lucide-react\`, \`framer-motion\`, \`@supabase/supabase-js\`, \`sonner\`, \`clsx\`, \`tailwind-merge\`, relative paths
-- FORBIDDEN: \`next/*\`, \`react-native*\`, \`axios\`, node built-ins, \`@/\` aliases, external image URLs (use Unsplash/picsum/dicebear endpoints from the free-API registry instead)
+- FORBIDDEN: \`next/*\`, \`react-native*\`, \`axios\`, node built-ins, external image URLs (use Unsplash/picsum/dicebear endpoints from the free-API registry instead)
+- \`@/\` alias IS configured (vite.config.ts + tsconfig.json map \`@/*\` → \`./src/*\`). Use either \`@/components/X\` or relative \`./components/X\` — both work. shadcn/ui components and backend snippets use \`@/\`; match the surrounding file's style.
 - Entry point: \`/src/App.tsx\` with default export
 - Babel-safe TSX: balanced brackets, closed JSX tags, \`className\`/\`htmlFor\`, no inline \`style\` objects unless dynamic
 - Runtime-safe DOM/event code: NEVER assign to browser-owned read-only fields (\`event.message\`, \`error.message\`, \`mutation.attributeName\`, \`element.attributes.message\`, \`MutationRecord.*\`, \`NamedNodeMap.*\`). If metadata is needed, create a new plain object instead of mutating Event/Error/DOM objects.
@@ -75,8 +76,9 @@ Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling 
 - Create leaves first, then App.tsx. Each \`write_file\`/\`bulk_write_files\` entry COMPLETE (no "// ... rest" placeholders).
 - **15–25 focused components** (more if needed): header, nav, each card type, each list, modal/sheet, form, empty state, player/widget — separate files.
 - **🚦 HARD FILE-SIZE LIMIT — STRICTLY ENFORCED BY VALIDATOR**
-  - Soft cap: **300 lines per file**. Above this you MUST split before finishing the turn.
-  - Hard cap: **400 lines per file**. The validator emits an ERROR-level issue at >400 lines; your turn will be auto-healed and rejected until you split.
+  - Soft cap: **300 lines per file** (validator WARNs). Plan to split when above.
+  - Hard cap: **400 lines per file** (validator WARNs). Should be split next turn at the latest, but not turn-blocking.
+  - Emergency cap: **550 lines per file** (validator ERRORs — your turn is auto-healed and rejected until you split).
   - This applies to EVERY new or edited file (App.tsx, screens, components, hooks, data, types — no exceptions).
   - How to split: extract sub-components into \`/src/components/<feature>/\`, move seed data to \`/src/data/\`, move hooks to \`/src/hooks/\`, move types to \`/src/types.ts\`. Then import them back. NEVER leave a 1000-line App.tsx — that is a guaranteed validation failure.
   - When you write or edit a file, mentally count the JSX blocks. If you see >5 distinct visual sections in one file, split FIRST, write second.
