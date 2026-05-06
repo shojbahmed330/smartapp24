@@ -112,6 +112,15 @@ export default defineConfig(({ mode }) => ({
           if (id.includes("react-dom") || id.includes("react/") || id.includes("scheduler")) return "react";
           if (id.includes("@tanstack")) return "tanstack";
           if (id.includes("jszip") || id.includes("qrcode")) return "export-tools";
+          // Heavy single-feature deps — isolated so they only download
+          // when the feature is actually used (lazy imports below).
+          if (id.includes("jspdf")) return "jspdf";
+          if (id.includes("html2canvas")) return "html2canvas";
+          if (id.includes("pdfjs-dist")) return "pdfjs";
+          if (id.includes("mammoth")) return "mammoth";
+          if (id.includes("canvas-confetti")) return "confetti";
+          if (id.includes("react-syntax-highlighter") || id.includes("refractor") || id.includes("prismjs")) return "syntax-highlighter";
+          if (id.includes("@codesandbox/sandpack")) return "sandpack";
         },
       },
     },
