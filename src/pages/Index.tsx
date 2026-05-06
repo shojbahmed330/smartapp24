@@ -138,13 +138,17 @@ const Index = () => {
             className="hidden sm:block mt-16 sm:mt-20 relative text-left"
           >
             <div className="absolute inset-x-0 -top-10 h-40 bg-gradient-hero opacity-20 blur-3xl pointer-events-none" />
-            <MiniBuilderDemo />
+            <LazyInView minHeight={420} rootMargin="400px">
+              <MiniBuilderDemo />
+            </LazyInView>
           </m.div>
         </div>
       </section>
 
       {/* ─── Social proof ─── */}
-      <SocialProof />
+      <LazyInView minHeight={120}>
+        <SocialProof />
+      </LazyInView>
 
       {/* ─── Features ─── */}
       <section id="features" className="py-16 sm:py-24 px-4 sm:px-6 relative">
