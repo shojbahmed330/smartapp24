@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/select";
 import {
   AlertOctagon, AlertTriangle, ShieldAlert, RefreshCw, Check, X,
-  Eye, Globe, Hash, Phone, Zap, UserX, Info,
+  Eye, Globe, Hash, Phone, Zap, UserX, Info, Ban,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -163,6 +163,36 @@ export const FraudReview = () => {
     setBusy(false);
     if (error) return toast.error(error.message);
     toast.success("Order rejected");
+    setSelected(null);
+    setResolveNote("");
+    load();
+  };
+
+  // Reject the order AND ban the user — for clear-cut fraud cases.
+  const rejectAndBan = async () => {
+    if (!selected) return;
+    if (!confirm(`Ban user ${selected.user_email ?? selected.user_id} permanently?\nThey will no longer be able to create orders, builds, or support tickets.`)) {
+      return;
+    }
+    setBusy(true);
+    const note = resolveNote.trim() || "Fraud — order rejected and user banned";
+    const { error: rErr } = await supabase.rpc("admin_resolve_order_flags", {
+      _order_id: selected.order_id,
+      _note: note,
+    });
+    if (rErr) { setBusy(false); return toast.error(rErr.message); }
+    const { error: oErr } = await supabase
+      .from("orders")
+      .update({ status: "rejected", admin_notes: note })
+      .eq("id", selected.order_id);
+    if (oErr) { setBusy(false); return toast.error(oErr.message); }
+    const { error: bErr } = await supabase.rpc("admin_ban_user", {
+      _user_id: selected.user_id,
+      _reason: note,
+    });
+    setBusy(false);
+    if (bErr) return toast.error(bErr.message);
+    toast.success("Order rejected and user banned");
     setSelected(null);
     setResolveNote("");
     load();
@@ -333,6 +363,16 @@ export const FraudReview = () => {
                   </Button>
                 </>
               )}
+              <Button
+                variant="destructive"
+                onClick={rejectAndBan}
+                disabled={busy}
+                leftIcon={<Ban size={14} />}
+                className="flex-1 bg-red-700 hover:bg-red-800 text-white"
+                title="Reject this order and permanently ban the user"
+              >
+                Reject &amp; ban user
+              </Button>
             </DialogFooter>
           )}
         </DialogContent>
