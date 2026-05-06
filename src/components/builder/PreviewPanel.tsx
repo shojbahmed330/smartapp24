@@ -714,15 +714,30 @@ export const PreviewPanel = ({
           <button
             onClick={handleVisualReview}
             disabled={visualLoading}
-            title="Run AI visual review"
+            title={
+              visualIssues === null
+                ? "Run AI visual review"
+                : visualIssues.length === 0
+                  ? "Visual review: no issues found — re-run"
+                  : `Visual review: ${visualIssues.length} issue${visualIssues.length === 1 ? "" : "s"} — click to view`
+            }
             aria-label="Run visual review"
-            className={`p-1.5 rounded transition-colors ${
+            className={`relative p-1.5 rounded transition-colors ${
               showVisual
                 ? "bg-primary/15 text-primary"
-                : "text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
+                : visualIssues && visualIssues.length > 0
+                  ? "text-warning hover:bg-warning/10"
+                  : visualIssues && visualIssues.length === 0
+                    ? "text-success hover:bg-success/10"
+                    : "text-[hsl(var(--foreground-muted))] hover:text-foreground hover:bg-[hsl(0_0%_100%/0.06)]"
             } disabled:opacity-50`}
           >
             {visualLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+            {!visualLoading && visualIssues && visualIssues.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-1 rounded-full bg-warning text-[9px] font-bold leading-none flex items-center justify-center text-warning-foreground">
+                {visualIssues.length > 9 ? "9+" : visualIssues.length}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setShowConsole((v) => !v)}
