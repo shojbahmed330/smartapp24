@@ -6,7 +6,7 @@
 // circular import — index.ts imports them, not the other way around).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 export interface ToolContext {
   supabase: ReturnType<typeof createClient>;

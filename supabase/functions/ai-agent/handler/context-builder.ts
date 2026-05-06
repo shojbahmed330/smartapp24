@@ -9,7 +9,7 @@
 // Returns null memory/error sections silently on DB failure (non-fatal).
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { createClient } from "npm:@supabase/supabase-js@2";
 import { extractImports, normalizePath, resolveRelativeImport } from "../validation/parsers.ts";
 
 export type FreshContext = {
