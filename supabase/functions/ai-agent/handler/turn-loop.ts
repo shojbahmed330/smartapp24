@@ -247,6 +247,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     // system prompt prefix stays byte-identical across mid-iters → Claude
     // cache_control prefix stays valid → cache_read_input_tokens > 0.
     const finalLikely = iter >= MAX_LOOP_ITERATIONS - 3;
+    const isResume = resumedHistory.length > 0;
     conversation[0] = {
       role: "system",
       content: buildSystemPrompt({
@@ -256,6 +257,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
         domainHint,
         hasAttachments: Array.isArray(ctx.attachments) && ctx.attachments.length > 0,
         autoBackend,
+        isResume,
       }),
     };
 
