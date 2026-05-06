@@ -687,7 +687,30 @@ export function useBuilderAgent(deps: Deps) {
       );
     } catch (err: any) {
       if (err?.name !== "AbortError") {
-        toast.error(err?.message ?? "Agent run failed");
+        const msg = String(err?.message ?? "Agent run failed");
+        const isTransientStreamDrop =
+          /stream (?:interrupted|closed unexpectedly)|network error|fetch failed|connection (?:closed|reset|aborted)|body ?stream|terminated|EPIPE|ECONNRESET|502|503|504/i.test(
+            msg,
+          );
+        if (
+          isTransientStreamDrop &&
+          streamDropRetryRef.current < MAX_STREAM_DROP_RETRIES
+        ) {
+          streamDropRetryRef.current += 1;
+          const attempt = streamDropRetryRef.current;
+          const backoff = 800 * attempt;
+          console.warn(
+            `[agent] silent stream-drop retry (catch) ${attempt}/${MAX_STREAM_DROP_RETRIES} in ${backoff}ms — "${msg}"`,
+          );
+          abortRef.current = null;
+          agentRunningRef.current = false;
+          setLoading(false);
+          setTimeout(() => {
+            handleAgent("__AUTO_RESUME__", false, false, undefined, true).catch(() => {});
+          }, backoff);
+          return;
+        }
+        toast.error(msg);
       }
     } finally {
       abortRef.current = null;
