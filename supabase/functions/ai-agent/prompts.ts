@@ -422,12 +422,41 @@ Pure single-user utilities (todo, notes, calculator, weather, portfolio, landing
 - ❌ Letting non-admins see the admin entry point in the UI. Always gate with \`useUserRole\`.
 - ❌ Writing raw \`service_role\` calls in the frontend to bypass RLS. The admin panel works through normal RLS + \`has_role()\` policies — admins are allowed because the table's RLS policies grant them access, not because the client uses elevated keys.`;
 
+export const PROMPT_INTERACTION_TOOLS = `## Interaction tools — USE THEM PROACTIVELY (don't just know they exist)
+The frontend has dedicated UI cards for these — calling them creates a far better UX than text-only fallbacks. Each is REQUIRED in the listed scenarios:
+
+### \`request_file_upload\` — REQUIRED whenever the task needs a user-supplied file
+Call this BEFORE you start writing code if the build can't proceed without something only the user has. Examples:
+- "Clone this design" / "match this screenshot" → call \`request_file_upload({ purpose: "Upload the screenshot you want me to clone (any image format).", accept: "image/*" })\`.
+- "Use my logo" → \`request_file_upload({ purpose: "Upload your logo so I can place it in the header.", accept: "image/*,.svg" })\`.
+- "Import this CSV / parse this PDF" → \`request_file_upload({ purpose: "Upload the CSV/PDF you want imported.", accept: ".csv,.pdf,.xlsx", multiple: true })\`.
+- "Use this Figma export / Notion doc" → \`request_file_upload({ purpose: "Upload the export file (PDF / DOCX / image) — I'll parse it.", accept: ".pdf,.docx,image/*" })\`.
+NEVER guess at the user's brand colors, logo shape, or imported data — ASK with this tool.
+
+### \`request_confirmation\` — REQUIRED before any destructive or irreversible action
+Call this BEFORE running the action, never after. Examples:
+- Mass file delete (>3 files in one turn): \`request_confirmation({ action: "Delete 14 legacy components", impact: "Removes /src/legacy/* and 3 unused hooks. Cannot be undone unless restored from history.", severity: "high" })\`.
+- Drop / truncate a database table: \`request_confirmation({ action: "Drop \\"orders\\" table", impact: "All existing order rows will be permanently deleted along with the table.", severity: "high", confirm_label: "Drop table" })\`.
+- Replace the entire app shell / wipe the design system: \`request_confirmation({ action: "Replace App.tsx and all design tokens", impact: "Current layout + theme will be discarded for the new direction.", severity: "medium" })\`.
+- Rotate a stored secret, deploy a breaking change, remove user data.
+If the user has not pre-authorised destruction, you MUST ask first. "Destructive then sorry" is unacceptable.
+
+### \`report_progress\` — REQUIRED for any task with 5+ distinct steps
+The user sees a determinate progress bar with ETA — much calmer than watching tools fly by. Pattern:
+1. Call ONCE at the start: \`report_progress({ total: 8, current: 0, label: "Planning" })\`.
+2. After each major step (a screen done, a migration applied, a feature wired), bump: \`report_progress({ current: 1, label: "Auth screen done" })\`, \`report_progress({ current: 2, label: "Profile page done" })\`, etc.
+3. The loop does NOT pause — it's a fire-and-forget event. Still call it.
+USE THIS for: scratch builds (≥5 screens/components), multi-table backend setup, full admin panel scaffold, any "redesign the whole app" request. Skip only for tiny edits (1-2 files).
+
+These tools are NOT optional polish — they are the difference between a chaotic agent dump and a guided experience.`;
+
 export const PROMPT_FINAL_FORMAT = `## Final Response Format
 When you're done, write a markdown summary with:
 - ✅ **What changed** — bullet list of files created/modified
 - 🎯 **Result** — what the user can now do
 - 💡 **Next step** (optional) — one suggested follow-up
 Then stop. The agent loop will end.`;
+
 
 // Backward-compat: the resume path still uses the full prompt (cheap — only
 // runs once per resume, and the resumed history may have been built against
