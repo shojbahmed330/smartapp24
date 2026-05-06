@@ -32,26 +32,27 @@
     <meta name="twitter:site" content="@Lovable" />
     <meta name="twitter:image" content="https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/6bb908d4-d49c-482e-a0d7-319157d52a78/id-preview-982e5451--b235d7f8-472b-44a8-a0bf-41d02a4728bc.lovable.app-1776729896857.png">
 
-    <!-- Geist Sans + Geist Mono — only the weights we actually use, non-blocking. -->
-    <!-- We drop the render-blocking <link> and load via media-swap trick so first paint
-         isn't gated on Google Fonts. The <noscript> fallback keeps no-JS users covered. -->
+    <!-- Geist Sans (400/500/600/700) + Geist Mono (400). Loaded non-blocking
+         via the print→all swap trick so first paint is never gated on
+         Google Fonts. font-display:swap (in the &display=swap query param)
+         keeps text visible while web fonts download. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="preload"
       as="style"
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400&display=swap"
     />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400&display=swap"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
         rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400&display=swap"
       />
     </noscript>
     <meta property="og:title" content="OneClick Studio">
