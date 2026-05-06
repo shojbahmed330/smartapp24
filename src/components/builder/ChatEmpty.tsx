@@ -23,7 +23,7 @@ import {
   Mic,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import logoMark from "@/assets/oneclick-mark.png";
+import logoMark from "@/assets/oneclick-mark.webp";
 
 type Suggestion = {
   label: string;

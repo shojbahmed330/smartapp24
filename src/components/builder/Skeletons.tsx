@@ -1,6 +1,6 @@
 import { forwardRef } from "react";
 import { Skeleton } from "@/components/motion/Skeleton";
-import logoMark from "@/assets/oneclick-mark.png";
+import logoMark from "@/assets/oneclick-mark.webp";
 
 /** Skeleton bubble that mimics a chat message while it streams in. */
 export const ChatMessageSkeleton = forwardRef<

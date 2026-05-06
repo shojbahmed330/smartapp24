@@ -1,6 +1,6 @@
 import { m } from "framer-motion";
-import logoMark from "@/assets/oneclick-mark.png";
-import logoWordmark from "@/assets/oneclick-wordmark.png";
+import logoMark from "@/assets/oneclick-mark.webp";
+import logoWordmark from "@/assets/oneclick-wordmark.webp";
 
 /**
  * OneClick Studio brand mark.

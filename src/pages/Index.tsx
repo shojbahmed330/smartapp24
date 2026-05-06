@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { m } from "framer-motion";
 import { ArrowRight, Bot, Code2, Eye, MessageSquare, Sparkles, Zap, Layers, Rocket } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
@@ -7,12 +8,26 @@ import { Navbar } from "@/components/Navbar";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { AuroraBackground } from "@/components/landing/AuroraBackground";
 import { HeroReveal } from "@/components/landing/HeroReveal";
-import { MiniBuilderDemo } from "@/components/landing/MiniBuilderDemo";
-import { ShowcaseGallery } from "@/components/landing/ShowcaseGallery";
-import { SocialProof } from "@/components/landing/SocialProof";
-import { PricingSection } from "@/components/landing/PricingSection";
-import { FaqSection } from "@/components/landing/FaqSection";
-import heroLockup from "@/assets/oneclick-hero-lockup.png";
+import { LazyInView } from "@/components/landing/LazyInView";
+import heroLockup from "@/assets/oneclick-hero-lockup.webp";
+
+// Below-the-fold landing sections — split into separate chunks and only
+// fetched/rendered when their slot is about to enter the viewport.
+const MiniBuilderDemo = lazy(() =>
+  import("@/components/landing/MiniBuilderDemo").then((m) => ({ default: m.MiniBuilderDemo })),
+);
+const ShowcaseGallery = lazy(() =>
+  import("@/components/landing/ShowcaseGallery").then((m) => ({ default: m.ShowcaseGallery })),
+);
+const SocialProof = lazy(() =>
+  import("@/components/landing/SocialProof").then((m) => ({ default: m.SocialProof })),
+);
+const PricingSection = lazy(() =>
+  import("@/components/landing/PricingSection").then((m) => ({ default: m.PricingSection })),
+);
+const FaqSection = lazy(() =>
+  import("@/components/landing/FaqSection").then((m) => ({ default: m.FaqSection })),
+);
 
 const features = [
   { icon: Bot, title: "Plan Mode", desc: "AI architects your app with screens, features and data models before writing a single line.", color: "from-cyan-400 to-blue-500" },
@@ -123,13 +138,17 @@ const Index = () => {
             className="hidden sm:block mt-16 sm:mt-20 relative text-left"
           >
             <div className="absolute inset-x-0 -top-10 h-40 bg-gradient-hero opacity-20 blur-3xl pointer-events-none" />
-            <MiniBuilderDemo />
+            <LazyInView minHeight={420} rootMargin="400px">
+              <MiniBuilderDemo />
+            </LazyInView>
           </m.div>
         </div>
       </section>
 
       {/* ─── Social proof ─── */}
-      <SocialProof />
+      <LazyInView minHeight={120}>
+        <SocialProof />
+      </LazyInView>
 
       {/* ─── Features ─── */}
       <section id="features" className="py-16 sm:py-24 px-4 sm:px-6 relative">
@@ -160,7 +179,9 @@ const Index = () => {
       </section>
 
       {/* ─── Showcase gallery ─── */}
-      <ShowcaseGallery />
+      <LazyInView minHeight={300}>
+        <ShowcaseGallery />
+      </LazyInView>
 
       {/* ─── How it works ─── */}
       <section id="how" className="py-16 sm:py-24 px-4 sm:px-6 relative">
@@ -192,10 +213,14 @@ const Index = () => {
       </section>
 
       {/* ─── Pricing ─── */}
-      <PricingSection />
+      <LazyInView minHeight={400}>
+        <PricingSection />
+      </LazyInView>
 
       {/* ─── FAQ ─── */}
-      <FaqSection />
+      <LazyInView minHeight={300}>
+        <FaqSection />
+      </LazyInView>
 
       {/* ─── Final CTA ─── */}
       <section className="py-16 sm:py-24 px-4 sm:px-6">
