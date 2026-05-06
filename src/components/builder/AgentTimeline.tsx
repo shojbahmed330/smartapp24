@@ -199,8 +199,15 @@ function previewResult(result: any, toolName?: string): string {
     }
     if (typeof result === "object") {
       const r: any = result;
+      // Surface errors first — otherwise a failed write shows "Done" in a red box.
+      if (r.error) return typeof r.error === "string" ? r.error.slice(0, 240) : JSON.stringify(r.error).slice(0, 240);
       if (r.path) return `${r.path}${r.bytes ? ` · ${r.bytes} bytes` : ""}`;
-      if (Array.isArray(r.files)) return `${r.files.length} file${r.files.length === 1 ? "" : "s"} written`;
+      if (Array.isArray(r.files)) {
+        const n = r.files.length;
+        const head = r.files.slice(0, 3).map((f: any) => f?.path ?? "").filter(Boolean).join(", ");
+        return `${n} file${n === 1 ? "" : "s"} written${head ? ` · ${head}${n > 3 ? "…" : ""}` : ""}`;
+      }
+      if (r.warning) return `⚠️ ${String(r.warning).slice(0, 200)}`;
     }
     return "Done";
   }
