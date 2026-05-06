@@ -5,7 +5,8 @@
 //  - runVisualReview()  → advisory issues only (manual button)
 //  - scoreVisualReview() → 0-50 rubric score + polishPrompt (auto-loop)
 
-import html2canvas from "html2canvas";
+// html2canvas (~200KB) is dynamically imported on first capture so it
+// never ships in the main bundle.
 import { supabase } from "@/integrations/supabase/client";
 
 // ─── Module-level registry so the agent hook can find the live preview ───
@@ -148,6 +149,7 @@ function getCaptureTarget(el: HTMLElement): HTMLElement {
 export async function captureElementToDataUrl(el: HTMLElement): Promise<string> {
   const target = getCaptureTarget(el);
   await target.ownerDocument.fonts?.ready?.catch(() => undefined);
+  const { default: html2canvas } = await import("html2canvas");
   const canvas = await html2canvas(target, {
     backgroundColor: "#ffffff",
     scale: 1,
