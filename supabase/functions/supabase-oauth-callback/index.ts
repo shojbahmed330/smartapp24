@@ -6,6 +6,7 @@ import {
   getRedirectUri,
   encrypt,
   logOp,
+  verifyState,
 } from "../_shared/sboauth.ts";
 
 function htmlResponse(body: string, status = 200) {
@@ -87,11 +88,9 @@ Deno.serve(async (req) => {
       return htmlResponse(closingPage(false, "Missing code or state", "/dashboard"), 400);
     }
 
-    let parsedState: { uid: string; rt: string; n: string; ts: number };
-    try {
-      parsedState = JSON.parse(atob(state));
-    } catch {
-      return htmlResponse(closingPage(false, "Invalid state", "/dashboard"), 400);
+    const parsedState = await verifyState<{ uid: string; rt: string; n: string; ts: number }>(state);
+    if (!parsedState) {
+      return htmlResponse(closingPage(false, "Invalid or tampered state", "/dashboard"), 400);
     }
 
     if (Date.now() - parsedState.ts > 10 * 60 * 1000) {
