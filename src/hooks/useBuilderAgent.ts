@@ -159,7 +159,13 @@ export function useBuilderAgent(deps: Deps) {
   // Track auto-resumes (server-initiated checkpoints) for the current
   // user request, to bound runaway resume chains.
   const autoResumeCountRef = useRef(0);
-  const MAX_AUTO_RESUMES = 8;
+  const MAX_AUTO_RESUMES = 16;
+  // Silent retry on transient stream drops (network blip, edge-function
+  // restart, upstream 502). We retry up to 3 times with short backoff
+  // BEFORE showing the user anything — they should just see the run
+  // continue, not an "Agent stream closed" error.
+  const streamDropRetryRef = useRef(0);
+  const MAX_STREAM_DROP_RETRIES = 3;
 
   const handleAgent = async (
     text: string,
