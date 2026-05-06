@@ -195,7 +195,7 @@ These are the most common failure modes. Treat each as a HARD BAN:
 
 4. **State must be real.** Cart, auth, filters, selected variant — use \`useState\`/\`useReducer\`/Context. The cart icon's badge MUST reflect the actual item count and animate when it changes. A "cart" that only fires alert() is a failed delivery.
 
-5. **When persistence is implied, propose backend.** If the user says "store", "orders", "users", "save", "checkout", "reviews from real users", end your summary with: "💡 Want me to wire this to Supabase (products table + cart persistence + checkout)? Just say the word." — do not silently leave it as mock-only.
+5. **Persistence implied → follow the single Supabase decision tree** in PROMPT_BACKEND_RULES (status NOT CONNECTED → emit \`[[supabase-connect]]\`; status CONNECTED → auto-provision tables + RLS + wiring in this same turn). Do NOT end with "💡 Want me to wire this to Supabase?" — that legacy ask is REPLACED by the deterministic flow. The user does not need a yes/no question; they either see a connect card (not connected) or finished backend (connected).
 
 6. **E-commerce specifically requires** (when domain = commerce): branded header w/ logo + search + cart-with-badge, real product image gallery (main + working thumbnails that swap the main image on click), variant selector with selected-state ring, quantity stepper, working "Add to cart" → opens slide-in cart sheet showing the item, reviews list with real author names + avatars + dates, related-products row. NO toy versions.
 
