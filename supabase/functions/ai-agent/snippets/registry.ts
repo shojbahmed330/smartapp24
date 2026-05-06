@@ -112,9 +112,37 @@ const DOMAIN_SNIPPETS: Record<string, Snippet[]> = {
  * domain hint. Returns "" if the domain isn't in our library (the agent will
  * still get the domain DNA + signature elements from renderDomainHint).
  */
+// ─── Module-scope memoization caches ────────────────────────────────────
+// Edge function workers stay warm for several minutes between invocations.
+// These caches turn repeat snippet lookups (called on every iter-0 request)
+// into O(1) string reads instead of re-rendering markdown blocks each time.
+const _renderFullCache = new Map<string, string>();
+const _renderIndexCache = new Map<string, string>();
+const _snippetByNameCache = new Map<string, Snippet>();
+const _domainNamesCache = new Map<string, string[]>();
+let _snippetIndexBuilt = false;
+
+function _buildSnippetIndex(): void {
+  if (_snippetIndexBuilt) return;
+  const seen = new Set<Snippet>();
+  for (const list of Object.values(DOMAIN_SNIPPETS)) {
+    for (const s of list) seen.add(s);
+  }
+  for (const s of SHARED) seen.add(s);
+  for (const s of BACKEND_SNIPPETS) seen.add(s);
+  for (const s of EDGE_CASE_SNIPPETS) seen.add(s);
+  for (const s of seen) _snippetByNameCache.set(s.name, s);
+  _snippetIndexBuilt = true;
+}
+
 export function renderDomainSnippets(domainId: string): string {
+  const cached = _renderFullCache.get(domainId);
+  if (cached !== undefined) return cached;
   const list = DOMAIN_SNIPPETS[domainId] ?? SHARED.slice(0, 3);
-  if (list.length === 0) return "";
+  if (list.length === 0) {
+    _renderFullCache.set(domainId, "");
+    return "";
+  }
 
   const blocks = list.map((s, i) => {
     const usesLine = s.uses?.length ? `\n_Uses: ${s.uses.join(", ")}_` : "";
