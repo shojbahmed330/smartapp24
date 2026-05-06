@@ -35,6 +35,13 @@ export const ALLOWED_BARE_PACKAGES = new Set<string>([
   "sonner",
   "clsx",
   "tailwind-merge",
+  "zustand",
+  "date-fns",
+  "recharts",
+  "zod",
+  "react-hook-form",
+  "@hookform/resolvers",
+  "@hookform/resolvers/zod",
 ]);
 
 export function extractImports(src: string): string[] {
