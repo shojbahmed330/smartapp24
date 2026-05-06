@@ -66,8 +66,12 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   const perFileHealCount = new Map<string, number>();
   const suppressedFiles = new Set<string>();
   const perFileWriteCount = new Map<string, number>();
+  // Per-file guard catches the REAL runaway pattern (same file rewritten over
+  // and over). Per-turn batch caps are intentionally generous so legitimate
+  // multi-page scratch builds (8–12 distinct files via single write_file calls)
+  // don't get falsely flagged when the model skips bulk_write_files.
   const MAX_WRITES_PER_FILE = 3;
-  const MAX_WRITE_TOOL_CALLS_PER_TURN = 3;
+  const MAX_WRITE_TOOL_CALLS_PER_TURN = 8;
   const MAX_BULK_WRITE_CALLS_PER_TURN = 6;
   const MAX_FILE_WRITES_PER_TURN = 30;
   let consecutiveBulkWriteTurns = 0;
