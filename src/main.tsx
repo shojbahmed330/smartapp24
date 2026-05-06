@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { registerServiceWorker } from "./lib/registerSW";
 
 // ─── Chunk-load recovery ───
 // When the published HTML references a JS chunk hash that no longer exists
