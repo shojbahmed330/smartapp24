@@ -549,9 +549,23 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
         const finalCheck = await validateProject(ctx);
         const liveIssues = finalCheck.issues.filter((i) => !suppressedFiles.has(i.path));
         if (!finalCheck.ok && liveIssues.length > 0) {
+          // Track repeats — same set of issues twice means current strategy
+          // is stuck on this context; force escalation early.
+          const sig = computeIssueSignature(liveIssues);
+          recentIssueSignatures.push(sig);
+          if (recentIssueSignatures.length > 6) recentIssueSignatures.shift();
+          const repeats = sameSignatureRepeats(sig);
+          // Files seen in 2+ consecutive identical signatures get marked chronic.
+          if (repeats >= 2) {
+            for (const i of liveIssues) chronicallyFailing.add(i.path);
+          }
+          const stuckOnSameError =
+            repeats >= SAME_SIGNATURE_THRESHOLD &&
+            autoHealAttempts >= 3 &&
+            escalationRound < MAX_ESCALATION_ROUNDS;
           // Heal budget exhausted on this model? Try escalating to a stronger
           // model with a fresh budget instead of silently giving up.
-          if (autoHealAttempts >= MAX_AUTO_HEAL) {
+          if (autoHealAttempts >= MAX_AUTO_HEAL || stuckOnSameError) {
             if (tryEscalate(`final-check ${liveIssues.length} issues remain`)) {
               conversation.push({ role: "assistant", content: textContent });
               conversation.push({
