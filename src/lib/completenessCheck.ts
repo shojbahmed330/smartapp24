@@ -18,7 +18,12 @@
 // Keep this file dependency-free + under 200 lines.
 
 export type CompletenessCheck = {
-  id: "componentCount" | "images" | "useState" | "headerNav";
+  id:
+    | "componentCount"
+    | "images"
+    | "useState"
+    | "headerNav"
+    | "deadHandlers";
   label: string;
   passed: boolean;
   detail: string;
