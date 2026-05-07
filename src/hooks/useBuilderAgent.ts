@@ -24,6 +24,7 @@ import {
   clearPreviewConsoleErrors,
 } from "@/lib/visualReview";
 import { checkCompleteness } from "@/lib/completenessCheck";
+import { runInteractionAudit } from "@/lib/interactionAudit";
 
 // Phase 2 — Visual Review Auto-loop config.
 // Now runs after BOTH scratch builds AND edits, but with different caps:
@@ -803,10 +804,18 @@ export function useBuilderAgent(deps: Deps) {
         const consoleErrors = collectPreviewConsoleErrors(previewEl);
 
         toast.info("Reviewing the design…", { duration: 2500 });
-        const result = await scoreVisualReview({
-          element: previewEl,
-          appDescription: originalDescriptionRef.current,
-        });
+        const [result, audit] = await Promise.all([
+          scoreVisualReview({
+            element: previewEl,
+            appDescription: originalDescriptionRef.current,
+          }),
+          // Runtime click probe — finds dead buttons + handlers that throw.
+          // Errors during the audit are non-fatal; we still run visual review.
+          runInteractionAudit(previewEl).catch((e) => {
+            console.log("[interaction-audit] failed:", e?.message);
+            return { buttonsTested: 0, dead: [], healPrompt: null } as Awaited<ReturnType<typeof runInteractionAudit>>;
+          }),
+        ]);
 
         if (result.error) {
           console.log("[auto-polish] review failed:", result.error);
@@ -814,8 +823,11 @@ export function useBuilderAgent(deps: Deps) {
         }
 
         const attempt = polishIterationsRef.current + 1;
+        const auditDeadCount = audit.dead.length;
         const willPolish =
-          (!result.passed && !!result.polishPrompt) || consoleErrors.length > 0;
+          (!result.passed && !!result.polishPrompt) ||
+          consoleErrors.length > 0 ||
+          auditDeadCount > 0;
 
         // Push a visual step into the timeline so user sees the verification.
         setAgentSteps((prev) => [
@@ -825,12 +837,13 @@ export function useBuilderAgent(deps: Deps) {
             id: `vis-${Date.now()}`,
             total: result.total,
             max: result.max,
-            passed: result.passed && consoleErrors.length === 0,
+            passed: result.passed && consoleErrors.length === 0 && auditDeadCount === 0,
             summary: result.summary,
             attempt,
             polishing: willPolish,
             consoleErrors: consoleErrors.length,
-          },
+            deadButtons: auditDeadCount,
+          } as any,
         ]);
 
         // Surface the score in the chat as an assistant info line so the user
@@ -840,7 +853,13 @@ export function useBuilderAgent(deps: Deps) {
           consoleErrors.length > 0
             ? `\n\n⚠️ Detected ${consoleErrors.length} runtime error${consoleErrors.length === 1 ? "" : "s"} in preview console — will attempt a fix.`
             : "";
-        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}${errLine}`;
+        const auditLine =
+          auditDeadCount > 0
+            ? `\n\n🖱️ Interaction audit: clicked ${audit.buttonsTested} button${audit.buttonsTested === 1 ? "" : "s"}, ${auditDeadCount} produced no effect or threw — fixing in backend.`
+            : audit.buttonsTested > 0
+              ? `\n\n🖱️ Interaction audit: ${audit.buttonsTested} button${audit.buttonsTested === 1 ? "" : "s"} all responded ✓`
+              : "";
+        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}${errLine}${auditLine}`;
         try {
           const saved = await addMessage(workingProject.id, {
             role: "assistant",
@@ -857,7 +876,8 @@ export function useBuilderAgent(deps: Deps) {
         toast.info(
           `Polishing design (pass ${polishIterationsRef.current}/${maxPolish})…`,
         );
-        // Build the combined polish prompt: visual issues + console errors.
+        // Build the combined polish prompt: visual issues + console errors
+        // + dead-button audit findings. Order = priority for the agent.
         const errorBlock =
           consoleErrors.length > 0
             ? `\n\n[RUNTIME ERRORS FROM PREVIEW CONSOLE — fix these FIRST]\n${consoleErrors
@@ -865,9 +885,14 @@ export function useBuilderAgent(deps: Deps) {
                 .map((e, i) => `${i + 1}. ${e}`)
                 .join("\n")}`
             : "";
+        const auditBlock = audit.healPrompt ? `\n\n${audit.healPrompt}` : "";
         const fullPrompt =
-          (result.polishPrompt ?? "[Auto-fix pass — visual review found no design issues, but the preview is throwing runtime errors. Read the failing files and fix them.]") +
-          errorBlock;
+          (result.polishPrompt ??
+            (consoleErrors.length > 0 || auditDeadCount > 0
+              ? "[Auto-fix pass — visual review found no design issues, but the preview has runtime errors and/or dead UI controls. Read the failing files and fix them so every button works end-to-end.]"
+              : "")) +
+          errorBlock +
+          auditBlock;
 
         // isResumeAnswer=true keeps wasScratchBuildRef + polishIterationsRef intact.
         await handleAgent(fullPrompt, false, true);

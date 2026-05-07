@@ -115,6 +115,7 @@ export type TimelineStep =
       attempt?: number;
       polishing?: boolean;
       consoleErrors?: number;
+      deadButtons?: number;
     }
   ;
 
@@ -617,6 +618,11 @@ const VisualRow = memo(function VisualRow({
       {step.consoleErrors && step.consoleErrors > 0 ? (
         <span className="shrink-0 rounded-sm bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-300">
           {step.consoleErrors} runtime err
+        </span>
+      ) : null}
+      {step.deadButtons && step.deadButtons > 0 ? (
+        <span className="shrink-0 rounded-sm bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+          {step.deadButtons} dead btn
         </span>
       ) : null}
       {step.attempt && step.attempt > 1 && (
