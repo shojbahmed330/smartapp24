@@ -125,6 +125,7 @@ const TOOL_META: Record<
 > = {
   read_file: { label: "Reading", icon: FileSearch, tone: "neutral" },
   write_file: { label: "Writing", icon: FilePlus, tone: "write" },
+  bulk_write_files: { label: "Writing files", icon: FilePlus, tone: "write" },
   list_files: { label: "Listing files", icon: ListTree, tone: "neutral" },
   search_files: { label: "Searching", icon: Search, tone: "neutral" },
   grep_files: { label: "Regex search", icon: Regex, tone: "neutral" },
@@ -157,6 +158,11 @@ function describeArgs(name: string, args: any): string {
   if (name === "validate_files") {
     const n = Array.isArray(args.paths) ? args.paths.length : 0;
     return `${n} file${n === 1 ? "" : "s"}`;
+  }
+  if (name === "bulk_write_files") {
+    const n = Array.isArray(args.files) ? args.files.length : 0;
+    const first = Array.isArray(args.files) && args.files[0]?.path ? shortenPath(args.files[0].path) : "";
+    return `${n} file${n === 1 ? "" : "s"}${first ? ` · ${first}${n > 1 ? " +…" : ""}` : ""}`;
   }
   if (name === "read_memory" || name === "write_memory") return String(args.key ?? "");
   if (name === "list_files") return args.dir ?? "/";
