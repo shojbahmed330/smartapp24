@@ -22,6 +22,7 @@ import {
   scanRuntimeSafety,
   scanFunctionalCompleteness,
   scanThemeConsistency,
+  scanMobileLayout,
   fileExports,
   parseImportNames,
 } from "./parsers.ts";
