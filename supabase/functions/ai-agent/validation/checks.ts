@@ -191,8 +191,19 @@ export function validateFile(
     }
     if (forbidden) continue;
 
-    if (spec.startsWith(".")) {
-      const r = resolveRelativeImport(normalizePath(path), spec, allPaths);
+    // Treat `@/…` as an internal alias for `/src/…` — NOT a bare package.
+    // The Vite tsconfig path alias rewrites these to relative paths at
+    // build-time, so we should resolve them against project files instead
+    // of warning that they're "outside the curated whitelist".
+    const isAlias = spec.startsWith("@/");
+    if (spec.startsWith(".") || isAlias) {
+      let r;
+      if (isAlias) {
+        const aliasPath = "/src/" + spec.slice(2);
+        r = resolveRelativeImport("/", aliasPath, allPaths);
+      } else {
+        r = resolveRelativeImport(normalizePath(path), spec, allPaths);
+      }
       if (!r.ok) {
         issues.push({
           path,
