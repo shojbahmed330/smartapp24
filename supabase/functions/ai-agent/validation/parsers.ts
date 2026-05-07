@@ -42,6 +42,22 @@ export const ALLOWED_BARE_PACKAGES = new Set<string>([
   "react-hook-form",
   "@hookform/resolvers",
   "@hookform/resolvers/zod",
+  // Build-tool / config-file imports (type-only or build-time).
+  // These appear in tailwind.config.ts, vite.config.ts, postcss.config.js.
+  // Without them the very first scaffold batch fails the unknown-imports gate.
+  "tailwindcss",
+  "tailwindcss-animate",
+  "tailwindcss/plugin",
+  "autoprefixer",
+  "postcss",
+  "vite",
+  "@vitejs/plugin-react-swc",
+  "@vitejs/plugin-react",
+  "typescript",
+  "@types/react",
+  "@types/react-dom",
+  "@types/node",
+  "vite-plugin-pwa",
 ]);
 
 export function extractImports(src: string): string[] {
