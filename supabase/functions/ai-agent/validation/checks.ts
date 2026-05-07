@@ -226,13 +226,19 @@ export function validateFile(
         }
       }
     } else {
-      // Bare module — must be in the allowed set
+      // Bare module — outside the curated whitelist we still let it through
+      // (autofix will add it to package.json so Vite can install it). We just
+      // warn so the model can swap to a known-good package if it hallucinated
+      // a name. Previously this was a hard error → triggered repeated heal
+      // loops on every legitimate-but-novel package import.
       if (!ALLOWED_BARE_PACKAGES.has(spec)) {
+        // Skip Node built-ins; those are caught by the forbidden-import check.
+        if (spec.startsWith("node:") || spec === "fs" || spec === "path") continue;
         issues.push({
           path,
-          problem: `Unknown package "${spec}" — not in the allowed import set`,
-          severity: "error",
-          hint: `Allowed packages: ${[...ALLOWED_BARE_PACKAGES].slice(0, 6).join(", ")}, … . Use a relative import or remove this dependency.`,
+          problem: `Package "${spec}" is outside the curated whitelist — it will be added to package.json automatically, but verify the name is real`,
+          severity: "warn",
+          hint: `Curated set: ${[...ALLOWED_BARE_PACKAGES].slice(0, 6).join(", ")}, … . If you meant a different package, swap the import; otherwise this warning can be ignored.`,
         });
       }
     }
