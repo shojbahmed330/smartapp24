@@ -264,6 +264,7 @@ async function handleContinuation(args: {
   };
 
   const task = (async () => {
+    let chainedTo: string | null = null;
     try {
       send({ type: "iteration", n: 0, continuation_attempt: row.attempt });
       await runTurnLoop({
@@ -278,7 +279,7 @@ async function handleContinuation(args: {
         send,
         continuationAttempt: row.attempt,
         onCheckpoint: async ({ conversation: snap, filesChanged }) => {
-          return await scheduleContinuation({
+          const id = await scheduleContinuation({
             supabase,
             projectId: row.project_id,
             userId,
@@ -292,12 +293,18 @@ async function handleContinuation(args: {
             // channel nobody is listening on.
             reuseId: continuationId,
           });
+          if (id) chainedTo = id;
+          return id;
         },
       });
-      await markContinuation(supabase, continuationId, {
-        status: "done",
-        files_changed: ctx.filesChanged,
-      });
+      // If we chained to another background run, leave status as `pending`
+      // (the next run will flip it). Otherwise this turn truly finished.
+      if (!chainedTo) {
+        await markContinuation(supabase, continuationId, {
+          status: "done",
+          files_changed: ctx.filesChanged,
+        });
+      }
     } catch (err: any) {
       console.error("[continuation] loop error:", err);
       send({ type: "error", message: err?.message ?? "Agent error in background continuation" });
