@@ -258,8 +258,50 @@ export function autoFixFile(
     }
   }
 
-  // 3. (react-router-dom is now an allowed package — admin panels and multi-
-  //    route apps depend on it. No autofix strip here.)
+  // 3. Resolve lucide-react identifier collisions. Common bug: the model
+  //    writes `import { User } from 'lucide-react'` AND `import type { User }
+  //    from './types'` (or declares `interface User`, `const User`, etc.).
+  //    The duplicate binding crashes the Sandpack/CodeSandbox preview with
+  //    cryptic errors like `"message" is read-only` / `"User" is read-only`.
+  //    Fix: alias the lucide icon to `<Name>Icon` and rewrite JSX usages.
+  {
+    const lucideEntry = parseImportMap(src).get("lucide-react");
+    if (lucideEntry && lucideEntry.named.size > 0) {
+      const otherBindings = new Set<string>();
+      for (const [spec, entry] of parseImportMap(src)) {
+        if (spec === "lucide-react") continue;
+        for (const n of entry.named) otherBindings.add(n);
+        if (entry.default) otherBindings.add(entry.default);
+      }
+      const declRe = /\b(?:interface|type|class|const|let|var|function|enum)\s+([A-Z][A-Za-z0-9_]*)\b/g;
+      let dm: RegExpExecArray | null;
+      const stripped = stripStringsAndComments(src);
+      while ((dm = declRe.exec(stripped)) !== null) otherBindings.add(dm[1]);
+
+      const collisions: string[] = [];
+      for (const name of lucideEntry.named) {
+        if (otherBindings.has(name)) collisions.push(name);
+      }
+
+      if (collisions.length > 0) {
+        const newNamed: string[] = [];
+        for (const n of lucideEntry.named) {
+          newNamed.push(collisions.includes(n) ? `${n} as ${n}Icon` : n);
+        }
+        const newImport = `import { ${newNamed.sort().join(", ")} } from "lucide-react";`;
+        src = src.replace(lucideEntry.raw, "\n" + newImport);
+
+        for (const name of collisions) {
+          const tagRe = new RegExp(`(<\\/?)${name}(\\b)`, "g");
+          src = src.replace(tagRe, `$1${name}Icon$2`);
+        }
+        fixes.push({
+          path,
+          fix: `Aliased colliding lucide icon(s) to <Name>Icon: ${collisions.join(", ")} (avoids "X is read-only" preview crash)`,
+        });
+      }
+    }
+  }
 
   // 4. Auto-add missing imports (lucide-react icons + React named exports).
   const importMap = parseImportMap(src);
