@@ -162,20 +162,38 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   // client to auto-resume in a fresh invocation, preserving full state via
   // the `paused` event (history echo).
   const turnStartedAt = Date.now();
-  const checkpointAndPause = (iter: number, reason: "iter" | "time"): void => {
+  const checkpointAndPause = async (iter: number, reason: "iter" | "time"): Promise<void> => {
     const elapsedMs = Date.now() - turnStartedAt;
     const historyEcho = conversation.slice(1); // drop system prompt
+    let continuationId: string | null = null;
+    if (onCheckpoint) {
+      try {
+        continuationId = await onCheckpoint({
+          conversation: historyEcho,
+          filesChanged: ctx.filesChanged,
+          iter,
+          elapsedMs,
+        });
+      } catch (e) {
+        console.error("[ai-agent] onCheckpoint hook failed:", e);
+      }
+    }
     console.log(
-      `[ai-agent] CHECKPOINT (${reason}) at iter=${iter} elapsed=${Math.round(elapsedMs / 1000)}s, echoing ${historyEcho.length} messages for auto-resume`,
+      `[ai-agent] CHECKPOINT (${reason}) at iter=${iter} elapsed=${Math.round(elapsedMs / 1000)}s, continuation=${continuationId ?? "none"}`,
     );
     send({
       type: "paused",
-      reason: "time_budget",
+      reason: continuationId ? "background_continuation" : "time_budget",
       checkpoint_reason: reason,
       iter,
       elapsed_ms: elapsedMs,
       files_changed: ctx.filesChanged,
-      history: historyEcho,
+      // Only echo conversation when there's no continuation_id (legacy
+      // client-driven resume path). With a continuation_id the server already
+      // has the conversation in DB and the client just subscribes via Realtime.
+      ...(continuationId
+        ? { continuation_id: continuationId, mode: "background", attempt: continuationAttempt + 1 }
+        : { history: historyEcho }),
     });
   };
 
