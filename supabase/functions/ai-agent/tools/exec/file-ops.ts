@@ -231,6 +231,9 @@ export const exec_write_file: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.path !== "string" || typeof args.content !== "string") {
   return { result: { error: "path and content must be strings" } };
 }
+// Pre-flight: refuse to write code that imports unknown packages.
+const gate = await checkUnknownImports(ctx, args.path, args.content);
+if (gate) return { result: unknownImportError(args.path, gate.unknown) };
 const sub = await substitutePlaceholders(ctx, args.content);
 const finalContent = sub.content;
 const { data: existing } = await ctx.supabase
