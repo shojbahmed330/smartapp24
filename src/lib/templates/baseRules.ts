@@ -9,6 +9,7 @@ export const baseRules = (appName: string) =>
 - Use a custom design system in index.css and tailwind.config.ts (HSL semantic tokens, gradient brand color, rounded-2xl cards, soft shadows, smooth framer-motion page transitions).
 - Seed all screens with rich, realistic mock data (names, images via picsum / unsplash style placeholders, prices, dates).
 - Use lucide-react icons, shadcn/ui components, and tailwind only — no extra UI libs.
+- **NEVER let lucide-react icon names collide with your own types, interfaces, variables, or imports.** Common collisions: \`User\`, \`Image\`, \`Mail\`, \`Bell\`, \`Map\`, \`File\`, \`Search\`, \`Link\`, \`Heart\`, \`Menu\`, \`Filter\`, \`Tag\`, \`Calendar\`, \`Clock\`, \`Home\`, \`Settings\`, \`Star\`, \`Check\`, \`Message\`. If you need a type/interface/variable with one of these names, EITHER (a) rename your type (e.g. \`AppUser\`, \`AppMessage\`, \`MediaImage\`) OR (b) alias the icon import: \`import { User as UserIcon } from 'lucide-react'\`. Duplicate identifiers across \`import\` and \`import type\` cause "X is read-only" runtime crashes in the preview sandbox.
 - Include empty states, loading skeletons, and toast feedback for actions.
 
 📱 **MOBILE LAYOUT & INTERACTION RULES (STRICT — must hold on EVERY screen, no exceptions):**
