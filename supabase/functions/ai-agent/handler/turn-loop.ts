@@ -1015,18 +1015,37 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       const v = await validateProject(ctx, validateScope);
       const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
       if (!v.ok && liveIssues.length > 0) {
+        // Same-error loop guard (mirrors the final-check path).
+        const sig = computeIssueSignature(liveIssues);
+        recentIssueSignatures.push(sig);
+        if (recentIssueSignatures.length > 6) recentIssueSignatures.shift();
+        const repeats = sameSignatureRepeats(sig);
+        if (repeats >= 2) {
+          for (const i of liveIssues) chronicallyFailing.add(i.path);
+        }
+        const stuckOnSameError =
+          repeats >= SAME_SIGNATURE_THRESHOLD &&
+          autoHealAttempts >= 3 &&
+          escalationRound < MAX_ESCALATION_ROUNDS;
         // Heal budget exhausted? Escalate to a stronger model with a fresh
         // budget, OR (if no escalation rounds left) silently skip injecting
         // another fix prompt — the model will likely emit its final summary
         // next iteration, where the final-check escalation logic kicks in.
-        if (autoHealAttempts >= MAX_AUTO_HEAL) {
-          if (tryEscalate(`auto-verify ${liveIssues.length} issues remain`)) {
+        if (autoHealAttempts >= MAX_AUTO_HEAL || stuckOnSameError) {
+          const escalateReason = stuckOnSameError
+            ? `same auto-verify signature repeated ${repeats}× — strategy not converging`
+            : `auto-verify ${liveIssues.length} issues remain`;
+          if (tryEscalate(escalateReason)) {
+            const chronicBlock = chronicallyFailing.size > 0
+              ? `\n\nFiles flagged repeatedly across attempts (treat as CHRONICALLY FAILING — apply the strategy below specifically to them):\n${[...chronicallyFailing].slice(0, 8).map((p) => `  • ${p}`).join("\n")}`
+              : "";
             conversation.push({
               role: "user",
               content:
-                `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s) in the files you just wrote.\n\n` +
-                `${lastEscalationHint}\n\n` +
-                `Apply the strategy above to every listed issue, then re-validate.]`,
+                `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. ` +
+                `Reason: ${escalateReason}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s) in the files you just wrote.\n\n` +
+                `${lastEscalationHint}${chronicBlock}\n\n` +
+                `Apply the strategy above to every listed issue, then re-validate. Do NOT repeat the previous patch attempt — the same fix has already failed ${repeats}× on the same lines.]`,
             });
             continue;
           }
