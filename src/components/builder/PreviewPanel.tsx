@@ -344,6 +344,53 @@ export const PreviewPanel = ({
 
   const sandpackFiles = useMemo(() => buildSandpackFiles(files), [files]);
 
+  // Merge dependencies from the project's own package.json (if present) into
+  // the Sandpack customSetup. Sandpack does NOT read package.json from the
+  // virtual file system — whatever isn't declared here will trigger
+  // "Could not find dependency: 'X'" at preview time even if the build
+  // scaffolder includes it. Keeping this list aligned with
+  // scripts/inject-files.js prevents un-healable preview errors.
+  const sandpackDependencies = useMemo<Record<string, string>>(() => {
+    const base: Record<string, string> = {
+      "react": "^18.3.1",
+      "react-dom": "^18.3.1",
+      "react-router-dom": "^6.30.0",
+      "react-router": "^6.30.0",
+      "lucide-react": "^0.462.0",
+      "framer-motion": "^11.18.2",
+      "sonner": "^1.7.0",
+      "clsx": "^2.1.1",
+      "tailwind-merge": "^2.5.5",
+      "@supabase/supabase-js": "^2.45.0",
+      "zustand": "^5.0.0",
+      "date-fns": "^3.6.0",
+      "recharts": "^2.12.7",
+      "zod": "^3.23.8",
+      "react-hook-form": "^7.53.0",
+      "@hookform/resolvers": "^3.9.0",
+      "qrcode.react": "^4.2.0",
+      "class-variance-authority": "^0.7.1",
+      "@tanstack/react-query": "^5.56.2",
+    };
+    // Merge any extras from the project's own package.json so newly added
+    // dependencies (via add_dependency tool) are also available in preview.
+    const pkgFile = files.find((f) => {
+      const p = f.path.startsWith("/") ? f.path : `/${f.path}`;
+      return p === "/package.json";
+    });
+    if (pkgFile) {
+      try {
+        const pkg = JSON.parse(pkgFile.content);
+        if (pkg && typeof pkg.dependencies === "object") {
+          for (const [name, ver] of Object.entries(pkg.dependencies)) {
+            if (typeof ver === "string" && !base[name]) base[name] = ver;
+          }
+        }
+      } catch { /* ignore malformed package.json */ }
+    }
+    return base;
+  }, [files]);
+
   // Reset transient state when files change or user manually reloads.
   useEffect(() => {
     setErrorMsg(null);
@@ -574,14 +621,7 @@ export const PreviewPanel = ({
       key={sandpackKey}
       template="react-ts"
       files={sandpackFiles}
-      customSetup={{
-        dependencies: {
-          "react": "^18.3.1",
-          "react-dom": "^18.3.1",
-          "lucide-react": "^0.462.0",
-          "framer-motion": "^11.18.2",
-        },
-      }}
+      customSetup={{ dependencies: sandpackDependencies }}
       options={{
         recompileMode: "delayed",
         recompileDelay: 400,
