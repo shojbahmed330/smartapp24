@@ -55,35 +55,62 @@ export async function scheduleContinuation(args: {
   filesChanged: string[];
   attempt: number;
   authHeader: string;
+  /**
+   * If provided, REUSE this continuation row (chained background turn) instead
+   * of inserting a new one. This is critical: the client subscribes to ONE
+   * continuation_id via Realtime — every chained run must write events under
+   * that same id or the client misses them entirely.
+   */
+  reuseId?: string | null;
 }): Promise<string | null> {
-  const { supabase, projectId, userId, model, conversation, filesChanged, attempt, authHeader } = args;
+  const { supabase, projectId, userId, model, conversation, filesChanged, attempt, authHeader, reuseId } = args;
 
   if (attempt >= MAX_CONTINUATION_ATTEMPTS) {
     console.warn(`[continuation] hit MAX_CONTINUATION_ATTEMPTS=${MAX_CONTINUATION_ATTEMPTS}, refusing to schedule`);
     return null;
   }
 
-  const insertPayload = {
-    project_id: projectId,
-    user_id: userId,
-    model,
-    conversation,
-    files_changed: filesChanged,
-    attempt,
-    status: "pending" as const,
-  };
+  let continuationId: string;
+  if (reuseId) {
+    const { error: upErr } = await supabase
+      .from("agent_turn_continuations")
+      .update({
+        conversation,
+        files_changed: filesChanged,
+        attempt,
+        status: "pending",
+        error: null,
+      })
+      .eq("id", reuseId)
+      .eq("user_id", userId);
+    if (upErr) {
+      console.error("[continuation] reuse update failed:", upErr);
+      return null;
+    }
+    continuationId = reuseId;
+  } else {
+    const insertPayload = {
+      project_id: projectId,
+      user_id: userId,
+      model,
+      conversation,
+      files_changed: filesChanged,
+      attempt,
+      status: "pending" as const,
+    };
 
-  const { data, error } = await supabase
-    .from("agent_turn_continuations")
-    .insert(insertPayload)
-    .select("id")
-    .single();
+    const { data, error } = await supabase
+      .from("agent_turn_continuations")
+      .insert(insertPayload)
+      .select("id")
+      .single();
 
-  if (error || !data?.id) {
-    console.error("[continuation] insert failed:", error);
-    return null;
+    if (error || !data?.id) {
+      console.error("[continuation] insert failed:", error);
+      return null;
+    }
+    continuationId = data.id as string;
   }
-  const continuationId = data.id as string;
 
   // Fire-and-forget self-invocation via EdgeRuntime.waitUntil. The background
   // task survives after the parent SSE response closes.

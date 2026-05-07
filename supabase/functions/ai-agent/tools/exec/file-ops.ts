@@ -14,8 +14,90 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";
-import { normalizePath } from "../../validation/parsers.ts";
+import { normalizePath, extractImports, ALLOWED_BARE_PACKAGES } from "../../validation/parsers.ts";
 import { buildDependentsPayload } from "./dependents.ts";
+
+// ─── Pre-flight import gate ────────────────────────────────────────────────
+// Block writes that import a bare package which is neither in the curated
+// allowlist NOR already declared in package.json. Returning an error response
+// before persisting forces the model to either swap the import to a known
+// package OR call add_dependency in the SAME turn — instead of triggering an
+// auto-heal round (which costs a full LLM call + risks looping).
+//
+// We intentionally allow:
+//   • Relative / @/ / node: imports
+//   • Anything in ALLOWED_BARE_PACKAGES
+//   • Anything already present in package.json dependencies/devDependencies
+//   • Any subpath of an allowed root (e.g. "framer-motion/dom")
+//   • Writes to package.json itself (so the model can add the dep)
+//
+// Cached per-turn on ctx so we don't re-fetch package.json on every write.
+type PkgCache = { deps: Set<string>; loaded: boolean };
+async function loadPkgDeps(ctx: ToolContext): Promise<Set<string>> {
+  const cached = (ctx as any).__pkgDepsCache as PkgCache | undefined;
+  if (cached?.loaded) return cached.deps;
+  const deps = new Set<string>();
+  try {
+    const { data } = await ctx.supabase
+      .from("project_files")
+      .select("content")
+      .eq("project_id", ctx.projectId)
+      .eq("path", "/package.json")
+      .maybeSingle();
+    if (data?.content) {
+      const pkg = JSON.parse(data.content as string);
+      for (const k of Object.keys(pkg.dependencies ?? {})) deps.add(k);
+      for (const k of Object.keys(pkg.devDependencies ?? {})) deps.add(k);
+    }
+  } catch { /* best-effort */ }
+  (ctx as any).__pkgDepsCache = { deps, loaded: true };
+  return deps;
+}
+
+function rootOf(spec: string): string {
+  return spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
+}
+
+function isAllowedSpec(spec: string, knownDeps: Set<string>): boolean {
+  if (ALLOWED_BARE_PACKAGES.has(spec)) return true;
+  const root = rootOf(spec);
+  if (ALLOWED_BARE_PACKAGES.has(root)) return true;
+  if (knownDeps.has(root)) return true;
+  return false;
+}
+
+async function checkUnknownImports(
+  ctx: ToolContext,
+  path: string,
+  content: string,
+): Promise<{ unknown: string[] } | null> {
+  if (!/\.(tsx?|jsx?|mts|cts)$/.test(path)) return null;
+  if (normalizePath(path) === "/package.json") return null;
+  const knownDeps = await loadPkgDeps(ctx);
+  const unknown = new Set<string>();
+  for (const spec of extractImports(content)) {
+    if (spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("@/")) continue;
+    if (spec.startsWith("node:") || spec === "fs" || spec === "path" || spec === "url" || spec === "crypto") continue;
+    if (isAllowedSpec(spec, knownDeps)) continue;
+    unknown.add(rootOf(spec));
+  }
+  if (unknown.size === 0) return null;
+  return { unknown: [...unknown] };
+}
+
+function unknownImportError(path: string, unknown: string[]) {
+  const list = unknown.join(", ");
+  const allowedSample = [...ALLOWED_BARE_PACKAGES].slice(0, 10).join(", ");
+  return {
+    error: `Refusing to write ${path}: imports unknown package(s) [${list}] not in allowlist and not in package.json.`,
+    unknown_packages: unknown,
+    hint:
+      `Either (a) swap the import to one of the curated packages — ${allowedSample}, … — ` +
+      `or (b) FIRST call add_dependency for each new package, THEN retry this write in the same turn. ` +
+      `Do not invent package names; verify the package exists on npm before adding.`,
+  };
+}
+
 
 export type ToolHandler = (
   args: any,
@@ -149,6 +231,9 @@ export const exec_write_file: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.path !== "string" || typeof args.content !== "string") {
   return { result: { error: "path and content must be strings" } };
 }
+// Pre-flight: refuse to write code that imports unknown packages.
+const gate = await checkUnknownImports(ctx, args.path, args.content);
+if (gate) return { result: unknownImportError(args.path, gate.unknown) };
 const sub = await substitutePlaceholders(ctx, args.content);
 const finalContent = sub.content;
 const { data: existing } = await ctx.supabase
@@ -170,6 +255,8 @@ const { error } = await (ctx.supabase.from("project_files") as any).upsert(
 );
 if (error) return { result: { error: error.message } };
 ctx.filesChanged.push({ path: args.path, action });
+// If we just rewrote package.json, invalidate the pre-flight gate cache.
+if (normalizePath(args.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
 // Refresh read cache so subsequent reads see new content (and reset counter).
 ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0, mutatedSinceLastRead: true });
 const dependents = await buildDependentsPayload(ctx, args.path);
@@ -198,6 +285,28 @@ if (files.length === 0) return { result: { error: "files must be a non-empty arr
 const valid = files.filter((f: any) => typeof f?.path === "string" && typeof f?.content === "string");
 if (valid.length !== files.length) return { result: { error: "every file needs string path and content" } };
 
+// Pre-flight import gate across the whole batch — collect every file's
+// unknown packages and refuse the entire batch if any exist. Atomic refusal
+// keeps autoheal from getting half-written batches.
+const blocked: { path: string; unknown: string[] }[] = [];
+for (const f of valid) {
+  const gate = await checkUnknownImports(ctx, f.path, f.content);
+  if (gate) blocked.push({ path: f.path, unknown: gate.unknown });
+}
+if (blocked.length > 0) {
+  const allUnknown = [...new Set(blocked.flatMap((b) => b.unknown))];
+  return {
+    result: {
+      error: `Refusing batch: ${blocked.length} file(s) import unknown packages.`,
+      blocked,
+      unknown_packages: allUnknown,
+      hint:
+        `For EACH unknown package, either swap to an allowlisted equivalent OR call add_dependency first, ` +
+        `THEN re-run bulk_write_files in this same turn. Do not invent package names.`,
+    },
+  };
+}
+
 // Substitute placeholders in any file that contains them.
 let anySubstituted = false;
 let anyMissingLink = false;
@@ -223,7 +332,10 @@ const { error } = await ctx.supabase.from("project_files").upsert(rows, { onConf
 if (error) return { result: { error: error.message } };
 
 const changed = processed.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
-for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
+for (const c of changed) {
+  ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
+  if (normalizePath(c.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
+}
 for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0, mutatedSinceLastRead: true });
 // Aggregate dependents across all written files (dedupe by path).
 const depsMap = new Map<string, { path: string; symbols: string[] }>();

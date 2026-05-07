@@ -50,5 +50,8 @@ export const exec_add_dependency: ToolHandler = async (args, ctx, _callId) => {
   );
   if (error) return { result: { error: error.message } };
   ctx.filesChanged.push({ path: "/package.json", action: "updated" });
+  // Invalidate the pre-flight import gate cache so subsequent write_file
+  // calls in this same turn see the newly added dependency.
+  (ctx as any).__pkgDepsCache = undefined;
   return { result: { success: true, package: args.name, version, bucket } };
 };
