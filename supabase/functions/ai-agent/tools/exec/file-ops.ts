@@ -417,6 +417,9 @@ if (readErr) return { result: { error: readErr.message } };
 
 const existingPaths = new Set(((existing ?? []) as { path: string }[]).map((r) => r.path));
 const now = new Date().toISOString();
+// CRITICAL ORDERING: sync package.json BEFORE upserting source files so Vite's
+// HMR resolution sees the new deps the moment the source files appear.
+const autoDeps = await syncPackageJsonForWrites(ctx, processed.map((f: any) => ({ path: f.path, content: f.content })));
 const rows = processed.map((f: any) => ({ project_id: ctx.projectId, user_id: ctx.userId, path: f.path, content: f.content, updated_at: now }));
 const { error } = await ctx.supabase.from("project_files").upsert(rows, { onConflict: "project_id,path" });
 if (error) return { result: { error: error.message } };
@@ -427,7 +430,6 @@ for (const c of changed) {
   if (normalizePath(c.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
 }
 for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0, mutatedSinceLastRead: true });
-const autoDeps = await syncPackageJsonForWrites(ctx, processed.map((f: any) => ({ path: f.path, content: f.content })));
 // Aggregate dependents across all written files (dedupe by path).
 const depsMap = new Map<string, { path: string; symbols: string[] }>();
 let depsTotal = 0;
