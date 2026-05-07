@@ -139,12 +139,13 @@ serve(async (req) => {
       const total = scores.hierarchy + scores.color + scores.layout + scores.polish + scores.completeness;
       const issues = normalizeIssues(parsed.issues);
       const polishPrompt = buildPolishPrompt(total, scores, issues, domain);
+      const errorCount = issues.filter((i) => i.severity === "error").length;
       return json({
         mode: "score",
         scores,
         total,
         max: 50,
-        passed: total >= 35,
+        passed: total >= 35 && errorCount === 0,
         summary: String(parsed.summary ?? "").trim() || "Scored.",
         issues,
         polishPrompt,
