@@ -14,8 +14,90 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { ToolContext } from "../../types.ts";
-import { normalizePath } from "../../validation/parsers.ts";
+import { normalizePath, extractImports, ALLOWED_BARE_PACKAGES } from "../../validation/parsers.ts";
 import { buildDependentsPayload } from "./dependents.ts";
+
+// ─── Pre-flight import gate ────────────────────────────────────────────────
+// Block writes that import a bare package which is neither in the curated
+// allowlist NOR already declared in package.json. Returning an error response
+// before persisting forces the model to either swap the import to a known
+// package OR call add_dependency in the SAME turn — instead of triggering an
+// auto-heal round (which costs a full LLM call + risks looping).
+//
+// We intentionally allow:
+//   • Relative / @/ / node: imports
+//   • Anything in ALLOWED_BARE_PACKAGES
+//   • Anything already present in package.json dependencies/devDependencies
+//   • Any subpath of an allowed root (e.g. "framer-motion/dom")
+//   • Writes to package.json itself (so the model can add the dep)
+//
+// Cached per-turn on ctx so we don't re-fetch package.json on every write.
+type PkgCache = { deps: Set<string>; loaded: boolean };
+async function loadPkgDeps(ctx: ToolContext): Promise<Set<string>> {
+  const cached = (ctx as any).__pkgDepsCache as PkgCache | undefined;
+  if (cached?.loaded) return cached.deps;
+  const deps = new Set<string>();
+  try {
+    const { data } = await ctx.supabase
+      .from("project_files")
+      .select("content")
+      .eq("project_id", ctx.projectId)
+      .eq("path", "/package.json")
+      .maybeSingle();
+    if (data?.content) {
+      const pkg = JSON.parse(data.content as string);
+      for (const k of Object.keys(pkg.dependencies ?? {})) deps.add(k);
+      for (const k of Object.keys(pkg.devDependencies ?? {})) deps.add(k);
+    }
+  } catch { /* best-effort */ }
+  (ctx as any).__pkgDepsCache = { deps, loaded: true };
+  return deps;
+}
+
+function rootOf(spec: string): string {
+  return spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
+}
+
+function isAllowedSpec(spec: string, knownDeps: Set<string>): boolean {
+  if (ALLOWED_BARE_PACKAGES.has(spec)) return true;
+  const root = rootOf(spec);
+  if (ALLOWED_BARE_PACKAGES.has(root)) return true;
+  if (knownDeps.has(root)) return true;
+  return false;
+}
+
+async function checkUnknownImports(
+  ctx: ToolContext,
+  path: string,
+  content: string,
+): Promise<{ unknown: string[] } | null> {
+  if (!/\.(tsx?|jsx?|mts|cts)$/.test(path)) return null;
+  if (normalizePath(path) === "/package.json") return null;
+  const knownDeps = await loadPkgDeps(ctx);
+  const unknown = new Set<string>();
+  for (const spec of extractImports(content)) {
+    if (spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("@/")) continue;
+    if (spec.startsWith("node:") || spec === "fs" || spec === "path" || spec === "url" || spec === "crypto") continue;
+    if (isAllowedSpec(spec, knownDeps)) continue;
+    unknown.add(rootOf(spec));
+  }
+  if (unknown.size === 0) return null;
+  return { unknown: [...unknown] };
+}
+
+function unknownImportError(path: string, unknown: string[]) {
+  const list = unknown.join(", ");
+  const allowedSample = [...ALLOWED_BARE_PACKAGES].slice(0, 10).join(", ");
+  return {
+    error: `Refusing to write ${path}: imports unknown package(s) [${list}] not in allowlist and not in package.json.`,
+    unknown_packages: unknown,
+    hint:
+      `Either (a) swap the import to one of the curated packages — ${allowedSample}, … — ` +
+      `or (b) FIRST call add_dependency for each new package, THEN retry this write in the same turn. ` +
+      `Do not invent package names; verify the package exists on npm before adding.`,
+  };
+}
+
 
 export type ToolHandler = (
   args: any,
