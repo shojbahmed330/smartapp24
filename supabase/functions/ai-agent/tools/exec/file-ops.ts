@@ -98,8 +98,89 @@ function unknownImportError(path: string, unknown: string[]) {
   };
 }
 
+// ─── Atomic package.json sync ──────────────────────────────────────────────
+// When the model writes a file that imports an allowlisted bare package which
+// is NOT yet in package.json (e.g. `react-router-dom` on first use), Vite will
+// crash with "Could not find dependency" the moment that file lands. The
+// end-of-turn autofix DOES eventually patch package.json, but the user sees
+// a red runtime-error overlay in the meantime.
+//
+// Fix: every successful write extracts its imports and, for any allowlisted
+// package missing from package.json, upserts package.json in the same DB tick.
+// Cheap, idempotent, and prevents the visible crash entirely.
+const PACKAGE_VERSIONS_INLINE: Record<string, string> = {
+  "react-router-dom": "^6.30.0",
+  "react-router": "^6.30.0",
+  "framer-motion": "^11.11.0",
+  "lucide-react": "^0.462.0",
+  "qrcode.react": "^4.2.0",
+  "sonner": "^1.7.0",
+  "clsx": "^2.1.1",
+  "tailwind-merge": "^2.5.5",
+  "@supabase/supabase-js": "^2.45.0",
+  "zustand": "^5.0.0",
+  "date-fns": "^3.6.0",
+  "recharts": "^2.12.7",
+  "zod": "^3.23.8",
+  "react-hook-form": "^7.53.0",
+  "@hookform/resolvers": "^3.9.0",
+};
 
-export type ToolHandler = (
+async function syncPackageJsonForWrites(
+  ctx: ToolContext,
+  written: { path: string; content: string }[],
+): Promise<string[]> {
+  // Collect bare-package roots imported by any file in this batch.
+  const wantedRoots = new Set<string>();
+  for (const f of written) {
+    if (!/\.(tsx?|jsx?|mts|cts)$/.test(f.path)) continue;
+    if (normalizePath(f.path) === "/package.json") continue;
+    for (const spec of extractImports(f.content)) {
+      if (spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("@/")) continue;
+      if (spec.startsWith("node:") || spec === "fs" || spec === "path" || spec === "url" || spec === "crypto") continue;
+      const root = rootOf(spec);
+      if (ALLOWED_BARE_PACKAGES.has(spec) || ALLOWED_BARE_PACKAGES.has(root)) {
+        wantedRoots.add(root);
+      }
+    }
+  }
+  if (wantedRoots.size === 0) return [];
+  // Load current package.json (don't trust the per-turn deps cache here — it
+  // may be stale relative to in-flight upserts).
+  const { data } = await ctx.supabase
+    .from("project_files")
+    .select("content")
+    .eq("project_id", ctx.projectId)
+    .eq("path", "/package.json")
+    .maybeSingle();
+  if (!data?.content) return [];
+  let pkg: any;
+  try { pkg = JSON.parse(data.content as string); } catch { return []; }
+  if (!pkg || typeof pkg !== "object") return [];
+  pkg.dependencies = pkg.dependencies || {};
+  const added: string[] = [];
+  for (const root of wantedRoots) {
+    if (pkg.dependencies[root] || pkg.devDependencies?.[root]) continue;
+    pkg.dependencies[root] = PACKAGE_VERSIONS_INLINE[root] ?? "latest";
+    added.push(root);
+  }
+  if (added.length === 0) return [];
+  const newContent = JSON.stringify(pkg, null, 2) + "\n";
+  await (ctx.supabase.from("project_files") as any).upsert({
+    project_id: ctx.projectId,
+    user_id: ctx.userId,
+    path: "/package.json",
+    content: newContent,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "project_id,path" });
+  ctx.filesChanged.push({ path: "/package.json", action: "updated" });
+  ctx.readCache.set("/package.json", { result: { path: "/package.json", content: newContent }, reads: 0, mutatedSinceLastRead: true });
+  // Refresh the per-turn deps cache so subsequent gate checks see the new deps.
+  const cached = (ctx as any).__pkgDepsCache as PkgCache | undefined;
+  if (cached) for (const a of added) cached.deps.add(a);
+  return added;
+}
+
   args: any,
   ctx: ToolContext,
   callId: string,
