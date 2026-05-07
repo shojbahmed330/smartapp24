@@ -107,6 +107,33 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   // the next heal prompt. Each round forces a DIFFERENT strategy so we don't
   // just throw the same problem at the same kind of model again.
   let lastEscalationHint = "";
+
+  // ── Same-error loop detector ─────────────────────────────────────────
+  // Track signatures of recent validation failures. If the SAME signature
+  // (same set of file:problem pairs) shows up 2 times in a row, we know the
+  // current strategy is not converging on this context — force-escalate
+  // immediately instead of burning the rest of the heal budget on the same
+  // failed approach. Diversity > brute force.
+  const recentIssueSignatures: string[] = [];
+  const SAME_SIGNATURE_THRESHOLD = 2;
+  const computeIssueSignature = (issues: Array<{ path: string; problem: string }>): string =>
+    issues
+      .map((i) => `${i.path}::${i.problem.slice(0, 80)}`)
+      .sort()
+      .join("|");
+  const sameSignatureRepeats = (sig: string): number => {
+    let n = 0;
+    for (let k = recentIssueSignatures.length - 1; k >= 0; k--) {
+      if (recentIssueSignatures[k] === sig) n++;
+      else break;
+    }
+    return n;
+  };
+
+  // Files repeatedly flagged across attempts — round 3 will DELETE these and
+  // force a clean rewrite from scratch instead of patching the same broken
+  // surface again.
+  const chronicallyFailing = new Set<string>();
   const APPROACH_HINTS: Record<number, string> = {
     1:
       "STRATEGY SWITCH — surgical mode. Stop rewriting whole files. For every remaining issue:\n" +
@@ -121,11 +148,13 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       "  • Do NOT touch files that already validate clean.\n" +
       "  • Aim for: every file <250 lines, single responsibility.",
     3:
-      "STRATEGY SWITCH — minimal-fix mode. We're running out of budget. ONLY fix the issues blocking compile (errors, not warnings).\n" +
-      "  • Skip any `warn`-severity issue.\n" +
-      "  • For each `error` issue: read the file, apply the smallest possible search_replace, move on.\n" +
-      "  • Do NOT refactor, do NOT redesign, do NOT add features.\n" +
-      "  • If an error keeps recurring on a single file after 2 tries, DELETE that file and inline a minimal stub elsewhere.",
+      "STRATEGY SWITCH — clean-room rewrite mode. The same errors keep coming back because we keep PATCHING the same broken file. Stop patching.\n" +
+      "  • For each chronically-failing file listed below, DELETE it (delete_file tool) and re-create it from scratch with bulk_write_files in ONE batch.\n" +
+      "  • Use ONLY these proven imports: react, react-router-dom, lucide-react, @/components/ui/*, framer-motion, sonner, the project's own relative paths. Do NOT introduce new packages.\n" +
+      "  • Keep every new file under 200 lines, single-responsibility.\n" +
+      "  • Re-read any importing file BEFORE rewriting so the new export shape matches what callers expect (default vs named export, prop names).\n" +
+      "  • Do NOT touch files that already validate clean.\n" +
+      "  • If a file's purpose is unclear after deletion, inline a minimal stub at the call-site instead of rebuilding it.",
   };
   const tryEscalate = (reason: string): boolean => {
     if (escalationRound >= MAX_ESCALATION_ROUNDS) return false;
@@ -142,6 +171,9 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     autoHealAttempts = 0;
     perFileHealCount.clear();
     suppressedFiles.clear();
+    // Reset signature buffer too — a fresh model deserves a clean slate before
+    // we accuse it of looping.
+    recentIssueSignatures.length = 0;
     lastEscalationHint = APPROACH_HINTS[escalationRound] ?? "";
     console.log(
       `[ai-agent] ESCALATING model ${prevModel} → ${nextModel} (round ${escalationRound}/${MAX_ESCALATION_ROUNDS}) reason=${reason}`,
