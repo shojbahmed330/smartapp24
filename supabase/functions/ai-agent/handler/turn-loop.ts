@@ -56,10 +56,25 @@ export type TurnLoopOpts = {
   domainHint?: string;
   resumedHistory: any[];
   send: (event: any) => void;
+  /**
+   * Optional async hook fired when the loop hits the checkpoint guard. If
+   * provided, the loop will await it and the hook is responsible for
+   * persisting state + scheduling the background continuation. The hook
+   * should return a continuation_id (string) which the loop will include
+   * in the `paused` event so the client can switch to Realtime.
+   */
+  onCheckpoint?: (snapshot: {
+    conversation: any[];
+    filesChanged: string[];
+    iter: number;
+    elapsedMs: number;
+  }) => Promise<string | null>;
+  /** Current continuation attempt index (0 for the original turn). */
+  continuationAttempt?: number;
 };
 
 export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
-  const { ctx, conversation, apiKey, model, userMessage, isEmptyProject, autoBackend, domainHint, resumedHistory, send } = opts;
+  const { ctx, conversation, apiKey, model, userMessage, isEmptyProject, autoBackend, domainHint, resumedHistory, send, onCheckpoint, continuationAttempt = 0 } = opts;
 
   // Per-run heal/write counters
   let autoHealAttempts = 0;
@@ -147,20 +162,38 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   // client to auto-resume in a fresh invocation, preserving full state via
   // the `paused` event (history echo).
   const turnStartedAt = Date.now();
-  const checkpointAndPause = (iter: number, reason: "iter" | "time"): void => {
+  const checkpointAndPause = async (iter: number, reason: "iter" | "time"): Promise<void> => {
     const elapsedMs = Date.now() - turnStartedAt;
     const historyEcho = conversation.slice(1); // drop system prompt
+    let continuationId: string | null = null;
+    if (onCheckpoint) {
+      try {
+        continuationId = await onCheckpoint({
+          conversation: historyEcho,
+          filesChanged: ctx.filesChanged,
+          iter,
+          elapsedMs,
+        });
+      } catch (e) {
+        console.error("[ai-agent] onCheckpoint hook failed:", e);
+      }
+    }
     console.log(
-      `[ai-agent] CHECKPOINT (${reason}) at iter=${iter} elapsed=${Math.round(elapsedMs / 1000)}s, echoing ${historyEcho.length} messages for auto-resume`,
+      `[ai-agent] CHECKPOINT (${reason}) at iter=${iter} elapsed=${Math.round(elapsedMs / 1000)}s, continuation=${continuationId ?? "none"}`,
     );
     send({
       type: "paused",
-      reason: "time_budget",
+      reason: continuationId ? "background_continuation" : "time_budget",
       checkpoint_reason: reason,
       iter,
       elapsed_ms: elapsedMs,
       files_changed: ctx.filesChanged,
-      history: historyEcho,
+      // Only echo conversation when there's no continuation_id (legacy
+      // client-driven resume path). With a continuation_id the server already
+      // has the conversation in DB and the client just subscribes via Realtime.
+      ...(continuationId
+        ? { continuation_id: continuationId, mode: "background", attempt: continuationAttempt + 1 }
+        : { history: historyEcho }),
     });
   };
 
@@ -267,7 +300,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       iter > 0 &&
       (iter >= CHECKPOINT_MAX_ITERATIONS || elapsedMs >= CHECKPOINT_MAX_ELAPSED_MS)
     ) {
-      checkpointAndPause(iter, iter >= CHECKPOINT_MAX_ITERATIONS ? "iter" : "time");
+      await checkpointAndPause(iter, iter >= CHECKPOINT_MAX_ITERATIONS ? "iter" : "time");
       return;
     }
 

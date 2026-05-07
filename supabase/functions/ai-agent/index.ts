@@ -1,28 +1,12 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // AI AGENT — Lovable-style agentic loop
 // ═══════════════════════════════════════════════════════════════════════════
-// This is the SOLE AI build pipeline. It runs an AGENT LOOP:
-//   1. Send user message + system prompt + tool schemas to LLM
-//   2. LLM responds with text and/or tool calls
-//   3. We execute tools server-side (read_file, write_file, ask_user, etc.)
-//   4. Send tool results back to LLM
-//   5. LLM continues thinking; loop until LLM returns no more tool calls
-//
-// The frontend SSE stream emits structured events:
-//   { type: "thinking", text }       — assistant reasoning text chunk
-//   { type: "tool_call", id, name, args }  — agent invoked a tool
-//   { type: "tool_result", id, result }    — tool finished
-//   { type: "ask_user", id, question, options }  — agent needs user input
-//   { type: "file_changed", path, action } — convenience event for UI
-//   { type: "done", summary }        — loop finished
-//   { type: "error", message }
-//
-// All non-orchestration logic lives in sibling modules:
-//   ./cors.ts, ./config.ts, ./prompts.ts, ./messages.ts, ./types.ts
-//   ./tools/{registry,exec}/ — schemas + executors
-//   ./validation/, ./autofix.ts, ./quality-gates/ — checks + heals
-//   ./llm/ — gateway client, caching, tool selection, history trim
-//   ./handler/ — auth, request parsing, context build, domain match, turn loop
+// This is the SOLE AI build pipeline. See header in previous revision for
+// the full SSE event shape. This file additionally supports BACKGROUND
+// CONTINUATION: when a turn hits the checkpoint guard we don't ask the
+// client to call back — we self-invoke via EdgeRuntime.waitUntil and stream
+// new events into `agent_turn_events`, which the client subscribes to via
+// Realtime. See ./handler/continuation.ts for the full design.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -36,6 +20,12 @@ import { parseRequest } from "./handler/request-parsing.ts";
 import { buildFreshContext } from "./handler/context-builder.ts";
 import { matchDomain } from "./handler/domain-match.ts";
 import { runTurnLoop } from "./handler/turn-loop.ts";
+import {
+  scheduleContinuation,
+  loadContinuation,
+  buildEventSink,
+  markContinuation,
+} from "./handler/continuation.ts";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MAIN HANDLER
@@ -48,7 +38,26 @@ serve(async (req) => {
   // 1. Auth + API-key check
   const authed = await authenticate(req);
   if (authed instanceof Response) return authed;
-  const { supabase, userId, token, apiKey } = authed;
+  const { supabase, userId, token, authHeader, apiKey } = authed;
+
+  // ── BACKGROUND CONTINUATION FAST-PATH ────────────────────────────────
+  // Self-invoked requests carry `continuation_id`. We respond 202 immediately
+  // and run the loop inside EdgeRuntime.waitUntil, writing events to the
+  // `agent_turn_events` table for the client to consume via Realtime.
+  let earlyBody: any = null;
+  try {
+    earlyBody = await req.clone().json();
+  } catch { /* parsed below */ }
+  const continuationId: string | undefined = earlyBody?.continuation_id;
+  if (continuationId) {
+    return await handleContinuation({
+      supabase,
+      userId,
+      authHeader,
+      apiKey,
+      continuationId,
+    });
+  }
 
   // 2. Parse + validate request body
   const parsed = await parseRequest(req);
@@ -69,7 +78,7 @@ serve(async (req) => {
   if (project instanceof Response) return project;
 
   // 4. Build the SSE stream
-  let __closed = false; // shared between start() and cancel()
+  let __closed = false;
   const stream = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
@@ -87,9 +96,6 @@ serve(async (req) => {
         try {
           controller.enqueue(enc.encode(`data: ${JSON.stringify({ ...event, seq: __seq++ })}\n\n`));
         } catch (e) {
-          // Client disconnected (refresh / nav away). Mark closed so we stop
-          // trying to write — without this, every subsequent enqueue throws
-          // and crashes the agent loop mid-polish.
           __closed = true;
           console.warn("[ai-agent] stream closed by client, suppressing further writes");
         }
@@ -110,9 +116,7 @@ serve(async (req) => {
         progress: null,
       };
 
-      // 5. Build initial conversation:
-      //    • RESUME path  → use resumedHistory verbatim + user's answer
-      //    • FRESH path   → fetch context block (file tree + memory + errs)
+      // 5. Build initial conversation (resume vs fresh)
       let conversation: any[];
       let isEmptyProject = false;
       let autoBackend = false;
@@ -131,7 +135,7 @@ serve(async (req) => {
         isEmptyProject = fresh.isEmptyProject;
         autoBackend = !!fresh.autoBackend;
 
-        const HISTORY_KEEP = 6; // ~3 user/assistant pairs
+        const HISTORY_KEEP = 6;
         const filteredPrior = priorMessages
           .filter((m) => m && typeof m.role === "string" && typeof m.content === "string")
           .map((m) => ({ role: m.role, content: m.content }));
@@ -147,7 +151,7 @@ serve(async (req) => {
         ];
       }
 
-      // 6. Domain blueprint match (fresh empty-project turns only)
+      // 6. Domain blueprint match
       let domainHint: string | undefined;
       if (isEmptyProject && resumedHistory.length === 0) {
         const matched = await matchDomain(userMessage, model);
@@ -157,7 +161,7 @@ serve(async (req) => {
         }
       }
 
-      // 7. Run the agent loop
+      // 7. Run the agent loop with checkpoint → background continuation hook
       try {
         await runTurnLoop({
           ctx,
@@ -170,6 +174,19 @@ serve(async (req) => {
           domainHint,
           resumedHistory,
           send,
+          continuationAttempt: 0,
+          onCheckpoint: async ({ conversation: snap, filesChanged }) => {
+            return await scheduleContinuation({
+              supabase,
+              projectId,
+              userId,
+              model,
+              conversation: snap,
+              filesChanged,
+              attempt: 1,
+              authHeader,
+            });
+          },
         });
       } catch (err: any) {
         console.error("agent loop error:", err);
@@ -181,8 +198,6 @@ serve(async (req) => {
       }
     },
     cancel() {
-      // Client aborted (refresh / tab close). Flag so in-flight send() calls
-      // become no-ops instead of throwing.
       __closed = true;
     },
   });
@@ -196,3 +211,110 @@ serve(async (req) => {
     },
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────
+// Background continuation entry point (self-invoked via waitUntil)
+// ─────────────────────────────────────────────────────────────────────────
+async function handleContinuation(args: {
+  supabase: ReturnType<typeof authenticate> extends Promise<infer T> ? T extends { supabase: infer S } ? S : never : never;
+  userId: string;
+  authHeader: string;
+  apiKey: string;
+  continuationId: string;
+}): Promise<Response> {
+  const { supabase, userId, authHeader, apiKey, continuationId } = args as any;
+  const row = await loadContinuation(supabase, continuationId, userId);
+  if (!row) {
+    return new Response(JSON.stringify({ error: "continuation not found" }), {
+      status: 404,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  if (row.status === "done" || row.status === "error") {
+    return new Response(JSON.stringify({ ok: true, status: row.status }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  await markContinuation(supabase, continuationId, { status: "running" });
+
+  const { send, flush } = buildEventSink({ supabase, continuationId, userId });
+
+  // Build a context that mirrors the original turn. The conversation already
+  // includes the system message? No — we strip system on persist, so re-prepend.
+  const conversation = [
+    { role: "system", content: AGENT_SYSTEM_PROMPT },
+    ...(Array.isArray(row.conversation) ? row.conversation : []),
+  ];
+
+  const ctx: ToolContext = {
+    supabase,
+    userId,
+    projectId: row.project_id,
+    pendingAsk: null,
+    filesChanged: Array.isArray(row.files_changed) ? row.files_changed : [],
+    memoryDirty: false,
+    readCache: new Map(),
+    matchedDomainId: null,
+    userJwt: "",
+    attachments: [],
+    send,
+    progress: null,
+  };
+
+  const task = (async () => {
+    try {
+      send({ type: "iteration", n: 0, continuation_attempt: row.attempt });
+      await runTurnLoop({
+        ctx,
+        conversation,
+        apiKey,
+        model: row.model,
+        userMessage: "__continuation__",
+        isEmptyProject: false,
+        autoBackend: false,
+        resumedHistory: [],
+        send,
+        continuationAttempt: row.attempt,
+        onCheckpoint: async ({ conversation: snap, filesChanged }) => {
+          return await scheduleContinuation({
+            supabase,
+            projectId: row.project_id,
+            userId,
+            model: row.model,
+            conversation: snap,
+            filesChanged,
+            attempt: row.attempt + 1,
+            authHeader,
+          });
+        },
+      });
+      await markContinuation(supabase, continuationId, {
+        status: "done",
+        files_changed: ctx.filesChanged,
+      });
+    } catch (err: any) {
+      console.error("[continuation] loop error:", err);
+      send({ type: "error", message: err?.message ?? "Agent error in background continuation" });
+      await markContinuation(supabase, continuationId, {
+        status: "error",
+        error: err?.message ?? "unknown",
+      });
+    } finally {
+      await flush();
+    }
+  })();
+
+  const ER: any = (globalThis as any).EdgeRuntime;
+  if (ER && typeof ER.waitUntil === "function") {
+    ER.waitUntil(task);
+  } else {
+    task.catch(() => {});
+  }
+
+  return new Response(JSON.stringify({ ok: true, continuation_id: continuationId }), {
+    status: 202,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}

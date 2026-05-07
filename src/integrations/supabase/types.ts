@@ -212,6 +212,83 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_turn_continuations: {
+        Row: {
+          attempt: number
+          conversation: Json
+          created_at: string
+          error: string | null
+          files_changed: Json
+          id: string
+          model: string
+          project_id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attempt?: number
+          conversation: Json
+          created_at?: string
+          error?: string | null
+          files_changed?: Json
+          id?: string
+          model: string
+          project_id: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempt?: number
+          conversation?: Json
+          created_at?: string
+          error?: string | null
+          files_changed?: Json
+          id?: string
+          model?: string
+          project_id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      agent_turn_events: {
+        Row: {
+          continuation_id: string
+          created_at: string
+          event: Json
+          id: number
+          seq: number
+          user_id: string
+        }
+        Insert: {
+          continuation_id: string
+          created_at?: string
+          event: Json
+          id?: number
+          seq: number
+          user_id: string
+        }
+        Update: {
+          continuation_id?: string
+          created_at?: string
+          event?: Json
+          id?: number
+          seq?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_turn_events_continuation_id_fkey"
+            columns: ["continuation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_turn_continuations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_response_cache: {
         Row: {
           cache_key: string
