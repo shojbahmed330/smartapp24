@@ -105,7 +105,21 @@ export function checkCompleteness(files: FileLike[]): CompletenessResult {
       : "No header, nav, or navigation component detected",
   };
 
-  const checks = [componentCheck, imageCheck, stateCheck, headerCheck];
+  // 5. Dead handlers — buttons/forms with no onClick/onSubmit, or handlers
+  //    that are obvious no-ops (TODO / empty arrow / null). Catches the
+  //    "AI shipped a UI without wiring it up" failure mode.
+  const deadHandlers = findDeadHandlers(codeFiles);
+  const handlerCheck: CompletenessCheck = {
+    id: "deadHandlers",
+    label: "Interactive handlers",
+    passed: deadHandlers.length === 0,
+    detail:
+      deadHandlers.length === 0
+        ? "All buttons / forms appear wired"
+        : `${deadHandlers.length} button(s)/form(s) without working handlers: ${deadHandlers.slice(0, 4).join("; ")}${deadHandlers.length > 4 ? "; …" : ""}`,
+  };
+
+  const checks = [componentCheck, imageCheck, stateCheck, headerCheck, handlerCheck];
   const failed = checks.filter((c) => !c.passed);
 
   return {
@@ -114,6 +128,79 @@ export function checkCompleteness(files: FileLike[]): CompletenessResult {
     failed,
     healPrompt: failed.length === 0 ? null : buildHealPrompt(failed),
   };
+}
+
+// ── Static handler audit ────────────────────────────────────────────────
+// We scan only JSX-looking lines. A handler is "dead" when:
+//   - <button …> has no onClick=  AND  no type="submit"  AND  no asChild
+//   - onClick={() => {}} / onClick={()=>null} / onClick={undefined}
+//   - <form …> has no onSubmit=
+// The check is fuzzy on purpose — false positives auto-resolve when the
+// agent adds a handler in the heal turn; false negatives are caught by
+// the runtime click probe.
+const BUTTON_TAG = /<button\b[^>]*>/gi;
+const FORM_TAG = /<form\b[^>]*>/gi;
+const HAS_ONCLICK = /\bon(Click|Press|Tap|Change|Select|Toggle)\s*=/i;
+const HAS_ONSUBMIT = /\bonSubmit\s*=/i;
+const SUBMIT_TYPE = /\btype\s*=\s*["']submit["']/i;
+const AS_CHILD = /\basChild\b/i;
+const HREF_ATTR = /\bhref\s*=/i;
+const TO_ATTR = /\bto\s*=/i;
+const DISABLED_ATTR = /\bdisabled\b/i;
+const NOOP_HANDLER =
+  /on(Click|Press|Submit|Change)\s*=\s*\{\s*(\(\s*\)\s*=>\s*(\{\s*\}|null|undefined|void\s+0)|undefined|null)\s*\}/i;
+// `// TODO` inside an arrow handler body
+const TODO_HANDLER = /on(Click|Press|Submit)\s*=\s*\{\s*\(\s*\)\s*=>\s*\{\s*\/\/\s*TODO/i;
+
+function findDeadHandlers(files: FileLike[]): string[] {
+  const findings: string[] = [];
+  for (const f of files) {
+    const c = f.content ?? "";
+    if (!c) continue;
+    const shortPath = f.path.replace(/^src\//, "");
+
+    // No-op / TODO handlers anywhere.
+    let m: RegExpExecArray | null;
+    const noopRe = new RegExp(NOOP_HANDLER.source, "gi");
+    while ((m = noopRe.exec(c)) !== null) {
+      findings.push(`${shortPath}: no-op ${m[0].slice(0, 60)}`);
+      if (findings.length > 20) return findings;
+    }
+    const todoRe = new RegExp(TODO_HANDLER.source, "gi");
+    while ((m = todoRe.exec(c)) !== null) {
+      findings.push(`${shortPath}: TODO handler ${m[0].slice(0, 60)}`);
+      if (findings.length > 20) return findings;
+    }
+
+    // <button> without onClick / submit / asChild.
+    BUTTON_TAG.lastIndex = 0;
+    while ((m = BUTTON_TAG.exec(c)) !== null) {
+      const tag = m[0];
+      if (HAS_ONCLICK.test(tag)) continue;
+      if (SUBMIT_TYPE.test(tag)) continue;
+      if (AS_CHILD.test(tag)) continue;
+      if (DISABLED_ATTR.test(tag)) continue;
+      findings.push(`${shortPath}: <button> with no onClick`);
+      if (findings.length > 20) return findings;
+    }
+
+    // <form> without onSubmit AND no <button type="submit"> nearby.
+    FORM_TAG.lastIndex = 0;
+    while ((m = FORM_TAG.exec(c)) !== null) {
+      const tag = m[0];
+      if (HAS_ONSUBMIT.test(tag) || HAS_ONCLICK.test(tag)) continue;
+      // crude lookahead — next 600 chars after the form opening
+      const after = c.slice(m.index, m.index + 600);
+      if (SUBMIT_TYPE.test(after)) continue;
+      findings.push(`${shortPath}: <form> with no onSubmit`);
+      if (findings.length > 20) return findings;
+    }
+
+    // Suppress: anchors / Link with href/to are not "dead" — skipped above
+    // because we only target <button> + <form>.
+    void HREF_ATTR; void TO_ATTR;
+  }
+  return findings;
 }
 
 function buildHealPrompt(failed: CompletenessCheck[]): string {
