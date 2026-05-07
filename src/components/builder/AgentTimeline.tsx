@@ -125,6 +125,7 @@ const TOOL_META: Record<
 > = {
   read_file: { label: "Reading", icon: FileSearch, tone: "neutral" },
   write_file: { label: "Writing", icon: FilePlus, tone: "write" },
+  bulk_write_files: { label: "Writing files", icon: FilePlus, tone: "write" },
   list_files: { label: "Listing files", icon: ListTree, tone: "neutral" },
   search_files: { label: "Searching", icon: Search, tone: "neutral" },
   grep_files: { label: "Regex search", icon: Regex, tone: "neutral" },
