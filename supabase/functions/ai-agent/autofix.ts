@@ -375,8 +375,16 @@ export async function autoFixBatch(
         let added = false;
         const addedPkgs: string[] = [];
         for (const name of used) {
-          if (!ALLOWED_BARE_PACKAGES.has(name) && !PACKAGE_VERSIONS[name]) continue;
+          // Skip Node built-ins / virtual modules — Vite handles these.
+          if (name.startsWith("node:") || name === "fs" || name === "path" || name === "url" || name === "crypto") continue;
           if (pkg.dependencies[name] || pkg.devDependencies?.[name]) continue;
+          // Always add — was previously gated on the whitelist, which meant
+          // the model importing any "unknown" package (legitimate or hallucinated)
+          // produced a Vite "Could not find dependency" crash → heal loop.
+          // Now: add with known-good version if we have one, else "latest".
+          // The validator still warns on truly hallucinated names so the
+          // model can self-correct; but the build never crashes on a missing
+          // dep entry.
           pkg.dependencies[name] = PACKAGE_VERSIONS[name] ?? "latest";
           added = true;
           addedPkgs.push(name);
