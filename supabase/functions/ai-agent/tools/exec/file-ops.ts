@@ -455,6 +455,7 @@ return {
         "One or more files contain __SUPABASE_URL__/__SUPABASE_ANON__ placeholders but NO Supabase project is linked. " +
         "Placeholders were left intact — render `[[supabase-connect]]` in your reply so the user sees the connect card.",
     } : {}),
+    ...(autoDeps.length > 0 ? { auto_added_dependencies: autoDeps } : {}),
     ...(dependents ? { dependents } : {}),
   },
 };
