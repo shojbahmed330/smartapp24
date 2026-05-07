@@ -300,7 +300,7 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       iter > 0 &&
       (iter >= CHECKPOINT_MAX_ITERATIONS || elapsedMs >= CHECKPOINT_MAX_ELAPSED_MS)
     ) {
-      checkpointAndPause(iter, iter >= CHECKPOINT_MAX_ITERATIONS ? "iter" : "time");
+      await checkpointAndPause(iter, iter >= CHECKPOINT_MAX_ITERATIONS ? "iter" : "time");
       return;
     }
 
