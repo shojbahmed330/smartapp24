@@ -115,6 +115,7 @@ export type TimelineStep =
       attempt?: number;
       polishing?: boolean;
       consoleErrors?: number;
+      deadButtons?: number;
     }
   ;
 
