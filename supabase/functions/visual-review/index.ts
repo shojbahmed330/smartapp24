@@ -204,11 +204,11 @@ ${domainLine}
 Categories:
   hierarchy:    Typography scale, weight contrast, clear primary/secondary/tertiary, focal point
   color:        Palette cohesion (≤4 main colors), contrast/legibility, vibe matches the app's purpose
-  layout:       Grid alignment, breathing room, no edge-cutoff, no overlapping elements
+  layout:       Grid alignment, breathing room, no edge-cutoff, no overlapping elements, BOTTOM-NAV NEVER overlapping the last item, sticky headers opaque enough that content doesn't bleed through. Score 0-3 if last visible content sits under or merges with the bottom nav.
   polish:       Shadows, gradients, real icons, refined buttons/cards — NOT plain bordered divs
   completeness: Hero/feature card present, clear CTA, navigation visible, content is not just a bullet list of strings
 
-Then list up to 5 SPECIFIC issues (severity error|warn, message, suggestion) — concrete things to fix. If total is ≥40, issues can be empty.
+Then list up to 5 SPECIFIC issues (severity error|warn, message, suggestion) — concrete things to fix. Always include any bottom-nav overlap as severity=error with suggestion "Add pb-[calc(64px+env(safe-area-inset-bottom)+16px)] to the scrollable area so the last item clears the nav." If total is ≥40, issues can be empty.
 
 Output ONLY this JSON shape, no markdown fences:
 {
