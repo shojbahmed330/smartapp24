@@ -107,6 +107,33 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
   // the next heal prompt. Each round forces a DIFFERENT strategy so we don't
   // just throw the same problem at the same kind of model again.
   let lastEscalationHint = "";
+
+  // ── Same-error loop detector ─────────────────────────────────────────
+  // Track signatures of recent validation failures. If the SAME signature
+  // (same set of file:problem pairs) shows up 2 times in a row, we know the
+  // current strategy is not converging on this context — force-escalate
+  // immediately instead of burning the rest of the heal budget on the same
+  // failed approach. Diversity > brute force.
+  const recentIssueSignatures: string[] = [];
+  const SAME_SIGNATURE_THRESHOLD = 2;
+  const computeIssueSignature = (issues: Array<{ path: string; problem: string }>): string =>
+    issues
+      .map((i) => `${i.path}::${i.problem.slice(0, 80)}`)
+      .sort()
+      .join("|");
+  const sameSignatureRepeats = (sig: string): number => {
+    let n = 0;
+    for (let k = recentIssueSignatures.length - 1; k >= 0; k--) {
+      if (recentIssueSignatures[k] === sig) n++;
+      else break;
+    }
+    return n;
+  };
+
+  // Files repeatedly flagged across attempts — round 3 will DELETE these and
+  // force a clean rewrite from scratch instead of patching the same broken
+  // surface again.
+  const chronicallyFailing = new Set<string>();
   const APPROACH_HINTS: Record<number, string> = {
     1:
       "STRATEGY SWITCH — surgical mode. Stop rewriting whole files. For every remaining issue:\n" +
@@ -121,11 +148,13 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       "  • Do NOT touch files that already validate clean.\n" +
       "  • Aim for: every file <250 lines, single responsibility.",
     3:
-      "STRATEGY SWITCH — minimal-fix mode. We're running out of budget. ONLY fix the issues blocking compile (errors, not warnings).\n" +
-      "  • Skip any `warn`-severity issue.\n" +
-      "  • For each `error` issue: read the file, apply the smallest possible search_replace, move on.\n" +
-      "  • Do NOT refactor, do NOT redesign, do NOT add features.\n" +
-      "  • If an error keeps recurring on a single file after 2 tries, DELETE that file and inline a minimal stub elsewhere.",
+      "STRATEGY SWITCH — clean-room rewrite mode. The same errors keep coming back because we keep PATCHING the same broken file. Stop patching.\n" +
+      "  • For each chronically-failing file listed below, DELETE it (delete_file tool) and re-create it from scratch with bulk_write_files in ONE batch.\n" +
+      "  • Use ONLY these proven imports: react, react-router-dom, lucide-react, @/components/ui/*, framer-motion, sonner, the project's own relative paths. Do NOT introduce new packages.\n" +
+      "  • Keep every new file under 200 lines, single-responsibility.\n" +
+      "  • Re-read any importing file BEFORE rewriting so the new export shape matches what callers expect (default vs named export, prop names).\n" +
+      "  • Do NOT touch files that already validate clean.\n" +
+      "  • If a file's purpose is unclear after deletion, inline a minimal stub at the call-site instead of rebuilding it.",
   };
   const tryEscalate = (reason: string): boolean => {
     if (escalationRound >= MAX_ESCALATION_ROUNDS) return false;
@@ -142,6 +171,9 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
     autoHealAttempts = 0;
     perFileHealCount.clear();
     suppressedFiles.clear();
+    // Reset signature buffer too — a fresh model deserves a clean slate before
+    // we accuse it of looping.
+    recentIssueSignatures.length = 0;
     lastEscalationHint = APPROACH_HINTS[escalationRound] ?? "";
     console.log(
       `[ai-agent] ESCALATING model ${prevModel} → ${nextModel} (round ${escalationRound}/${MAX_ESCALATION_ROUNDS}) reason=${reason}`,
@@ -517,17 +549,38 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
         const finalCheck = await validateProject(ctx);
         const liveIssues = finalCheck.issues.filter((i) => !suppressedFiles.has(i.path));
         if (!finalCheck.ok && liveIssues.length > 0) {
+          // Track repeats — same set of issues twice means current strategy
+          // is stuck on this context; force escalation early.
+          const sig = computeIssueSignature(liveIssues);
+          recentIssueSignatures.push(sig);
+          if (recentIssueSignatures.length > 6) recentIssueSignatures.shift();
+          const repeats = sameSignatureRepeats(sig);
+          // Files seen in 2+ consecutive identical signatures get marked chronic.
+          if (repeats >= 2) {
+            for (const i of liveIssues) chronicallyFailing.add(i.path);
+          }
+          const stuckOnSameError =
+            repeats >= SAME_SIGNATURE_THRESHOLD &&
+            autoHealAttempts >= 3 &&
+            escalationRound < MAX_ESCALATION_ROUNDS;
           // Heal budget exhausted on this model? Try escalating to a stronger
           // model with a fresh budget instead of silently giving up.
-          if (autoHealAttempts >= MAX_AUTO_HEAL) {
-            if (tryEscalate(`final-check ${liveIssues.length} issues remain`)) {
+          if (autoHealAttempts >= MAX_AUTO_HEAL || stuckOnSameError) {
+            const escalateReason = stuckOnSameError
+              ? `same error signature repeated ${repeats}× — strategy not converging`
+              : `final-check ${liveIssues.length} issues remain`;
+            if (tryEscalate(escalateReason)) {
+              const chronicBlock = chronicallyFailing.size > 0
+                ? `\n\nFiles flagged repeatedly across attempts (treat as CHRONICALLY FAILING — apply the strategy below specifically to them):\n${[...chronicallyFailing].slice(0, 8).map((p) => `  • ${p}`).join("\n")}`
+                : "";
               conversation.push({ role: "assistant", content: textContent });
               conversation.push({
                 role: "user",
                 content:
-                  `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s).\n\n` +
-                  `${lastEscalationHint}\n\n` +
-                  `Apply the strategy above to every listed issue, then re-validate.]`,
+                  `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. ` +
+                  `Reason: ${escalateReason}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s).\n\n` +
+                  `${lastEscalationHint}${chronicBlock}\n\n` +
+                  `Apply the strategy above to every listed issue, then re-validate. Do NOT repeat the previous patch attempt — the same fix has already failed ${repeats}× on the same lines.]`,
               });
               continue;
             }
@@ -962,18 +1015,37 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
       const v = await validateProject(ctx, validateScope);
       const liveIssues = v.issues.filter((i) => !suppressedFiles.has(i.path));
       if (!v.ok && liveIssues.length > 0) {
+        // Same-error loop guard (mirrors the final-check path).
+        const sig = computeIssueSignature(liveIssues);
+        recentIssueSignatures.push(sig);
+        if (recentIssueSignatures.length > 6) recentIssueSignatures.shift();
+        const repeats = sameSignatureRepeats(sig);
+        if (repeats >= 2) {
+          for (const i of liveIssues) chronicallyFailing.add(i.path);
+        }
+        const stuckOnSameError =
+          repeats >= SAME_SIGNATURE_THRESHOLD &&
+          autoHealAttempts >= 3 &&
+          escalationRound < MAX_ESCALATION_ROUNDS;
         // Heal budget exhausted? Escalate to a stronger model with a fresh
         // budget, OR (if no escalation rounds left) silently skip injecting
         // another fix prompt — the model will likely emit its final summary
         // next iteration, where the final-check escalation logic kicks in.
-        if (autoHealAttempts >= MAX_AUTO_HEAL) {
-          if (tryEscalate(`auto-verify ${liveIssues.length} issues remain`)) {
+        if (autoHealAttempts >= MAX_AUTO_HEAL || stuckOnSameError) {
+          const escalateReason = stuckOnSameError
+            ? `same auto-verify signature repeated ${repeats}× — strategy not converging`
+            : `auto-verify ${liveIssues.length} issues remain`;
+          if (tryEscalate(escalateReason)) {
+            const chronicBlock = chronicallyFailing.size > 0
+              ? `\n\nFiles flagged repeatedly across attempts (treat as CHRONICALLY FAILING — apply the strategy below specifically to them):\n${[...chronicallyFailing].slice(0, 8).map((p) => `  • ${p}`).join("\n")}`
+              : "";
             conversation.push({
               role: "user",
               content:
-                `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s) in the files you just wrote.\n\n` +
-                `${lastEscalationHint}\n\n` +
-                `Apply the strategy above to every listed issue, then re-validate.]`,
+                `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. ` +
+                `Reason: ${escalateReason}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s) in the files you just wrote.\n\n` +
+                `${lastEscalationHint}${chronicBlock}\n\n` +
+                `Apply the strategy above to every listed issue, then re-validate. Do NOT repeat the previous patch attempt — the same fix has already failed ${repeats}× on the same lines.]`,
             });
             continue;
           }
