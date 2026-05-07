@@ -56,6 +56,21 @@ export type TurnLoopOpts = {
   domainHint?: string;
   resumedHistory: any[];
   send: (event: any) => void;
+  /**
+   * Optional async hook fired when the loop hits the checkpoint guard. If
+   * provided, the loop will await it and the hook is responsible for
+   * persisting state + scheduling the background continuation. The hook
+   * should return a continuation_id (string) which the loop will include
+   * in the `paused` event so the client can switch to Realtime.
+   */
+  onCheckpoint?: (snapshot: {
+    conversation: any[];
+    filesChanged: string[];
+    iter: number;
+    elapsedMs: number;
+  }) => Promise<string | null>;
+  /** Current continuation attempt index (0 for the original turn). */
+  continuationAttempt?: number;
 };
 
 export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
