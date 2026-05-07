@@ -66,7 +66,7 @@ function isVisible(el: Element): boolean {
   return style.visibility !== "hidden" && style.display !== "none";
 }
 
-function describeForm(form: HTMLFormElement): { label: string; selector: string } {
+function describeForm(form: HTMLFormElement): { formLabel: string; selector: string } {
   const heading =
     form.querySelector("h1, h2, h3, legend, [data-form-title]")?.textContent?.trim() ?? "";
   const submitText =
