@@ -287,6 +287,10 @@ async function handleContinuation(args: {
             filesChanged,
             attempt: row.attempt + 1,
             authHeader,
+            // CRITICAL: chained continuations must reuse the SAME id the
+            // client subscribed to. A fresh id would write events to a
+            // channel nobody is listening on.
+            reuseId: continuationId,
           });
         },
       });
