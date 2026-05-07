@@ -237,9 +237,26 @@ export function autoFixFile(
     fixes.push({ path, fix: "Removed truncation placeholder comment" });
   }
 
-  // 2. (@/ alias is configured in vite.config.ts + tsconfig.json. Do NOT
-  //    rewrite to relative paths — that breaks consistency with the existing
-  //    template, shadcn/ui components, and the backend snippets.)
+  // 2. Rewrite `@/foo/bar` alias imports to relative paths. The live preview
+  //    sandbox (Sandpack/CodeSandbox) does NOT honor vite.config.ts /
+  //    tsconfig path aliases — it resolves modules with raw Node-style
+  //    resolution. So `@/components/X` shows as "Could not find module
+  //    '@/components/X'" in preview even though APK builds (which use the
+  //    real Vite scaffold) work fine. Rewriting to relative makes BOTH
+  //    environments resolve identically.
+  {
+    const aliasRe = /(import\s[^'"]*?from\s*['"]|import\s*['"])(@\/[^'"]+)(['"])/g;
+    let aliasFixed = 0;
+    src = src.replace(aliasRe, (_m, pre, spec, post) => {
+      const rel = resolveAliasToRelative(normalizePath(path), spec, allPaths);
+      if (!rel) return _m;
+      aliasFixed++;
+      return `${pre}${rel}${post}`;
+    });
+    if (aliasFixed > 0) {
+      fixes.push({ path, fix: `Rewrote ${aliasFixed} \`@/\` alias import(s) to relative paths (preview compatibility)` });
+    }
+  }
 
   // 3. (react-router-dom is now an allowed package — admin panels and multi-
   //    route apps depend on it. No autofix strip here.)
