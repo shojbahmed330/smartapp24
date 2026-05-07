@@ -156,15 +156,32 @@ export async function runAgent(
   const decoder = new TextDecoder();
   let buffer = "";
   let sawTerminal = false;
+  let backgroundContinuation: { id: string } | null = null;
 
   // Sequence-based reorder buffer (mirrors src/lib/ai.ts).
   let nextSeq = 0;
   const pending = new Map<number, AgentEvent>();
+  const interceptPaused = (ev: AgentEvent): boolean => {
+    // When the server pauses with a continuation_id, the rest of the work
+    // happens in a background invocation that streams events into the
+    // `agent_turn_events` table. Swallow the `paused` event from the user's
+    // perspective and switch to Realtime — the turn isn't really over.
+    if (
+      ev.type === "paused" &&
+      (ev as any).continuation_id &&
+      (ev as any).mode === "background"
+    ) {
+      backgroundContinuation = { id: (ev as any).continuation_id as string };
+      return true; // intercepted — do not forward
+    }
+    return false;
+  };
   const flushPending = () => {
     while (pending.has(nextSeq)) {
       const ev = pending.get(nextSeq)!;
       pending.delete(nextSeq);
       nextSeq++;
+      if (interceptPaused(ev)) continue;
       if (ev.type === "done" || ev.type === "error" || ev.type === "paused") sawTerminal = true;
       onEvent(ev);
     }
@@ -174,6 +191,7 @@ export async function runAgent(
     const { seq: _s, ...event } = raw as any;
     const ev = event as AgentEvent;
     if (seq === null) {
+      if (interceptPaused(ev)) return;
       if (ev.type === "done" || ev.type === "error" || ev.type === "paused") sawTerminal = true;
       onEvent(ev);
       return;
