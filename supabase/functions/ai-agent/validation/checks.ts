@@ -22,6 +22,7 @@ import {
   scanRuntimeSafety,
   scanFunctionalCompleteness,
   scanThemeConsistency,
+  scanMobileLayout,
   fileExports,
   parseImportNames,
 } from "./parsers.ts";
@@ -266,6 +267,15 @@ export function validateFile(
     // pushing the agent into a "rewrite the whole project" spiral.
     if (enforceTheme) {
       for (const w of scanThemeConsistency(content, path)) {
+        issues.push({ ...w, path });
+      }
+    }
+    // ── Mobile layout scan ───────────────────────────────────────────────
+    // 100vh root, transparent bottom nav, missing pb on scrollable surface.
+    // Only on newly-touched files (enforceTheme=true) so legacy files don't
+    // bleed warnings into unrelated edits.
+    if (enforceTheme) {
+      for (const w of scanMobileLayout(content, path)) {
         issues.push({ ...w, path });
       }
     }
