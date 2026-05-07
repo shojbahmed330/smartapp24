@@ -341,6 +341,7 @@ ctx.filesChanged.push({ path: args.path, action });
 if (normalizePath(args.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
 // Refresh read cache so subsequent reads see new content (and reset counter).
 ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0, mutatedSinceLastRead: true });
+const autoDeps = await syncPackageJsonForWrites(ctx, [{ path: args.path, content: finalContent }]);
 const dependents = await buildDependentsPayload(ctx, args.path);
 return {
   result: {
