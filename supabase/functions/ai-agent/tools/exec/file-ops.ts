@@ -332,7 +332,10 @@ const { error } = await ctx.supabase.from("project_files").upsert(rows, { onConf
 if (error) return { result: { error: error.message } };
 
 const changed = processed.map((f: any) => ({ path: f.path, action: existingPaths.has(f.path) ? "updated" : "created", bytes: f.content.length }));
-for (const c of changed) ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
+for (const c of changed) {
+  ctx.filesChanged.push({ path: c.path, action: c.action as "created" | "updated" });
+  if (normalizePath(c.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
+}
 for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0, mutatedSinceLastRead: true });
 // Aggregate dependents across all written files (dedupe by path).
 const depsMap = new Map<string, { path: string; symbols: string[] }>();
