@@ -216,6 +216,7 @@ function buildHealPrompt(failed: CompletenessCheck[]): string {
     "- If images are missing: add real images (use <img> with unsplash.com URLs or generate assets) in the hero, cards, avatars, or empty-states wherever it makes sense.",
     "- If useState is missing: wire up real interactivity — at minimum a working filter, modal, tab, cart, or form state.",
     "- If header/nav is missing: add a proper <Header/> (top bar) and/or <BottomNav/> (mobile) component used by the main page.",
+    "- If interactive handlers are missing: every <button> must have a real onClick (or be type=\"submit\" inside a <form onSubmit>). Every <form> must have onSubmit that actually does something — update state, call an API, show a toast, navigate. Replace any `() => {}`, `() => null`, or `// TODO` handlers with real logic. Wire all CTAs end-to-end so clicking them produces a visible result (state change, toast, navigation, modal, etc.).",
     "",
     "Do NOT just rename files — actually add the missing capability.",
   ].join("\n");
