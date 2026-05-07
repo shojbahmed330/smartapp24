@@ -181,6 +181,7 @@ async function syncPackageJsonForWrites(
   return added;
 }
 
+export type ToolHandler = (
   args: any,
   ctx: ToolContext,
   callId: string,
