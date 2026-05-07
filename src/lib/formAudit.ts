@@ -76,7 +76,7 @@ function describeForm(form: HTMLFormElement): { label: string; selector: string 
   if (form.id) selector += `#${form.id}`;
   const cls = (form.className || "").toString().split(/\s+/).filter(Boolean).slice(0, 2).join(".");
   if (cls) selector += `.${cls}`;
-  return { label, selector };
+  return { formLabel: label, selector };
 }
 
 function dummyFor(input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string | null {
