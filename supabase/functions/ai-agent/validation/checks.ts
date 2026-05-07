@@ -270,6 +270,15 @@ export function validateFile(
         issues.push({ ...w, path });
       }
     }
+    // ── Mobile layout scan ───────────────────────────────────────────────
+    // 100vh root, transparent bottom nav, missing pb on scrollable surface.
+    // Only on newly-touched files (enforceTheme=true) so legacy files don't
+    // bleed warnings into unrelated edits.
+    if (enforceTheme) {
+      for (const w of scanMobileLayout(content, path)) {
+        issues.push({ ...w, path });
+      }
+    }
   }
 
   return issues;
