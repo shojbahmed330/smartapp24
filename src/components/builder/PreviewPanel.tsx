@@ -621,14 +621,7 @@ export const PreviewPanel = ({
       key={sandpackKey}
       template="react-ts"
       files={sandpackFiles}
-      customSetup={{
-        dependencies: {
-          "react": "^18.3.1",
-          "react-dom": "^18.3.1",
-          "lucide-react": "^0.462.0",
-          "framer-motion": "^11.18.2",
-        },
-      }}
+      customSetup={{ dependencies: sandpackDependencies }}
       options={{
         recompileMode: "delayed",
         recompileDelay: 400,
