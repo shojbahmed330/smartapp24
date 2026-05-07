@@ -340,6 +340,9 @@ if (typeof args.path !== "string" || typeof args.content !== "string") {
 // Pre-flight: refuse to write code that imports unknown packages.
 const gate = await checkUnknownImports(ctx, args.path, args.content);
 if (gate) return { result: unknownImportError(args.path, gate.unknown) };
+// Pre-flight: refuse to write code that mutates read-only browser fields.
+const roHit = checkReadOnlyMutation(args.path, args.content);
+if (roHit) return { result: readOnlyMutationError(args.path, roHit) };
 const sub = await substitutePlaceholders(ctx, args.content);
 const finalContent = sub.content;
 // CRITICAL ORDERING: sync package.json BEFORE writing the source file.
