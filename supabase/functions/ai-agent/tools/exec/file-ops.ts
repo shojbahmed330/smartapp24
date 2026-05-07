@@ -582,6 +582,7 @@ return {
     match_mode: match.flexible ? "flexible_whitespace" : "exact",
     ...(sub.substituted ? { credentials_injected: true } : {}),
     ...(sub.missing_link ? { warning: "Placeholder __SUPABASE_URL__/__SUPABASE_ANON__ left intact — render `[[supabase-connect]]` in your reply." } : {}),
+    ...(autoDeps.length > 0 ? { auto_added_dependencies: autoDeps } : {}),
     ...(dependents ? { dependents } : {}),
   },
 };
