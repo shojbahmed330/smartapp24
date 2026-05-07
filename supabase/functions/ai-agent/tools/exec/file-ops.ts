@@ -255,6 +255,8 @@ const { error } = await (ctx.supabase.from("project_files") as any).upsert(
 );
 if (error) return { result: { error: error.message } };
 ctx.filesChanged.push({ path: args.path, action });
+// If we just rewrote package.json, invalidate the pre-flight gate cache.
+if (normalizePath(args.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
 // Refresh read cache so subsequent reads see new content (and reset counter).
 ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0, mutatedSinceLastRead: true });
 const dependents = await buildDependentsPayload(ctx, args.path);
