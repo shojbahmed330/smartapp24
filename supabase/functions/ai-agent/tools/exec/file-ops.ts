@@ -318,6 +318,12 @@ const gate = await checkUnknownImports(ctx, args.path, args.content);
 if (gate) return { result: unknownImportError(args.path, gate.unknown) };
 const sub = await substitutePlaceholders(ctx, args.content);
 const finalContent = sub.content;
+// CRITICAL ORDERING: sync package.json BEFORE writing the source file.
+// Vite's HMR fires on the source upsert; if package.json doesn't already list
+// the imported package, the user sees a red "Could not find dependency" overlay
+// for the brief window between the two writes. Doing deps first is harmless if
+// the source write later fails.
+const autoDeps = await syncPackageJsonForWrites(ctx, [{ path: args.path, content: finalContent }]);
 const { data: existing } = await ctx.supabase
   .from("project_files")
   .select("id")
@@ -341,7 +347,7 @@ ctx.filesChanged.push({ path: args.path, action });
 if (normalizePath(args.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
 // Refresh read cache so subsequent reads see new content (and reset counter).
 ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0, mutatedSinceLastRead: true });
-const autoDeps = await syncPackageJsonForWrites(ctx, [{ path: args.path, content: finalContent }]);
+const dependents = await buildDependentsPayload(ctx, args.path);
 const dependents = await buildDependentsPayload(ctx, args.path);
 return {
   result: {
@@ -411,6 +417,9 @@ if (readErr) return { result: { error: readErr.message } };
 
 const existingPaths = new Set(((existing ?? []) as { path: string }[]).map((r) => r.path));
 const now = new Date().toISOString();
+// CRITICAL ORDERING: sync package.json BEFORE upserting source files so Vite's
+// HMR resolution sees the new deps the moment the source files appear.
+const autoDeps = await syncPackageJsonForWrites(ctx, processed.map((f: any) => ({ path: f.path, content: f.content })));
 const rows = processed.map((f: any) => ({ project_id: ctx.projectId, user_id: ctx.userId, path: f.path, content: f.content, updated_at: now }));
 const { error } = await ctx.supabase.from("project_files").upsert(rows, { onConflict: "project_id,path" });
 if (error) return { result: { error: error.message } };
@@ -421,7 +430,6 @@ for (const c of changed) {
   if (normalizePath(c.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
 }
 for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0, mutatedSinceLastRead: true });
-const autoDeps = await syncPackageJsonForWrites(ctx, processed.map((f: any) => ({ path: f.path, content: f.content })));
 // Aggregate dependents across all written files (dedupe by path).
 const depsMap = new Map<string, { path: string; symbols: string[] }>();
 let depsTotal = 0;
