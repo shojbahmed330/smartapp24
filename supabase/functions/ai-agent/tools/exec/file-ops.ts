@@ -283,6 +283,28 @@ if (files.length === 0) return { result: { error: "files must be a non-empty arr
 const valid = files.filter((f: any) => typeof f?.path === "string" && typeof f?.content === "string");
 if (valid.length !== files.length) return { result: { error: "every file needs string path and content" } };
 
+// Pre-flight import gate across the whole batch — collect every file's
+// unknown packages and refuse the entire batch if any exist. Atomic refusal
+// keeps autoheal from getting half-written batches.
+const blocked: { path: string; unknown: string[] }[] = [];
+for (const f of valid) {
+  const gate = await checkUnknownImports(ctx, f.path, f.content);
+  if (gate) blocked.push({ path: f.path, unknown: gate.unknown });
+}
+if (blocked.length > 0) {
+  const allUnknown = [...new Set(blocked.flatMap((b) => b.unknown))];
+  return {
+    result: {
+      error: `Refusing batch: ${blocked.length} file(s) import unknown packages.`,
+      blocked,
+      unknown_packages: allUnknown,
+      hint:
+        `For EACH unknown package, either swap to an allowlisted equivalent OR call add_dependency first, ` +
+        `THEN re-run bulk_write_files in this same turn. Do not invent package names.`,
+    },
+  };
+}
+
 // Substitute placeholders in any file that contains them.
 let anySubstituted = false;
 let anyMissingLink = false;
