@@ -168,12 +168,15 @@ function advisorySystemPrompt(w: number, h: number) {
   return `You are a senior mobile-app design reviewer. You will be shown a screenshot of an in-progress preview at viewport ${w}×${h}.
 Identify SPECIFIC, ACTIONABLE visual issues a code-only validator cannot see:
 - Text overlapping other text or images
+- **Bottom-nav overlap** — the LAST visible content (text, list item, button) merges with or sits behind the bottom navigation bar so the user cannot read both. This is the #1 reported mobile bug. Flag it as severity=error with the suggestion "Add pb-[calc(64px+env(safe-area-inset-bottom)+16px)] to the scrollable container so content clears the nav."
+- **Sticky header overlap** — content scrolls under a transparent header and the title becomes unreadable.
 - Content extending off-screen / cut off (right/bottom edge)
 - Missing or invisible CTAs (no obvious primary button)
 - Broken alignment, weirdly large/small text, illegible contrast
 - Empty white blocks where content should be
 - Multiple tab bars, duplicated headers, broken layout grids
 - Content that clearly contradicts the app's purpose
+- **Hardcoded grayscale** — pure white text on light bg, pure black on dark bg, or any text that visually looks like text-gray-300/400 on dark surfaces (low contrast). Flag with suggestion "Replace with text-foreground / text-muted-foreground semantic tokens."
 
 DO NOT report:
 - Pure code/architecture concerns
