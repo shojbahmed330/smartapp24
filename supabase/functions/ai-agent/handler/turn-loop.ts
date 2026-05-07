@@ -566,14 +566,21 @@ export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
           // Heal budget exhausted on this model? Try escalating to a stronger
           // model with a fresh budget instead of silently giving up.
           if (autoHealAttempts >= MAX_AUTO_HEAL || stuckOnSameError) {
-            if (tryEscalate(`final-check ${liveIssues.length} issues remain`)) {
+            const escalateReason = stuckOnSameError
+              ? `same error signature repeated ${repeats}× — strategy not converging`
+              : `final-check ${liveIssues.length} issues remain`;
+            if (tryEscalate(escalateReason)) {
+              const chronicBlock = chronicallyFailing.size > 0
+                ? `\n\nFiles flagged repeatedly across attempts (treat as CHRONICALLY FAILING — apply the strategy below specifically to them):\n${[...chronicallyFailing].slice(0, 8).map((p) => `  • ${p}`).join("\n")}`
+                : "";
               conversation.push({ role: "assistant", content: textContent });
               conversation.push({
                 role: "user",
                 content:
-                  `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s).\n\n` +
-                  `${lastEscalationHint}\n\n` +
-                  `Apply the strategy above to every listed issue, then re-validate.]`,
+                  `[ESCALATION round ${escalationRound}/${MAX_ESCALATION_ROUNDS} → ${currentModel}. ` +
+                  `Reason: ${escalateReason}. Fresh budget: ${MAX_AUTO_HEAL} attempts for ${liveIssues.length} remaining issue(s).\n\n` +
+                  `${lastEscalationHint}${chronicBlock}\n\n` +
+                  `Apply the strategy above to every listed issue, then re-validate. Do NOT repeat the previous patch attempt — the same fix has already failed ${repeats}× on the same lines.]`,
               });
               continue;
             }
