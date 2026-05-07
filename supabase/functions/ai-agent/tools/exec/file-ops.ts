@@ -570,6 +570,7 @@ const { error: writeErr } = await (ctx.supabase.from("project_files") as any).up
 if (writeErr) return { result: { error: writeErr.message } };
 ctx.filesChanged.push({ path: file.path, action: "updated" });
 ctx.readCache.set(normalizePath(file.path), { result: { path: file.path, content: updated }, reads: 0, mutatedSinceLastRead: true });
+const autoDeps = await syncPackageJsonForWrites(ctx, [{ path: file.path, content: updated }]);
 const dependents = await buildDependentsPayload(ctx, file.path);
 return {
   result: {
