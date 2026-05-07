@@ -235,6 +235,30 @@ async function substitutePlaceholders(
   return { content: replaced, substituted: true, missing_link: false };
 }
 
+// ─── Read-only DOM/Error mutation gate ─────────────────────────────────────
+// Catches `error.message = ...`, `event.target = ...`, `mutation.attributeName = ...`
+// before the broken file lands in the DB — these throw "TypeError: 'message'
+// is read-only" at runtime and crash the preview app. System prompt already
+// forbids this; the static gate makes it deterministic.
+const READONLY_MUTATION_RE =
+  /\b(?:err(?:or)?|e|ev(?:ent|t)?|mutation|record|attr(?:ibute)?s?|node|target)\s*\.\s*(?:message|attributeName|attributeNamespace|target|currentTarget|type|timeStamp|isTrusted|nodeType|nodeName|ownerDocument|parentNode|namedItem|removedNodes|addedNodes)\s*=(?!=)/;
+function checkReadOnlyMutation(path: string, content: string): { line: number; snippet: string } | null {
+  if (!/\.(tsx?|jsx?|mts|cts)$/.test(path)) return null;
+  const stripped = content.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const m = READONLY_MUTATION_RE.exec(stripped);
+  if (!m) return null;
+  const line = stripped.slice(0, m.index).split("\n").length;
+  return { line, snippet: m[0].trim() };
+}
+function readOnlyMutationError(path: string, hit: { line: number; snippet: string }) {
+  return {
+    error: `Refusing to write ${path}: line ${hit.line} mutates a read-only browser field — \`${hit.snippet}\` throws "TypeError: '...' is read-only" at runtime and crashes the preview.`,
+    hint:
+      "Browser-owned fields on Error / Event / MutationRecord / Node are READ-ONLY. " +
+      "Copy the value into a plain object instead: `const info = { message: customMsg, original: err.message };` then use `info` downstream.",
+  };
+}
+
 
 export const exec_read_file: ToolHandler = async (args, ctx, callId) => {
 if (typeof args.path !== "string") return { result: { error: "path must be a string" } };
@@ -316,6 +340,9 @@ if (typeof args.path !== "string" || typeof args.content !== "string") {
 // Pre-flight: refuse to write code that imports unknown packages.
 const gate = await checkUnknownImports(ctx, args.path, args.content);
 if (gate) return { result: unknownImportError(args.path, gate.unknown) };
+// Pre-flight: refuse to write code that mutates read-only browser fields.
+const roHit = checkReadOnlyMutation(args.path, args.content);
+if (roHit) return { result: readOnlyMutationError(args.path, roHit) };
 const sub = await substitutePlaceholders(ctx, args.content);
 const finalContent = sub.content;
 // CRITICAL ORDERING: sync package.json BEFORE writing the source file.
@@ -396,7 +423,26 @@ if (blocked.length > 0) {
   };
 }
 
-// Substitute placeholders in any file that contains them.
+// Pre-flight read-only mutation gate (per file). Atomic refusal: if any
+// file mutates a read-only browser field, reject the whole batch so the
+// model fixes it before retrying.
+const roBlocked: { path: string; line: number; snippet: string }[] = [];
+for (const f of valid) {
+  const hit = checkReadOnlyMutation(f.path, f.content);
+  if (hit) roBlocked.push({ path: f.path, ...hit });
+}
+if (roBlocked.length > 0) {
+  return {
+    result: {
+      error: `Refusing batch: ${roBlocked.length} file(s) mutate read-only browser fields (TypeError "is read-only" at runtime).`,
+      blocked: roBlocked,
+      hint:
+        "For EACH file: instead of `error.message = X` or `event.target = X`, copy the value into a NEW plain object — " +
+        "`const info = { message: X, original: error.message };` — then use `info` downstream. Re-run bulk_write_files in this same turn.",
+    },
+  };
+}
+
 let anySubstituted = false;
 let anyMissingLink = false;
 const processed = await Promise.all(valid.map(async (f: any) => {
