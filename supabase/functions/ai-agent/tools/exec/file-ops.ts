@@ -421,6 +421,7 @@ for (const c of changed) {
   if (normalizePath(c.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
 }
 for (const f of processed) ctx.readCache.set(normalizePath(f.path), { result: { path: f.path, content: f.content }, reads: 0, mutatedSinceLastRead: true });
+const autoDeps = await syncPackageJsonForWrites(ctx, processed.map((f: any) => ({ path: f.path, content: f.content })));
 // Aggregate dependents across all written files (dedupe by path).
 const depsMap = new Map<string, { path: string; symbols: string[] }>();
 let depsTotal = 0;
