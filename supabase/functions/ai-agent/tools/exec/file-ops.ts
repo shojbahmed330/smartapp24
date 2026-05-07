@@ -318,6 +318,12 @@ const gate = await checkUnknownImports(ctx, args.path, args.content);
 if (gate) return { result: unknownImportError(args.path, gate.unknown) };
 const sub = await substitutePlaceholders(ctx, args.content);
 const finalContent = sub.content;
+// CRITICAL ORDERING: sync package.json BEFORE writing the source file.
+// Vite's HMR fires on the source upsert; if package.json doesn't already list
+// the imported package, the user sees a red "Could not find dependency" overlay
+// for the brief window between the two writes. Doing deps first is harmless if
+// the source write later fails.
+const autoDeps = await syncPackageJsonForWrites(ctx, [{ path: args.path, content: finalContent }]);
 const { data: existing } = await ctx.supabase
   .from("project_files")
   .select("id")
@@ -341,7 +347,7 @@ ctx.filesChanged.push({ path: args.path, action });
 if (normalizePath(args.path) === "/package.json") (ctx as any).__pkgDepsCache = undefined;
 // Refresh read cache so subsequent reads see new content (and reset counter).
 ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0, mutatedSinceLastRead: true });
-const autoDeps = await syncPackageJsonForWrites(ctx, [{ path: args.path, content: finalContent }]);
+const dependents = await buildDependentsPayload(ctx, args.path);
 const dependents = await buildDependentsPayload(ctx, args.path);
 return {
   result: {
