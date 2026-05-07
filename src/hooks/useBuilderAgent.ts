@@ -25,6 +25,7 @@ import {
 } from "@/lib/visualReview";
 import { checkCompleteness } from "@/lib/completenessCheck";
 import { runInteractionAudit } from "@/lib/interactionAudit";
+import { runFormAudit } from "@/lib/formAudit";
 
 // Phase 2 — Visual Review Auto-loop config.
 // Now runs after BOTH scratch builds AND edits, but with different caps:
@@ -804,7 +805,7 @@ export function useBuilderAgent(deps: Deps) {
         const consoleErrors = collectPreviewConsoleErrors(previewEl);
 
         toast.info("Reviewing the design…", { duration: 2500 });
-        const [result, audit] = await Promise.all([
+        const [result, audit, formAudit] = await Promise.all([
           scoreVisualReview({
             element: previewEl,
             appDescription: originalDescriptionRef.current,
@@ -814,6 +815,12 @@ export function useBuilderAgent(deps: Deps) {
           runInteractionAudit(previewEl).catch((e) => {
             console.log("[interaction-audit] failed:", e?.message);
             return { buttonsTested: 0, dead: [], healPrompt: null } as Awaited<ReturnType<typeof runInteractionAudit>>;
+          }),
+          // Form fill+submit probe — fills each form with dummy data, submits,
+          // and verifies user-visible feedback (toast/nav/dialog/success text).
+          runFormAudit(previewEl).catch((e) => {
+            console.log("[form-audit] failed:", e?.message);
+            return { formsTested: 0, failures: [], healPrompt: null } as Awaited<ReturnType<typeof runFormAudit>>;
           }),
         ]);
 
