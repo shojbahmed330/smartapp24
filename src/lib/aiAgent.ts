@@ -22,6 +22,9 @@ export type AgentEvent =
       reason: string;
       files_changed?: string[];
       history?: any[];
+      continuation_id?: string;
+      mode?: "background" | "client_resume";
+      attempt?: number;
     }
   | {
       type: "auto_verify";
