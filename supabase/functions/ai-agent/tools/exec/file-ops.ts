@@ -423,7 +423,26 @@ if (blocked.length > 0) {
   };
 }
 
-// Substitute placeholders in any file that contains them.
+// Pre-flight read-only mutation gate (per file). Atomic refusal: if any
+// file mutates a read-only browser field, reject the whole batch so the
+// model fixes it before retrying.
+const roBlocked: { path: string; line: number; snippet: string }[] = [];
+for (const f of valid) {
+  const hit = checkReadOnlyMutation(f.path, f.content);
+  if (hit) roBlocked.push({ path: f.path, ...hit });
+}
+if (roBlocked.length > 0) {
+  return {
+    result: {
+      error: `Refusing batch: ${roBlocked.length} file(s) mutate read-only browser fields (TypeError "is read-only" at runtime).`,
+      blocked: roBlocked,
+      hint:
+        "For EACH file: instead of `error.message = X` or `event.target = X`, copy the value into a NEW plain object — " +
+        "`const info = { message: X, original: error.message };` — then use `info` downstream. Re-run bulk_write_files in this same turn.",
+    },
+  };
+}
+
 let anySubstituted = false;
 let anyMissingLink = false;
 const processed = await Promise.all(valid.map(async (f: any) => {
