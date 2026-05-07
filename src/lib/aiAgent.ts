@@ -226,18 +226,25 @@ export async function runAgent(
     if (pending.size > 0) {
       const sorted = [...pending.entries()].sort((a, b) => a[0] - b[0]);
       for (const [, ev] of sorted) {
+        if (interceptPaused(ev)) continue;
         if (ev.type === "done" || ev.type === "error" || ev.type === "paused") sawTerminal = true;
         onEvent(ev);
       }
       pending.clear();
     }
   } catch (err: any) {
-    if (!sawTerminal) {
+    if (!sawTerminal && !backgroundContinuation) {
       onEvent({
         type: "error",
         message: `Stream interrupted: ${err?.message || "network error"}`,
       });
     }
+    if (!backgroundContinuation) return;
+  }
+
+  // ── Background continuation: switch to Realtime on agent_turn_events ──
+  if (backgroundContinuation) {
+    await consumeContinuation(backgroundContinuation.id, onEvent, signal);
     return;
   }
 
@@ -247,6 +254,91 @@ export async function runAgent(
       message: "Agent stream closed unexpectedly. Try again.",
     });
   }
+}
+
+/**
+ * Subscribe to `agent_turn_events` for a continuation_id and forward events.
+ * Falls back to polling. Resolves when terminal event seen, status flips,
+ * or caller aborts. The user never has to re-POST — even tab close + reopen
+ * (with the same continuation_id remembered) would let us catch up.
+ */
+async function consumeContinuation(
+  continuationId: string,
+  onEvent: (e: AgentEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  let lastSeq = -1;
+  let sawTerminal = false;
+  let aborted = false;
+  signal?.addEventListener("abort", () => { aborted = true; });
+
+  const dispatchRow = (row: { seq: number; event: any }) => {
+    if (sawTerminal) return;
+    if (typeof row.seq !== "number" || row.seq <= lastSeq) return;
+    lastSeq = row.seq;
+    const ev = row.event as AgentEvent;
+    onEvent(ev);
+    if (ev.type === "done" || ev.type === "error") sawTerminal = true;
+    if (ev.type === "paused" && !(ev as any).continuation_id) sawTerminal = true;
+  };
+
+  const fetchAll = async () => {
+    if (sawTerminal || aborted) return;
+    const { data } = await supabase
+      .from("agent_turn_events")
+      .select("seq, event")
+      .eq("continuation_id", continuationId)
+      .gt("seq", lastSeq)
+      .order("seq", { ascending: true });
+    if (Array.isArray(data)) for (const r of data) dispatchRow(r as any);
+    if (sawTerminal) return;
+    const { data: status } = await supabase
+      .from("agent_turn_continuations")
+      .select("status, error")
+      .eq("id", continuationId)
+      .maybeSingle();
+    if (status?.status === "error") {
+      onEvent({ type: "error", message: status.error || "Background agent failed" });
+      sawTerminal = true;
+    } else if (status?.status === "done") {
+      sawTerminal = true;
+    }
+  };
+
+  await fetchAll();
+  if (sawTerminal) return;
+
+  const channel = supabase
+    .channel(`turn_continuation:${continuationId}`)
+    .on(
+      "postgres_changes" as any,
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "agent_turn_events",
+        filter: `continuation_id=eq.${continuationId}`,
+      },
+      (payload: any) => {
+        const row = payload?.new;
+        if (!row) return;
+        dispatchRow({ seq: row.seq, event: row.event });
+      },
+    )
+    .subscribe();
+
+  const startedAt = Date.now();
+  const MAX_WAIT_MS = 30 * 60 * 1000;
+  while (!sawTerminal && !aborted) {
+    await new Promise((r) => setTimeout(r, 4000));
+    if (sawTerminal || aborted) break;
+    if (Date.now() - startedAt > MAX_WAIT_MS) {
+      onEvent({ type: "error", message: "Background agent timed out after 30 minutes." });
+      break;
+    }
+    await fetchAll();
+  }
+
+  try { await supabase.removeChannel(channel); } catch { /* ignore */ }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
