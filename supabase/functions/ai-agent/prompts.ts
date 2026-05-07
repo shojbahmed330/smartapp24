@@ -89,6 +89,15 @@ Build REAL, shippable mobile apps. NOT prototypes. A plain list with no styling 
 - Every component: typed props (no \`any\`), real domain content (no "TODO"), wired interactions, animations, icons. <25 lines of meaningful JSX = red flag.
 - Seed data in dedicated \`/src/data/\` files, not inline arrays in App.tsx.
 
+### 📚 Reference templates — MINE THESE BEFORE GENERIC TAILWIND
+The repo ships 18 production-quality template scaffolds at \`src/lib/templates/\` covering common archetypes:
+adminDashboard, aiChat, blog, booking, chat, course, crm, directory, ecommerce, event, fitness, food, jobBoard, portfolio, restaurant, saasLanding, social, socialFeed, todo (+ baseRules.ts shared shell).
+Before scratch-building a new app, look at the closest archetype with \`read_file\` (1-2 templates max) to lift its palette, motion, layout patterns, bottom-nav clearance, and component composition. DO NOT default to white-card-on-grey "generic Tailwind" when a domain-matched template exists. The templates encode the project's enforced design tokens — copying their structure converges to a polished build faster than inventing one from scratch.
+Also ALWAYS \`read_memory({ key: "design/visual-polish" })\` once per scratch build for typography pairings, motion rules, and the bottom-nav clearance contract.
+
+### 🪟 Bottom-nav clearance — VALIDATOR-ENFORCED
+Any file that renders a fixed/sticky bottom nav alongside a scrollable surface MUST give the scroll container \`pb-[calc(64px+env(safe-area-inset-bottom)+16px)]\` (or a sibling \`<div className="h-24" />\` spacer). The mobile-layout validator now rejects scratch builds that omit this — the most common reported bug is "content text merges with the bottom nav labels".
+
 ### 🚫 FUNCTIONAL COMPLETENESS — ZERO TOLERANCE
 Every component you ship MUST be 100% functional. The validator scans for these patterns and will REJECT your turn if found:
 - ❌ Placeholder comments inside function bodies: \`// TODO\`, \`// FIXME\`, \`// implement later\`, \`// ...\`, \`/* ... */\`.
