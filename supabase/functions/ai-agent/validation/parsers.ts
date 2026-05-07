@@ -477,7 +477,94 @@ export function scanThemeConsistency(
 
   return issues;
 }
-// shallow scan — looks for `export const X`, `export function X`,
+
+// ── Mobile layout safety scan ────────────────────────────────────────────
+// Catches the most reported "looks broken on phone" failure modes that
+// purely structural validators miss:
+//   1. `h-screen` / `min-h-screen` (CSS `100vh`) on the root — Safari address
+//      bar bug crops the bottom on real devices.
+//   2. A fixed / sticky bottom nav present in the file but the scrollable
+//      <main> ancestor has NO bottom padding (`pb-…`) → last item gets hidden
+//      under the nav and the user reports "text overlapping the nav".
+//   3. Bottom nav with a TRANSPARENT background (`bg-transparent`, `bg-card/0`)
+//      → scrolling content shows through the nav and labels merge.
+//   4. Bottom nav with NO `border-t` + no opaque background → same problem.
+const VH_ROOT_RE = /\b(?:min-)?h-screen\b(?![-/])/g;
+const VH_LITERAL_RE = /\b(?:min-)?h-\[100vh\]/g;
+const FIXED_BOTTOM_RE = /\b(?:fixed|sticky)\b[^"'`]*\bbottom-0\b/;
+const BOTTOM_NAV_HINT_RE =
+  /\b(BottomNav|TabBar|MobileNav|NavBar|BottomTab|Footer\s*Nav)\b|<\s*nav\b[^>]*\bbottom-0\b/i;
+const PB_NAV_OK_RE =
+  /\bpb-(?:24|28|32|36|40|44|48|\[(?:[6-9]\d|\d{3,})px\]|\[calc\([^)]*64px[^)]*\)\])/;
+const TRANSPARENT_NAV_RE = /\bbg-(?:transparent|background\/0|card\/0|white\/0|black\/0)\b/;
+const OPAQUE_NAV_RE =
+  /\bbg-(?:background|card|popover|muted|primary|secondary)(?:\/(?:8\d|9\d|100))?\b|backdrop-blur/;
+
+export function scanMobileLayout(
+  src: string,
+  path: string,
+): ValidationIssue[] {
+  if (isThemeDefinitionFile(path)) return [];
+  // Only run on .tsx/.jsx — CSS / config has different conventions.
+  if (!/\.(tsx|jsx)$/.test(path)) return [];
+
+  const issues: ValidationIssue[] = [];
+  const seen = new Set<string>();
+  const push = (problem: string, hint: string, severity: "warn" | "error" = "warn") => {
+    if (seen.has(problem)) return;
+    seen.add(problem);
+    issues.push({ path: "", problem, severity, hint });
+  };
+
+  // Only flag root-shell files — App.tsx, MainLayout.tsx, RootLayout, Layout.
+  const isRootShell = /\b(App|RootLayout|MainLayout|Shell|AppShell|Layout)\.(tsx|jsx)$/.test(path);
+
+  // 1. 100vh on root shell.
+  if (isRootShell) {
+    if (VH_ROOT_RE.test(src) || VH_LITERAL_RE.test(src)) {
+      push(
+        "Root shell uses `h-screen` / `100vh` — Safari address-bar crops the bottom on real phones",
+        "Use `min-h-[100dvh]` (dynamic viewport) instead. Apply `flex flex-col` on the root and let the main content scroll inside `flex-1 overflow-y-auto`.",
+      );
+    }
+  }
+
+  // 2. Bottom nav present + no bottom padding on any scrollable region.
+  const hasBottomNavMarkup = FIXED_BOTTOM_RE.test(src) || BOTTOM_NAV_HINT_RE.test(src);
+  if (hasBottomNavMarkup) {
+    const usesPadding = PB_NAV_OK_RE.test(src) || /env\(safe-area-inset-bottom\)/.test(src);
+    // Only flag in files that ALSO render scrollable content (a list, main, ScrollArea, overflow-auto).
+    const hasScrollSurface = /\b(overflow-y-auto|overflow-auto|overflow-scroll|ScrollArea)\b|<\s*main\b/i.test(src);
+    if (hasScrollSurface && !usesPadding) {
+      push(
+        "Bottom nav present but the scrollable content has no bottom padding — last items will hide under the nav",
+        "Add `pb-[calc(64px+env(safe-area-inset-bottom)+16px)]` (or a similar pb-32+) to the scrollable container, OR a `<div className='h-24' />` spacer at the end of the scroll list. Without this, content text visually merges with the nav labels.",
+      );
+    }
+
+    // 3 + 4. Transparent / no-background bottom nav.
+    // We can only judge if the file IS the nav (vs. consumes one). Heuristic:
+    // file path matches BottomNav/TabBar/MobileNav OR contains a `<nav … bottom-0>`.
+    const looksLikeNavFile =
+      /BottomNav|TabBar|MobileNav|BottomTab/.test(path) ||
+      /<\s*nav\b[^>]*\bbottom-0\b/.test(src);
+    if (looksLikeNavFile) {
+      if (TRANSPARENT_NAV_RE.test(src)) {
+        push(
+          "Bottom nav uses a transparent background — scrolling content bleeds through and labels merge with content",
+          "Use `bg-background/90 backdrop-blur-xl border-t border-border` (or `bg-card`) so the nav is opaque-ish. NEVER fully transparent.",
+        );
+      } else if (!OPAQUE_NAV_RE.test(src)) {
+        push(
+          "Bottom nav has no opaque background or backdrop-blur — content beneath will show through",
+          "Add `bg-background/90 backdrop-blur-xl border-t border-border` to the nav root so it has a visible surface against scrolling content.",
+        );
+      }
+    }
+  }
+
+  return issues;
+}
 // `export class/interface/type/enum X`, `export { X }`, `export default ... X`.
 
 // ── Export / import statement parsers (used by checks + autofix) ──────────
