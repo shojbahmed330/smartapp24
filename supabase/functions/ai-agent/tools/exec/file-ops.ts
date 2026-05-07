@@ -348,7 +348,6 @@ if (normalizePath(args.path) === "/package.json") (ctx as any).__pkgDepsCache = 
 // Refresh read cache so subsequent reads see new content (and reset counter).
 ctx.readCache.set(normalizePath(args.path), { result: { path: args.path, content: finalContent }, reads: 0, mutatedSinceLastRead: true });
 const dependents = await buildDependentsPayload(ctx, args.path);
-const dependents = await buildDependentsPayload(ctx, args.path);
 return {
   result: {
     success: true,
