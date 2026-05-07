@@ -74,7 +74,7 @@ export type TurnLoopOpts = {
 };
 
 export async function runTurnLoop(opts: TurnLoopOpts): Promise<void> {
-  const { ctx, conversation, apiKey, model, userMessage, isEmptyProject, autoBackend, domainHint, resumedHistory, send } = opts;
+  const { ctx, conversation, apiKey, model, userMessage, isEmptyProject, autoBackend, domainHint, resumedHistory, send, onCheckpoint, continuationAttempt = 0 } = opts;
 
   // Per-run heal/write counters
   let autoHealAttempts = 0;
