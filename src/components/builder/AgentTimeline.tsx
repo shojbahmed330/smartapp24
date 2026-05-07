@@ -159,6 +159,11 @@ function describeArgs(name: string, args: any): string {
     const n = Array.isArray(args.paths) ? args.paths.length : 0;
     return `${n} file${n === 1 ? "" : "s"}`;
   }
+  if (name === "bulk_write_files") {
+    const n = Array.isArray(args.files) ? args.files.length : 0;
+    const first = Array.isArray(args.files) && args.files[0]?.path ? shortenPath(args.files[0].path) : "";
+    return `${n} file${n === 1 ? "" : "s"}${first ? ` · ${first}${n > 1 ? " +…" : ""}` : ""}`;
+  }
   if (name === "read_memory" || name === "write_memory") return String(args.key ?? "");
   if (name === "list_files") return args.dir ?? "/";
   if (name === "add_dependency") return String(args.name ?? "");
