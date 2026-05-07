@@ -356,6 +356,7 @@ return {
         "The placeholders were left intact — the app will NOT connect to a database until the user links " +
         "their Supabase project. Render `[[supabase-connect]]` in your reply so the user sees the connect card.",
     } : {}),
+    ...(autoDeps.length > 0 ? { auto_added_dependencies: autoDeps } : {}),
     ...(dependents ? { dependents } : {}),
   },
 };
