@@ -139,12 +139,13 @@ serve(async (req) => {
       const total = scores.hierarchy + scores.color + scores.layout + scores.polish + scores.completeness;
       const issues = normalizeIssues(parsed.issues);
       const polishPrompt = buildPolishPrompt(total, scores, issues, domain);
+      const errorCount = issues.filter((i) => i.severity === "error").length;
       return json({
         mode: "score",
         scores,
         total,
         max: 50,
-        passed: total >= 35,
+        passed: total >= 35 && errorCount === 0,
         summary: String(parsed.summary ?? "").trim() || "Scored.",
         issues,
         polishPrompt,
@@ -241,27 +242,42 @@ function buildPolishPrompt(
   issues: { severity: string; message: string; suggestion: string }[],
   domain: string,
 ): string | null {
-  if (total >= 35) return null;
+  // Trigger a polish pass if EITHER the score is below threshold OR there is
+  // at least one error-severity visual issue. Previously we only polished on
+  // sub-35 scores — that meant a build could "pass" with a 36 score while
+  // still shipping with bottom-nav overlap or unreadable text. Vision-detected
+  // ERRORS now always get a feedback turn.
+  const errorIssues = issues.filter((i) => i.severity === "error");
+  if (total >= 35 && errorIssues.length === 0) return null;
 
   // Identify the 2 worst-scoring categories — focus the polish there.
   const ranked = Object.entries(scores).sort((a, b) => a[1] - b[1]);
   const weakest = ranked.slice(0, 2).map(([k, v]) => `${k} (${v}/10)`);
 
-  const issueLines = issues
-    .slice(0, 5)
-    .map((i, idx) => `${idx + 1}. ${i.message} → ${i.suggestion}`)
+  // Errors first, then warns, capped at 6 total. Each line is concrete.
+  const sortedIssues = [
+    ...errorIssues,
+    ...issues.filter((i) => i.severity !== "error"),
+  ].slice(0, 6);
+  const issueLines = sortedIssues
+    .map((i, idx) => `${idx + 1}. [${i.severity.toUpperCase()}] ${i.message} → ${i.suggestion}`)
     .join("\n");
 
-  return `[AUTO-POLISH PASS — visual review scored this build ${total}/50, below the 35 threshold.
+  const header = total >= 35
+    ? `[VISUAL REVIEW — score ${total}/50 passed, but the screenshot shows ${errorIssues.length} concrete error${errorIssues.length === 1 ? "" : "s"} that must be fixed before this build is shippable.`
+    : `[AUTO-POLISH PASS — visual review scored this build ${total}/50, below the 35 threshold.`;
+
+  return `${header}
 
 Weakest areas: ${weakest.join(", ")}.
 
-Concrete issues to fix:
-${issueLines || "(none specific — focus on the weakest categories above)"}
+Concrete issues the vision model flagged in the screenshot:
+${issueLines || "(no specific issues — focus on the weakest categories above)"}
 
 Polish pass directives:
 - Do NOT rewrite the app from scratch. Edit the existing components.
-- Improve the weakest categories first. If polish is low, add real shadows / gradients / icons (lucide-react) to cards and buttons. If hierarchy is low, increase typography scale contrast (e.g. text-3xl headings, text-sm muted captions). If layout is low, add padding/gaps and fix alignment. If color is low, commit to a 3-color palette in index.css and use it consistently. If completeness is low, add the missing hero/CTA/navigation expected for ${domain || "this kind of app"}.
+- Fix every ERROR-severity item above first — those are visible bugs (overlap, cutoff, unreadable text).
+- Then improve the weakest categories. If polish is low, add real shadows / gradients / icons (lucide-react) to cards and buttons. If hierarchy is low, increase typography scale contrast (e.g. text-3xl headings, text-sm muted captions). If layout is low, add padding/gaps and fix alignment. If color is low, commit to a 3-color palette in index.css and use it consistently. If completeness is low, add the missing hero/CTA/navigation expected for ${domain || "this kind of app"}.
 - Touch only the components that need fixing. Use read_file before editing existing files.
 - After fixes, write a short summary noting what you polished.]`;
 }

@@ -859,7 +859,12 @@ export function useBuilderAgent(deps: Deps) {
             : audit.buttonsTested > 0
               ? `\n\n🖱️ Interaction audit: ${audit.buttonsTested} button${audit.buttonsTested === 1 ? "" : "s"} all responded ✓`
               : "";
-        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}${errLine}${auditLine}`;
+        const visualErrors = (result.issues || []).filter((i: any) => i.severity === "error");
+        const visualErrorLine =
+          visualErrors.length > 0
+            ? `\n\n👁️ Vision review found ${visualErrors.length} design issue${visualErrors.length === 1 ? "" : "s"}:\n${visualErrors.slice(0, 3).map((i: any, idx: number) => `  ${idx + 1}. ${i.message}`).join("\n")}`
+            : "";
+        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}${visualErrorLine}${errLine}${auditLine}`;
         try {
           const saved = await addMessage(workingProject.id, {
             role: "assistant",
