@@ -831,10 +831,12 @@ export function useBuilderAgent(deps: Deps) {
 
         const attempt = polishIterationsRef.current + 1;
         const auditDeadCount = audit.dead.length;
+        const formFailureCount = formAudit.failures.length;
         const willPolish =
           (!result.passed && !!result.polishPrompt) ||
           consoleErrors.length > 0 ||
-          auditDeadCount > 0;
+          auditDeadCount > 0 ||
+          formFailureCount > 0;
 
         // Push a visual step into the timeline so user sees the verification.
         setAgentSteps((prev) => [
@@ -844,12 +846,17 @@ export function useBuilderAgent(deps: Deps) {
             id: `vis-${Date.now()}`,
             total: result.total,
             max: result.max,
-            passed: result.passed && consoleErrors.length === 0 && auditDeadCount === 0,
+            passed:
+              result.passed &&
+              consoleErrors.length === 0 &&
+              auditDeadCount === 0 &&
+              formFailureCount === 0,
             summary: result.summary,
             attempt,
             polishing: willPolish,
             consoleErrors: consoleErrors.length,
             deadButtons: auditDeadCount,
+            brokenForms: formFailureCount,
           } as any,
         ]);
 
@@ -866,12 +873,18 @@ export function useBuilderAgent(deps: Deps) {
             : audit.buttonsTested > 0
               ? `\n\n🖱️ Interaction audit: ${audit.buttonsTested} button${audit.buttonsTested === 1 ? "" : "s"} all responded ✓`
               : "";
+        const formLine =
+          formFailureCount > 0
+            ? `\n\n📝 Form audit: tested ${formAudit.formsTested} form${formAudit.formsTested === 1 ? "" : "s"}, ${formFailureCount} failed to confirm success — fixing in backend.`
+            : formAudit.formsTested > 0
+              ? `\n\n📝 Form audit: ${formAudit.formsTested} form${formAudit.formsTested === 1 ? "" : "s"} submitted successfully ✓`
+              : "";
         const visualErrors = (result.issues || []).filter((i: any) => i.severity === "error");
         const visualErrorLine =
           visualErrors.length > 0
             ? `\n\n👁️ Vision review found ${visualErrors.length} design issue${visualErrors.length === 1 ? "" : "s"}:\n${visualErrors.slice(0, 3).map((i: any, idx: number) => `  ${idx + 1}. ${i.message}`).join("\n")}`
             : "";
-        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}${visualErrorLine}${errLine}${auditLine}`;
+        const scoreMsg = `🎨 Visual quality score: **${result.total}/50** (${result.passed ? "passed ✓" : "below threshold"})\n\n${result.summary}${visualErrorLine}${errLine}${auditLine}${formLine}`;
         try {
           const saved = await addMessage(workingProject.id, {
             role: "assistant",
@@ -889,7 +902,7 @@ export function useBuilderAgent(deps: Deps) {
           `Polishing design (pass ${polishIterationsRef.current}/${maxPolish})…`,
         );
         // Build the combined polish prompt: visual issues + console errors
-        // + dead-button audit findings. Order = priority for the agent.
+        // + dead-button audit findings + broken-form audit. Order = priority.
         const errorBlock =
           consoleErrors.length > 0
             ? `\n\n[RUNTIME ERRORS FROM PREVIEW CONSOLE — fix these FIRST]\n${consoleErrors
@@ -898,13 +911,15 @@ export function useBuilderAgent(deps: Deps) {
                 .join("\n")}`
             : "";
         const auditBlock = audit.healPrompt ? `\n\n${audit.healPrompt}` : "";
+        const formBlock = formAudit.healPrompt ? `\n\n${formAudit.healPrompt}` : "";
         const fullPrompt =
           (result.polishPrompt ??
-            (consoleErrors.length > 0 || auditDeadCount > 0
-              ? "[Auto-fix pass — visual review found no design issues, but the preview has runtime errors and/or dead UI controls. Read the failing files and fix them so every button works end-to-end.]"
+            (consoleErrors.length > 0 || auditDeadCount > 0 || formFailureCount > 0
+              ? "[Auto-fix pass — visual review found no design issues, but the preview has runtime errors, dead UI controls, or broken form submits. Read the failing files and fix them so every button and form works end-to-end.]"
               : "")) +
           errorBlock +
-          auditBlock;
+          auditBlock +
+          formBlock;
 
         // isResumeAnswer=true keeps wasScratchBuildRef + polishIterationsRef intact.
         await handleAgent(fullPrompt, false, true);
