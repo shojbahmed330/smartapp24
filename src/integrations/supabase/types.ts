@@ -14,7 +14,1500 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      activity_logs: {
+        Row: {
+          action: string
+          actor_email: string | null
+          actor_id: string | null
+          actor_role: string | null
+          created_at: string
+          id: string
+          ip_address: string | null
+          metadata: Json | null
+          new_values: Json | null
+          old_values: Json | null
+          severity: Database["public"]["Enums"]["activity_severity"]
+          summary: string
+          target_id: string | null
+          target_type: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          action: string
+          actor_email?: string | null
+          actor_id?: string | null
+          actor_role?: string | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json | null
+          new_values?: Json | null
+          old_values?: Json | null
+          severity?: Database["public"]["Enums"]["activity_severity"]
+          summary?: string
+          target_id?: string | null
+          target_type?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          action?: string
+          actor_email?: string | null
+          actor_id?: string | null
+          actor_role?: string | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          metadata?: Json | null
+          new_values?: Json | null
+          old_values?: Json | null
+          severity?: Database["public"]["Enums"]["activity_severity"]
+          summary?: string
+          target_id?: string | null
+          target_type?: string | null
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
+      agent_run_steps: {
+        Row: {
+          agent_name: string
+          attempt_count: number
+          created_at: string
+          duration_ms: number | null
+          error_message: string | null
+          finished_at: string | null
+          id: string
+          input: Json
+          output: Json
+          parent_step_id: string | null
+          run_id: string
+          started_at: string | null
+          status: string
+          step_index: number
+          step_type: string
+          tool_name: string | null
+          user_id: string
+        }
+        Insert: {
+          agent_name?: string
+          attempt_count?: number
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          input?: Json
+          output?: Json
+          parent_step_id?: string | null
+          run_id: string
+          started_at?: string | null
+          status?: string
+          step_index: number
+          step_type: string
+          tool_name?: string | null
+          user_id: string
+        }
+        Update: {
+          agent_name?: string
+          attempt_count?: number
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          input?: Json
+          output?: Json
+          parent_step_id?: string | null
+          run_id?: string
+          started_at?: string | null
+          status?: string
+          step_index?: number
+          step_type?: string
+          tool_name?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      agent_runs: {
+        Row: {
+          completion_tokens: number
+          context_summary: string | null
+          created_at: string
+          error_message: string | null
+          events: Json
+          finished_at: string | null
+          id: string
+          last_event_seq: number
+          mode: string
+          model: string
+          parent_message_id: string | null
+          plan: Json
+          plan_approved: boolean
+          project_id: string
+          prompt_tokens: number
+          started_at: string | null
+          status: string
+          total_tokens: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          completion_tokens?: number
+          context_summary?: string | null
+          created_at?: string
+          error_message?: string | null
+          events?: Json
+          finished_at?: string | null
+          id?: string
+          last_event_seq?: number
+          mode?: string
+          model?: string
+          parent_message_id?: string | null
+          plan?: Json
+          plan_approved?: boolean
+          project_id: string
+          prompt_tokens?: number
+          started_at?: string | null
+          status?: string
+          total_tokens?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          completion_tokens?: number
+          context_summary?: string | null
+          created_at?: string
+          error_message?: string | null
+          events?: Json
+          finished_at?: string | null
+          id?: string
+          last_event_seq?: number
+          mode?: string
+          model?: string
+          parent_message_id?: string | null
+          plan?: Json
+          plan_approved?: boolean
+          project_id?: string
+          prompt_tokens?: number
+          started_at?: string | null
+          status?: string
+          total_tokens?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      agent_turn_continuations: {
+        Row: {
+          attempt: number
+          conversation: Json
+          created_at: string
+          error: string | null
+          files_changed: Json
+          id: string
+          model: string
+          project_id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attempt?: number
+          conversation: Json
+          created_at?: string
+          error?: string | null
+          files_changed?: Json
+          id?: string
+          model: string
+          project_id: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempt?: number
+          conversation?: Json
+          created_at?: string
+          error?: string | null
+          files_changed?: Json
+          id?: string
+          model?: string
+          project_id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      agent_turn_events: {
+        Row: {
+          continuation_id: string
+          created_at: string
+          event: Json
+          id: number
+          seq: number
+          user_id: string
+        }
+        Insert: {
+          continuation_id: string
+          created_at?: string
+          event: Json
+          id?: number
+          seq: number
+          user_id: string
+        }
+        Update: {
+          continuation_id?: string
+          created_at?: string
+          event?: Json
+          id?: number
+          seq?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ai_response_cache: {
+        Row: {
+          cache_key: string
+          created_at: string
+          expires_at: string
+          hit_count: number
+          last_hit_at: string
+          model: string
+          response: Json
+        }
+        Insert: {
+          cache_key: string
+          created_at?: string
+          expires_at?: string
+          hit_count?: number
+          last_hit_at?: string
+          model: string
+          response: Json
+        }
+        Update: {
+          cache_key?: string
+          created_at?: string
+          expires_at?: string
+          hit_count?: number
+          last_hit_at?: string
+          model?: string
+          response?: Json
+        }
+        Relationships: []
+      }
+      announcements: {
+        Row: {
+          body: string
+          created_at: string
+          created_by: string | null
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          link_label: string | null
+          link_url: string | null
+          sort_order: number
+          starts_at: string
+          title: string
+          updated_at: string
+          variant: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          link_label?: string | null
+          link_url?: string | null
+          sort_order?: number
+          starts_at?: string
+          title: string
+          updated_at?: string
+          variant?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          link_label?: string | null
+          link_url?: string | null
+          sort_order?: number
+          starts_at?: string
+          title?: string
+          updated_at?: string
+          variant?: string
+        }
+        Relationships: []
+      }
+      app_build_steps: {
+        Row: {
+          build_id: string
+          created_at: string
+          detail: string | null
+          finished_at: string | null
+          id: string
+          label: string
+          started_at: string | null
+          status: string
+          step_key: string
+          step_order: number
+        }
+        Insert: {
+          build_id: string
+          created_at?: string
+          detail?: string | null
+          finished_at?: string | null
+          id?: string
+          label: string
+          started_at?: string | null
+          status?: string
+          step_key: string
+          step_order?: number
+        }
+        Update: {
+          build_id?: string
+          created_at?: string
+          detail?: string | null
+          finished_at?: string | null
+          id?: string
+          label?: string
+          started_at?: string | null
+          status?: string
+          step_key?: string
+          step_order?: number
+        }
+        Relationships: []
+      }
+      app_builds: {
+        Row: {
+          app_name: string
+          created_at: string
+          download_url: string | null
+          error_message: string | null
+          file_size_bytes: number | null
+          finished_at: string | null
+          github_run_id: string | null
+          github_run_url: string | null
+          id: string
+          package_id: string
+          platform: Database["public"]["Enums"]["build_platform"]
+          project_id: string
+          started_at: string | null
+          status: Database["public"]["Enums"]["build_status"]
+          updated_at: string
+          user_id: string
+          version_code: number
+          version_name: string
+        }
+        Insert: {
+          app_name?: string
+          created_at?: string
+          download_url?: string | null
+          error_message?: string | null
+          file_size_bytes?: number | null
+          finished_at?: string | null
+          github_run_id?: string | null
+          github_run_url?: string | null
+          id?: string
+          package_id?: string
+          platform?: Database["public"]["Enums"]["build_platform"]
+          project_id: string
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["build_status"]
+          updated_at?: string
+          user_id: string
+          version_code?: number
+          version_name?: string
+        }
+        Update: {
+          app_name?: string
+          created_at?: string
+          download_url?: string | null
+          error_message?: string | null
+          file_size_bytes?: number | null
+          finished_at?: string | null
+          github_run_id?: string | null
+          github_run_url?: string | null
+          id?: string
+          package_id?: string
+          platform?: Database["public"]["Enums"]["build_platform"]
+          project_id?: string
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["build_status"]
+          updated_at?: string
+          user_id?: string
+          version_code?: number
+          version_name?: string
+        }
+        Relationships: []
+      }
+      app_settings: {
+        Row: {
+          contact_email: string
+          contact_phone: string
+          id: boolean
+          invoice_prefix: string
+          maintenance_message: string
+          maintenance_mode: boolean
+          order_auto_reject_days: number
+          site_logo_url: string
+          site_name: string
+          updated_at: string
+          vat_percent: number
+        }
+        Insert: {
+          contact_email?: string
+          contact_phone?: string
+          id?: boolean
+          invoice_prefix?: string
+          maintenance_message?: string
+          maintenance_mode?: boolean
+          order_auto_reject_days?: number
+          site_logo_url?: string
+          site_name?: string
+          updated_at?: string
+          vat_percent?: number
+        }
+        Update: {
+          contact_email?: string
+          contact_phone?: string
+          id?: boolean
+          invoice_prefix?: string
+          maintenance_message?: string
+          maintenance_mode?: boolean
+          order_auto_reject_days?: number
+          site_logo_url?: string
+          site_name?: string
+          updated_at?: string
+          vat_percent?: number
+        }
+        Relationships: []
+      }
+      chat_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          metadata: Json
+          mode: string
+          project_id: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          mode: string
+          project_id: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          mode?: string
+          project_id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      credit_transactions: {
+        Row: {
+          balance_after: number
+          created_at: string
+          created_by: string | null
+          delta: number
+          id: string
+          reason: string
+          reference_id: string | null
+          source: Database["public"]["Enums"]["credit_source"]
+          user_id: string
+        }
+        Insert: {
+          balance_after: number
+          created_at?: string
+          created_by?: string | null
+          delta: number
+          id?: string
+          reason?: string
+          reference_id?: string | null
+          source: Database["public"]["Enums"]["credit_source"]
+          user_id: string
+        }
+        Update: {
+          balance_after?: number
+          created_at?: string
+          created_by?: string | null
+          delta?: number
+          id?: string
+          reason?: string
+          reference_id?: string | null
+          source?: Database["public"]["Enums"]["credit_source"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      faqs: {
+        Row: {
+          answer: string
+          category: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          question: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          answer?: string
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          question: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          answer?: string
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          question?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      feature_flags: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          flag_key: string
+          id: string
+          metadata: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          flag_key: string
+          id?: string
+          metadata?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          flag_key?: string
+          id?: string
+          metadata?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      invoices: {
+        Row: {
+          created_at: string
+          currency: string
+          id: string
+          invoice_number: string
+          issued_at: string
+          order_id: string
+          pdf_url: string | null
+          subtotal: number
+          total: number
+          user_id: string
+          vat_amount: number
+          vat_percent: number
+        }
+        Insert: {
+          created_at?: string
+          currency?: string
+          id?: string
+          invoice_number: string
+          issued_at?: string
+          order_id: string
+          pdf_url?: string | null
+          subtotal?: number
+          total?: number
+          user_id: string
+          vat_amount?: number
+          vat_percent?: number
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          id?: string
+          invoice_number?: string
+          issued_at?: string
+          order_id?: string
+          pdf_url?: string | null
+          subtotal?: number
+          total?: number
+          user_id?: string
+          vat_amount?: number
+          vat_percent?: number
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          link: string | null
+          read: boolean
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          link?: string | null
+          read?: boolean
+          title: string
+          type?: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          link?: string | null
+          read?: boolean
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      order_flags: {
+        Row: {
+          created_at: string
+          details: Json | null
+          flag_type: Database["public"]["Enums"]["fraud_flag_type"]
+          id: string
+          order_id: string
+          reason: string
+          resolution_note: string | null
+          resolved: boolean
+          resolved_at: string | null
+          resolved_by: string | null
+          severity: Database["public"]["Enums"]["activity_severity"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          details?: Json | null
+          flag_type: Database["public"]["Enums"]["fraud_flag_type"]
+          id?: string
+          order_id: string
+          reason?: string
+          resolution_note?: string | null
+          resolved?: boolean
+          resolved_at?: string | null
+          resolved_by?: string | null
+          severity?: Database["public"]["Enums"]["activity_severity"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          details?: Json | null
+          flag_type?: Database["public"]["Enums"]["fraud_flag_type"]
+          id?: string
+          order_id?: string
+          reason?: string
+          resolution_note?: string | null
+          resolved?: boolean
+          resolved_at?: string | null
+          resolved_by?: string | null
+          severity?: Database["public"]["Enums"]["activity_severity"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      orders: {
+        Row: {
+          admin_notes: string | null
+          amount: number
+          approved_at: string | null
+          created_at: string
+          credits: number
+          crypto_currency: string | null
+          device_fingerprint: string | null
+          id: string
+          ip_address: string | null
+          needs_review: boolean
+          package_id: string
+          package_name: string
+          payment_method: Database["public"]["Enums"]["payment_method_type"]
+          promo_bonus_credits: number
+          promo_code: string | null
+          promo_discount: number
+          refund_reason: string | null
+          refunded_at: string | null
+          refunded_credits: number | null
+          risk_score: number
+          sender_account: string | null
+          status: Database["public"]["Enums"]["order_status"]
+          transaction_id: string | null
+          updated_at: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          admin_notes?: string | null
+          amount: number
+          approved_at?: string | null
+          created_at?: string
+          credits: number
+          crypto_currency?: string | null
+          device_fingerprint?: string | null
+          id?: string
+          ip_address?: string | null
+          needs_review?: boolean
+          package_id: string
+          package_name: string
+          payment_method: Database["public"]["Enums"]["payment_method_type"]
+          promo_bonus_credits?: number
+          promo_code?: string | null
+          promo_discount?: number
+          refund_reason?: string | null
+          refunded_at?: string | null
+          refunded_credits?: number | null
+          risk_score?: number
+          sender_account?: string | null
+          status?: Database["public"]["Enums"]["order_status"]
+          transaction_id?: string | null
+          updated_at?: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          admin_notes?: string | null
+          amount?: number
+          approved_at?: string | null
+          created_at?: string
+          credits?: number
+          crypto_currency?: string | null
+          device_fingerprint?: string | null
+          id?: string
+          ip_address?: string | null
+          needs_review?: boolean
+          package_id?: string
+          package_name?: string
+          payment_method?: Database["public"]["Enums"]["payment_method_type"]
+          promo_bonus_credits?: number
+          promo_code?: string | null
+          promo_discount?: number
+          refund_reason?: string | null
+          refunded_at?: string | null
+          refunded_credits?: number | null
+          risk_score?: number
+          sender_account?: string | null
+          status?: Database["public"]["Enums"]["order_status"]
+          transaction_id?: string | null
+          updated_at?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      packages: {
+        Row: {
+          created_at: string
+          credits: number
+          description: string | null
+          id: string
+          is_active: boolean
+          is_popular: boolean
+          name: string
+          price: number
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          credits: number
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_popular?: boolean
+          name: string
+          price: number
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          credits?: number
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_popular?: boolean
+          name?: string
+          price?: number
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payment_methods: {
+        Row: {
+          account_number: string
+          created_at: string
+          id: string
+          instructions: string | null
+          is_active: boolean
+          label: string
+          type: Database["public"]["Enums"]["payment_method_type"]
+          updated_at: string
+        }
+        Insert: {
+          account_number: string
+          created_at?: string
+          id?: string
+          instructions?: string | null
+          is_active?: boolean
+          label: string
+          type: Database["public"]["Enums"]["payment_method_type"]
+          updated_at?: string
+        }
+        Update: {
+          account_number?: string
+          created_at?: string
+          id?: string
+          instructions?: string | null
+          is_active?: boolean
+          label?: string
+          type?: Database["public"]["Enums"]["payment_method_type"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          bio: string | null
+          chat_mode: string
+          created_at: string
+          display_name: string | null
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          bio?: string | null
+          chat_mode?: string
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          avatar_url?: string | null
+          bio?: string | null
+          chat_mode?: string
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      project_error_history: {
+        Row: {
+          created_at: string
+          error_message: string
+          error_stack: string
+          file_path: string
+          fix_kind: string
+          fix_summary: string
+          id: string
+          project_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string
+          error_stack?: string
+          file_path?: string
+          fix_kind?: string
+          fix_summary?: string
+          id?: string
+          project_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          error_message?: string
+          error_stack?: string
+          file_path?: string
+          fix_kind?: string
+          fix_summary?: string
+          id?: string
+          project_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      project_files: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          path: string
+          project_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          content?: string
+          created_at?: string
+          id?: string
+          path: string
+          project_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          path?: string
+          project_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      project_memory: {
+        Row: {
+          category: string
+          content: string
+          created_at: string
+          id: string
+          project_id: string
+          source: string
+          updated_at: string
+          user_id: string
+          weight: number
+        }
+        Insert: {
+          category?: string
+          content: string
+          created_at?: string
+          id?: string
+          project_id: string
+          source?: string
+          updated_at?: string
+          user_id: string
+          weight?: number
+        }
+        Update: {
+          category?: string
+          content?: string
+          created_at?: string
+          id?: string
+          project_id?: string
+          source?: string
+          updated_at?: string
+          user_id?: string
+          weight?: number
+        }
+        Relationships: []
+      }
+      project_plans: {
+        Row: {
+          app_name: string
+          approved: boolean
+          completed_paths: Json
+          created_at: string
+          data_models: Json
+          description: string
+          features: Json
+          id: string
+          last_checkpoint_at: string | null
+          last_completed_path: string | null
+          pending_paths: Json
+          project_id: string
+          run_id: string | null
+          run_status: string
+          screens: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          app_name?: string
+          approved?: boolean
+          completed_paths?: Json
+          created_at?: string
+          data_models?: Json
+          description?: string
+          features?: Json
+          id?: string
+          last_checkpoint_at?: string | null
+          last_completed_path?: string | null
+          pending_paths?: Json
+          project_id: string
+          run_id?: string | null
+          run_status?: string
+          screens?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          app_name?: string
+          approved?: boolean
+          completed_paths?: Json
+          created_at?: string
+          data_models?: Json
+          description?: string
+          features?: Json
+          id?: string
+          last_checkpoint_at?: string | null
+          last_completed_path?: string | null
+          pending_paths?: Json
+          project_id?: string
+          run_id?: string | null
+          run_status?: string
+          screens?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      project_supabase_links: {
+        Row: {
+          anon_key_encrypted: string | null
+          api_url: string | null
+          created_at: string
+          id: string
+          project_id: string
+          schema_cache: Json
+          schema_cached_at: string | null
+          service_role_key_encrypted: string | null
+          supabase_org_id: string | null
+          supabase_project_name: string
+          supabase_project_ref: string
+          supabase_region: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          anon_key_encrypted?: string | null
+          api_url?: string | null
+          created_at?: string
+          id?: string
+          project_id: string
+          schema_cache?: Json
+          schema_cached_at?: string | null
+          service_role_key_encrypted?: string | null
+          supabase_org_id?: string | null
+          supabase_project_name?: string
+          supabase_project_ref: string
+          supabase_region?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          anon_key_encrypted?: string | null
+          api_url?: string | null
+          created_at?: string
+          id?: string
+          project_id?: string
+          schema_cache?: Json
+          schema_cached_at?: string | null
+          service_role_key_encrypted?: string | null
+          supabase_org_id?: string | null
+          supabase_project_name?: string
+          supabase_project_ref?: string
+          supabase_region?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      projects: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          pinned: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          pinned?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          pinned?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      promo_codes: {
+        Row: {
+          applicable_package_ids: string[]
+          bonus_credits: number
+          code: string
+          created_at: string
+          created_by: string | null
+          description: string
+          discount_type: Database["public"]["Enums"]["promo_discount_type"]
+          discount_value: number
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          max_discount: number | null
+          min_amount: number
+          per_user_limit: number
+          starts_at: string
+          updated_at: string
+          usage_limit: number | null
+          used_count: number
+        }
+        Insert: {
+          applicable_package_ids?: string[]
+          bonus_credits?: number
+          code: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          discount_type: Database["public"]["Enums"]["promo_discount_type"]
+          discount_value: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_discount?: number | null
+          min_amount?: number
+          per_user_limit?: number
+          starts_at?: string
+          updated_at?: string
+          usage_limit?: number | null
+          used_count?: number
+        }
+        Update: {
+          applicable_package_ids?: string[]
+          bonus_credits?: number
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          discount_type?: Database["public"]["Enums"]["promo_discount_type"]
+          discount_value?: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_discount?: number | null
+          min_amount?: number
+          per_user_limit?: number
+          starts_at?: string
+          updated_at?: string
+          usage_limit?: number | null
+          used_count?: number
+        }
+        Relationships: []
+      }
+      promo_redemptions: {
+        Row: {
+          bonus_credits: number
+          discount_amount: number
+          id: string
+          order_id: string | null
+          promo_id: string
+          redeemed_at: string
+          user_id: string
+        }
+        Insert: {
+          bonus_credits?: number
+          discount_amount?: number
+          id?: string
+          order_id?: string | null
+          promo_id: string
+          redeemed_at?: string
+          user_id: string
+        }
+        Update: {
+          bonus_credits?: number
+          discount_amount?: number
+          id?: string
+          order_id?: string | null
+          promo_id?: string
+          redeemed_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      supabase_operation_logs: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          id: string
+          metadata: Json | null
+          operation: string
+          project_id: string | null
+          request_summary: string
+          status: string
+          supabase_project_ref: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          metadata?: Json | null
+          operation: string
+          project_id?: string | null
+          request_summary?: string
+          status?: string
+          supabase_project_ref?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          metadata?: Json | null
+          operation?: string
+          project_id?: string | null
+          request_summary?: string
+          status?: string
+          supabase_project_ref?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      support_messages: {
+        Row: {
+          attachment_url: string | null
+          body: string
+          created_at: string
+          id: string
+          sender_email: string | null
+          sender_id: string | null
+          sender_type: Database["public"]["Enums"]["support_sender_type"]
+          ticket_id: string
+        }
+        Insert: {
+          attachment_url?: string | null
+          body: string
+          created_at?: string
+          id?: string
+          sender_email?: string | null
+          sender_id?: string | null
+          sender_type: Database["public"]["Enums"]["support_sender_type"]
+          ticket_id: string
+        }
+        Update: {
+          attachment_url?: string | null
+          body?: string
+          created_at?: string
+          id?: string
+          sender_email?: string | null
+          sender_id?: string | null
+          sender_type?: Database["public"]["Enums"]["support_sender_type"]
+          ticket_id?: string
+        }
+        Relationships: []
+      }
+      support_tickets: {
+        Row: {
+          admin_unread_count: number
+          closed_at: string | null
+          created_at: string
+          id: string
+          last_message_at: string
+          last_message_preview: string
+          last_sender: Database["public"]["Enums"]["support_sender_type"]
+          message_count: number
+          priority: Database["public"]["Enums"]["support_ticket_priority"]
+          status: Database["public"]["Enums"]["support_ticket_status"]
+          subject: string
+          updated_at: string
+          user_id: string
+          user_unread_count: number
+        }
+        Insert: {
+          admin_unread_count?: number
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          last_message_at?: string
+          last_message_preview?: string
+          last_sender?: Database["public"]["Enums"]["support_sender_type"]
+          message_count?: number
+          priority?: Database["public"]["Enums"]["support_ticket_priority"]
+          status?: Database["public"]["Enums"]["support_ticket_status"]
+          subject: string
+          updated_at?: string
+          user_id: string
+          user_unread_count?: number
+        }
+        Update: {
+          admin_unread_count?: number
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          last_message_at?: string
+          last_message_preview?: string
+          last_sender?: Database["public"]["Enums"]["support_sender_type"]
+          message_count?: number
+          priority?: Database["public"]["Enums"]["support_ticket_priority"]
+          status?: Database["public"]["Enums"]["support_ticket_status"]
+          subject?: string
+          updated_at?: string
+          user_id?: string
+          user_unread_count?: number
+        }
+        Relationships: []
+      }
+      user_bans: {
+        Row: {
+          banned_at: string
+          banned_by: string
+          reason: string
+          user_id: string
+        }
+        Insert: {
+          banned_at?: string
+          banned_by: string
+          reason?: string
+          user_id: string
+        }
+        Update: {
+          banned_at?: string
+          banned_by?: string
+          reason?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_credits: {
+        Row: {
+          balance: number
+          total_purchased: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          balance?: number
+          total_purchased?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          balance?: number
+          total_purchased?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_supabase_connections: {
+        Row: {
+          access_token_encrypted: string
+          connected_at: string
+          created_at: string
+          id: string
+          last_refreshed_at: string
+          refresh_token_encrypted: string
+          revoked: boolean
+          scopes: string[]
+          supabase_email: string | null
+          supabase_user_id: string | null
+          token_expires_at: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token_encrypted: string
+          connected_at?: string
+          created_at?: string
+          id?: string
+          last_refreshed_at?: string
+          refresh_token_encrypted: string
+          revoked?: boolean
+          scopes?: string[]
+          supabase_email?: string | null
+          supabase_user_id?: string | null
+          token_expires_at: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token_encrypted?: string
+          connected_at?: string
+          created_at?: string
+          id?: string
+          last_refreshed_at?: string
+          refresh_token_encrypted?: string
+          revoked?: boolean
+          scopes?: string[]
+          supabase_email?: string | null
+          supabase_user_id?: string | null
+          token_expires_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
