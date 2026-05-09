@@ -17,6 +17,8 @@ import { PackageGrid } from "./shop/PackageGrid";
 import { OrderHistory } from "./shop/OrderHistory";
 import { BuyDialog } from "./shop/BuyDialog";
 import type { Package, PaymentMethod, Order } from "./shop/types";
+import { FAB } from "@/components/mobile/FAB";
+import { ShoppingCart } from "lucide-react";
 
 const Shop = () => {
   const { user, loading: authLoading } = useAuth();
@@ -206,11 +208,18 @@ const Shop = () => {
         onSubmit={handleSubmitOrder}
       />
 
-      <OrderConfirmation
-        open={!!confirmation}
-        onClose={() => setConfirmation(null)}
-        data={confirmation}
-      />
+      {/* Mobile FAB — quick jump to packages to buy credits */}
+      <div className="md:hidden">
+        <FAB
+          ariaLabel="Buy credits"
+          icon={<ShoppingCart className="h-6 w-6" />}
+          onClick={() => {
+            const grid = document.querySelector("[data-package-grid]");
+            if (grid) grid.scrollIntoView({ behavior: "smooth", block: "start" });
+            else if (packages[0]) setSelected(packages[0]);
+          }}
+        />
+      </div>
     </div>
   );
 };
