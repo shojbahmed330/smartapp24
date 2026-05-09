@@ -1192,6 +1192,7 @@ Deno.serve(async (req) => {
     } catch (err) { console.error("[agent] persist user failed:", err); }
 
     const accumulatedSteps: any[] = [];
+    let creditCost = 0;
     const persistAssistant = async (status: "running" | "complete" | "failed") => {
       try {
         const textOut = accumulatedSteps
@@ -1208,7 +1209,12 @@ Deno.serve(async (req) => {
           parts: accumulatedSteps,
           run_id: runId,
           status,
-          metadata: { model: route.modelId, tier: route.tier, reason: route.reason },
+          metadata: {
+            model: route.modelId,
+            tier: route.tier,
+            reason: route.reason,
+            ...(creditCost > 0 ? { credit_cost: creditCost } : {}),
+          },
         }, { onConflict: "id" });
       } catch (err) { console.error("[agent] persist assistant failed:", err); }
     };
