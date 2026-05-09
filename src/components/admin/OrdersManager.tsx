@@ -326,6 +326,23 @@ export const OrdersManager = () => {
         </div>
       )}
 
+      {/* Pagination */}
+      {totalCount > PAGE_SIZE && (
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="text-xs text-muted-foreground">
+            Page {page + 1} of {totalPages} · {totalCount} total
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+              Previous
+            </Button>
+            <Button size="sm" variant="secondary" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Review dialog */}
       <Dialog open={!!reviewOrder} onOpenChange={(o) => !o && setReviewOrder(null)}>
         <DialogContent>
