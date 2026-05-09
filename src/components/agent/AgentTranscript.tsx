@@ -1,10 +1,9 @@
-import type { UIMessage } from "ai";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { AgentMessage } from "./AgentMessage";
 
 interface Props {
-  messages: UIMessage[];
+  messages: any[];
   status: "submitted" | "streaming" | "ready" | "error";
 }
 
