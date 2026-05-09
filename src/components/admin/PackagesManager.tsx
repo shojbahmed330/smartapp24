@@ -1,4 +1,5 @@
-import { useEffect, useState, useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -7,12 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import {
   Select,
   SelectContent,
@@ -44,8 +40,20 @@ const emptyPackage: Omit<Package, "id"> = {
   sort_order: 0,
 };
 
+const KEY = ["admin", "packages"] as const;
+
 export const PackagesManager = () => {
-  const [packages, setPackages] = useState<Package[]>([]);
+  const qc = useQueryClient();
+  const { data: packages = [] } = useQuery({
+    queryKey: KEY,
+    queryFn: async (): Promise<Package[]> => {
+      const { data } = await supabase.from("packages").select("*").order("sort_order");
+      return (data ?? []) as Package[];
+    },
+    staleTime: 60_000,
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: KEY });
+
   const [editing, setEditing] = useState<Package | (Omit<Package, "id"> & { id?: string }) | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
@@ -53,14 +61,6 @@ export const PackagesManager = () => {
   const [bulkPercent, setBulkPercent] = useState<number>(0);
   const [bulkFlat, setBulkFlat] = useState<number>(0);
   const [bulkRound, setBulkRound] = useState<number>(1);
-
-  const refresh = async () => {
-    const { data } = await supabase.from("packages").select("*").order("sort_order");
-    setPackages((data ?? []) as Package[]);
-  };
-  useEffect(() => {
-    refresh();
-  }, []);
 
   const allSelected = packages.length > 0 && packages.every((p) => selected.has(p.id));
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(packages.map((p) => p.id)));
@@ -206,112 +206,106 @@ export const PackagesManager = () => {
         ))}
       </div>
 
-      {/* Edit dialog */}
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editing && "id" in editing && editing.id ? "Edit package" : "New package"}</DialogTitle>
-          </DialogHeader>
-          {editing && (
-            <div className="space-y-3">
-              <div>
-                <Label className="text-xs">Name</Label>
-                <Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
-              </div>
-              <div>
-                <Label className="text-xs">Description</Label>
-                <Textarea rows={2} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <Label className="text-xs">Price</Label>
-                  <Input type="number" value={editing.price} onChange={(e) => setEditing({ ...editing, price: Number(e.target.value) })} />
-                </div>
-                <div>
-                  <Label className="text-xs">Credits</Label>
-                  <Input type="number" value={editing.credits} onChange={(e) => setEditing({ ...editing, credits: Number(e.target.value) })} />
-                </div>
-                <div>
-                  <Label className="text-xs">Sort</Label>
-                  <Input type="number" value={editing.sort_order} onChange={(e) => setEditing({ ...editing, sort_order: Number(e.target.value) })} />
-                </div>
-              </div>
-              <div className="flex items-center gap-6">
-                <label className="flex items-center gap-2 text-sm">
-                  <Switch checked={editing.is_popular} onCheckedChange={(v) => setEditing({ ...editing, is_popular: v })} />
-                  Popular
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Switch checked={editing.is_active} onCheckedChange={(v) => setEditing({ ...editing, is_active: v })} />
-                  Active
-                </label>
-              </div>
-              <Button className="w-full" onClick={save}>Save</Button>
+      {/* Edit dialog — responsive */}
+      <ResponsiveDialog
+        open={!!editing}
+        onOpenChange={(o) => !o && setEditing(null)}
+        title={editing && "id" in editing && editing.id ? "Edit package" : "New package"}
+      >
+        {editing && (
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs">Name</Label>
+              <Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
             </div>
-          )}
-        </DialogContent>
-      </Dialog>
+            <div>
+              <Label className="text-xs">Description</Label>
+              <Textarea rows={2} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <Label className="text-xs">Price</Label>
+                <Input type="number" value={editing.price} onChange={(e) => setEditing({ ...editing, price: Number(e.target.value) })} />
+              </div>
+              <div>
+                <Label className="text-xs">Credits</Label>
+                <Input type="number" value={editing.credits} onChange={(e) => setEditing({ ...editing, credits: Number(e.target.value) })} />
+              </div>
+              <div>
+                <Label className="text-xs">Sort</Label>
+                <Input type="number" value={editing.sort_order} onChange={(e) => setEditing({ ...editing, sort_order: Number(e.target.value) })} />
+              </div>
+            </div>
+            <div className="flex items-center gap-6">
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={editing.is_popular} onCheckedChange={(v) => setEditing({ ...editing, is_popular: v })} />
+                Popular
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={editing.is_active} onCheckedChange={(v) => setEditing({ ...editing, is_active: v })} />
+                Active
+              </label>
+            </div>
+            <Button className="w-full" onClick={save}>Save</Button>
+          </div>
+        )}
+      </ResponsiveDialog>
 
-      {/* Bulk price dialog */}
-      <Dialog open={bulkPriceOpen} onOpenChange={setBulkPriceOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Bulk price update</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 text-sm">
+      {/* Bulk price dialog — responsive */}
+      <ResponsiveDialog open={bulkPriceOpen} onOpenChange={setBulkPriceOpen} title="Bulk price update">
+        <div className="space-y-3 text-sm">
+          <div>
+            <Label className="text-xs">Apply to</Label>
+            <Select value={bulkScope} onValueChange={(v) => setBulkScope(v as typeof bulkScope)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="selected">Selected ({selected.size})</SelectItem>
+                <SelectItem value="all">All packages ({packages.length})</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
             <div>
-              <Label className="text-xs">Apply to</Label>
-              <Select value={bulkScope} onValueChange={(v) => setBulkScope(v as typeof bulkScope)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="selected">Selected ({selected.size})</SelectItem>
-                  <SelectItem value="all">All packages ({packages.length})</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label className="text-xs">Percent change</Label>
-                <Input
-                  type="number"
-                  value={bulkPercent}
-                  onChange={(e) => setBulkPercent(Number(e.target.value))}
-                  placeholder="-10 = 10% off"
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Flat delta (৳)</Label>
-                <Input
-                  type="number"
-                  value={bulkFlat}
-                  onChange={(e) => setBulkFlat(Number(e.target.value))}
-                  placeholder="-50 = ৳50 off"
-                />
-              </div>
-            </div>
-            <div>
-              <Label className="text-xs">Round to nearest</Label>
+              <Label className="text-xs">Percent change</Label>
               <Input
                 type="number"
-                value={bulkRound}
-                onChange={(e) => setBulkRound(Math.max(1, Number(e.target.value)))}
+                value={bulkPercent}
+                onChange={(e) => setBulkPercent(Number(e.target.value))}
+                placeholder="-10 = 10% off"
               />
             </div>
-            {previewPrices.length > 0 && (bulkPercent !== 0 || bulkFlat !== 0) && (
-              <div className="rounded-lg p-3 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)] space-y-1">
-                <div className="text-xs text-muted-foreground mb-1">Preview:</div>
-                {previewPrices.map((p) => (
-                  <div key={p.name} className="flex justify-between text-xs">
-                    <span className="truncate">{p.name}</span>
-                    <span><span className="line-through text-muted-foreground">৳{p.old}</span> → <span className="text-primary font-medium">৳{p.next}</span></span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <Button className="w-full" onClick={bulkAdjustPrice}>Apply update</Button>
+            <div>
+              <Label className="text-xs">Flat delta (৳)</Label>
+              <Input
+                type="number"
+                value={bulkFlat}
+                onChange={(e) => setBulkFlat(Number(e.target.value))}
+                placeholder="-50 = ৳50 off"
+              />
+            </div>
           </div>
-        </DialogContent>
-      </Dialog>
+          <div>
+            <Label className="text-xs">Round to nearest</Label>
+            <Input
+              type="number"
+              value={bulkRound}
+              onChange={(e) => setBulkRound(Math.max(1, Number(e.target.value)))}
+            />
+          </div>
+          {previewPrices.length > 0 && (bulkPercent !== 0 || bulkFlat !== 0) && (
+            <div className="rounded-lg p-3 bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)] space-y-1">
+              <div className="text-xs text-muted-foreground mb-1">Preview:</div>
+              {previewPrices.map((p) => (
+                <div key={p.name} className="flex justify-between text-xs">
+                  <span className="truncate">{p.name}</span>
+                  <span><span className="line-through text-muted-foreground">৳{p.old}</span> → <span className="text-primary font-medium">৳{p.next}</span></span>
+                </div>
+              ))}
+            </div>
+          )}
+          <Button className="w-full" onClick={bulkAdjustPrice}>Apply update</Button>
+        </div>
+      </ResponsiveDialog>
     </div>
   );
 };

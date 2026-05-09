@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { AvatarCropDialog } from "@/components/profile/AvatarCropDialog";
 import { UserInvoices } from "@/components/UserInvoices";
+import { usePreferences } from "@/store/usePreferences";
+import { setHapticsEnabled } from "@/lib/haptics";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const NOTIF_PREF_KEY = "oneclick-notif-prefs";
@@ -32,6 +34,9 @@ const Profile = () => {
   const { user, loading: authLoading, signOut } = useAuth();
   const { profile, loading, update, uploadAvatar, removeAvatar } = useProfile();
   const { balance } = useCredits();
+  const { hapticsEnabled, setHapticsEnabled: setHapticsPref, defaultChatMode, setDefaultChatMode } = usePreferences();
+  // Mirror Zustand value into the haptics module so existing call sites respect the toggle.
+  useEffect(() => { setHapticsEnabled(hapticsEnabled); }, [hapticsEnabled]);
 
   // ─── form state ───
   const [displayName, setDisplayName] = useState("");
@@ -319,6 +324,43 @@ const Profile = () => {
                   </p>
                 </div>
                 <ThemeSwitcher />
+              </div>
+            </section>
+
+            {/* Behavior — Zustand-backed prefs */}
+            <section className="rounded-2xl border border-border bg-[hsl(var(--bg-muted))] p-5 sm:p-6 space-y-4">
+              <div className="text-sm font-semibold">Behavior</div>
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium">Haptic feedback</div>
+                  <div className="text-[12px] text-[hsl(var(--foreground-muted))] mt-0.5">
+                    Subtle vibrations on taps and long-press (mobile only).
+                  </div>
+                </div>
+                <Switch checked={hapticsEnabled} onCheckedChange={setHapticsPref} />
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium">Default chat mode</div>
+                  <div className="text-[12px] text-[hsl(var(--foreground-muted))] mt-0.5">
+                    Agent edits files; Ask only answers questions.
+                  </div>
+                </div>
+                <div className="flex rounded-md border border-border overflow-hidden text-xs">
+                  {(["agent", "ask"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setDefaultChatMode(m)}
+                      className={cn(
+                        "px-3 py-1.5 capitalize transition-colors",
+                        defaultChatMode === m ? "bg-primary text-primary-foreground" : "bg-background text-foreground hover:bg-muted",
+                      )}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
           </TabsContent>

@@ -9,6 +9,8 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { SwipeToDelete } from "@/components/mobile/SwipeToDelete";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 const typeColor: Record<string, string> = {
@@ -45,6 +47,7 @@ const groupNotifications = (items: Notification[]) => {
 export const NotificationBell = () => {
   const navigate = useNavigate();
   const { items, unreadCount, markAllRead, markRead, remove } = useNotifications();
+  const isMobile = useIsMobile();
   const grouped = useMemo(() => groupNotifications(items), [items]);
 
   return (
@@ -97,64 +100,74 @@ export const NotificationBell = () => {
                     {group.label}
                   </div>
                   <ul className="divide-y divide-[hsl(0_0%_100%/0.05)]">
-                    {group.items.map((n) => (
-                      <li
-                        key={n.id}
-                        className={cn(
-                          "group px-3 py-2.5 hover:bg-[hsl(0_0%_100%/0.03)] cursor-pointer transition-colors relative",
-                          !n.read && "bg-primary/[0.04]",
-                        )}
-                        onClick={() => {
-                          if (!n.read) markRead(n.id);
-                          if (n.link) navigate(n.link);
-                        }}
-                      >
-                        {!n.read && (
-                          <span className="absolute left-0 top-0 bottom-0 w-0.5 bg-gradient-primary" />
-                        )}
-                        <div className="flex items-start gap-2">
-                          <span
-                            className={cn(
-                              "mt-0.5 inline-block px-1.5 py-0.5 rounded border text-[9px] uppercase tracking-wide shrink-0",
-                              typeColor[n.type] ?? typeColor.info,
-                            )}
-                          >
-                            {n.type}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium leading-snug truncate">{n.title}</div>
-                            {n.body && <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{n.body}</div>}
-                            <div className="text-[10px] text-muted-foreground mt-1">
-                              {new Date(n.created_at).toLocaleString()}
+                    {group.items.map((n) => {
+                      const row = (
+                        <li
+                          key={n.id}
+                          className={cn(
+                            "group px-3 py-2.5 hover:bg-[hsl(0_0%_100%/0.03)] cursor-pointer transition-colors relative",
+                            !n.read && "bg-primary/[0.04]",
+                          )}
+                          onClick={() => {
+                            if (!n.read) markRead(n.id);
+                            if (n.link) navigate(n.link);
+                          }}
+                        >
+                          {!n.read && (
+                            <span className="absolute left-0 top-0 bottom-0 w-0.5 bg-gradient-primary" />
+                          )}
+                          <div className="flex items-start gap-2">
+                            <span
+                              className={cn(
+                                "mt-0.5 inline-block px-1.5 py-0.5 rounded border text-[9px] uppercase tracking-wide shrink-0",
+                                typeColor[n.type] ?? typeColor.info,
+                              )}
+                            >
+                              {n.type}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-medium leading-snug truncate">{n.title}</div>
+                              {n.body && <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{n.body}</div>}
+                              <div className="text-[10px] text-muted-foreground mt-1">
+                                {new Date(n.created_at).toLocaleString()}
+                              </div>
                             </div>
-                          </div>
-                          <div className="flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                            {!n.read && (
+                            <div className="flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                              {!n.read && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    markRead(n.id);
+                                  }}
+                                  className="p-1 hover:text-emerald-400"
+                                  aria-label="Mark read"
+                                >
+                                  <Check size={12} />
+                                </button>
+                              )}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  markRead(n.id);
+                                  remove(n.id);
                                 }}
-                                className="p-1 hover:text-emerald-400"
-                                aria-label="Mark read"
+                                className="p-1 hover:text-destructive"
+                                aria-label="Delete"
                               >
-                                <Check size={12} />
+                                <Trash2 size={12} />
                               </button>
-                            )}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                remove(n.id);
-                              }}
-                              className="p-1 hover:text-destructive"
-                              aria-label="Delete"
-                            >
-                              <Trash2 size={12} />
-                            </button>
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                      // On mobile: wrap row in SwipeToDelete for left-swipe to remove.
+                      return isMobile ? (
+                        <SwipeToDelete key={n.id} onDelete={() => remove(n.id)}>
+                          {row}
+                        </SwipeToDelete>
+                      ) : (
+                        row
+                      );
+                    })}
                   </ul>
                 </div>
               ))}

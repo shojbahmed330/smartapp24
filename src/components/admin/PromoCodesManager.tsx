@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, Copy, Tag, Calendar, Users as UsersIcon, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -63,25 +64,26 @@ const empty: Editing = {
 const toDateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 
 export const PromoCodesManager = () => {
-  const [promos, setPromos] = useState<Promo[]>([]);
-  const [packages, setPackages] = useState<Pkg[]>([]);
-  const [loading, setLoading] = useState(true);
+  const qc = useQueryClient();
   const [editing, setEditing] = useState<Editing | null>(null);
 
-  const refresh = async () => {
-    setLoading(true);
-    const [p, pk] = await Promise.all([
-      supabase.from("promo_codes").select("*").order("created_at", { ascending: false }),
-      supabase.from("packages").select("id, name").order("sort_order"),
-    ]);
-    setPromos((p.data ?? []) as Promo[]);
-    setPackages((pk.data ?? []) as Pkg[]);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    refresh();
-  }, []);
+  const { data: promos = [], isLoading: loading } = useQuery({
+    queryKey: ["admin", "promos"],
+    queryFn: async (): Promise<Promo[]> => {
+      const { data } = await supabase.from("promo_codes").select("*").order("created_at", { ascending: false });
+      return (data ?? []) as Promo[];
+    },
+    staleTime: 60_000,
+  });
+  const { data: packages = [] } = useQuery({
+    queryKey: ["admin", "promo_packages"],
+    queryFn: async (): Promise<Pkg[]> => {
+      const { data } = await supabase.from("packages").select("id, name").order("sort_order");
+      return (data ?? []) as Pkg[];
+    },
+    staleTime: 5 * 60_000,
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["admin", "promos"] });
 
   const save = async () => {
     if (!editing) return;

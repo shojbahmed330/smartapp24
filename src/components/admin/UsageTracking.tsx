@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Activity, Coins, Clock, Cpu, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDebounce } from "@/hooks/useDebounce";
 import { toast } from "sonner";
 
 type RangeKey = "7d" | "30d" | "90d" | "all";
@@ -36,12 +38,11 @@ const fmtMin = (m: number) => {
 export const UsageTracking = () => {
   const [range, setRange] = useState<RangeKey>("30d");
   const [search, setSearch] = useState("");
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
+  const debouncedSearch = useDebounce(search, 300);
 
-  const load = async () => {
-    setLoading(true);
-    try {
+  const { data: rows = [], isLoading: loading, refetch } = useQuery({
+    queryKey: ["admin", "usage", range],
+    queryFn: async (): Promise<Row[]> => {
       const fromIso = rangeToFromIso(range);
       const runsQ = supabase
         .from("agent_runs")
@@ -63,7 +64,7 @@ export const UsageTracking = () => {
       if (wsRes.error) throw wsRes.error;
 
       const nameByUser = new Map<string, string>();
-      (profRes.data || []).forEach((p: any) => p.user_id && nameByUser.set(p.user_id, p.display_name || ""));
+      (profRes.data || []).forEach((p: { user_id?: string; display_name?: string }) => p.user_id && nameByUser.set(p.user_id, p.display_name || ""));
 
       const agg = new Map<string, Row>();
       const ensure = (uid: string): Row => {
@@ -103,26 +104,19 @@ export const UsageTracking = () => {
         if (end > r.last_activity) r.last_activity = end;
       }
 
-      setRows([...agg.values()].sort((a, b) => b.total_tokens - a.total_tokens));
-    } catch (e: any) {
-      toast.error(e?.message || "Failed to load usage");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range]);
+      return [...agg.values()].sort((a, b) => b.total_tokens - a.total_tokens);
+    },
+    staleTime: 60_000,
+    meta: { onError: (e: Error) => toast.error(e?.message || "Failed to load usage") },
+  });
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter(
       (r) => r.user_id.toLowerCase().includes(q) || (r.display_name || "").toLowerCase().includes(q),
     );
-  }, [rows, search]);
+  }, [rows, debouncedSearch]);
 
   const totals = useMemo(
     () =>
@@ -163,7 +157,7 @@ export const UsageTracking = () => {
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-[280px]"
         />
-        <Button variant="ghost" size="sm" onClick={() => void load()} leftIcon={<RefreshCw size={14} />}>
+        <Button variant="ghost" size="sm" onClick={() => void refetch()} leftIcon={<RefreshCw size={14} />}>
           Refresh
         </Button>
       </div>

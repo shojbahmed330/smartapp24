@@ -1,8 +1,7 @@
 // Knowledge panel — lets the user view, add, edit and delete `project_memory`
-// rules for the current project. These are surfaced to the agent at runtime so
-// they steer behaviour (preferences, constraints, conventions). Designed to
-// feel like a curated rule book, not a free-form notes pad.
-import { useEffect, useState } from "react";
+// rules for the current project. These are surfaced to the agent at runtime.
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Plus, Trash2, Pencil, Save, X, BookOpen, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -20,31 +19,30 @@ type Memory = {
 const CATEGORIES = ["preference", "constraint", "design", "feature", "reference"] as const;
 
 export const KnowledgePanel = ({ projectId }: { projectId: string }) => {
-  const [items, setItems] = useState<Memory[]>([]);
-  const [loading, setLoading] = useState(true);
+  const qc = useQueryClient();
+  const KEY = ["project_memory", projectId] as const;
+  const { data: items = [], isLoading } = useQuery({
+    queryKey: KEY,
+    queryFn: async (): Promise<Memory[]> => {
+      const { data, error } = await supabase
+        .from("project_memory")
+        .select("id, content, category, weight, source, updated_at")
+        .eq("project_id", projectId)
+        .order("updated_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as Memory[];
+    },
+    enabled: !!projectId,
+    staleTime: 30_000,
+  });
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ content: "", category: "preference" });
   const [adding, setAdding] = useState(false);
   const [newDraft, setNewDraft] = useState({ content: "", category: "preference" });
+  const invalidate = () => qc.invalidateQueries({ queryKey: KEY });
 
-  const load = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("project_memory")
-      .select("id, content, category, weight, source, updated_at")
-      .eq("project_id", projectId)
-      .order("updated_at", { ascending: false });
-    if (error) toast.error(error.message);
-    setItems((data ?? []) as Memory[]);
-    setLoading(false);
-  };
-
-  useEffect(() => { void load(); }, [projectId]);
-
-  const startEdit = (m: Memory) => {
-    setEditingId(m.id);
-    setDraft({ content: m.content, category: m.category });
-  };
+  const startEdit = (m: Memory) => { setEditingId(m.id); setDraft({ content: m.content, category: m.category }); };
 
   const saveEdit = async () => {
     if (!editingId) return;
@@ -55,14 +53,14 @@ export const KnowledgePanel = ({ projectId }: { projectId: string }) => {
     if (error) return toast.error(error.message);
     toast.success("Memory updated");
     setEditingId(null);
-    void load();
+    invalidate();
   };
 
   const remove = async (id: string) => {
     const { error } = await supabase.from("project_memory").delete().eq("id", id);
     if (error) return toast.error(error.message);
     toast.success("Memory removed");
-    setItems((p) => p.filter((m) => m.id !== id));
+    qc.setQueryData<Memory[]>(KEY, (p) => (p ?? []).filter((m) => m.id !== id));
   };
 
   const create = async () => {
@@ -82,7 +80,7 @@ export const KnowledgePanel = ({ projectId }: { projectId: string }) => {
     toast.success("Memory added");
     setAdding(false);
     setNewDraft({ content: "", category: "preference" });
-    void load();
+    invalidate();
   };
 
   return (
@@ -137,10 +135,10 @@ export const KnowledgePanel = ({ projectId }: { projectId: string }) => {
           </div>
         )}
 
-        {loading && items.length === 0 && (
+        {isLoading && items.length === 0 && (
           <div className="text-center text-xs text-muted-foreground py-8">Loading…</div>
         )}
-        {!loading && items.length === 0 && !adding && (
+        {!isLoading && items.length === 0 && !adding && (
           <div className="text-center text-xs text-muted-foreground py-12 px-6">
             No rules yet. Add one to teach the agent how you want this project built.
           </div>
@@ -165,9 +163,7 @@ export const KnowledgePanel = ({ projectId }: { projectId: string }) => {
                   m.category === "reference" ? "bg-sky-500/15 text-sky-600" :
                   "bg-primary/15 text-primary",
                 )}>{m.category}</span>
-                {m.source !== "manual" && (
-                  <span className="text-muted-foreground">auto</span>
-                )}
+                {m.source !== "manual" && <span className="text-muted-foreground">auto</span>}
                 <span className="ml-auto text-muted-foreground font-normal normal-case">
                   {new Date(m.updated_at).toLocaleDateString()}
                 </span>

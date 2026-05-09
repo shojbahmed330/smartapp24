@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 export type AppSettings = {
@@ -25,27 +25,30 @@ const DEFAULTS: AppSettings = {
   maintenance_message: "",
 };
 
-// Single-row settings table. Used for site branding, VAT, maintenance flag, etc.
+const KEY = ["app_settings"] as const;
+
+// Single-row settings table. TanStack-Query backed so all consumers share one fetch + cache.
 export const useAppSettings = () => {
-  const [settings, setSettings] = useState<AppSettings>(DEFAULTS);
-  const [loading, setLoading] = useState(true);
-
-  const refresh = async () => {
-    setLoading(true);
-    const { data } = await supabase.from("app_settings").select("*").eq("id", true).maybeSingle();
-    if (data) setSettings({ ...DEFAULTS, ...(data as any) });
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    refresh();
-  }, []);
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: KEY,
+    queryFn: async (): Promise<AppSettings> => {
+      const { data } = await supabase.from("app_settings").select("*").eq("id", true).maybeSingle();
+      return { ...DEFAULTS, ...((data ?? {}) as Partial<AppSettings>) };
+    },
+    staleTime: 5 * 60_000,
+  });
 
   const update = async (patch: Partial<AppSettings>) => {
     const { error } = await supabase.from("app_settings").update(patch).eq("id", true);
     if (error) throw error;
-    setSettings((s) => ({ ...s, ...patch }));
+    qc.setQueryData<AppSettings>(KEY, (s) => ({ ...(s ?? DEFAULTS), ...patch }));
   };
 
-  return { settings, loading, refresh, update };
+  return {
+    settings: query.data ?? DEFAULTS,
+    loading: query.isLoading,
+    refresh: () => qc.invalidateQueries({ queryKey: KEY }),
+    update,
+  };
 };

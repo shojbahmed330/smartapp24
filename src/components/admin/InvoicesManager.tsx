@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Download, FileText, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { VirtualList } from "@/components/ui/VirtualList";
 import { supabase } from "@/integrations/supabase/client";
 import { useAppSettings } from "@/hooks/useAppSettings";
+import { useDebounce } from "@/hooks/useDebounce";
 import { downloadInvoicePdf } from "@/lib/invoice";
 import { toast } from "sonner";
 
@@ -21,28 +24,49 @@ type Row = {
   issued_at: string;
 };
 
+const InvoiceRow = ({ r, onDownload }: { r: Row; onDownload: (r: Row) => void }) => (
+  <div className="flex flex-wrap items-center gap-2 sm:gap-3 p-3 sm:p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)] mb-2">
+    <FileText size={16} className="text-primary shrink-0" />
+    <div className="flex-1 min-w-0">
+      <div className="font-medium font-mono text-xs sm:text-sm truncate">{r.invoice_number}</div>
+      <div className="text-[11px] sm:text-xs text-muted-foreground truncate">
+        {new Date(r.issued_at).toLocaleString()} · {r.order_id.slice(0, 8)}…
+      </div>
+    </div>
+    <div className="flex items-center gap-1.5 ml-auto flex-wrap justify-end">
+      <Badge variant="outline" className="text-[10px] sm:text-xs whitespace-nowrap">
+        {r.currency} {Number(r.total).toFixed(2)}
+      </Badge>
+      {r.vat_percent > 0 && <Badge variant="outline" className="text-[10px]">VAT {r.vat_percent}%</Badge>}
+      <Button size="sm" variant="ghost" onClick={() => onDownload(r)} leftIcon={<Download size={14} />}>
+        PDF
+      </Button>
+    </div>
+  </div>
+);
+
 export const InvoicesManager = () => {
   const { settings } = useAppSettings();
-  const [rows, setRows] = useState<Row[]>([]);
   const [q, setQ] = useState("");
-  const [loading, setLoading] = useState(true);
+  const debouncedQ = useDebounce(q, 300);
 
-  const load = async () => {
-    setLoading(true);
-    const { data } = await supabase
-      .from("invoices")
-      .select("*")
-      .order("issued_at", { ascending: false })
-      .limit(200);
-    setRows((data ?? []) as Row[]);
-    setLoading(false);
-  };
+  const { data: rows = [], isLoading } = useQuery({
+    queryKey: ["admin-invoices"],
+    queryFn: async (): Promise<Row[]> => {
+      const { data } = await supabase
+        .from("invoices")
+        .select("*")
+        .order("issued_at", { ascending: false })
+        .limit(200);
+      return (data ?? []) as Row[];
+    },
+    staleTime: 60_000,
+  });
 
-  useEffect(() => {
-    load();
-  }, []);
-
-  const filtered = rows.filter((r) => r.invoice_number.toLowerCase().includes(q.toLowerCase()));
+  const filtered = useMemo(
+    () => rows.filter((r) => r.invoice_number.toLowerCase().includes(debouncedQ.toLowerCase())),
+    [rows, debouncedQ],
+  );
 
   const download = async (r: Row) => {
     const [{ data: order }, { data: profile }] = await Promise.all([
@@ -71,6 +95,9 @@ export const InvoicesManager = () => {
     });
   };
 
+  // Virtualize when 20+ rows for smooth scrolling
+  const useVirtual = filtered.length >= 20;
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -83,38 +110,18 @@ export const InvoicesManager = () => {
         />
       </div>
 
-      {loading ? (
+      {isLoading ? (
         <div className="text-sm text-muted-foreground py-8 text-center">Loading…</div>
       ) : filtered.length === 0 ? (
         <div className="text-sm text-muted-foreground py-8 text-center">No invoices yet.</div>
+      ) : useVirtual ? (
+        <VirtualList items={filtered} rowHeight={88} height={Math.min(600, filtered.length * 88)}>
+          {(r) => <InvoiceRow r={r} onDownload={download} />}
+        </VirtualList>
       ) : (
         <div className="space-y-2">
           {filtered.map((r) => (
-            <div
-              key={r.id}
-              className="flex flex-wrap items-center gap-2 sm:gap-3 p-3 sm:p-4 rounded-lg bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]"
-            >
-              <FileText size={16} className="text-primary shrink-0" />
-              <div className="flex-1 min-w-0">
-                <div className="font-medium font-mono text-xs sm:text-sm truncate">{r.invoice_number}</div>
-                <div className="text-[11px] sm:text-xs text-muted-foreground truncate">
-                  {new Date(r.issued_at).toLocaleString()} · {r.order_id.slice(0, 8)}…
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 ml-auto flex-wrap justify-end">
-                <Badge variant="outline" className="text-[10px] sm:text-xs whitespace-nowrap">
-                  {r.currency} {Number(r.total).toFixed(2)}
-                </Badge>
-                {r.vat_percent > 0 && (
-                  <Badge variant="outline" className="text-[10px]">
-                    VAT {r.vat_percent}%
-                  </Badge>
-                )}
-                <Button size="sm" variant="ghost" onClick={() => download(r)} leftIcon={<Download size={14} />}>
-                  PDF
-                </Button>
-              </div>
-            </div>
+            <InvoiceRow key={r.id} r={r} onDownload={download} />
           ))}
         </div>
       )}
