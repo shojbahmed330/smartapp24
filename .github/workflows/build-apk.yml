@@ -1,0 +1,95 @@
+name: Build APK
+
+# Reference workflow for the CENTRAL build repo (configured via the
+# GITHUB_BUILD_REPO + GITHUB_BUILD_WORKFLOW edge function secrets).
+# The Lovable platform's `trigger-build` edge function dispatches this with:
+#   inputs: { build_id, supabase_files_url, supabase_webhook_url, build_secret }
+# This workflow fetches the user's project files via build-files, runs Vite build,
+# wraps with Capacitor → assembleRelease, uploads APK, and POSTs status back.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:        { required: true,  description: "app_builds.id" }
+      supabase_files_url:   { required: true, description: "URL of build-files edge fn" }
+      supabase_webhook_url: { required: true, description: "URL of build-webhook edge fn" }
+      build_secret:    { required: true,  description: "Shared GITHUB_WEBHOOK_SECRET" }
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with: { node-version: "20" }
+
+      - name: Setup Java (Android)
+        uses: actions/setup-java@v4
+        with: { distribution: "temurin", java-version: "17" }
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Notify — preparing
+        run: |
+          curl -sS -X POST "${{ inputs.supabase_webhook_url }}" \
+            -H "x-build-secret: ${{ inputs.build_secret }}" -H "Content-Type: application/json" \
+            -d '{"build_id":"${{ inputs.build_id }}","status":"preparing","step_key":"fetch","status_step":"running"}'
+
+      - name: Fetch project files
+        id: fetch
+        run: |
+          mkdir -p workspace && cd workspace
+          curl -fsS "${{ inputs.supabase_files_url }}?build_id=${{ inputs.build_id }}" \
+            -H "x-build-secret: ${{ inputs.build_secret }}" -o files.json
+          node -e "const fs=require('fs'),p=require('path');const j=JSON.parse(fs.readFileSync('files.json','utf8'));for(const f of j.files){fs.mkdirSync(p.dirname(f.path),{recursive:true});fs.writeFileSync(f.path,f.content)};fs.writeFileSync('.build-meta.json',JSON.stringify({app_name:j.app_name,package_id:j.package_id,version_name:j.version_name,version_code:j.version_code}))"
+
+      - name: Install deps
+        working-directory: workspace
+        run: npm install --no-audit --no-fund
+
+      - name: Notify — building
+        run: |
+          curl -sS -X POST "${{ inputs.supabase_webhook_url }}" \
+            -H "x-build-secret: ${{ inputs.build_secret }}" -H "Content-Type: application/json" \
+            -d '{"build_id":"${{ inputs.build_id }}","status":"building","step_key":"vite","status_step":"running"}'
+
+      - name: Vite build
+        working-directory: workspace
+        run: npm run build
+
+      - name: Capacitor add + sync
+        working-directory: workspace
+        run: |
+          npx cap add android || true
+          npx cap sync android
+
+      - name: Assemble Release APK
+        working-directory: workspace/android
+        run: ./gradlew assembleRelease
+
+      - name: Upload APK
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: workspace/android/app/build/outputs/apk/release/*.apk
+          retention-days: 30
+
+      - name: Notify — ready
+        if: success()
+        run: |
+          curl -sS -X POST "${{ inputs.supabase_webhook_url }}" \
+            -H "x-build-secret: ${{ inputs.build_secret }}" -H "Content-Type: application/json" \
+            -d "{\"build_id\":\"${{ inputs.build_id }}\",\"status\":\"ready\",\"download_url\":\"${{ steps.upload.outputs.artifact-url }}\"}"
+
+      - name: Notify — failed
+        if: failure()
+        run: |
+          curl -sS -X POST "${{ inputs.supabase_webhook_url }}" \
+            -H "x-build-secret: ${{ inputs.build_secret }}" -H "Content-Type: application/json" \
+            -d '{"build_id":"${{ inputs.build_id }}","status":"failed","error_message":"Build failed — see Actions log"}'
