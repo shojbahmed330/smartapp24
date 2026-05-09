@@ -51,11 +51,19 @@ async function getOrCreateSandbox(
 
   if (existing?.workspace_id) {
     const id = existing.workspace_id as string;
-    await ensureRunning(id);
-    await supabase.from("daytona_workspaces")
-      .update({ last_used_at: new Date().toISOString() })
-      .eq("project_id", projectId);
-    return wrapSandbox(id);
+    const info = await getSandboxInfo(id);
+    if (info) {
+      await ensureRunning(id);
+      await supabase.from("daytona_workspaces")
+        .update({ last_used_at: new Date().toISOString() })
+        .eq("project_id", projectId);
+      return wrapSandbox(id);
+    }
+
+    // The workspace row can outlive the external sandbox if the user deletes or
+    // archives it in Daytona. Drop the stale pointer and create a fresh sandbox.
+    console.warn(`[agent] stale Daytona workspace ${id}; recreating for project ${projectId}`);
+    await supabase.from("daytona_workspaces").delete().eq("project_id", projectId);
   }
 
   const sandbox = await createSandbox({
