@@ -1,4 +1,5 @@
-import { useEffect, useState, useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -51,8 +52,7 @@ const statusMeta: Record<Order["status"], string> = {
 };
 
 export const OrdersManager = () => {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [packages, setPackages] = useState<Pkg[]>([]);
+  const qc = useQueryClient();
   const [filter, setFilter] = useState<"all" | Order["status"]>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -74,18 +74,23 @@ export const OrdersManager = () => {
     notes: "",
   });
 
-  const refresh = async () => {
-    const [ord, pkg] = await Promise.all([
-      supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(200),
-      supabase.from("packages").select("id,name,credits,price").order("sort_order"),
-    ]);
-    setOrders((ord.data ?? []) as Order[]);
-    setPackages((pkg.data ?? []) as Pkg[]);
-  };
-
-  useEffect(() => {
-    refresh();
-  }, []);
+  const { data: orders = [] } = useQuery({
+    queryKey: ["admin", "orders"],
+    queryFn: async (): Promise<Order[]> => {
+      const { data } = await supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(200);
+      return (data ?? []) as Order[];
+    },
+    staleTime: 30_000,
+  });
+  const { data: packages = [] } = useQuery({
+    queryKey: ["admin", "orders_packages"],
+    queryFn: async (): Promise<Pkg[]> => {
+      const { data } = await supabase.from("packages").select("id,name,credits,price").order("sort_order");
+      return (data ?? []) as Pkg[];
+    },
+    staleTime: 5 * 60_000,
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["admin", "orders"] });
 
   const filtered = useMemo(
     () => (filter === "all" ? orders : orders.filter((o) => o.status === filter)),
