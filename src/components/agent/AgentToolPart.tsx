@@ -98,6 +98,10 @@ function describe(name: string, input: any): string {
     case "supabase_sql": return `Run SQL: ${(input.sql ?? "").replace(/\s+/g, " ").slice(0, 60)}`;
     case "recall": return "Recall memories";
     case "remember": return `Remember: ${(input.content ?? "").slice(0, 60)}`;
+    case "get_plan": return "Load plan";
+    case "propose_plan": return `Propose plan: ${(input.app_name ?? "").slice(0, 40)}`;
+    case "approve_plan": return "Approve plan";
+    case "verify_routes": return `Verify ${(input.routes ?? []).length} route(s)`;
     case "think": return `Think: ${(input.thought ?? "").slice(0, 60)}`;
     default: return name;
   }
