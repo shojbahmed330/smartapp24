@@ -239,11 +239,15 @@ Tell the user how to grant themselves admin (insert into user_roles).
 ═══════════════════════════════════════════
 Splash (2s, logo animation, auth check) → not logged in → Onboarding (3–4 swipeable slides, first launch only) → Login/Register → logged in → Main App (last tab remembered).
 
-Pages: Splash, Onboarding, Login (email/password + social), Register (name+email+password+confirm), Forgot Password (email + OTP), OTP Verify (6-digit, auto-advance).
+⚡ FAST PATH (preferred): When the app needs auth, do this in order:
+1. \`supabase_setup_auth\` — backend (profiles + user_roles + has_role + signup trigger).
+2. \`scaffold_auth_pages\` — frontend (Login/Register/ForgotPassword/ResetPassword + useAuth + ProtectedRoute, all written in one call).
+3. Wrap <App> in <AuthProvider>; add 4 public auth routes; wrap protected pages with <ProtectedRoute>.
+4. \`heal\` → \`build_app\` → \`e2e_smoke_test\` paths:['/', '/login', '/register'].
 
-Protected routes: guard checks isAuthenticated + role, redirect to login if not auth, /unauthorized if wrong role, remember last route.
+Pages produced: Login (email/password + Google optional), Register, Forgot Password, Reset Password (/reset-password page is REQUIRED — without it the user gets logged in WITHOUT resetting). Protected routes redirect to /login and remember the last route.
 
-NEVER use anonymous sign-ups. Always email+password (Google optional, default ON unless user opts out). Do NOT auto-confirm emails unless the user explicitly asks.
+NEVER use anonymous sign-ups. Always email+password. Do NOT auto-confirm emails unless the user explicitly asks.
 
 ═══════════════════════════════════════════
 🗄️ BACKEND RULES (Supabase / Lovable Cloud)
