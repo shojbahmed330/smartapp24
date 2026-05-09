@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity, ShieldAlert, MessageSquare, Megaphone, Gauge } from "lucide-react";
 import { UsageTracking } from "@/components/admin/UsageTracking";
@@ -61,10 +62,7 @@ const AdminShop = () => {
   const { user, loading: authLoading } = useAuth();
   const { isAdmin, loading: roleLoading } = useUserRole();
 
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  const [pendingCount, setPendingCount] = useState(0);
-  const [fraudCount, setFraudCount] = useState(0);
-  const [supportUnread, setSupportUnread] = useState(0);
+  const qc = useQueryClient();
   const [editingMethod, setEditingMethod] = useState<PaymentMethod | (Omit<PaymentMethod, "id"> & { id?: string }) | null>(null);
 
   useEffect(() => {
@@ -78,48 +76,65 @@ const AdminShop = () => {
     }
   }, [roleLoading, isAdmin, user, navigate]);
 
-  const refreshMethods = async () => {
-    const { data } = await supabase.from("payment_methods").select("*").order("type");
-    setMethods((data ?? []) as PaymentMethod[]);
-  };
+  const { data: methods = [] } = useQuery({
+    queryKey: ["admin", "payment_methods"],
+    queryFn: async (): Promise<PaymentMethod[]> => {
+      const { data } = await supabase.from("payment_methods").select("*").order("type");
+      return (data ?? []) as PaymentMethod[];
+    },
+    enabled: !!isAdmin,
+    staleTime: 60_000,
+  });
+  const refreshMethods = () => qc.invalidateQueries({ queryKey: ["admin", "payment_methods"] });
 
-  const refreshPendingCount = async () => {
-    const { count } = await supabase
-      .from("orders")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "pending");
-    setPendingCount(count ?? 0);
-  };
+  const { data: pendingCount = 0 } = useQuery({
+    queryKey: ["admin", "pending_orders_count"],
+    queryFn: async () => {
+      const { count } = await supabase
+        .from("orders")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending");
+      return count ?? 0;
+    },
+    enabled: !!isAdmin,
+    refetchInterval: 30_000,
+  });
 
-  const refreshFraudCount = async () => {
-    const { count } = await supabase
-      .from("orders")
-      .select("id", { count: "exact", head: true })
-      .eq("needs_review", true);
-    setFraudCount(count ?? 0);
-  };
+  const { data: fraudCount = 0 } = useQuery({
+    queryKey: ["admin", "fraud_count"],
+    queryFn: async () => {
+      const { count } = await supabase
+        .from("orders")
+        .select("id", { count: "exact", head: true })
+        .eq("needs_review", true);
+      return count ?? 0;
+    },
+    enabled: !!isAdmin,
+    refetchInterval: 30_000,
+  });
 
-  const refreshSupportUnread = async () => {
-    const { data } = await supabase.rpc("admin_support_stats");
-    const stats = (data ?? {}) as { unread_admin?: number };
-    setSupportUnread(Number(stats.unread_admin ?? 0));
-  };
+  const { data: supportUnread = 0 } = useQuery({
+    queryKey: ["admin", "support_unread"],
+    queryFn: async () => {
+      const { data } = await supabase.rpc("admin_support_stats");
+      const stats = (data ?? {}) as { unread_admin?: number };
+      return Number(stats.unread_admin ?? 0);
+    },
+    enabled: !!isAdmin,
+  });
 
   useEffect(() => {
-    if (isAdmin) {
-      refreshMethods();
-      refreshPendingCount();
-      refreshFraudCount();
-      refreshSupportUnread();
-      const ch = supabase
-        .channel("admin-support-badge")
-        .on("postgres_changes", { event: "*", schema: "public", table: "support_tickets" }, () => refreshSupportUnread())
-        .subscribe();
-      return () => {
-        supabase.removeChannel(ch);
-      };
-    }
-  }, [isAdmin]);
+    if (!isAdmin) return;
+    const ch = supabase
+      .channel("admin-support-badge")
+      .on("postgres_changes", { event: "*", schema: "public", table: "support_tickets" }, () =>
+        qc.invalidateQueries({ queryKey: ["admin", "support_unread"] }),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [isAdmin, qc]);
 
   const saveMethod = async () => {
     if (!editingMethod) return;
