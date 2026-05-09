@@ -58,7 +58,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
     setStarting(true);
     try {
       const { data, error } = await supabase.functions.invoke("trigger-build", {
-        body: { projectId, platform: "android" },
+        body: { projectId, platform: "android", signingMode },
       });
 
       // FunctionsHttpError: payload still arrives in `error.context` for non-2xx.
