@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { m } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,10 +24,7 @@ const Shop = () => {
   const { balance, totalPurchased } = useCredits();
   const { isAdmin } = useUserRole();
 
-  const [packages, setPackages] = useState<Package[]>([]);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
+  const qc = useQueryClient();
 
   const [selected, setSelected] = useState<Package | null>(null);
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | null>(null);
@@ -41,24 +39,38 @@ const Shop = () => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
   }, [authLoading, user, navigate]);
 
-  useEffect(() => {
-    if (!user) return;
-    (async () => {
-      const [pkg, pm, ord] = await Promise.all([
-        supabase.from("packages").select("*").eq("is_active", true).order("sort_order"),
-        supabase.from("payment_methods").select("*").eq("is_active", true).order("type"),
-        supabase
-          .from("orders")
-          .select("id, package_name, amount, credits, payment_method, status, created_at, admin_notes")
-          .order("created_at", { ascending: false })
-          .limit(20),
-      ]);
-      setPackages((pkg.data ?? []) as Package[]);
-      setMethods((pm.data ?? []) as PaymentMethod[]);
-      setOrders((ord.data ?? []) as Order[]);
-      setLoading(false);
-    })();
-  }, [user]);
+  const { data: packages = [], isLoading: pkgLoading } = useQuery({
+    queryKey: ["shop", "packages"],
+    queryFn: async (): Promise<Package[]> => {
+      const { data } = await supabase.from("packages").select("*").eq("is_active", true).order("sort_order");
+      return (data ?? []) as Package[];
+    },
+    enabled: !!user,
+    staleTime: 60_000,
+  });
+  const { data: methods = [], isLoading: pmLoading } = useQuery({
+    queryKey: ["shop", "payment_methods"],
+    queryFn: async (): Promise<PaymentMethod[]> => {
+      const { data } = await supabase.from("payment_methods").select("*").eq("is_active", true).order("type");
+      return (data ?? []) as PaymentMethod[];
+    },
+    enabled: !!user,
+    staleTime: 60_000,
+  });
+  const { data: orders = [], isLoading: ordLoading } = useQuery({
+    queryKey: ["shop", "orders", user?.id],
+    queryFn: async (): Promise<Order[]> => {
+      const { data } = await supabase
+        .from("orders")
+        .select("id, package_name, amount, credits, payment_method, status, created_at, admin_notes")
+        .order("created_at", { ascending: false })
+        .limit(20);
+      return (data ?? []) as Order[];
+    },
+    enabled: !!user,
+    staleTime: 30_000,
+  });
+  const loading = pkgLoading || pmLoading || ordLoading;
 
   const methodsForSelection = useMemo(() => methods, [methods]);
 
@@ -124,12 +136,7 @@ const Shop = () => {
       promoCode: promoApplied?.code ?? null,
     });
     closeDialog();
-    const { data } = await supabase
-      .from("orders")
-      .select("id, package_name, amount, credits, payment_method, status, created_at, admin_notes")
-      .order("created_at", { ascending: false })
-      .limit(20);
-    setOrders((data ?? []) as Order[]);
+    qc.invalidateQueries({ queryKey: ["shop", "orders", user.id] });
   };
 
   if (authLoading || loading) {
