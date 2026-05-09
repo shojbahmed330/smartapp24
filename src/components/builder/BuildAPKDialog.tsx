@@ -361,6 +361,19 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
           )}
         </div>
       </DialogContent>
+      {build && (
+        <PlayStoreGuideModal
+          open={playGuideOpen}
+          onOpenChange={setPlayGuideOpen}
+          appName={build.app_name}
+          packageId={build.package_id}
+          versionName={build.version_name}
+          versionCode={build.version_code}
+          aabUrl={build.aab_download_url}
+          apkUrl={build.download_url}
+          keystoreSha1={build.keystore_sha1}
+        />
+      )}
     </Dialog>
   );
 }
