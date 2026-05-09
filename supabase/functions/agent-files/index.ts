@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
       });
     }
     await ensureRunning(ws.workspace_id as string);
-    const sb = wrapSandbox(ws.workspace_id as string);
+    const sb = await wrapSandbox(ws.workspace_id as string);
     const cwd = "/root/app";
 
     if (action === "list") {

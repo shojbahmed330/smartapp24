@@ -6,9 +6,9 @@ const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.
 // than the sandbox management API. Sandbox CRUD = app.daytona.io/api/sandbox/*,
 // while files/process/etc. live on proxy.app.daytona.io/toolbox/{id}/*.
 // BUG FIX: Ensure trailing slash is stripped so paths like /toolbox/{id}/... are correct.
-const DAYTONA_TOOLBOX_URL = (
-  Deno.env.get("DAYTONA_TOOLBOX_URL") || "https://proxy.app.daytona.io"
-).replace(/\/$/, "");
+const DAYTONA_TOOLBOX_URL = normalizeToolboxUrl(
+  Deno.env.get("DAYTONA_TOOLBOX_URL") || "https://proxy.app.daytona.io",
+);
 
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
 
@@ -34,12 +34,21 @@ export interface DaytonaSandbox {
   destroy(): Promise<void>;
 }
 
+type DaytonaSandboxInfo = { id: string; state: string; toolboxProxyUrl?: string };
+
+function normalizeToolboxUrl(url: string): string {
+  const trimmed = url.replace(/\/+$/, "");
+  // If the management API URL is accidentally configured as the toolbox URL,
+  // switch to Daytona's proxy host. `/api/toolbox/...` returns 404.
+  return trimmed.replace(/^https:\/\/app\.daytona\.io\/api$/, "https://proxy.app.daytona.io");
+}
+
 async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   return apiRaw<T>(`${DAYTONA_API_URL}${path}`, init);
 }
 
-async function toolboxApi<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  return apiRaw<T>(`${DAYTONA_TOOLBOX_URL}${path}`, init);
+async function toolboxApi<T = any>(baseUrl: string, path: string, init: RequestInit = {}): Promise<T> {
+  return apiRaw<T>(`${baseUrl}${path}`, init);
 }
 
 async function apiRaw<T>(url: string, init: RequestInit): Promise<T> {
@@ -85,7 +94,7 @@ export async function createSandbox(opts: {
   // toolbox API because /toolbox/{id}/... can still 404 briefly after started.
   await waitUntilStarted(created.id);
   await waitUntilToolboxReady(created.id);
-  return wrapSandbox(created.id);
+  return await wrapSandbox(created.id);
 }
 
 function isNotFoundError(err: unknown): boolean {
@@ -110,7 +119,7 @@ function isTransientError(err: unknown): boolean {
 
 export function isToolboxNotReadyError(err: unknown): boolean {
   const message = String((err as Error)?.message || err || "");
-  return isTransientError(err) && message.includes("/toolbox/");
+  return isTransientError(err) && (message.includes("/toolbox/") || message.includes("/files"));
 }
 
 // BUG FIX: Increased maxSeconds from 90 → 150 because cold sandbox boot
@@ -135,9 +144,10 @@ async function waitUntilStarted(id: string, maxSeconds = 150): Promise<void> {
 export async function waitUntilToolboxReady(id: string, maxSeconds = 120): Promise<void> {
   const deadline = Date.now() + maxSeconds * 1000;
   let lastError = "toolbox not ready";
+  const baseUrl = await getToolboxBaseUrl(id);
   while (Date.now() < deadline) {
     try {
-      await toolboxApi(`/toolbox/${id}/files?path=${encodeURIComponent("/root")}`);
+      await toolboxApi(baseUrl, `/files?path=${encodeURIComponent("/root")}`);
       return;
     } catch (err) {
       lastError = String((err as Error)?.message || err);
@@ -151,9 +161,9 @@ export async function waitUntilToolboxReady(id: string, maxSeconds = 120): Promi
   );
 }
 
-export async function getSandboxInfo(id: string): Promise<{ id: string; state: string } | null> {
+export async function getSandboxInfo(id: string): Promise<DaytonaSandboxInfo | null> {
   try {
-    return await api<{ id: string; state: string }>(`/sandbox/${id}`);
+    return await api<DaytonaSandboxInfo>(`/sandbox/${id}`);
   } catch {
     return null;
   }
@@ -167,8 +177,14 @@ export async function stopSandbox(id: string): Promise<void> {
   await api(`/sandbox/${id}/stop`, { method: "POST" });
 }
 
-export function wrapSandbox(id: string): DaytonaSandbox {
-  const toolbox = `/toolbox/${id}`;
+async function getToolboxBaseUrl(id: string): Promise<string> {
+  const info = await getSandboxInfo(id);
+  const proxy = normalizeToolboxUrl(info?.toolboxProxyUrl || DAYTONA_TOOLBOX_URL);
+  return `${proxy}/${id}`;
+}
+
+export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
+  const toolboxBaseUrl = await getToolboxBaseUrl(id);
   return {
     id,
     async exec(command, cwd, timeoutSec = 120) {
@@ -179,7 +195,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
         stdout?: string;
         exitCode?: number;
         exit_code?: number;
-      }>(`${toolbox}/process/execute`, {
+      }>(toolboxBaseUrl, `/process/execute`, {
         method: "POST",
         body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
       });
@@ -197,7 +213,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
       const filename = path.split("/").filter(Boolean).pop() || "file";
       const form = new FormData();
       form.append("file", new Blob([content]), filename);
-      await toolboxApi(`${toolbox}/files/upload?path=${encodeURIComponent(path)}`, {
+      await toolboxApi(toolboxBaseUrl, `/files/upload?path=${encodeURIComponent(path)}`, {
         method: "POST",
         body: form,
       });
@@ -206,7 +222,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
     async readFile(path) {
       // Returns raw file bytes/text, not JSON.
       const res = await fetch(
-        `${DAYTONA_TOOLBOX_URL}${toolbox}/files/download?path=${encodeURIComponent(path)}`,
+        `${toolboxBaseUrl}/files/download?path=${encodeURIComponent(path)}`,
         { headers: { Authorization: `Bearer ${DAYTONA_API_KEY}` } },
       );
       if (!res.ok) {
@@ -217,7 +233,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
     },
 
     async deleteFile(path) {
-      await toolboxApi(`${toolbox}/files?path=${encodeURIComponent(path)}`, {
+      await toolboxApi(toolboxBaseUrl, `/files?path=${encodeURIComponent(path)}`, {
         method: "DELETE",
       });
     },
@@ -227,7 +243,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
       // Handle both shapes so listing never silently returns [].
       const res = await toolboxApi<
         Array<{ name: string; isDir: boolean }> | { files: Array<{ name: string; isDir: boolean }> }
-      >(`${toolbox}/files?path=${encodeURIComponent(path)}`);
+      >(toolboxBaseUrl, `/files?path=${encodeURIComponent(path)}`);
 
       if (Array.isArray(res)) return res;
       if (res && typeof res === "object" && "files" in res && Array.isArray(res.files)) {
