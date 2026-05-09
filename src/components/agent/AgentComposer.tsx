@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect } from "react";
-import { Paperclip, X } from "lucide-react";
+import { Paperclip, X, Image as ImageIcon } from "lucide-react";
 import {
   PromptInput,
   PromptInputTextarea,
   PromptInputFooter,
   PromptInputSubmit,
 } from "@/components/ai-elements/prompt-input";
+import { SlashCommandMenu, type SlashCommand } from "./SlashCommandMenu";
+import { cn } from "@/lib/utils";
 
 export interface AttachedImage {
   url: string;        // data URL
@@ -27,23 +29,31 @@ const fileToDataUrl = (file: File) =>
     r.readAsDataURL(file);
   });
 
+/** Detects "/word" at the very start of the input — opens slash menu. */
+function detectSlashQuery(text: string): string | null {
+  const m = /^\/([\w-]*)$/.exec(text);
+  return m ? m[1] : null;
+}
+
 export const AgentComposer = ({ status, onSend, onStop }: Props) => {
   const [text, setText] = useState("");
   const [images, setImages] = useState<AttachedImage[]>([]);
+  const [dragOver, setDragOver] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const slashQuery = detectSlashQuery(text);
 
   useEffect(() => {
     if (status === "ready") ref.current?.focus();
   }, [status]);
 
-  // Listen for external prefill events (e.g. from the visual element picker).
+  // Listen for external prefill events (e.g. visual element picker).
   useEffect(() => {
     const onAppend = (e: Event) => {
       const detail = (e as CustomEvent<{ text?: string }>).detail;
       if (!detail?.text) return;
       setText((prev) => (prev ? prev.replace(/\s*$/, "\n\n") + detail.text : detail.text));
-      // Defer focus + caret-to-end until after the textarea re-renders.
       setTimeout(() => {
         const ta = ref.current;
         if (!ta) return;
@@ -65,20 +75,83 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
     setImages([]);
   };
 
-  const handleFiles = async (files: FileList | null) => {
+  const handleFiles = async (files: FileList | File[] | null) => {
     if (!files) return;
+    const arr = Array.from(files as any as File[]).slice(0, 4);
     const next: AttachedImage[] = [];
-    for (const f of Array.from(files).slice(0, 4)) {
+    for (const f of arr) {
       if (!f.type.startsWith("image/")) continue;
       if (f.size > 8 * 1024 * 1024) continue; // 8 MB cap
       const url = await fileToDataUrl(f);
-      next.push({ url, mediaType: f.type, filename: f.name });
+      next.push({ url, mediaType: f.type, filename: f.name || `pasted-${Date.now()}.png` });
     }
     setImages((prev) => [...prev, ...next].slice(0, 6));
   };
 
+  // Drag-and-drop screenshots onto the composer
+  const onDragOver = (e: React.DragEvent) => {
+    if (Array.from(e.dataTransfer.items).some((it) => it.kind === "file")) {
+      e.preventDefault();
+      setDragOver(true);
+    }
+  };
+  const onDragLeave = () => setDragOver(false);
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    void handleFiles(e.dataTransfer.files);
+  };
+
+  // Paste screenshot from clipboard
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const files: File[] = [];
+    for (const it of Array.from(items)) {
+      if (it.kind === "file") {
+        const f = it.getAsFile();
+        if (f && f.type.startsWith("image/")) files.push(f);
+      }
+    }
+    if (files.length > 0) {
+      e.preventDefault();
+      void handleFiles(files);
+    }
+  };
+
+  const pickSlash = (cmd: SlashCommand) => {
+    setText(cmd.template);
+    setTimeout(() => {
+      const ta = ref.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }, 0);
+  };
+
   return (
-    <div className="space-y-2">
+    <div
+      className="space-y-2 relative"
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      {slashQuery !== null && (
+        <SlashCommandMenu
+          query={slashQuery}
+          onPick={pickSlash}
+          onClose={() => setText("")}
+        />
+      )}
+
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/10 backdrop-blur-sm">
+          <div className="flex items-center gap-2 text-sm font-medium text-primary">
+            <ImageIcon className="h-4 w-4" /> Drop screenshot to attach
+          </div>
+        </div>
+      )}
+
       {images.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {images.map((img, i) => (
@@ -105,7 +178,9 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
           ref={ref}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Describe what to build, or attach a design..."
+          onPaste={onPaste}
+          placeholder="Describe what to build, paste a screenshot, or type / for commands…"
+          className={cn(dragOver && "ring-2 ring-primary/40")}
         />
         <PromptInputFooter className="justify-between">
           <button
