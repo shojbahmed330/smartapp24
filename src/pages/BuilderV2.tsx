@@ -3,11 +3,13 @@ import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen } from "lucide-react";
 import { useState } from "react";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
+import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
 import { AgentTranscript } from "@/components/agent/AgentTranscript";
 import { AgentComposer } from "@/components/agent/AgentComposer";
 import { AgentPreview } from "@/components/agent/AgentPreview";
 import { AgentCodeBrowser } from "@/components/agent/AgentCodeBrowser";
 import { KnowledgePanel } from "@/components/agent/KnowledgePanel";
+import { SqlConfirmationGate } from "@/components/agent/SqlConfirmationGate";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -74,12 +76,14 @@ const ProjectShell = ({
     projectId,
     initialMessages,
   ) as any;
+  useSandboxKeepalive(projectId);
 
   const chat = (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex-1 min-h-0 overflow-hidden">
         <AgentTranscript messages={messages} status={status} onRetry={regenerate} />
       </div>
+      <SqlConfirmationGate messages={messages} projectId={projectId} />
       <div className="border-t border-border p-3 shrink-0">
         <AgentComposer
           status={status}

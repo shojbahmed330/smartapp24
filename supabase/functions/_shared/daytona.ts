@@ -61,7 +61,7 @@ export async function createSandbox(opts: {
       envVars: opts.envVars || {},
       public: opts.isPublic ?? true,
       labels: opts.label ? { project: opts.label } : undefined,
-      autoStopInterval: opts.autoStopInterval ?? 30,
+      autoStopInterval: opts.autoStopInterval ?? 60,
       autoArchiveInterval: opts.autoArchiveInterval ?? 10080, // 7 days
     }),
   });
