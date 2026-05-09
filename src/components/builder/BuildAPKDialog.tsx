@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { celebrate } from "@/lib/celebrate";
 import { KeystoreSetup } from "./KeystoreSetup";
 import { AppBrandingPanel } from "./AppBrandingPanel";
+import { PlayStoreGuideModal } from "./PlayStoreGuideModal";
 
 type Props = {
   open: boolean;
