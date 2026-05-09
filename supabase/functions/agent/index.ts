@@ -11,6 +11,7 @@ import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
 import { buildBrowserTools } from "../_shared/browserTools.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
 import { SYSTEM_PROMPT } from "../_shared/systemPrompt.ts";
+import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
