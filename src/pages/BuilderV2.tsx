@@ -9,6 +9,7 @@ import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
 import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
 import { AgentTranscript } from "@/components/agent/AgentTranscript";
+import { AgentErrorBoundary } from "@/components/agent/AgentErrorBoundary";
 import { AgentComposer } from "@/components/agent/AgentComposer";
 import { AgentPreview } from "@/components/agent/AgentPreview";
 import { AgentCodeBrowser } from "@/components/agent/AgentCodeBrowser";
@@ -45,15 +46,17 @@ const BuilderV2 = () => {
   }
 
   return (
-    <ProjectShell
-      projectId={projectId}
-      name={name}
-      initialMessages={initialMessages}
-      isMobile={isMobile}
-      tab={tab}
-      setTab={setTab}
-      onBack={() => navigate("/projects")}
-    />
+    <AgentErrorBoundary>
+      <ProjectShell
+        projectId={projectId}
+        name={name}
+        initialMessages={initialMessages}
+        isMobile={isMobile}
+        tab={tab}
+        setTab={setTab}
+        onBack={() => navigate("/projects")}
+      />
+    </AgentErrorBoundary>
   );
 };
 
