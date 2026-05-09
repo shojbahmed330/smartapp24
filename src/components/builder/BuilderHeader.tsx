@@ -216,6 +216,16 @@ export const BuilderHeader = ({
             />
           </Suspense>
         )}
+        {publishDialogOpen && (
+          <Suspense fallback={null}>
+            <PublishDialog
+              open={publishDialogOpen}
+              onOpenChange={setPublishDialogOpen}
+              projectId={project.id}
+              projectName={project.name}
+            />
+          </Suspense>
+        )}
       </div>
     </header>
   );
