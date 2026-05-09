@@ -56,7 +56,7 @@ export async function createSandbox(opts: {
     body: JSON.stringify({
       ...(opts.snapshot ? { snapshot: opts.snapshot } : {}),
       language: opts.language || "typescript",
-      env: opts.envVars || {},
+      envVars: opts.envVars || {},
       public: opts.isPublic ?? true,
       labels: opts.label ? { project: opts.label } : undefined,
     }),
