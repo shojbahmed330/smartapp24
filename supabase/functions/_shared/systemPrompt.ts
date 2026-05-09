@@ -336,7 +336,7 @@ Project:     read_package_json, git_status, git_diff
 Web:         web_search, web_fetch, download_file
 Archive:     extract_archive
 Media:       generate_image
-Backend:     supabase_schema, supabase_sql
+Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql (raw — last resort)
 Memory:      remember, recall (auto-injected at turn start: project memory + tree + @file mentions + history summary)
 QA / Heal:   heal, verify_routes
 Browser QA:  read_console_logs, read_network, screenshot_preview (mobile viewport default — ALWAYS use after a screen change)
