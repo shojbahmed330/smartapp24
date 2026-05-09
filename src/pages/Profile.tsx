@@ -31,12 +31,30 @@ const DEFAULT_PREFS: NotifPrefs = { product: true, security: true, billing: true
 
 const Profile = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, loading: authLoading, signOut } = useAuth();
   const { profile, loading, update, uploadAvatar, removeAvatar } = useProfile();
   const { balance } = useCredits();
   const { hapticsEnabled, setHapticsEnabled: setHapticsPref, defaultChatMode, setDefaultChatMode } = usePreferences();
   // Mirror Zustand value into the haptics module so existing call sites respect the toggle.
   useEffect(() => { setHapticsEnabled(hapticsEnabled); }, [hapticsEnabled]);
+
+  // Initial tab from ?tab= query param. "settings" is an alias for "profile"
+  // (legacy UserMenu link) so deep links don't 404 into a missing tab.
+  const TAB_VALUES = ["profile", "security", "billing", "notifications"] as const;
+  type TabValue = typeof TAB_VALUES[number];
+  const rawTab = searchParams.get("tab");
+  const initialTab: TabValue =
+    rawTab === "settings" ? "profile"
+    : (TAB_VALUES as readonly string[]).includes(rawTab ?? "") ? (rawTab as TabValue)
+    : "profile";
+  const [activeTab, setActiveTabState] = useState<TabValue>(initialTab);
+  const setActiveTab = (v: string) => {
+    setActiveTabState(v as TabValue);
+    const next = new URLSearchParams(searchParams);
+    if (v === "profile") next.delete("tab"); else next.set("tab", v);
+    setSearchParams(next, { replace: true });
+  };
 
   // ─── form state ───
   const [displayName, setDisplayName] = useState("");
