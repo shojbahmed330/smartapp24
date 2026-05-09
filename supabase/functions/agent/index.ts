@@ -210,6 +210,7 @@ async function getOrCreateSandbox(
 type ToolCtx = {
   supabase: ReturnType<typeof createClient>;
   projectId: string;
+  userId: string;
   userToken: string;
 };
 
