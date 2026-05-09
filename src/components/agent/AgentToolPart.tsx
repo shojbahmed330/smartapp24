@@ -29,6 +29,7 @@ const ICONS: Record<string, string> = {
   lint: "🧹",
   format: "💅",
   run_tests: "✅",
+  generate_tests: "🧪",
   build_app: "🏗",
   start_dev_server: "🚀",
   restart_dev_server: "♻️",
