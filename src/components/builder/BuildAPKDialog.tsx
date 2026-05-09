@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { celebrate } from "@/lib/celebrate";
 import { KeystoreSetup } from "./KeystoreSetup";
 import { AppBrandingPanel } from "./AppBrandingPanel";
+import { PlayStoreGuideModal } from "./PlayStoreGuideModal";
 
 type Props = {
   open: boolean;
@@ -29,6 +30,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
   const [starting, setStarting] = useState(false);
   const [signingMode, setSigningMode] = useState<"debug" | "release">("debug");
   const [tab, setTab] = useState<"build" | "branding" | "signing">("build");
+  const [playGuideOpen, setPlayGuideOpen] = useState(false);
   const { build, steps } = useBuildLive(buildId);
 
   // Keep local state in sync with parent-supplied id (e.g. user reopens dialog
@@ -311,6 +313,36 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                 )}
               </AnimatePresence>
 
+              {/* Play Store AAB — only shown for signed release builds */}
+              {isReady && build?.signing_mode === "release" && build.aab_download_url && (
+                <m.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3"
+                >
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <ShieldCheck size={16} className="text-primary" />
+                    Play Store bundle (.aab) ready
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Use this Android App Bundle to publish on Google Play. The .apk above is for sideload testing only.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button asChild size="sm" variant="outline" className="flex-1">
+                      <a href={build.aab_download_url} target="_blank" rel="noreferrer">
+                        <Download size={14} className="mr-1.5" /> Download .aab
+                      </a>
+                    </Button>
+                    <Button size="sm" className="flex-1" onClick={() => setPlayGuideOpen(true)}>
+                      Submit to Play Store <ExternalLink size={12} className="ml-1.5" />
+                    </Button>
+                  </div>
+                  <div className="text-[10px] text-muted-foreground font-mono">
+                    v{build.version_name} ({build.version_code}) • {build.package_id}
+                  </div>
+                </m.div>
+              )}
+
               {/* Expired: GitHub Actions artifacts vanish after 30 days */}
               {build?.status === "ready" && isExpired && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
@@ -329,6 +361,19 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
           )}
         </div>
       </DialogContent>
+      {build && (
+        <PlayStoreGuideModal
+          open={playGuideOpen}
+          onOpenChange={setPlayGuideOpen}
+          appName={build.app_name}
+          packageId={build.package_id}
+          versionName={build.version_name}
+          versionCode={build.version_code}
+          aabUrl={build.aab_download_url}
+          apkUrl={build.download_url}
+          keystoreSha1={build.keystore_sha1}
+        />
+      )}
     </Dialog>
   );
 }

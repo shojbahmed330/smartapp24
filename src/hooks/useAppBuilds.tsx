@@ -15,6 +15,9 @@ export type AppBuild = {
   github_run_id: string | null;
   github_run_url: string | null;
   download_url: string | null;
+  aab_download_url: string | null;
+  signing_mode: "debug" | "release";
+  keystore_sha1: string | null;
   file_size_bytes: number | null;
   error_message: string | null;
   started_at: string | null;

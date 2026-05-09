@@ -120,7 +120,32 @@ if (import.meta.main) {
     const appName = (branding?.app_name || project.name || "My App").slice(0, 40);
     const packageId = branding?.package_id || `app.lovable.u${safeId}`;
     const versionName = branding?.version_name || "1.0.0";
-    const versionCode = branding?.version_code ?? 1;
+
+    // Auto-increment versionCode for release builds. Play Store rejects any
+    // upload whose versionCode is ≤ a previously published one, so we look up
+    // the highest versionCode ever used for this package_id (across all of
+    // the user's projects) and bump by 1. Debug builds don't need bumping.
+    let versionCode = branding?.version_code ?? 1;
+    if (signingMode === "release") {
+      const { data: lastBuild } = await admin
+        .from("app_builds")
+        .select("version_code")
+        .eq("user_id", user.id)
+        .eq("package_id", packageId)
+        .eq("signing_mode", "release")
+        .order("version_code", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const next = Math.max(versionCode, (lastBuild?.version_code ?? 0) + 1);
+      versionCode = next;
+      // Persist the bumped code on app_branding so the Branding tab UI shows
+      // the next-build value (user can still override manually).
+      if (branding) {
+        await admin.from("app_branding")
+          .update({ version_code: next })
+          .eq("project_id", projectId);
+      }
+    }
 
     // Release-mode requires that the user has at least configured a keystore.
     // The .jks file itself may not yet exist (first release build generates it
