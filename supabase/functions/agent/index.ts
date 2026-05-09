@@ -1811,7 +1811,11 @@ Deno.serve(async (req) => {
     const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
     const tools = buildTools(sandbox, { supabase, projectId, userId, userToken: token });
 
-    const anthropic = createAnthropic({ apiKey: ANTHROPIC_API_KEY });
+    const anthropicProvider = ANTHROPIC_API_KEY ? createAnthropic({ apiKey: ANTHROPIC_API_KEY }) : null;
+    const openrouterProvider = OPENROUTER_API_KEY ? createOpenAI({
+      apiKey: OPENROUTER_API_KEY,
+      baseURL: "https://openrouter.ai/api/v1",
+    }) : null;
 
     // Build dynamic per-turn context: project tree + memory rules + @file
     // mentions + sliding-window summary of older messages.
