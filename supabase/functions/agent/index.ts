@@ -1064,7 +1064,17 @@ CREATE TRIGGER on_auth_user_created
         })).min(1).max(20),
         data_models: z.array(z.object({
           table: z.string().max(60),
-          columns: z.array(z.string().max(120)).max(20),
+          // Accept either ["title","description"] or [{name,type,nullable,default}, ...]
+          // — models often send richer column objects. Normalized below before persist.
+          columns: z.array(z.union([
+            z.string().max(120),
+            z.object({
+              name: z.string().max(80),
+              type: z.string().max(40).optional(),
+              nullable: z.boolean().optional(),
+              default: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
+            }).passthrough(),
+          ])).max(30),
           owned_by_user: z.boolean().default(true),
         })).max(15).default([]),
       }),
