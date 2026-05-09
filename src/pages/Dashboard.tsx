@@ -6,6 +6,7 @@ import { m } from "framer-motion";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
+import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -221,6 +222,7 @@ const Dashboard = () => {
               <LayoutGrid size={15} />
               <span className="hidden sm:inline">Templates</span>
             </button>
+            <ModelSettingsMenu />
             <NotificationBell />
             <UserMenu />
           </div>
