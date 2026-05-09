@@ -11,6 +11,7 @@ import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
 import { buildBrowserTools } from "../_shared/browserTools.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
 import { SYSTEM_PROMPT } from "../_shared/systemPrompt.ts";
+import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -1088,8 +1089,9 @@ Deno.serve(async (req) => {
     }
     const userId = userData.user.id;
 
-    const body = await req.json() as { projectId: string; messages: UIMessage[] };
+    const body = await req.json() as { projectId: string; messages: UIMessage[]; model?: string; mode?: string };
     const { projectId, messages } = body;
+    const modelOverride = body.model || req.headers.get("x-agent-model") || null;
     if (!projectId || !Array.isArray(messages)) {
       return new Response(JSON.stringify({ error: "projectId and messages required" }), {
         status: 400,
@@ -1186,12 +1188,21 @@ Deno.serve(async (req) => {
           parts: accumulatedSteps,
           run_id: runId,
           status,
+          metadata: { model: route.modelId, tier: route.tier, reason: route.reason },
         }, { onConflict: "id" });
       } catch (err) { console.error("[agent] persist assistant failed:", err); }
     };
 
+    const route = pickModel({
+      lastUserText: extractLastUserText(messages as any[]),
+      messageCount: messages.length,
+      override: modelOverride,
+      mode: body.mode,
+    });
+    console.log(`[agent] model=${route.modelId} tier=${route.tier} reason=${route.reason}`);
+
     const result = streamText({
-      model: anthropic("claude-sonnet-4-5-20250929"),
+      model: anthropic(route.modelId),
       messages: [
         {
           role: "system",
