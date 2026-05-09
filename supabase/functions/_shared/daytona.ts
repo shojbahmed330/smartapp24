@@ -32,14 +32,22 @@ export interface DaytonaSandbox {
 }
 
 async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${DAYTONA_API_URL}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${DAYTONA_API_KEY}`,
-      "Content-Type": "application/json",
-      ...(init.headers || {}),
-    },
-  });
+  return apiRaw<T>(`${DAYTONA_API_URL}${path}`, init);
+}
+
+async function toolboxApi<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+  return apiRaw<T>(`${DAYTONA_TOOLBOX_URL}${path}`, init);
+}
+
+async function apiRaw<T>(url: string, init: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${DAYTONA_API_KEY}`,
+    ...((init.headers as Record<string, string>) || {}),
+  };
+  if (!headers["Content-Type"] && init.body && typeof init.body === "string") {
+    headers["Content-Type"] = "application/json";
+  }
+  const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`Daytona API ${res.status} ${res.statusText}: ${body.slice(0, 500)}`);
