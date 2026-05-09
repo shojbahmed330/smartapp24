@@ -58,6 +58,25 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
   }, [open, build?.status]);
 
   const startBuild = async () => {
+    // Pre-flight gate: block release builds until the user has downloaded
+    // their keystore backup at least once. Losing the .jks = forever locked
+    // out of Play Store updates, so we force acknowledgement.
+    if (signingMode === "release") {
+      const { isBackupAcked } = await import("./keystoreBackupAck");
+      const { data } = await supabase.functions.invoke("keystore-info", { method: "GET" as any });
+      const sha1 = (data as any)?.sha1 ?? null;
+      // sha1 may be null on first-ever release build (keystore generated inside the
+      // GH Action). In that case we just warn and let the build proceed; the user
+      // will be re-prompted next time, when sha1 exists.
+      if (sha1 && !isBackupAcked(sha1)) {
+        toast.error("Download your keystore backup first", {
+          description: "Go to the Signing tab and click 'Download keystore backup'. This is your only way to update the app on Play Store.",
+          duration: 7000,
+        });
+        setTab("signing");
+        return;
+      }
+    }
     setStarting(true);
     try {
       const { data, error } = await supabase.functions.invoke("trigger-build", {
