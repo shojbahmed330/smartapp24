@@ -32,18 +32,28 @@ export const AgentPreview = ({ messages }: Props) => {
 
   if (!url) {
     return (
-      <div className="h-full flex items-center justify-center bg-muted/30 px-6">
-        <div className="max-w-sm text-center space-y-3">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-background border border-border">
-            <Eye size={20} className="text-primary" />
+      <div className="h-full flex items-center justify-center bg-gradient-to-br from-muted/20 via-background to-primary/5 px-6 relative overflow-hidden">
+        <div className="absolute -top-24 -left-24 size-72 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -right-24 size-72 rounded-full bg-primary/5 blur-3xl pointer-events-none" />
+        <div className="relative max-w-sm text-center space-y-4">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/60 shadow-xl shadow-primary/30 ring-1 ring-primary/20">
+            <Eye size={26} className="text-primary-foreground" />
           </div>
-          <h3 className="text-sm font-semibold text-foreground">
-            Preview will appear here
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Describe an app in chat — the agent boots a Daytona sandbox and
-            shares the live URL when the dev server is up.
-          </p>
+          <div className="space-y-1.5">
+            <h3 className="text-base font-semibold text-foreground">
+              Preview will appear here
+            </h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Describe an app in chat — the agent boots a sandbox and shares the live URL when the dev server is up.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+            {["Todo app", "Landing page", "Dashboard", "E-commerce"].map((s) => (
+              <span key={s} className="px-2.5 py-1 text-[10px] font-medium rounded-full bg-background/80 border border-border/60 text-muted-foreground backdrop-blur-sm">
+                {s}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     );
