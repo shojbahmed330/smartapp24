@@ -1114,6 +1114,24 @@ Deno.serve(async (req) => {
       });
     }
 
+    // ── Pre-flight credit check: need at least 1 credit to start a run ──
+    const { data: creditRow } = await supabase
+      .from("user_credits")
+      .select("balance")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const balance = creditRow?.balance ?? 0;
+    if (balance < 1) {
+      return new Response(
+        JSON.stringify({
+          error: "insufficient_credits",
+          message: "You're out of credits. Top up to keep building.",
+          balance,
+        }),
+        { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
     const tools = buildTools(sandbox, { supabase, projectId, userId, userToken: token });
 
