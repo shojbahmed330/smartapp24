@@ -51,9 +51,12 @@ const statusMeta: Record<Order["status"], string> = {
   refunded: "bg-violet-500/15 text-violet-300 border-violet-500/30",
 };
 
+const PAGE_SIZE = 50;
+
 export const OrdersManager = () => {
   const qc = useQueryClient();
   const [filter, setFilter] = useState<"all" | Order["status"]>("all");
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   // Dialogs
@@ -74,14 +77,21 @@ export const OrdersManager = () => {
     notes: "",
   });
 
-  const { data: orders = [] } = useQuery({
-    queryKey: ["admin", "orders"],
-    queryFn: async (): Promise<Order[]> => {
-      const { data } = await supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(200);
-      return (data ?? []) as Order[];
+  const { data } = useQuery({
+    queryKey: ["admin", "orders", filter, page],
+    queryFn: async (): Promise<{ rows: Order[]; count: number }> => {
+      const from = page * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+      let q = supabase.from("orders").select("*", { count: "exact" }).order("created_at", { ascending: false });
+      if (filter !== "all") q = q.eq("status", filter);
+      const { data, count } = await q.range(from, to);
+      return { rows: (data ?? []) as Order[], count: count ?? 0 };
     },
     staleTime: 30_000,
   });
+  const orders = data?.rows ?? [];
+  const totalCount = data?.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const { data: packages = [] } = useQuery({
     queryKey: ["admin", "orders_packages"],
     queryFn: async (): Promise<Pkg[]> => {
@@ -92,10 +102,8 @@ export const OrdersManager = () => {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin", "orders"] });
 
-  const filtered = useMemo(
-    () => (filter === "all" ? orders : orders.filter((o) => o.status === filter)),
-    [orders, filter],
-  );
+  // Server filters by status; rows on this page are already filtered.
+  const filtered = orders;
 
   const pendingIds = useMemo(
     () => filtered.filter((o) => o.status === "pending").map((o) => o.id),
@@ -209,15 +217,11 @@ export const OrdersManager = () => {
               variant={filter === s ? "primary" : "secondary"}
               onClick={() => {
                 setFilter(s);
+                setPage(0);
                 setSelected(new Set());
               }}
             >
               {s}
-              {s === "pending" && (
-                <span className="ml-1.5 text-[10px] opacity-70">
-                  ({orders.filter((o) => o.status === "pending").length})
-                </span>
-              )}
             </Button>
           ))}
         </div>
@@ -319,6 +323,23 @@ export const OrdersManager = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {totalCount > PAGE_SIZE && (
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="text-xs text-muted-foreground">
+            Page {page + 1} of {totalPages} · {totalCount} total
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+              Previous
+            </Button>
+            <Button size="sm" variant="secondary" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+              Next
+            </Button>
+          </div>
         </div>
       )}
 

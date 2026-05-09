@@ -174,6 +174,16 @@ export const NotificationBell = () => {
             </div>
           )}
         </ScrollArea>
+        <div className="border-t border-[hsl(0_0%_100%/0.06)] p-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-center"
+            onClick={() => navigate("/notifications")}
+          >
+            View all notifications
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );
