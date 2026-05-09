@@ -65,7 +65,7 @@ export async function createSandbox(opts: {
 }
 
 export function wrapSandbox(id: string): DaytonaSandbox {
-  const toolbox = `/toolbox/${id}`;
+  const toolbox = `/toolbox/${id}/toolbox`;
   return {
     id,
     async exec(command, cwd, timeoutSec = 120) {
