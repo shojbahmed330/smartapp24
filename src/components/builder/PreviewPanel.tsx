@@ -843,6 +843,7 @@ export const PreviewPanel = ({
       </div>
 
       <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-hidden bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-3 sm:p-6 relative">
+        <HotReloadIndicator iframe={iframeEl} hasError={errors.length > 0} />
         {(() => {
           // Auto-fit: shrink the device frame to fit the available stage.
           // Desktop "frame" is fluid (uses 100%) so it doesn't need scaling.
