@@ -58,6 +58,10 @@ export const PackageGrid = ({ packages, isAdmin, onSelect }: Props) => {
               {p.description && (
                 <p className="mt-3 text-sm text-muted-foreground min-h-[40px]">{p.description}</p>
               )}
+              <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-[11px] font-medium text-primary">
+                <Sparkles size={11} />
+                {formatUsageLine(p.credits)}
+              </div>
               <ul className="mt-4 space-y-1.5 text-sm">
                 <li className="flex items-center gap-2">
                   <Check size={14} className="text-primary" /> Instant after approval
