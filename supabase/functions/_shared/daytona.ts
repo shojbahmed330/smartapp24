@@ -50,19 +50,40 @@ export async function createSandbox(opts: {
   envVars?: Record<string, string>;
   isPublic?: boolean;
   label?: string;
+  autoStopInterval?: number; // minutes of idle before auto-stop (0 = never)
+  autoArchiveInterval?: number; // minutes after stop before archive (0 = default)
 }): Promise<DaytonaSandbox> {
   const created = await api<{ id: string }>("/sandbox", {
     method: "POST",
     body: JSON.stringify({
       ...(opts.snapshot ? { snapshot: opts.snapshot } : {}),
-      language: opts.language || "typescript",
+      ...(opts.snapshot ? {} : { language: opts.language || "typescript" }),
       envVars: opts.envVars || {},
       public: opts.isPublic ?? true,
       labels: opts.label ? { project: opts.label } : undefined,
+      autoStopInterval: opts.autoStopInterval ?? 30,
+      autoArchiveInterval: opts.autoArchiveInterval ?? 10080, // 7 days
     }),
   });
   return wrapSandbox(created.id);
 }
+
+export async function getSandboxInfo(id: string): Promise<{ id: string; state: string } | null> {
+  try {
+    return await api<{ id: string; state: string }>(`/sandbox/${id}`);
+  } catch {
+    return null;
+  }
+}
+
+export async function startSandbox(id: string): Promise<void> {
+  await api(`/sandbox/${id}/start`, { method: "POST" });
+}
+
+export async function stopSandbox(id: string): Promise<void> {
+  await api(`/sandbox/${id}/stop`, { method: "POST" });
+}
+
 
 export function wrapSandbox(id: string): DaytonaSandbox {
   const toolbox = `/toolbox/${id}/toolbox`;
