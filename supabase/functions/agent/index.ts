@@ -1300,7 +1300,13 @@ Deno.serve(async (req) => {
 
     const anthropic = createAnthropic({ apiKey: ANTHROPIC_API_KEY });
 
-    const modelMessages = convertToModelMessages(messages);
+    // Build dynamic per-turn context: project tree + memory rules + @file
+    // mentions + sliding-window summary of older messages.
+    const dynCtx = await buildDynamicContext({
+      sandbox, supabase, projectId, userId, messages,
+    });
+
+    const modelMessages = convertToModelMessages(dynCtx.messages);
     // Mark the last message with cache_control so Anthropic caches the
     // system + tools + prior conversation prefix (prompt caching).
     if (modelMessages.length > 0) {
