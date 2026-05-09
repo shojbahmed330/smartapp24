@@ -17,6 +17,7 @@ import {
   type VisualIssue,
 } from "@/lib/visualReview";
 import { DeviceFrame, DEVICE_SPECS, type DeviceId, type Orientation, type ColorScheme } from "./DeviceFrame";
+import { HotReloadIndicator } from "./HotReloadIndicator";
 
 // Simplified Sandpack-powered preview. Sandpack handles the bundler,
 // JSX/TS transform, module resolution, and runtime — so we don't have to
