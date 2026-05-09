@@ -42,33 +42,48 @@ export default function Onboarding() {
 
   return (
     <MobileLayout>
-      <div className="flex flex-col h-[100dvh] p-6">
-        <div className="flex justify-end">
-          <button onClick={finish} className="text-sm text-muted-foreground active:scale-95 transition-transform">
+      <div className="relative flex flex-col h-[100dvh] p-6 overflow-hidden">
+        <div className="absolute inset-0 bg-editorial pointer-events-none" aria-hidden />
+        <div className="relative flex justify-between items-center">
+          <span className="font-display italic text-[15px] text-foreground/70 tracking-tight">
+            {String(step + 1).padStart(2, "0")}
+            <span className="text-foreground/30"> / {String(SLIDES.length).padStart(2, "0")}</span>
+          </span>
+          <button
+            onClick={finish}
+            className="text-sm text-muted-foreground active:scale-95 transition-transform px-3 py-1.5 -mr-2"
+          >
             Skip
           </button>
         </div>
-        <div className="flex-1 flex flex-col items-center justify-center text-center gap-6">
-          <div className="h-24 w-24 rounded-3xl bg-primary/10 grid place-items-center">
-            <Icon className="h-12 w-12 text-primary" strokeWidth={1.6} />
+        <div key={step} className="relative flex-1 flex flex-col items-center justify-center text-center gap-6 animate-editorial-rise">
+          <div className="h-24 w-24 rounded-3xl bg-primary/10 border border-primary/20 grid place-items-center shadow-editorial">
+            <Icon className="h-12 w-12 text-primary" strokeWidth={1.4} />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">{Slide.title}</h1>
-          <p className="text-muted-foreground max-w-xs">{Slide.body}</p>
+          <h1 className="font-display text-[44px] font-normal leading-[0.95] tracking-[-0.04em] max-w-[300px]">
+            <span className="italic">{Slide.title.split(" ")[0]}</span>{" "}
+            <span className="font-black">{Slide.title.split(" ").slice(1).join(" ")}</span>
+          </h1>
+          <p className="text-[15px] text-muted-foreground max-w-xs leading-relaxed">{Slide.body}</p>
         </div>
-        <div className="flex items-center justify-center gap-2 mb-6">
+        <div className="relative flex items-center justify-center gap-2 mb-6">
           {SLIDES.map((_, i) => (
             <span
               key={i}
               className={cn(
-                "h-1.5 rounded-full transition-all",
-                i === step ? "w-6 bg-primary" : "w-1.5 bg-muted-foreground/30",
+                "h-1.5 rounded-full transition-all duration-500",
+                i === step ? "w-8 bg-primary shadow-glow" : "w-1.5 bg-muted-foreground/30",
               )}
             />
           ))}
         </div>
-        <Button size="lg" className="h-12 rounded-full active:scale-95 transition-transform" onClick={next}>
+        <Button
+          size="lg"
+          className="relative h-14 rounded-full text-[15px] font-semibold active:scale-[0.97] transition-transform shadow-editorial"
+          onClick={next}
+        >
           {step < SLIDES.length - 1 ? "Next" : "Get started"}
-          <ArrowRight className="h-4 w-4 ml-1" />
+          <ArrowRight className="h-4 w-4 ml-1.5" />
         </Button>
       </div>
     </MobileLayout>
