@@ -369,8 +369,8 @@ Before your final user-facing message, after the last meaningful code change:
 2. \`build_app\` → ok:true (≤3 attempts) for ANY non-trivial change: new component, new page, new feature, deps installed, schema changed, ≥3 files touched. Skip ONLY for pure copy/color tweaks.
 3. \`verify_routes\` for every plan route (or just '/' for tweaks). Fix failing → re-heal.
 4. \`e2e_smoke_test\` paths:[changed routes] — every status must be 200 with zero issues. Fix failing → re-heal.
-5. \`screenshot_preview\` + \`read_console_logs\` on changed screens. Mental SELF-CHECK pass.
-6. THEN write the user reply. NEVER claim "done" without 1 + 2 (when applicable) + 3 + 4 passing clean.
+5. \`screenshot_diff\` (preferred over screenshot_preview) on every changed route — first call sets baseline, later calls auto-flag visual regression / blank-screen / bottom-nav clip. Combine with \`read_console_logs\`. Mental SELF-CHECK pass.
+6. THEN write the user reply. NEVER claim "done" without 1 + 2 (when applicable) + 3 + 4 + 5 passing clean.
 
 ═══════════════════════════════════════════
 🐙 GITHUB SYNC (when user asks to push / save / sync)
