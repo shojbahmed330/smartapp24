@@ -65,6 +65,11 @@ export function EditorialReveal({ children, className, delay = 0, whileInView = 
     );
   });
 
+  const containerWithDelay: Variants = {
+    hidden: {},
+    show: { transition: { staggerChildren: 0.06, delayChildren: 0.05 + delay } },
+  };
+
   const motionProps = whileInView
     ? { initial: "hidden", whileInView: "show", viewport: { once: true, margin: "-60px" } }
     : { initial: "hidden", animate: "show" };
@@ -72,7 +77,7 @@ export function EditorialReveal({ children, className, delay = 0, whileInView = 
   return (
     <Comp
       className={className}
-      variants={{ ...container, show: { transition: { ...container.show!.transition, delayChildren: delay } } }}
+      variants={containerWithDelay}
       {...motionProps}
     >
       {items}
