@@ -1004,6 +1004,7 @@ CREATE TRIGGER on_auth_user_created
         return { ok: true, saved: { lesson, kind, weight } };
       },
     }),
+    get_plan: tool({
       description:
         "Get the current saved plan for this project. Returns { exists, approved, app_name, description, features, screens, data_models }. " +
         "Call FIRST before propose_plan to check if a plan already exists.",
