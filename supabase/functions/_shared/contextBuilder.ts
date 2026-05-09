@@ -25,14 +25,34 @@ function extractText(m: any): string {
   return "";
 }
 
-async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<string> {
+// Quick non-cryptographic hash so we can log cache invalidations cheaply.
+function fnv1a(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+// Returns both the displayable tree and a content fingerprint based on
+// file path + size + mtime. Including this fingerprint as a header line
+// guarantees Anthropic's content-keyed prompt cache is invalidated the
+// moment any tracked file in the tree is created/edited/deleted.
+async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<{ tree: string; hash: string }> {
   try {
+    // List path|size|mtime for each tracked file so the hash captures changes.
     const r = await sandbox.exec(
-      `find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o -path ./build -prune -o -type f \\( -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.md' \\) -print 2>/dev/null | sed 's|^./||' | head -n ${MAX_FILES_TREE}`,
+      `find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o -path ./build -prune -o -type f \\( -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.md' \\) -printf '%p|%s|%T@\\n' 2>/dev/null | sort | head -n ${MAX_FILES_TREE * 4}`,
       cwd, 10,
     );
-    return String((r as any).stdout ?? (r as any).result ?? "").trim();
-  } catch { return ""; }
+    const raw = String((r as any).stdout ?? (r as any).result ?? "").trim();
+    if (!raw) return { tree: "", hash: "00000000" };
+    const lines = raw.split("\n");
+    const hash = fnv1a(lines.join("\n"));
+    const tree = lines.slice(0, MAX_FILES_TREE).map((l) => l.split("|")[0].replace(/^\.\//, "")).join("\n");
+    return { tree, hash };
+  } catch { return { tree: "", hash: "00000000" }; }
 }
 
 async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<string[]> {
