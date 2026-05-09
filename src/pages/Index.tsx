@@ -51,6 +51,12 @@ const Index = () => {
     return <Navigate to="/dashboard" replace />;
   }
 
+  // First-time visitor (no auth, no onboarded flag) → splash/onboarding flow.
+  // localStorage.onboarded is set when Onboarding's "Skip" or final step fires.
+  if (!loading && !user && typeof window !== "undefined" && !localStorage.getItem("onboarded")) {
+    return <Navigate to="/onboarding" replace />;
+  }
+
   return (
     <div className="min-h-[100dvh] bg-background overflow-x-hidden">
       <Navbar />
