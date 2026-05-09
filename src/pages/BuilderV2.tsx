@@ -3,6 +3,7 @@ import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen } from "lucide-react";
 import { useState } from "react";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
+import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
 import { AgentTranscript } from "@/components/agent/AgentTranscript";
 import { AgentComposer } from "@/components/agent/AgentComposer";
 import { AgentPreview } from "@/components/agent/AgentPreview";
