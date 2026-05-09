@@ -98,7 +98,9 @@ export default defineConfig(({ mode }) => ({
   },
   optimizeDeps: {
     include: [
+      "ai",
       "@ai-sdk/react",
+      "lucide-react",
       "motion/react",
       "use-stick-to-bottom",
       "streamdown",
