@@ -208,6 +208,12 @@ const Shop = () => {
         onSubmit={handleSubmitOrder}
       />
 
+      <OrderConfirmation
+        open={!!confirmation}
+        onClose={() => setConfirmation(null)}
+        data={confirmation}
+      />
+
       {/* Mobile FAB — quick jump to packages to buy credits */}
       <div className="md:hidden">
         <FAB
