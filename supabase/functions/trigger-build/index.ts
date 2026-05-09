@@ -149,9 +149,13 @@ if (import.meta.main) {
         status: "queued",
         app_name: appName,
         package_id: packageId,
-        version_name: "1.0.0",
-        version_code: 1,
+        version_name: versionName,
+        version_code: versionCode,
         signing_mode: signingMode,
+        logo_path: branding?.logo_path ?? null,
+        splash_path: branding?.splash_path ?? null,
+        adaptive_bg_color: branding?.adaptive_bg_color ?? null,
+        splash_bg_color: branding?.splash_bg_color ?? null,
         started_at: new Date().toISOString(),
       })
       .select("id")
