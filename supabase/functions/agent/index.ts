@@ -1802,7 +1802,15 @@ Deno.serve(async (req) => {
 
     const body = await req.json() as { projectId: string; messages: UIMessage[]; model?: string; mode?: string };
     const { projectId, messages } = body;
-    const modelOverride = body.model || req.headers.get("x-agent-model") || null;
+    let modelOverride = body.model || req.headers.get("x-agent-model") || null;
+    // Blocklist: models that emit OpenAI Harmony channel tokens
+    // (e.g. "<|channel|>commentary") and break tool-calling because the
+    // tokens leak into toolName. Fall back to the default router.
+    const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
+    if (modelOverride && HARMONY_BLOCKED.test(modelOverride)) {
+      console.warn(`[agent] blocked harmony-format model override: ${modelOverride}`);
+      modelOverride = null;
+    }
     if (!projectId || !Array.isArray(messages)) {
       return new Response(JSON.stringify({ error: "projectId and messages required" }), {
         status: 400,
