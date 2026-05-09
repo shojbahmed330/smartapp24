@@ -1,7 +1,8 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Eye, MousePointerClick, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useElementPicker } from "@/hooks/useElementPicker";
+import { DeviceFrame, DeviceToggle, type DeviceMode } from "./DeviceFrame";
 
 interface Props {
   messages: any[];
@@ -27,6 +28,7 @@ export const AgentPreview = ({ messages }: Props) => {
   const url = useMemo(() => findPreviewUrl(messages), [messages]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
+  const [device, setDevice] = useState<DeviceMode>("desktop");
 
   if (!url) {
     return (
@@ -49,13 +51,19 @@ export const AgentPreview = ({ messages }: Props) => {
 
   return (
     <div className="relative h-full w-full">
-      <iframe
-        ref={iframeRef}
-        src={url}
-        title="App preview"
-        className="w-full h-full border-0 bg-background"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-      />
+      <DeviceFrame mode={device}>
+        <iframe
+          ref={iframeRef}
+          src={url}
+          title="App preview"
+          className="w-full h-full border-0 bg-background"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        />
+      </DeviceFrame>
+      {/* Top-center: device toggle */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
+        <DeviceToggle mode={device} onChange={setDevice} />
+      </div>
       {/* Floating toolbar — picker + inline edit toggles. */}
       <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
         <button
