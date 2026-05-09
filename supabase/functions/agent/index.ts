@@ -1961,18 +1961,48 @@ Deno.serve(async (req) => {
         }
         return false;
       },
-      onStepFinish: async ({ response }: any) => {
+      onStepFinish: async (step: any) => {
         totalSteps++;
-        // Inspect tool-result messages from this step. If every tool result
-        // returned ok:false (or threw), bump the failure counter — otherwise reset.
+        const response = step?.response ?? {};
+        // Per-step usage (AI SDK v5 surfaces it on the step). Accumulate.
+        const sUsage = step?.usage ?? {};
+        cumIn += Number(sUsage?.inputTokens ?? sUsage?.promptTokens ?? 0) || 0;
+        cumOut += Number(sUsage?.outputTokens ?? sUsage?.completionTokens ?? 0) || 0;
+
         const msgs = (response.messages ?? []) as any[];
+        const toolCalls: any[] = [];
         const toolResults: any[] = [];
         for (const m of msgs) {
           const content = Array.isArray(m?.content) ? m.content : [];
           for (const c of content) {
-            if (c?.type === "tool-result") toolResults.push(c);
+            if (c?.type === "tool-call") toolCalls.push(c);
+            else if (c?.type === "tool-result") toolResults.push(c);
           }
         }
+        // Live tool timeline
+        const now = Date.now();
+        for (const tc of toolCalls) {
+          const id = tc.toolCallId ?? tc.id ?? `${tc.toolName}-${now}`;
+          if (!toolStartedAt.has(id)) {
+            toolStartedAt.set(id, now);
+            toolTimeline.push({ name: tc.toolName ?? "tool", status: "started", t: now });
+          }
+        }
+        for (const tr of toolResults) {
+          const id = tr.toolCallId ?? tr.id;
+          const startedAt = id ? toolStartedAt.get(id) : undefined;
+          const ms = startedAt ? now - startedAt : undefined;
+          const out = tr?.output ?? tr?.result;
+          const ok = !(out && typeof out === "object" && "ok" in out && out.ok === false);
+          let summary: string | undefined;
+          if (out && typeof out === "object") {
+            if ("error" in out && out.error) summary = String(out.error).slice(0, 120);
+            else if ("hint" in out && out.hint) summary = String(out.hint).slice(0, 120);
+            else if (Array.isArray(out.errors) && out.errors.length) summary = `${out.errors.length} error(s)`;
+          }
+          toolTimeline.push({ name: tr.toolName ?? "tool", status: ok ? "ok" : "fail", t: now, ms, summary });
+        }
+        // Failure counter (unchanged behavior)
         if (toolResults.length > 0) {
           const allFailed = toolResults.every((t) => {
             const out = t?.output ?? t?.result;
