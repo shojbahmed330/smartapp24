@@ -101,7 +101,7 @@ export const ModelSettingsMenu = () => {
           <Input
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="qwen/qwen3.6-flash"
+            placeholder="nvidia/nemotron-3-nano-30b-a3b:free"
             className="h-8 text-xs font-mono"
             onKeyDown={(e) => {
               if (e.key === "Enter") apply(value);
