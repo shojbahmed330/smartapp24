@@ -45,7 +45,7 @@ async function getOrCreateSandbox(
   }
 
   const sandbox = await createSandbox({
-    snapshot: "node:20",
+    language: "typescript",
     isPublic: true,
     label: projectId,
     envVars: { NODE_ENV: "development" },
