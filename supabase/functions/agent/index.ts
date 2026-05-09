@@ -968,7 +968,42 @@ CREATE TRIGGER on_auth_user_created
         return { ok: true, saved: { content, category, weight } };
       },
     }),
-    get_plan: tool({
+    record_lesson: tool({
+      description:
+        "Project Knowledge Base — save a one-line LESSON after fixing a non-trivial bug, build error or runtime crash so future turns avoid the same mistake. " +
+        "Use AFTER heal/build_app finally goes ok:true following ≥2 failed iterations on the same root cause. " +
+        "Format: 'When X, do Y because Z' or 'Avoid X — causes Y. Use Y instead.' One specific actionable rule. " +
+        "DO NOT use for: trivial typos, one-shot fixes, things already in the system prompt. " +
+        "Lessons are auto-injected into every future turn for this project.",
+      inputSchema: z.object({
+        lesson: z.string().min(10).max(400).describe("One-line actionable rule. Specific to this project's stack/patterns."),
+        kind: z.enum(["bug", "lesson"]).default("lesson"),
+        weight: z.number().int().min(1).max(10).default(3),
+      }),
+      execute: async ({ lesson, kind, weight }) => {
+        // Dedupe near-identical lessons (case-insensitive prefix match)
+        const probe = lesson.slice(0, 60).toLowerCase();
+        const { data: existing } = await ctx.supabase
+          .from("project_memory")
+          .select("id, content")
+          .eq("project_id", ctx.projectId)
+          .eq("user_id", ctx.userId)
+          .in("category", ["lesson", "bug"])
+          .limit(50);
+        const dup = (existing ?? []).find((m: any) => String(m.content).toLowerCase().startsWith(probe));
+        if (dup) return { ok: true, deduped: true, existing_id: dup.id };
+        const { error } = await ctx.supabase.from("project_memory").insert({
+          project_id: ctx.projectId,
+          user_id: ctx.userId,
+          content: lesson,
+          category: kind,
+          weight,
+          source: "agent_lesson",
+        });
+        if (error) return { ok: false, error: error.message };
+        return { ok: true, saved: { lesson, kind, weight } };
+      },
+    }),
       description:
         "Get the current saved plan for this project. Returns { exists, approved, app_name, description, features, screens, data_models }. " +
         "Call FIRST before propose_plan to check if a plan already exists.",
