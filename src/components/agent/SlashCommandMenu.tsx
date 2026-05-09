@@ -10,7 +10,7 @@ import { Wrench, Sparkles, BookOpen, FlaskConical, Zap, Eye, Bug } from "lucide-
 export type SlashCommand = {
   key: string;        // matched against the leading /token
   label: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<any>;
   hint: string;
   /** Replacement text that gets inserted in place of the typed `/...`. */
   template: string;
