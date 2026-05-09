@@ -12,6 +12,7 @@ import { buildBrowserTools } from "../_shared/browserTools.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
 import { SYSTEM_PROMPT } from "../_shared/systemPrompt.ts";
 import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
+import { computeDepImpact } from "../_shared/depGraph.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
