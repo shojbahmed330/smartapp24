@@ -1192,8 +1192,16 @@ Deno.serve(async (req) => {
       } catch (err) { console.error("[agent] persist assistant failed:", err); }
     };
 
+    const route = pickModel({
+      lastUserText: extractLastUserText(messages as any[]),
+      messageCount: messages.length,
+      override: modelOverride,
+      mode: body.mode,
+    });
+    console.log(`[agent] model=${route.modelId} tier=${route.tier} reason=${route.reason}`);
+
     const result = streamText({
-      model: anthropic("claude-sonnet-4-5-20250929"),
+      model: anthropic(route.modelId),
       messages: [
         {
           role: "system",
