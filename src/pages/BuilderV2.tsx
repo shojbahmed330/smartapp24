@@ -115,47 +115,62 @@ const ProjectShell = ({
     <button
       onClick={onClick}
       className={cn(
-        "flex flex-col items-center justify-center gap-0.5 text-xs active:scale-95 transition",
-        active ? "text-primary" : "text-muted-foreground",
+        "relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium active:scale-95 transition-all duration-200",
+        active ? "text-primary" : "text-muted-foreground hover:text-foreground",
       )}
     >
-      <Icon size={18} />
+      {active && (
+        <span className="absolute -top-px left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-full bg-gradient-to-r from-primary to-primary/60 shadow-[0_0_8px_hsl(var(--primary)/0.6)]" />
+      )}
+      <Icon size={18} className={cn("transition-transform", active && "scale-110")} />
       {label}
+    </button>
+  );
+
+  const DesktopTabBtn = ({
+    label, icon: Icon, active, onClick, first, last,
+  }: { label: string; icon: any; active: boolean; onClick: () => void; first?: boolean; last?: boolean }) => (
+    <button
+      onClick={onClick}
+      className={cn(
+        "px-3 py-1.5 flex items-center gap-1.5 text-xs font-medium transition-all duration-200 active:scale-95",
+        !first && "border-l border-border/60",
+        active
+          ? "bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-sm"
+          : "hover:bg-muted/60 text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <Icon size={13} /> {label}
     </button>
   );
 
   return (
     <div className="h-[100dvh] flex flex-col bg-background">
-      <header className="h-12 shrink-0 flex items-center gap-2 px-3 border-b border-border bg-background">
-        <Button variant="ghost" size="sm" onClick={onBack} className="active:scale-95">
+      <header className="h-14 shrink-0 flex items-center gap-2 px-3 border-b border-border/60 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30">
+        <Button variant="ghost" size="sm" onClick={onBack} className="active:scale-95 -ml-1">
           <ArrowLeft size={16} />
         </Button>
-        <h1 className="text-sm font-medium truncate flex-1">{name}</h1>
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="size-7 shrink-0 rounded-lg bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center shadow-sm shadow-primary/30">
+            <Sparkles size={14} className="text-primary-foreground" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold truncate leading-tight">{name}</h1>
+            <p className="text-[10px] text-muted-foreground leading-tight hidden sm:block">AI Workspace</p>
+          </div>
+        </div>
         {!isMobile && (
-          <div className="flex items-center rounded-md border border-border overflow-hidden text-xs">
-            <button
-              onClick={() => setDesktopRight("preview")}
-              className={cn("px-3 py-1 flex items-center gap-1 transition",
-                desktopRight === "preview" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
-            >
-              <Eye size={13} /> Preview
-            </button>
-            <button
-              onClick={() => setDesktopRight("code")}
-              className={cn("px-3 py-1 flex items-center gap-1 transition border-l border-border",
-                desktopRight === "code" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
-            >
-              <Code2 size={13} /> Code
-            </button>
-            <button
-              onClick={() => setDesktopRight("knowledge")}
-              className={cn("px-3 py-1 flex items-center gap-1 transition border-l border-border",
-                desktopRight === "knowledge" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
-            >
-              <BookOpen size={13} /> Knowledge
-            </button>
+          <div className="flex items-center rounded-lg border border-border/60 overflow-hidden bg-muted/30 shadow-sm">
+            <DesktopTabBtn label="Preview" icon={Eye} active={desktopRight === "preview"} onClick={() => setDesktopRight("preview")} first />
+            <DesktopTabBtn label="Code" icon={Code2} active={desktopRight === "code"} onClick={() => setDesktopRight("code")} />
+            <DesktopTabBtn label="Knowledge" icon={BookOpen} active={desktopRight === "knowledge"} onClick={() => setDesktopRight("knowledge")} last />
           </div>
         )}
+        <div className="flex items-center gap-1 ml-1">
+          <ThemeSwitcher />
+          <NotificationBell />
+          <UserMenu variant="compact" />
+        </div>
       </header>
 
       <main className="flex-1 min-h-0">
@@ -177,7 +192,7 @@ const ProjectShell = ({
       </main>
 
       {isMobile && (
-        <nav className="h-14 shrink-0 grid grid-cols-4 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+        <nav className="h-16 shrink-0 grid grid-cols-4 border-t border-border/60 bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-4px_hsl(var(--background))]">
           <TabBtn label="Chat" icon={MessageSquare} active={tab === "chat"} onClick={() => setTab("chat")} />
           <TabBtn label="Code" icon={Code2} active={tab === "code"} onClick={() => setTab("code")} />
           <TabBtn label="Preview" icon={Eye} active={tab === "preview"} onClick={() => setTab("preview")} />
