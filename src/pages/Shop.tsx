@@ -180,7 +180,9 @@ const Shop = () => {
 
         <AnnouncementsBar />
 
-        <PackageGrid packages={packages} isAdmin={isAdmin} onSelect={setSelected} />
+        <div data-package-grid>
+          <PackageGrid packages={packages} isAdmin={isAdmin} onSelect={setSelected} />
+        </div>
 
         <UserInvoices />
 
