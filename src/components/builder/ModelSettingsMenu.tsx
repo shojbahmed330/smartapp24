@@ -18,14 +18,15 @@ import { toast } from "sonner";
 import { useAgentVersion } from "@/hooks/useAgentVersion";
 
 const STORAGE_KEY = "lovable_agent_model";
-const DEFAULT_LABEL = "Default (google/gemini-2.5-flash)";
+const DEFAULT_LABEL = "Default (Claude — production)";
 
+// Quick picks: empty (=default Claude) + a few OpenRouter free testing models.
+// Any "vendor/model" ID auto-routes to OpenRouter on the backend.
 const PRESETS = [
-  "google/gemini-2.5-flash",
-  "google/gemini-2.5-pro",
-  "qwen/qwen3.5-plus-20260420",
-  "anthropic/claude-3.5-sonnet",
-  "openai/gpt-5-mini",
+  "deepseek/deepseek-chat-v3.1:free",
+  "google/gemini-2.0-flash-exp:free",
+  "nvidia/nemotron-3-nano-30b-a3b:free",
+  "mistralai/mistral-small-3.2-24b-instruct:free",
 ];
 
 export function getActiveModel(): string | null {
