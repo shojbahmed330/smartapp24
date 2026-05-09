@@ -127,6 +127,7 @@ export const PICKER_RUNTIME_JS = `(() => {
     if (!(el instanceof Element)) return;
     const sel = selectorFor(el);
     const sum = summarise(el);
+    const loc = sourceLocFor(el);
     try {
       window.parent.postMessage({
         type: "lovable:picker:selected",
@@ -135,6 +136,7 @@ export const PICKER_RUNTIME_JS = `(() => {
         text: sum.text,
         role: sum.role,
         ariaLabel: sum.aria,
+        sourceLoc: loc ? loc.raw : null,
         url: location.pathname + location.search,
       }, "*");
     } catch {}
