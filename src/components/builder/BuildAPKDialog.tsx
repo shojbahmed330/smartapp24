@@ -56,9 +56,35 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
       const { data, error } = await supabase.functions.invoke("trigger-build", {
         body: { projectId, platform: "android" },
       });
+
+      // FunctionsHttpError: payload still arrives in `error.context` for non-2xx.
+      // We surface 409 (concurrent_limit) by binding to the existing in-flight
+      // build so the user sees its progress instead of being stuck on a toast.
+      const payload: any = data ?? (error as any)?.context?.body ?? null;
+      let body: any = payload;
+      if (payload && typeof payload === "string") {
+        try { body = JSON.parse(payload); } catch { /* ignore */ }
+      } else if (payload instanceof ReadableStream || payload?.getReader) {
+        try {
+          const text = await new Response(payload as any).text();
+          body = JSON.parse(text);
+        } catch { /* ignore */ }
+      }
+
+      if (body?.error === "concurrent_limit") {
+        const active = (body.active_builds ?? []).find((b: any) => b.project_id === projectId)
+          ?? body.active_builds?.[0];
+        toast.warning(body.message ?? "Build already in progress", {
+          description: active ? "Showing the running build instead." : undefined,
+          duration: 4000,
+        });
+        if (active?.id) setBuildId(active.id);
+        return;
+      }
+
       if (error) throw error;
-      if ((data as any)?.error) throw new Error((data as any).error);
-      setBuildId((data as any).build_id);
+      if (body?.error) throw new Error(body.error);
+      setBuildId(body?.build_id ?? (data as any)?.build_id);
       toast.success("Build started on GitHub Actions");
     } catch (e: any) {
       toast.error(e?.message ?? "Could not start build");
