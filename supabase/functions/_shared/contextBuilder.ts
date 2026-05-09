@@ -55,10 +55,11 @@ async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<{ tree
   } catch { return { tree: "", hash: "00000000" }; }
 }
 
-async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<string[]> {
+async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<{ blobs: string[]; hash: string }> {
   const re = /@([a-zA-Z0-9_./\\-]+\.(?:tsx?|jsx?|css|json|md|html|svg))/g;
   const seen = new Set<string>();
   const blobs: string[] = [];
+  const hashParts: string[] = [];
   for (const m of text.matchAll(re)) {
     const path = m[1].replace(/^\/+/, "");
     if (seen.has(path)) continue;
@@ -66,13 +67,17 @@ async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string):
     if (seen.size > MAX_MENTIONS) break;
     try {
       const content = await sandbox.readFile(`${cwd}/${path}`);
+      const fileHash = fnv1a(content);
+      hashParts.push(`${path}:${fileHash}`);
       const truncated = content.length > MAX_FILE_BYTES
         ? content.slice(0, MAX_FILE_BYTES) + "\n… [truncated, full " + content.length + " bytes]"
         : content;
-      blobs.push(`### @${path}\n\`\`\`\n${truncated}\n\`\`\``);
+      // Embed file hash in the blob — guarantees a change in this file invalidates
+      // the Anthropic prompt cache for all turns that follow.
+      blobs.push(`### @${path} (sha:${fileHash})\n\`\`\`\n${truncated}\n\`\`\``);
     } catch { /* file not found, skip */ }
   }
-  return blobs;
+  return { blobs, hash: fnv1a(hashParts.join("|")) };
 }
 
 async function memoryRules(supabase: any, projectId: string, userId: string): Promise<string[]> {
