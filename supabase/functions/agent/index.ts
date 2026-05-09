@@ -528,6 +528,62 @@ function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
     }),
 
     // ── Reasoning scratchpad ──────────────────────────────────
+    supabase_schema: tool({
+      description:
+        "Read the CURRENT schema of the user's linked Supabase project (cached after last SQL run). " +
+        "Returns tables in the public schema with their columns + types. ALWAYS call this BEFORE creating tables, " +
+        "so you don't conflict with existing ones. Returns { linked:false } if no Supabase project is linked yet.",
+      inputSchema: z.object({}).optional(),
+      execute: async () => {
+        const { data: link } = await ctx.supabase
+          .from("project_supabase_links")
+          .select("supabase_project_ref, supabase_project_name, api_url, schema_cache, schema_cached_at")
+          .eq("project_id", ctx.projectId)
+          .maybeSingle();
+        if (!link) {
+          return {
+            linked: false,
+            hint: "User has not linked a Supabase project yet. Tell them to open the Supabase panel and link one before you can create tables.",
+          };
+        }
+        const tables = (link as any).schema_cache?.tables ?? [];
+        return {
+          linked: true,
+          project_ref: (link as any).supabase_project_ref,
+          project_name: (link as any).supabase_project_name,
+          api_url: (link as any).api_url,
+          schema_cached_at: (link as any).schema_cached_at,
+          tables,
+        };
+      },
+    }),
+    supabase_sql: tool({
+      description:
+        "Run SQL on the user's LINKED Supabase project (their own backend, not yours). " +
+        "Use for: CREATE TABLE, ALTER TABLE ADD COLUMN, CREATE INDEX, ENABLE RLS, CREATE POLICY, " +
+        "CREATE FUNCTION (with SET search_path), CREATE TRIGGER, INSERT seed rows, UPDATE … WHERE. " +
+        "Server BLOCKS dangerous ops (DROP, TRUNCATE, DELETE/UPDATE without WHERE, touching auth/storage/realtime/vault schemas, " +
+        "ALTER USER/ROLE, GRANT to system roles, CREATE EXTENSION/USER/ROLE/DATABASE). " +
+        "ALWAYS: enable RLS on every public.* table you create, and add policies that scope rows to auth.uid(). " +
+        "Store roles in a separate user_roles table — NEVER on profiles. After success, schema cache auto-refreshes — " +
+        "call supabase_schema again if you need updated info. Returns { ok, blocked?, reason?, error?, result? }.",
+      inputSchema: z.object({
+        sql: z.string().min(1).describe("Single statement OR multi-statement SQL block. Use ; to separate."),
+        rationale: z.string().optional().describe("One-line why — for the activity log."),
+      }),
+      execute: async ({ sql }) => {
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/supabase-run-sql`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${ctx.userToken}`,
+          },
+          body: JSON.stringify({ project_id: ctx.projectId, sql }),
+        });
+        const text = await r.text();
+        try { return JSON.parse(text); } catch { return { ok: false, error: text.slice(0, 500) }; }
+      },
+    }),
     think: tool({
       description:
         "Internal scratch-pad for planning — no side-effects. Use to outline a multi-step plan before executing tools.",
