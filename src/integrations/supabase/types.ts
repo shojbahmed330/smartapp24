@@ -1070,6 +1070,39 @@ export type Database = {
           },
         ]
       }
+      project_github_links: {
+        Row: {
+          created_at: string
+          default_branch: string
+          id: string
+          last_push_at: string | null
+          project_id: string
+          repo_full_name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          default_branch?: string
+          id?: string
+          last_push_at?: string | null
+          project_id: string
+          repo_full_name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          default_branch?: string
+          id?: string
+          last_push_at?: string | null
+          project_id?: string
+          repo_full_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       project_memory: {
         Row: {
           category: string
@@ -1549,6 +1582,45 @@ export type Database = {
           balance?: number
           total_purchased?: number
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_github_connections: {
+        Row: {
+          access_token_encrypted: string
+          connected_at: string
+          github_email: string | null
+          github_user_id: number | null
+          github_username: string
+          id: string
+          last_refreshed_at: string
+          revoked: boolean
+          scopes: string[]
+          user_id: string
+        }
+        Insert: {
+          access_token_encrypted: string
+          connected_at?: string
+          github_email?: string | null
+          github_user_id?: number | null
+          github_username: string
+          id?: string
+          last_refreshed_at?: string
+          revoked?: boolean
+          scopes?: string[]
+          user_id: string
+        }
+        Update: {
+          access_token_encrypted?: string
+          connected_at?: string
+          github_email?: string | null
+          github_user_id?: number | null
+          github_username?: string
+          id?: string
+          last_refreshed_at?: string
+          revoked?: boolean
+          scopes?: string[]
           user_id?: string
         }
         Relationships: []
