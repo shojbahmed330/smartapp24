@@ -199,8 +199,8 @@ const AdminShop = () => {
                 <ShieldCheck size={14} className="text-primary-foreground" />
               </div>
               <div className="min-w-0">
-                <div className="font-semibold tracking-tight leading-none truncate text-sm sm:text-base">Shop Admin</div>
-                <div className="text-[10px] text-muted-foreground hidden sm:block">Control center</div>
+                <div className="font-display italic font-normal tracking-[-0.025em] leading-none truncate text-[15px] sm:text-[18px]">Shop Admin</div>
+                <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground hidden sm:block font-semibold mt-0.5">Control center</div>
               </div>
             </div>
           </div>
