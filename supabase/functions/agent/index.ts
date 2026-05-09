@@ -206,6 +206,147 @@ function buildTools(sandbox: DaytonaSandbox, cwd = "/root/app") {
       inputSchema: z.object({ port: z.number().default(5173) }),
       execute: async ({ port }) => sandbox.getPreviewLink(port),
     }),
+
+    // ── Targeted edits ────────────────────────────────────────
+    edit_file: tool({
+      description:
+        "Targeted search-and-replace edit. Use INSTEAD OF write_file for small changes (color, prop, copy, single block). " +
+        "`search` must match EXACTLY once in the file. Set `replace_all: true` to allow multiple matches. " +
+        "Returns the number of replacements made.",
+      inputSchema: z.object({
+        path: z.string(),
+        search: z.string().min(1),
+        replace: z.string(),
+        replace_all: z.boolean().default(false),
+      }),
+      execute: async ({ path, search, replace, replace_all }) => {
+        const full = `${cwd}/${path}`;
+        const content = await sandbox.readFile(full);
+        const occurrences = content.split(search).length - 1;
+        if (occurrences === 0) {
+          return { ok: false, error: "search string not found", occurrences: 0 };
+        }
+        if (occurrences > 1 && !replace_all) {
+          return {
+            ok: false,
+            error: `search matched ${occurrences} times — make it unique or pass replace_all: true`,
+            occurrences,
+          };
+        }
+        const next = replace_all ? content.split(search).join(replace) : content.replace(search, replace);
+        await sandbox.writeFile(full, next);
+        return { ok: true, path, replacements: occurrences };
+      },
+    }),
+    move_file: tool({
+      description: "Rename or move a project file.",
+      inputSchema: z.object({ from: z.string(), to: z.string() }),
+      execute: async ({ from, to }) =>
+        sandbox.exec(`mkdir -p "$(dirname '${cwd}/${to}')" && mv '${cwd}/${from}' '${cwd}/${to}'`, cwd, 30),
+    }),
+
+    // ── Search ────────────────────────────────────────────────
+    search_code: tool({
+      description: "Ripgrep-style content search across the project. Returns matching file:line:text.",
+      inputSchema: z.object({
+        query: z.string(),
+        path: z.string().default("src"),
+        max_results: z.number().default(80),
+      }),
+      execute: async ({ query, path, max_results }) => {
+        const safe = query.replace(/'/g, `'\\''`);
+        return sandbox.exec(
+          `grep -rn --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.css' --include='*.html' --include='*.json' '${safe}' ${path} | head -n ${max_results}`,
+          cwd,
+          30,
+        );
+      },
+    }),
+    glob_files: tool({
+      description: "Find files by glob pattern (e.g. 'src/**/*.tsx').",
+      inputSchema: z.object({ pattern: z.string(), max_results: z.number().default(200) }),
+      execute: async ({ pattern, max_results }) =>
+        sandbox.exec(`find . -path ./node_modules -prune -o -type f -name '${pattern.split("/").pop()}' -print | head -n ${max_results}`, cwd, 30),
+    }),
+
+    // ── Dev-server diagnostics ────────────────────────────────
+    read_dev_log: tool({
+      description: "Read the tail of the Vite dev-server log to debug build/HMR errors.",
+      inputSchema: z.object({ lines: z.number().default(120) }),
+      execute: async ({ lines }) => sandbox.exec(`tail -n ${lines} /tmp/dev.log || true`, cwd, 10),
+    }),
+
+    // ── Web ───────────────────────────────────────────────────
+    web_search: tool({
+      description: "Search the live web (via Lovable AI). Returns a concise answer with citations.",
+      inputSchema: z.object({ query: z.string() }),
+      execute: async ({ query }) => {
+        const key = Deno.env.get("LOVABLE_API_KEY");
+        if (!key) return { ok: false, error: "LOVABLE_API_KEY missing" };
+        const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "google/gemini-2.5-flash",
+            messages: [
+              { role: "system", content: "You are a web research assistant. Answer concisely with sources." },
+              { role: "user", content: `Search the web and answer: ${query}` },
+            ],
+          }),
+        });
+        const data = await r.json();
+        return { ok: r.ok, answer: data?.choices?.[0]?.message?.content ?? data };
+      },
+    }),
+    web_fetch: tool({
+      description: "Fetch a URL and return its textual content (truncated to 8 KB).",
+      inputSchema: z.object({ url: z.string().url() }),
+      execute: async ({ url }) => {
+        try {
+          const r = await fetch(url, { headers: { "User-Agent": "LovableAgent/1.0" } });
+          const text = await r.text();
+          return { ok: r.ok, status: r.status, content: text.slice(0, 8000) };
+        } catch (e) {
+          return { ok: false, error: String((e as Error).message || e) };
+        }
+      },
+    }),
+
+    // ── Image generation ──────────────────────────────────────
+    generate_image: tool({
+      description:
+        "Generate an image with Lovable AI (gemini-2.5-flash-image-preview) and save it into the project at the given path (e.g. 'src/assets/hero.png'). Use for hero images, illustrations, icons.",
+      inputSchema: z.object({
+        prompt: z.string(),
+        path: z.string(),
+      }),
+      execute: async ({ prompt, path }) => {
+        const key = Deno.env.get("LOVABLE_API_KEY");
+        if (!key) return { ok: false, error: "LOVABLE_API_KEY missing" };
+        const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "google/gemini-2.5-flash-image-preview",
+            messages: [{ role: "user", content: prompt }],
+            modalities: ["image", "text"],
+          }),
+        });
+        if (!r.ok) return { ok: false, error: `gateway ${r.status}: ${await r.text()}` };
+        const data = await r.json();
+        const b64: string | undefined =
+          data?.choices?.[0]?.message?.images?.[0]?.image_url?.url?.split(",").pop();
+        if (!b64) return { ok: false, error: "no image in response" };
+        // write base64 to sandbox via shell
+        const safePath = `${cwd}/${path}`;
+        await sandbox.exec(
+          `mkdir -p "$(dirname '${safePath}')" && echo '${b64}' | base64 -d > '${safePath}'`,
+          cwd,
+          60,
+        );
+        return { ok: true, path };
+      },
+    }),
   };
 }
 
