@@ -18,6 +18,7 @@ import { computeDepImpact } from "../_shared/depGraph.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
+const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY") || "";
 const DAYTONA_SNAPSHOT = Deno.env.get("DAYTONA_SNAPSHOT") || ""; // e.g. "lovable-base-v1"
 
 // SYSTEM_PROMPT now lives in ../_shared/systemPrompt.ts (kept under file-modularity rules).
