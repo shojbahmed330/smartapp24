@@ -19,6 +19,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { InstallBanner } from "./components/InstallBanner";
 import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
+import { MobileShell } from "./components/mobile/MobileShell";
 
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 // We share importers with src/lib/prefetch.ts so a hover-prefetched chunk and
