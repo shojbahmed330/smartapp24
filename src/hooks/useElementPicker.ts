@@ -75,23 +75,35 @@ export function useElementPicker(iframeRef: React.RefObject<HTMLIFrameElement>) 
 
       if (data.type === "lovable:picker:selected" && data.selector) {
         const label = data.ariaLabel || data.text || data.tag;
+        // When the sandbox's Vite plugin injects data-lov-id / data-source-file
+        // we get an exact source location (path:line:col). That's far more
+        // reliable than mapping a Tailwind class selector — minified CSS in a
+        // production preview can drop those classes entirely.
+        const sourceLine = data.sourceLoc
+          ? `🎯 Source: \`${data.sourceLoc}\` (open this exact location and edit it)\n`
+          : "";
         const reference =
           `📍 Selected element: \`${data.selector}\`` +
           (label ? ` — "${String(label).slice(0, 80)}"` : "") +
-          "\n\nWhat should I change about it?\n";
+          "\n" + sourceLine +
+          "\nWhat should I change about it?\n";
         window.dispatchEvent(
           new CustomEvent("agent-composer-append", { detail: { text: reference } }),
         );
         toast.success("Element selected", {
-          description: String(data.selector).slice(0, 64),
+          description: data.sourceLoc ?? String(data.selector).slice(0, 64),
           duration: 2500,
         });
         setActive(false);
       }
 
       if (data.type === "lovable:edit:changed" && data.selector) {
+        const sourceLine = data.sourceLoc
+          ? `🎯 Source: \`${data.sourceLoc}\`\n`
+          : "";
         const text =
           `✏️ Inline edit on \`${data.selector}\`\n` +
+          sourceLine +
           `**Before:** "${String(data.before ?? "").slice(0, 200)}"\n` +
           `**After:**  "${String(data.after ?? "").slice(0, 200)}"\n\n` +
           "Update the source so this text change is persisted.\n";
