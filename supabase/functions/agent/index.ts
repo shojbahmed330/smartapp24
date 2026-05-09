@@ -687,7 +687,7 @@ Deno.serve(async (req) => {
     }
 
     const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
-    const tools = buildTools(sandbox, { supabase, projectId, userToken: token });
+    const tools = buildTools(sandbox, { supabase, projectId, userId, userToken: token });
 
     const anthropic = createAnthropic({ apiKey: ANTHROPIC_API_KEY });
 
