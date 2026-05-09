@@ -17,9 +17,9 @@ export const PageTransition = ({ children }: { children: ReactNode }) => {
     <AnimatePresence mode="popLayout" initial={false}>
       <m.div
         key={location.pathname}
-        initial={{ opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.15, ease: [0.4, 0, 0.2, 1] }}
+        initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
+        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
         className="min-h-full"
       >
         {children}
