@@ -52,6 +52,7 @@ export const BuilderHeader = ({
   onBuildIdChange,
 }: Props) => {
   const [pwaDialogOpen, setPwaDialogOpen] = useState(false);
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   return (
     <header
       className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2 pt-safe"
