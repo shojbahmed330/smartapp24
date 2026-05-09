@@ -21,6 +21,9 @@ const BuildAPKDialog = lazy(() =>
 const BuildPWADialog = lazy(() =>
   import("@/components/builder/BuildPWADialog").then((m) => ({ default: m.BuildPWADialog })),
 );
+const PublishDialog = lazy(() =>
+  import("@/components/builder/PublishDialog").then((m) => ({ default: m.PublishDialog })),
+);
 
 type RightView = "preview" | "code" | "cloud";
 
@@ -49,6 +52,7 @@ export const BuilderHeader = ({
   onBuildIdChange,
 }: Props) => {
   const [pwaDialogOpen, setPwaDialogOpen] = useState(false);
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   return (
     <header
       className="glass-nav h-12 md:h-12 flex items-center justify-between px-2 md:px-3 shrink-0 z-20 gap-2 pt-safe"
@@ -183,13 +187,7 @@ export const BuilderHeader = ({
           variant="primary"
           className="h-8 px-2 md:px-3"
           disabled={!project || project.files.length === 0}
-          onClick={() => {
-            toast.info("Publish your app", {
-              description:
-                "Click the Publish button at the top-right of the editor to deploy your app to a live URL.",
-              duration: 6000,
-            });
-          }}
+          onClick={() => setPublishDialogOpen(true)}
           title="Publish to a live URL"
         >
           <Rocket size={13} />
@@ -215,6 +213,16 @@ export const BuilderHeader = ({
               open={pwaDialogOpen}
               onOpenChange={setPwaDialogOpen}
               project={project}
+            />
+          </Suspense>
+        )}
+        {publishDialogOpen && (
+          <Suspense fallback={null}>
+            <PublishDialog
+              open={publishDialogOpen}
+              onOpenChange={setPublishDialogOpen}
+              projectId={project.id}
+              projectName={project.name}
             />
           </Suspense>
         )}

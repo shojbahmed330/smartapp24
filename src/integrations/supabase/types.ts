@@ -1221,6 +1221,45 @@ export type Database = {
           },
         ]
       }
+      project_publish_configs: {
+        Row: {
+          created_at: string
+          custom_domain: string
+          environment: string
+          id: string
+          is_published: boolean
+          last_published_at: string | null
+          notes: string
+          project_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          custom_domain?: string
+          environment?: string
+          id?: string
+          is_published?: boolean
+          last_published_at?: string | null
+          notes?: string
+          project_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          custom_domain?: string
+          environment?: string
+          id?: string
+          is_published?: boolean
+          last_published_at?: string | null
+          notes?: string
+          project_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       project_supabase_links: {
         Row: {
           anon_key_encrypted: string | null
