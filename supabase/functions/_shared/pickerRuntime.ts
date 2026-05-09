@@ -38,6 +38,32 @@ export const PICKER_RUNTIME_JS = `(() => {
     return { hl, tip };
   }
 
+  // Walk up looking for a source-location attribute injected by Vite plugins
+  // (e.g. data-lov-id, data-source-file, data-component-path). Tailwind class
+  // selectors break in minified production builds — but data-* attrs survive
+  // because they're explicit. Returns { file, line, col } when found.
+  function sourceLocFor(el){
+    let cur = el;
+    let depth = 0;
+    while (cur && cur.nodeType === 1 && depth < 12){
+      // Common conventions across React tooling
+      const lov = cur.getAttribute && cur.getAttribute("data-lov-id");
+      if (lov) {
+        // Format: "src/path/File.tsx:line:col" — keep as-is, AI parses it
+        return { raw: lov };
+      }
+      const file = cur.getAttribute && (cur.getAttribute("data-source-file") || cur.getAttribute("data-component-file"));
+      if (file) {
+        const line = cur.getAttribute("data-source-line") || cur.getAttribute("data-component-line") || "";
+        const col  = cur.getAttribute("data-source-column") || cur.getAttribute("data-component-column") || "";
+        return { raw: line ? (col ? file + ":" + line + ":" + col : file + ":" + line) : file };
+      }
+      cur = cur.parentElement;
+      depth++;
+    }
+    return null;
+  }
+
   function selectorFor(el){
     if (!(el instanceof Element)) return "";
     const parts = [];
