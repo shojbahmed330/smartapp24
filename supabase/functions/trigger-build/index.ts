@@ -113,6 +113,23 @@ if (import.meta.main) {
     const safeId = (user.id.replace(/-/g, "")).slice(0, 12);
     const packageId = `app.lovable.u${safeId}`;
 
+    // Release-mode requires that the user has at least configured a keystore.
+    // The .jks file itself may not yet exist (first release build generates it
+    // inside the GH Action and uploads it back), but the config row must.
+    if (signingMode === "release") {
+      const { data: ks } = await admin
+        .from("user_keystores")
+        .select("id, status")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!ks) {
+        return json({
+          error: "no_keystore",
+          message: "Set up a signing keystore before building for Play Store.",
+        }, 400);
+      }
+    }
+
     // Create build row
     const { data: build, error: buildErr } = await admin
       .from("app_builds")
@@ -125,6 +142,7 @@ if (import.meta.main) {
         package_id: packageId,
         version_name: "1.0.0",
         version_code: 1,
+        signing_mode: signingMode,
         started_at: new Date().toISOString(),
       })
       .select("id")
