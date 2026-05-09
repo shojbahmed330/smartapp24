@@ -195,6 +195,7 @@ export const BuilderHeader = ({
           <Rocket size={13} />
           <span className="hidden md:inline text-xs ml-1.5">Publish</span>
         </Button>
+        <ConnectGitHubButton projectId={project.id} />
         <ModelSettingsMenu />
         <UserMenu variant="compact" />
         {buildDialogOpen && (
