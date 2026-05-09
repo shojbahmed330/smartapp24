@@ -31,6 +31,9 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
     <Message from={message.role}>
       <MessageContent>
         <div className="group">
+          {isAssistant && (
+            <AgentRunMeter message={message} isStreaming={!!isStreaming} />
+          )}
           {reasoningText && (
             <ThinkingAccordion text={reasoningText} streaming={isStreaming} />
           )}
