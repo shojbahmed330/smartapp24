@@ -2,9 +2,9 @@
 // Replaces legacy ai-agent / ai-agent-v2 / heal-claude / plan-chat / visual-review.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { streamText, tool, stepCountIs, convertToModelMessages, type UIMessage } from "npm:ai@4";
-import { createAnthropic } from "npm:@ai-sdk/anthropic@1";
-import { z } from "npm:zod@3";
+import { streamText, tool, stepCountIs, convertToModelMessages, type UIMessage } from "npm:ai@5.0.26";
+import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
+import { z } from "npm:zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
 import { createSandbox, wrapSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
 
