@@ -1,9 +1,19 @@
 import { useAgent } from "@/hooks/useAgent";
 import { AgentTranscript } from "./AgentTranscript";
-import { AgentComposer } from "./AgentComposer";
+import { AgentComposer, type AttachedImage } from "./AgentComposer";
 
 export const AgentChat = ({ projectId }: { projectId: string }) => {
   const { messages, sendMessage, status, stop } = useAgent(projectId);
+
+  const handleSend = (text: string, images: AttachedImage[]) => {
+    const parts: any[] = [];
+    if (text) parts.push({ type: "text", text });
+    for (const img of images) {
+      // AI SDK v5 file part — Anthropic provider converts data URLs to vision input.
+      parts.push({ type: "file", mediaType: img.mediaType, url: img.url, filename: img.filename });
+    }
+    sendMessage({ parts } as any);
+  };
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -11,11 +21,7 @@ export const AgentChat = ({ projectId }: { projectId: string }) => {
         <AgentTranscript messages={messages} status={status} />
       </div>
       <div className="border-t border-border p-3 shrink-0">
-        <AgentComposer
-          status={status}
-          onSend={(text) => sendMessage({ text })}
-          onStop={stop}
-        />
+        <AgentComposer status={status} onSend={handleSend} onStop={stop} />
       </div>
     </div>
   );
