@@ -101,7 +101,7 @@ const App = () => (
                 <Route path="/" element={<Lazy><Index /></Lazy>} />
                 <Route path="/splash" element={<Lazy><Splash /></Lazy>} />
                 <Route path="/onboarding" element={<Lazy><Onboarding /></Lazy>} />
-                <Route path="/auth" element={<Auth />} />
+                <Route path="/auth" element={<Lazy><Auth /></Lazy>} />
 
                 {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
                 <Route path="/dashboard" element={<Lazy heavy><Builder /></Lazy>} />
