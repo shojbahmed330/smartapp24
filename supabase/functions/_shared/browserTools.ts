@@ -108,5 +108,49 @@ export function buildBrowserTools(sandbox: DaytonaSandbox, cwd = "/root/app", pr
         };
       },
     }),
+
+    screenshot_diff: tool({
+      description:
+        "Visual-regression QA. Takes a screenshot of the route, compares to a stored baseline (saved per route on first call), " +
+        "and runs heuristics for blank-screen / monochrome / bottom-nav-clip detection — even with NO baseline yet. " +
+        "First call on a route: saves baseline, returns ok:true unless heuristics flag the screen as broken. " +
+        "Subsequent calls: returns diff_pct + ok:false if pixel mismatch > threshold (default 5%). " +
+        "Use this in the FINAL QA pass instead of (or in addition to) screenshot_preview. " +
+        "If a regression is intentional (redesign), include 're_baseline:true' to overwrite the baseline.",
+      inputSchema: z.object({
+        route: z.string().default("/"),
+        port: z.number().int().default(5173),
+        width: z.number().int().default(390),
+        height: z.number().int().default(844),
+        wait_ms: z.number().int().default(2500),
+        label: z.string().optional().describe("Optional baseline tag, e.g. 'logged-in', to keep multiple baselines per route."),
+        threshold: z.number().min(0.005).max(0.5).default(0.05),
+        re_baseline: z.boolean().default(false).describe("Force-overwrite the baseline before comparing."),
+      }),
+      execute: async ({ route, port, width, height, wait_ms, label, threshold, re_baseline }) => {
+        const screenshotPath = `/tmp/_shot_${Date.now()}.png`;
+        const probe = await runProbe(sandbox, cwd, {
+          mode: "screenshot",
+          url: localUrl(route, port),
+          viewport: { width, height },
+          waitMs: wait_ms,
+          screenshotPath,
+        });
+        if (!probe.ok || !probe.screenshotPath) {
+          return { ok: false, error: probe.error ?? "screenshot failed", probe_errors: probe.errors ?? [] };
+        }
+        if (re_baseline) {
+          const { baselinePath } = await import("./visualDiff.ts");
+          const blPath = baselinePath(projectId, route, label);
+          try { await sandbox.exec(`rm -f '${blPath}'`, cwd, 5); } catch { /* ignore */ }
+        }
+        const diff = await computeScreenshotDiff({
+          sandbox, cwd, projectId, route, label,
+          currentPath: probe.screenshotPath,
+          threshold,
+        });
+        return { ...diff, route, label: label ?? null };
+      },
+    }),
   };
 }
