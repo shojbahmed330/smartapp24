@@ -19,6 +19,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { InstallBanner } from "./components/InstallBanner";
 import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
+import { MobileShell } from "./components/mobile/MobileShell";
 
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 // We share importers with src/lib/prefetch.ts so a hover-prefetched chunk and
@@ -32,6 +33,8 @@ const Admin = lazy(routeImporters.admin); // mounted at /admin
 const AdminActivity = lazy(routeImporters.adminActivity);
 const Support = lazy(routeImporters.support);
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const Splash = lazy(() => import("./pages/Splash.tsx"));
+const Onboarding = lazy(() => import("./pages/Onboarding.tsx"));
 
 /**
  * Once auth resolves, idle-prefetch the heavy signed-in pages so subsequent
@@ -95,8 +98,11 @@ const App = () => (
             <MaintenanceGate>
               <CommandPalette />
               <InstallBanner />
+              <MobileShell>
               <Routes>
                 <Route path="/" element={<Lazy><Index /></Lazy>} />
+                <Route path="/splash" element={<Lazy><Splash /></Lazy>} />
+                <Route path="/onboarding" element={<Lazy><Onboarding /></Lazy>} />
                 <Route path="/auth" element={<Auth />} />
 
                 {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
@@ -122,6 +128,7 @@ const App = () => (
 
                 <Route path="*" element={<Lazy><NotFound /></Lazy>} />
               </Routes>
+              </MobileShell>
             </MaintenanceGate>
           </PageTransition>
           </ViewportSetup>
