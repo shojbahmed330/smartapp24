@@ -65,17 +65,28 @@ export function AppBrandingPanel({ projectId }: Props) {
 
   const uploadAsset = async (file: File, kind: "logo" | "splash") => {
     if (!file.type.startsWith("image/")) return toast.error("Image files only");
-    if (file.size > 5 * 1024 * 1024) return toast.error("Max 5MB");
+    if (file.size > 10 * 1024 * 1024) return toast.error("Max 10MB");
     const { data: ud } = await supabase.auth.getUser();
     if (!ud.user) return toast.error("Sign in first");
-    const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-    const path = `${ud.user.id}/${projectId}/${kind}.${ext}`;
-    const { error } = await supabase.storage.from("app-branding").upload(path, file, {
-      upsert: true, contentType: file.type,
+
+    // Auto-square + resize logos to 512×512 PNG, downscale splashes to ≤2048px.
+    // Guarantees Android won't reject odd sizes and Play Store icon meets spec.
+    let blob: Blob;
+    try {
+      const { processImageForUpload } = await import("./imageProcess");
+      const processed = await processImageForUpload(file, kind);
+      blob = processed.blob;
+      processed.warned.forEach((w) => toast.message(w));
+    } catch (e: any) {
+      return toast.error(`Could not process image: ${e?.message ?? "decode failed"}`);
+    }
+
+    const path = `${ud.user.id}/${projectId}/${kind}.png`;
+    const { error } = await supabase.storage.from("app-branding").upload(path, blob, {
+      upsert: true, contentType: "image/png",
     });
     if (error) return toast.error(error.message);
     setForm((f) => ({ ...f, [kind === "logo" ? "logo_path" : "splash_path"]: path }));
-    // Refresh signed URL preview
     const { data } = await supabase.storage.from("app-branding").createSignedUrl(path, 60 * 30);
     if (kind === "logo") setLogoUrl(data?.signedUrl ?? null);
     else setSplashUrl(data?.signedUrl ?? null);
