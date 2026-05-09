@@ -35,7 +35,7 @@ async function runProbe(
   }
 }
 
-export function buildBrowserTools(sandbox: DaytonaSandbox, cwd = "/root/app") {
+export function buildBrowserTools(sandbox: DaytonaSandbox, cwd = "/root/app", projectId = "default") {
   const localUrl = (route: string, port = 5173) => {
     const r = route.startsWith("/") ? route : `/${route}`;
     return `http://localhost:${port}${r}`;
