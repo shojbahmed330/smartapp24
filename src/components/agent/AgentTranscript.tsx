@@ -15,8 +15,8 @@ export const AgentTranscript = ({ messages, status, onRetry }: Props) => {
   const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
 
   return (
-    <Conversation>
-      <ConversationContent>
+    <Conversation className="min-h-0 h-full">
+      <ConversationContent className="min-h-full pb-6">
         <PlanProgress messages={messages} />
         {messages.map((m) => (
           <AgentMessage
