@@ -1994,6 +1994,15 @@ Deno.serve(async (req) => {
       });
     }
 
+    // AI SDK v5's OpenAI provider defaults to the Responses API. OpenRouter's
+    // Responses-compatible endpoint is still inconsistent for tool-heavy agent
+    // turns (especially free/test models), returning "Invalid Responses API request".
+    // Force OpenRouter traffic through Chat Completions, which is the broadly
+    // supported OpenAI-compatible surface for these models.
+    const languageModel = useProvider === "openrouter"
+      ? (openrouterProvider as any).chat(effectiveModelId)
+      : anthropicProvider!(effectiveModelId);
+
     const systemMsg: any = {
       role: "system",
       content: SYSTEM_PROMPT,
@@ -2003,7 +2012,7 @@ Deno.serve(async (req) => {
     }
 
     const result = streamText({
-      model: providerInstance(effectiveModelId),
+      model: languageModel,
       messages: [
         systemMsg,
         ...(dynCtx.contextSystem
