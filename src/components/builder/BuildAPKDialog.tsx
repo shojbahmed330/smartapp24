@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { m, AnimatePresence } from "framer-motion";
-import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw, ShieldCheck, Palette } from "lucide-react";
+import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw, ShieldCheck, Palette, AlertTriangle } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -58,6 +58,25 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
   }, [open, build?.status]);
 
   const startBuild = async () => {
+    // Pre-flight gate: block release builds until the user has downloaded
+    // their keystore backup at least once. Losing the .jks = forever locked
+    // out of Play Store updates, so we force acknowledgement.
+    if (signingMode === "release") {
+      const { isBackupAcked } = await import("./keystoreBackupAck");
+      const { data } = await supabase.functions.invoke("keystore-info", { method: "GET" as any });
+      const sha1 = (data as any)?.sha1 ?? null;
+      // sha1 may be null on first-ever release build (keystore generated inside the
+      // GH Action). In that case we just warn and let the build proceed; the user
+      // will be re-prompted next time, when sha1 exists.
+      if (sha1 && !isBackupAcked(sha1)) {
+        toast.error("Download your keystore backup first", {
+          description: "Go to the Signing tab and click 'Download keystore backup'. This is your only way to update the app on Play Store.",
+          duration: 7000,
+        });
+        setTab("signing");
+        return;
+      }
+    }
     setStarting(true);
     try {
       const { data, error } = await supabase.functions.invoke("trigger-build", {
@@ -341,6 +360,25 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                     v{build.version_name} ({build.version_code}) • {build.package_id}
                   </div>
                 </m.div>
+              )}
+
+              {/* Release build but AAB missing — bundleRelease failed in GitHub Actions */}
+              {isReady && build?.signing_mode === "release" && !build?.aab_download_url && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-400">
+                    <AlertTriangle size={14} /> AAB generation failed
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    The signed APK above works for sideload, but Play Store needs an .aab.
+                    Rebuild and check the GitHub log if it persists — most often a Gradle plugin mismatch.
+                  </p>
+                  {build?.github_run_url && (
+                    <a href={build.github_run_url} target="_blank" rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                      <ExternalLink size={11} /> Open GitHub log
+                    </a>
+                  )}
+                </div>
               )}
 
               {/* Expired: GitHub Actions artifacts vanish after 30 days */}

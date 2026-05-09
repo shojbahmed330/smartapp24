@@ -65,17 +65,28 @@ export function AppBrandingPanel({ projectId }: Props) {
 
   const uploadAsset = async (file: File, kind: "logo" | "splash") => {
     if (!file.type.startsWith("image/")) return toast.error("Image files only");
-    if (file.size > 5 * 1024 * 1024) return toast.error("Max 5MB");
+    if (file.size > 10 * 1024 * 1024) return toast.error("Max 10MB");
     const { data: ud } = await supabase.auth.getUser();
     if (!ud.user) return toast.error("Sign in first");
-    const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-    const path = `${ud.user.id}/${projectId}/${kind}.${ext}`;
-    const { error } = await supabase.storage.from("app-branding").upload(path, file, {
-      upsert: true, contentType: file.type,
+
+    // Auto-square + resize logos to 512×512 PNG, downscale splashes to ≤2048px.
+    // Guarantees Android won't reject odd sizes and Play Store icon meets spec.
+    let blob: Blob;
+    try {
+      const { processImageForUpload } = await import("./imageProcess");
+      const processed = await processImageForUpload(file, kind);
+      blob = processed.blob;
+      processed.warned.forEach((w) => toast.message(w));
+    } catch (e: any) {
+      return toast.error(`Could not process image: ${e?.message ?? "decode failed"}`);
+    }
+
+    const path = `${ud.user.id}/${projectId}/${kind}.png`;
+    const { error } = await supabase.storage.from("app-branding").upload(path, blob, {
+      upsert: true, contentType: "image/png",
     });
     if (error) return toast.error(error.message);
     setForm((f) => ({ ...f, [kind === "logo" ? "logo_path" : "splash_path"]: path }));
-    // Refresh signed URL preview
     const { data } = await supabase.storage.from("app-branding").createSignedUrl(path, 60 * 30);
     if (kind === "logo") setLogoUrl(data?.signedUrl ?? null);
     else setSplashUrl(data?.signedUrl ?? null);
@@ -118,7 +129,15 @@ export function AppBrandingPanel({ projectId }: Props) {
           <Input value={form.package_id}
             onChange={(e) => setForm({ ...form, package_id: e.target.value.toLowerCase() })}
             placeholder="com.yourname.appname" className="font-mono text-xs" />
-          <p className="text-[10px] text-muted-foreground mt-1">Lowercase, dot-separated. Cannot change after Play Store upload.</p>
+          <p className="text-[10px] text-muted-foreground mt-1 leading-relaxed">
+            Lowercase, dot-separated (e.g. <code>com.yourname.appname</code>).
+            <strong> Cannot change after Play Store upload.</strong> Search&nbsp;
+            <a className="underline hover:text-foreground" target="_blank" rel="noreferrer"
+              href={`https://play.google.com/store/search?q=${encodeURIComponent(form.package_id)}&c=apps`}>
+              Play Store
+            </a>
+            &nbsp;to verify nobody else has claimed this id.
+          </p>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
