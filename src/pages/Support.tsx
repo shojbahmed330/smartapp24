@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, MessageSquarePlus, Inbox, Loader2 } from "lucide-react";
+import { ArrowLeft, MessageSquarePlus, Inbox, Loader2, Plus } from "lucide-react";
+import { FAB } from "@/components/mobile/FAB";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -215,6 +216,17 @@ const Support = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Mobile FAB — quick "New ticket" action when not viewing a thread */}
+      {!selected && (
+        <div className="md:hidden">
+          <FAB
+            ariaLabel="New ticket"
+            icon={<Plus className="h-6 w-6" />}
+            onClick={() => setCreating(true)}
+          />
+        </div>
+      )}
     </div>
   );
 };
