@@ -177,8 +177,14 @@ export async function stopSandbox(id: string): Promise<void> {
   await api(`/sandbox/${id}/stop`, { method: "POST" });
 }
 
-export function wrapSandbox(id: string): DaytonaSandbox {
-  const toolbox = `/toolbox/${id}`;
+async function getToolboxBaseUrl(id: string): Promise<string> {
+  const info = await getSandboxInfo(id);
+  const proxy = normalizeToolboxUrl(info?.toolboxProxyUrl || DAYTONA_TOOLBOX_URL);
+  return `${proxy}/${id}`;
+}
+
+export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
+  const toolboxBaseUrl = await getToolboxBaseUrl(id);
   return {
     id,
     async exec(command, cwd, timeoutSec = 120) {
@@ -189,7 +195,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
         stdout?: string;
         exitCode?: number;
         exit_code?: number;
-      }>(`${toolbox}/process/execute`, {
+      }>(toolboxBaseUrl, `/process/execute`, {
         method: "POST",
         body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
       });
@@ -207,7 +213,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
       const filename = path.split("/").filter(Boolean).pop() || "file";
       const form = new FormData();
       form.append("file", new Blob([content]), filename);
-      await toolboxApi(`${toolbox}/files/upload?path=${encodeURIComponent(path)}`, {
+      await toolboxApi(toolboxBaseUrl, `/files/upload?path=${encodeURIComponent(path)}`, {
         method: "POST",
         body: form,
       });
@@ -216,7 +222,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
     async readFile(path) {
       // Returns raw file bytes/text, not JSON.
       const res = await fetch(
-        `${DAYTONA_TOOLBOX_URL}${toolbox}/files/download?path=${encodeURIComponent(path)}`,
+        `${toolboxBaseUrl}/files/download?path=${encodeURIComponent(path)}`,
         { headers: { Authorization: `Bearer ${DAYTONA_API_KEY}` } },
       );
       if (!res.ok) {
@@ -227,7 +233,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
     },
 
     async deleteFile(path) {
-      await toolboxApi(`${toolbox}/files?path=${encodeURIComponent(path)}`, {
+      await toolboxApi(toolboxBaseUrl, `/files?path=${encodeURIComponent(path)}`, {
         method: "DELETE",
       });
     },
@@ -237,7 +243,7 @@ export function wrapSandbox(id: string): DaytonaSandbox {
       // Handle both shapes so listing never silently returns [].
       const res = await toolboxApi<
         Array<{ name: string; isDir: boolean }> | { files: Array<{ name: string; isDir: boolean }> }
-      >(`${toolbox}/files?path=${encodeURIComponent(path)}`);
+      >(toolboxBaseUrl, `/files?path=${encodeURIComponent(path)}`);
 
       if (Array.isArray(res)) return res;
       if (res && typeof res === "object" && "files" in res && Array.isArray(res.files)) {
