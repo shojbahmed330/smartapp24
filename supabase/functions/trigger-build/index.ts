@@ -57,6 +57,9 @@ if (import.meta.main) {
     const body = await req.json().catch(() => ({}));
     const projectId: string | undefined = body.projectId;
     const platform: "android" | "ios" = body.platform === "ios" ? "ios" : "android";
+    // 'release' = signed APK + signed AAB for Play Store (requires keystore)
+    // 'debug'   = unsigned APK for sideload / testing
+    const signingMode: "debug" | "release" = body.signingMode === "release" ? "release" : "debug";
     if (!projectId) return json({ error: "projectId required" }, 400);
     if (platform === "ios") return json({ error: "iOS build not yet enabled. Android only for now." }, 400);
 
