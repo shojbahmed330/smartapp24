@@ -63,7 +63,17 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
             return null;
           })}
           {isAssistant && !isStreaming && fullText && (
-            <MessageActions text={fullText} onRetry={onRetry} />
+            <div className="flex items-center gap-2 flex-wrap">
+              <MessageActions text={fullText} onRetry={onRetry} />
+              {typeof message?.metadata?.credit_cost === "number" && message.metadata.credit_cost > 0 && (
+                <span
+                  className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground border border-border"
+                  title={`Charged ${message.metadata.credit_cost} credits${message.metadata.model ? ` · ${message.metadata.model}` : ""}`}
+                >
+                  −{message.metadata.credit_cost} credits
+                </span>
+              )}
+            </div>
           )}
         </div>
       </MessageContent>

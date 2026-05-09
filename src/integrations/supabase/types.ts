@@ -2070,6 +2070,16 @@ export type Database = {
         Args: { _amount: number; _reason?: string }
         Returns: number
       }
+      consume_run_credits: {
+        Args: {
+          _input_tokens: number
+          _model: string
+          _output_tokens: number
+          _reason?: string
+          _tool_iterations: number
+        }
+        Returns: Json
+      }
       create_support_ticket: {
         Args: {
           _body: string
@@ -2077,6 +2087,15 @@ export type Database = {
           _subject: string
         }
         Returns: string
+      }
+      credit_cost_for: {
+        Args: {
+          _input_tokens: number
+          _model: string
+          _output_tokens: number
+          _tool_iterations: number
+        }
+        Returns: number
       }
       has_feature_flag: {
         Args: { _flag_key: string; _user_id: string }
