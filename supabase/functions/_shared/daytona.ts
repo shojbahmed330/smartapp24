@@ -94,7 +94,7 @@ export async function createSandbox(opts: {
   // toolbox API because /toolbox/{id}/... can still 404 briefly after started.
   await waitUntilStarted(created.id);
   await waitUntilToolboxReady(created.id);
-  return wrapSandbox(created.id);
+  return await wrapSandbox(created.id);
 }
 
 function isNotFoundError(err: unknown): boolean {
@@ -119,7 +119,7 @@ function isTransientError(err: unknown): boolean {
 
 export function isToolboxNotReadyError(err: unknown): boolean {
   const message = String((err as Error)?.message || err || "");
-  return isTransientError(err) && message.includes("/toolbox/");
+  return isTransientError(err) && (message.includes("/toolbox/") || message.includes("/files"));
 }
 
 // BUG FIX: Increased maxSeconds from 90 → 150 because cold sandbox boot
@@ -144,9 +144,10 @@ async function waitUntilStarted(id: string, maxSeconds = 150): Promise<void> {
 export async function waitUntilToolboxReady(id: string, maxSeconds = 120): Promise<void> {
   const deadline = Date.now() + maxSeconds * 1000;
   let lastError = "toolbox not ready";
+  const baseUrl = await getToolboxBaseUrl(id);
   while (Date.now() < deadline) {
     try {
-      await toolboxApi(`/toolbox/${id}/files?path=${encodeURIComponent("/root")}`);
+      await toolboxApi(baseUrl, `/files?path=${encodeURIComponent("/root")}`);
       return;
     } catch (err) {
       lastError = String((err as Error)?.message || err);
@@ -160,9 +161,9 @@ export async function waitUntilToolboxReady(id: string, maxSeconds = 120): Promi
   );
 }
 
-export async function getSandboxInfo(id: string): Promise<{ id: string; state: string } | null> {
+export async function getSandboxInfo(id: string): Promise<DaytonaSandboxInfo | null> {
   try {
-    return await api<{ id: string; state: string }>(`/sandbox/${id}`);
+    return await api<DaytonaSandboxInfo>(`/sandbox/${id}`);
   } catch {
     return null;
   }
