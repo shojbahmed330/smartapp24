@@ -7,7 +7,7 @@ import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
 import { createOpenAI } from "npm:@ai-sdk/openai@2.0.0";
 import { z } from "npm:zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
-import { createSandbox, wrapSandbox, getSandboxInfo, startSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
+import { createSandbox, wrapSandbox, getSandboxInfo, startSandbox, waitUntilToolboxReady, isToolboxNotReadyError, type DaytonaSandbox } from "../_shared/daytona.ts";
 import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
 import { buildBrowserTools } from "../_shared/browserTools.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
@@ -54,6 +54,21 @@ async function getOrCreateSandbox(
     const info = await getSandboxInfo(id);
     if (info) {
       await ensureRunning(id);
+      try {
+        await waitUntilToolboxReady(id, 45);
+      } catch (err) {
+        if (!isToolboxNotReadyError(err)) throw err;
+        console.warn(`[agent] stale Daytona toolbox ${id}; recreating for project ${projectId}`);
+        await supabase.from("daytona_workspaces").delete().eq("project_id", projectId);
+      }
+      const stillExisting = await supabase
+        .from("daytona_workspaces")
+        .select("workspace_id")
+        .eq("project_id", projectId)
+        .maybeSingle();
+      if (!stillExisting.data?.workspace_id) {
+        return getOrCreateSandbox(supabase, projectId, userId);
+      }
       await supabase.from("daytona_workspaces")
         .update({ last_used_at: new Date().toISOString() })
         .eq("project_id", projectId);
