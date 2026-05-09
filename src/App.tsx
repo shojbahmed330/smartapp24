@@ -97,8 +97,11 @@ const App = () => (
             <MaintenanceGate>
               <CommandPalette />
               <InstallBanner />
+              <MobileShell>
               <Routes>
                 <Route path="/" element={<Lazy><Index /></Lazy>} />
+                <Route path="/splash" element={<Lazy><Splash /></Lazy>} />
+                <Route path="/onboarding" element={<Lazy><Onboarding /></Lazy>} />
                 <Route path="/auth" element={<Auth />} />
 
                 {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
@@ -124,6 +127,7 @@ const App = () => (
 
                 <Route path="*" element={<Lazy><NotFound /></Lazy>} />
               </Routes>
+              </MobileShell>
             </MaintenanceGate>
           </PageTransition>
           </ViewportSetup>
