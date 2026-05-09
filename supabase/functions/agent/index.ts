@@ -1201,6 +1201,14 @@ Deno.serve(async (req) => {
     });
     console.log(`[agent] model=${route.modelId} tier=${route.tier} reason=${route.reason}`);
 
+    // ── Loop safety: hard step cap + consecutive tool-failure cap ──
+    // Prevents credit drain when the model gets stuck retrying the same
+    // failing tool call (e.g. edit_file with a missing search string).
+    const MAX_STEPS = 40;
+    const MAX_CONSECUTIVE_FAILURES = 6;
+    let consecutiveFailures = 0;
+    let totalSteps = 0;
+
     const result = streamText({
       model: anthropic(route.modelId),
       messages: [
@@ -1217,15 +1225,47 @@ Deno.serve(async (req) => {
         ...modelMessages,
       ],
       tools,
-      stopWhen: stepCountIs(50),
-      onStepFinish: async ({ response }) => {
+      stopWhen: ({ steps }: any) => {
+        if (steps.length >= MAX_STEPS) {
+          console.warn(`[agent] stop: hit MAX_STEPS=${MAX_STEPS}`);
+          return true;
+        }
+        if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+          console.warn(`[agent] stop: ${consecutiveFailures} consecutive tool failures`);
+          return true;
+        }
+        return false;
+      },
+      onStepFinish: async ({ response }: any) => {
+        totalSteps++;
+        // Inspect tool-result messages from this step. If every tool result
+        // returned ok:false (or threw), bump the failure counter — otherwise reset.
+        const msgs = (response.messages ?? []) as any[];
+        const toolResults: any[] = [];
+        for (const m of msgs) {
+          const content = Array.isArray(m?.content) ? m.content : [];
+          for (const c of content) {
+            if (c?.type === "tool-result") toolResults.push(c);
+          }
+        }
+        if (toolResults.length > 0) {
+          const allFailed = toolResults.every((t) => {
+            const out = t?.output ?? t?.result;
+            if (!out) return false;
+            if (typeof out === "object" && "ok" in out) return out.ok === false;
+            return false;
+          });
+          if (allFailed) consecutiveFailures += toolResults.length;
+          else consecutiveFailures = 0;
+        }
         accumulatedSteps.length = 0;
-        accumulatedSteps.push(...(response.messages as any[]));
+        accumulatedSteps.push(...msgs);
         await persistAssistant("running");
       },
-      onFinish: async ({ response }) => {
+      onFinish: async ({ response, usage }: any) => {
         accumulatedSteps.length = 0;
         accumulatedSteps.push(...(response.messages as any[]));
+        console.log(`[agent] done steps=${totalSteps} usage=`, usage);
         await persistAssistant("complete");
       },
       onError: async (err: any) => {
