@@ -1866,6 +1866,26 @@ Deno.serve(async (req) => {
 
     const accumulatedSteps: any[] = [];
     let creditCost = 0;
+
+    // ── Live progress meter (#12) ─────────────────────────────
+    // Per-step token accumulators + tool timeline are written into the
+    // assistant message metadata on every onStepFinish so the chat realtime
+    // pipeline pushes them to the UI as the run streams.
+    let cumIn = 0;
+    let cumOut = 0;
+    const toolTimeline: Array<{ name: string; status: "started" | "ok" | "fail"; t: number; ms?: number; summary?: string }> = [];
+    const toolStartedAt = new Map<string, number>();
+
+    const estimateCost = (inTok: number, outTok: number, steps: number, model: string): number => {
+      const m = (model || "").toLowerCase();
+      let inRate = 1, outRate = 4;
+      if (m.includes("sonnet") || m.includes("opus")) { inRate = 3; outRate = 15; }
+      else if (m.includes("haiku") || m.includes("flash")) { inRate = 0.25; outRate = 1.25; }
+      else if (m.includes("gpt-5") || m.includes("gemini-2.5-pro") || (m.includes("gemini") && m.includes("pro"))) { inRate = 1.25; outRate = 5; }
+      const cost = (inTok / 1000) * inRate + (outTok / 1000) * outRate + steps * 0.5;
+      return Math.max(1, Math.ceil(cost));
+    };
+
     const persistAssistant = async (status: "running" | "complete" | "failed") => {
       try {
         const textOut = accumulatedSteps
@@ -1873,6 +1893,7 @@ Deno.serve(async (req) => {
           .filter((c: any) => c?.type === "text")
           .map((c: any) => c.text)
           .join("");
+        const liveEstimated = estimateCost(cumIn, cumOut, totalSteps, route?.modelId ?? "");
         await supabase.from("chat_messages").upsert({
           id: assistantMessageId,
           project_id: projectId,
@@ -1886,6 +1907,11 @@ Deno.serve(async (req) => {
             model: route.modelId,
             tier: route.tier,
             reason: route.reason,
+            tokens_in: cumIn,
+            tokens_out: cumOut,
+            steps: totalSteps,
+            estimated_credits: liveEstimated,
+            tool_timeline: toolTimeline.slice(-25),
             ...(creditCost > 0 ? { credit_cost: creditCost } : {}),
           },
         }, { onConflict: "id" });
