@@ -140,6 +140,13 @@ const ProjectShell = ({
             >
               <Code2 size={13} /> Code
             </button>
+            <button
+              onClick={() => setDesktopRight("knowledge")}
+              className={cn("px-3 py-1 flex items-center gap-1 transition border-l border-border",
+                desktopRight === "knowledge" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+            >
+              <BookOpen size={13} /> Knowledge
+            </button>
           </div>
         )}
       </header>
@@ -147,7 +154,7 @@ const ProjectShell = ({
       <main className="flex-1 min-h-0">
         {isMobile ? (
           <div className="h-full">
-            {tab === "chat" ? chat : tab === "code" ? code : preview}
+            {tab === "chat" ? chat : tab === "code" ? code : tab === "knowledge" ? knowledge : preview}
           </div>
         ) : (
           <ResizablePanelGroup direction="horizontal">
@@ -156,17 +163,18 @@ const ProjectShell = ({
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={58} minSize={30}>
-              {desktopRight === "preview" ? preview : code}
+              {desktopRight === "preview" ? preview : desktopRight === "code" ? code : knowledge}
             </ResizablePanel>
           </ResizablePanelGroup>
         )}
       </main>
 
       {isMobile && (
-        <nav className="h-14 shrink-0 grid grid-cols-3 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+        <nav className="h-14 shrink-0 grid grid-cols-4 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
           <TabBtn label="Chat" icon={MessageSquare} active={tab === "chat"} onClick={() => setTab("chat")} />
           <TabBtn label="Code" icon={Code2} active={tab === "code"} onClick={() => setTab("code")} />
           <TabBtn label="Preview" icon={Eye} active={tab === "preview"} onClick={() => setTab("preview")} />
+          <TabBtn label="Knowledge" icon={BookOpen} active={tab === "knowledge"} onClick={() => setTab("knowledge")} />
         </nav>
       )}
     </div>
