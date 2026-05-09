@@ -70,7 +70,52 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
           .eq("project_id", id!)
           .order("created_at", { ascending: true });
 
-        // Mark any 'running' rows older than 3 minutes as interrupted (UI-only).
+        // Convert persisted parts into UIMessage parts.
+        // Assistant rows are persisted as AI-SDK ModelMessage[] (each entry has
+        // {role, content:[{type:'text'|'tool-call'|'tool-result', ...}]}).
+        // The UI expects flat UIMessage parts ({type:'text'|'tool-xxx'|...}).
+        const toUIParts = (raw: any, fallbackText: string): any[] => {
+          if (!Array.isArray(raw) || raw.length === 0) {
+            return [{ type: "text", text: fallbackText ?? "" }];
+          }
+          // Already UI parts? (have `type` at top level, no `role`)
+          if (raw[0] && typeof raw[0].type === "string" && !("role" in raw[0])) {
+            return raw;
+          }
+          // ModelMessage[] → flatten content blocks.
+          const out: any[] = [];
+          // Pair tool-calls with tool-results by toolCallId.
+          const toolResults = new Map<string, any>();
+          for (const m of raw) {
+            const content = Array.isArray(m?.content) ? m.content : [];
+            for (const c of content) {
+              if (c?.type === "tool-result" && c.toolCallId) {
+                toolResults.set(c.toolCallId, c);
+              }
+            }
+          }
+          for (const m of raw) {
+            const content = Array.isArray(m?.content) ? m.content : [];
+            for (const c of content) {
+              if (c?.type === "text" && typeof c.text === "string") {
+                out.push({ type: "text", text: c.text });
+              } else if (c?.type === "reasoning" && typeof c.text === "string") {
+                out.push({ type: "reasoning", text: c.text });
+              } else if (c?.type === "tool-call") {
+                const tr = toolResults.get(c.toolCallId);
+                out.push({
+                  type: `tool-${c.toolName}`,
+                  toolCallId: c.toolCallId,
+                  state: tr ? "output-available" : "input-available",
+                  input: c.input ?? c.args,
+                  ...(tr ? { output: tr.output ?? tr.result } : {}),
+                });
+              }
+            }
+          }
+          return out.length > 0 ? out : [{ type: "text", text: fallbackText ?? "" }];
+        };
+
         const STALE_MS = 3 * 60 * 1000;
         const now = Date.now();
         const initial = (rows ?? []).map((r: any) => {
@@ -78,16 +123,14 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
             r.status === "running" &&
             r.created_at &&
             now - new Date(r.created_at).getTime() > STALE_MS;
+          const parts = toUIParts(r.parts, r.content ?? "");
           return {
             id: r.id,
             role: r.role,
             metadata: r.metadata ?? undefined,
-            parts:
-              Array.isArray(r.parts) && r.parts.length > 0
-                ? (isStale
-                    ? [...r.parts, { type: "text", text: "\n\n_⏸ Run interrupted — send another message to resume._" }]
-                    : r.parts)
-                : [{ type: "text", text: r.content ?? "" }],
+            parts: isStale
+              ? [...parts, { type: "text", text: "\n\n_⏸ Run interrupted — send another message to resume._" }]
+              : parts,
           };
         });
 
