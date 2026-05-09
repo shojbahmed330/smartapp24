@@ -68,7 +68,15 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
   };
 
   const isFailed = build?.status === "failed" || build?.status === "cancelled";
-  const isReady = build?.status === "ready" && !!build.download_url;
+  // GitHub Actions artifacts auto-expire after 30 days. We surface this in the
+  // UI so users aren't surprised by a dead link, and offer a one-click rebuild.
+  const ARTIFACT_TTL_DAYS = 30;
+  const finishedAt = build?.finished_at ? new Date(build.finished_at).getTime() : null;
+  const expiresAt = finishedAt ? finishedAt + ARTIFACT_TTL_DAYS * 86400_000 : null;
+  const now = Date.now();
+  const isExpired = !!expiresAt && now > expiresAt;
+  const daysLeft = expiresAt ? Math.max(0, Math.ceil((expiresAt - now) / 86400_000)) : null;
+  const isReady = build?.status === "ready" && !!build.download_url && !isExpired;
 
   // Confetti on first transition to ready state
   const celebratedRef = useRef(false);
