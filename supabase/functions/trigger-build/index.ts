@@ -108,10 +108,19 @@ if (import.meta.main) {
       }, 409);
     }
 
-    // Sanitize app + package metadata
-    const appName = (project.name || "My App").slice(0, 40);
+    // App branding (custom name / package id / version / logo / splash) —
+    // falls back to safe defaults derived from the project + user id.
+    const { data: branding } = await admin
+      .from("app_branding")
+      .select("app_name, package_id, version_name, version_code, logo_path, splash_path, splash_bg_color, adaptive_bg_color")
+      .eq("project_id", projectId)
+      .maybeSingle();
+
     const safeId = (user.id.replace(/-/g, "")).slice(0, 12);
-    const packageId = `app.lovable.u${safeId}`;
+    const appName = (branding?.app_name || project.name || "My App").slice(0, 40);
+    const packageId = branding?.package_id || `app.lovable.u${safeId}`;
+    const versionName = branding?.version_name || "1.0.0";
+    const versionCode = branding?.version_code ?? 1;
 
     // Release-mode requires that the user has at least configured a keystore.
     // The .jks file itself may not yet exist (first release build generates it
