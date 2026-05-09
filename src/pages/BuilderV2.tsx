@@ -90,25 +90,55 @@ const ProjectShell = ({
   );
 
   const preview = <AgentPreview messages={messages} />;
+  const code = <AgentCodeBrowser projectId={projectId} />;
+  const [desktopRight, setDesktopRight] = useState<DesktopRight>("preview");
+
+  const TabBtn = ({
+    label, icon: Icon, active, onClick,
+  }: { label: string; icon: any; active: boolean; onClick: () => void }) => (
+    <button
+      onClick={onClick}
+      className={cn(
+        "flex flex-col items-center justify-center gap-0.5 text-xs active:scale-95 transition",
+        active ? "text-primary" : "text-muted-foreground",
+      )}
+    >
+      <Icon size={18} />
+      {label}
+    </button>
+  );
 
   return (
     <div className="h-[100dvh] flex flex-col bg-background">
       <header className="h-12 shrink-0 flex items-center gap-2 px-3 border-b border-border bg-background">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onBack}
-          className="active:scale-95"
-        >
+        <Button variant="ghost" size="sm" onClick={onBack} className="active:scale-95">
           <ArrowLeft size={16} />
         </Button>
         <h1 className="text-sm font-medium truncate flex-1">{name}</h1>
+        {!isMobile && (
+          <div className="flex items-center rounded-md border border-border overflow-hidden text-xs">
+            <button
+              onClick={() => setDesktopRight("preview")}
+              className={cn("px-3 py-1 flex items-center gap-1 transition",
+                desktopRight === "preview" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+            >
+              <Eye size={13} /> Preview
+            </button>
+            <button
+              onClick={() => setDesktopRight("code")}
+              className={cn("px-3 py-1 flex items-center gap-1 transition border-l border-border",
+                desktopRight === "code" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+            >
+              <Code2 size={13} /> Code
+            </button>
+          </div>
+        )}
       </header>
 
       <main className="flex-1 min-h-0">
         {isMobile ? (
           <div className="h-full">
-            {tab === "chat" ? chat : preview}
+            {tab === "chat" ? chat : tab === "code" ? code : preview}
           </div>
         ) : (
           <ResizablePanelGroup direction="horizontal">
@@ -117,32 +147,17 @@ const ProjectShell = ({
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={58} minSize={30}>
-              {preview}
+              {desktopRight === "preview" ? preview : code}
             </ResizablePanel>
           </ResizablePanelGroup>
         )}
       </main>
 
       {isMobile && (
-        <nav className="h-14 shrink-0 grid grid-cols-2 border-t border-border bg-background">
-          <button
-            onClick={() => setTab("chat")}
-            className={`flex flex-col items-center justify-center gap-0.5 text-xs active:scale-95 transition ${
-              tab === "chat" ? "text-primary" : "text-muted-foreground"
-            }`}
-          >
-            <MessageSquare size={18} />
-            Chat
-          </button>
-          <button
-            onClick={() => setTab("preview")}
-            className={`flex flex-col items-center justify-center gap-0.5 text-xs active:scale-95 transition ${
-              tab === "preview" ? "text-primary" : "text-muted-foreground"
-            }`}
-          >
-            <Eye size={18} />
-            Preview
-          </button>
+        <nav className="h-14 shrink-0 grid grid-cols-3 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+          <TabBtn label="Chat" icon={MessageSquare} active={tab === "chat"} onClick={() => setTab("chat")} />
+          <TabBtn label="Code" icon={Code2} active={tab === "code"} onClick={() => setTab("code")} />
+          <TabBtn label="Preview" icon={Eye} active={tab === "preview"} onClick={() => setTab("preview")} />
         </nav>
       )}
     </div>
