@@ -290,7 +290,7 @@ function diffStats(before: string, after: string): { additions: number; deletion
   return { additions, deletions };
 }
 
-
+function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
   return {
     list_dir: tool({
       description: "List files & folders at a project-relative path.",
