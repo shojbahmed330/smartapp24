@@ -15,7 +15,7 @@ import {
 } from "./shared.ts";
 import { getOrCreateSandbox } from "./sandbox.ts";
 import { buildTools } from "./tools/index.ts";
-import { createPersister } from "./persist.ts";
+import { createPersister, persistUserTurn } from "./persist.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
 const MAX_STEPS = 40;
@@ -145,6 +145,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const persister = await createPersister({
     supabase, projectId, userId, token, route,
   });
+  await persistUserTurn(supabase, projectId, userId, persister.runId, messages as any[]);
 
   const systemMsg: any = { role: "system", content: SYSTEM_PROMPT };
   if (useProvider === "anthropic") {
