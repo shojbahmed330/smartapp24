@@ -40,7 +40,7 @@ async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string):
   const seen = new Set<string>();
   const blobs: string[] = [];
   for (const m of text.matchAll(re)) {
-    const path = m[1].replace(/^/+/, "");
+    const path = m[1].replace(/^\/+/, "");
     if (seen.has(path)) continue;
     seen.add(path);
     if (seen.size > MAX_MENTIONS) break;
