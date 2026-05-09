@@ -25,7 +25,7 @@ import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
 // the actual navigation hit the same in-flight promise (no double download).
 const Index = lazy(() => import("./pages/Index.tsx"));
 const Projects = lazy(routeImporters.projects); // formerly /dashboard, now /projects
-const Builder = lazy(routeImporters.builder); // mounted at /dashboard
+const Builder = lazy(() => import("./pages/BuilderV2.tsx")); // new Daytona-backed agent workspace
 const Profile = lazy(routeImporters.profile);
 const Shop = lazy(routeImporters.shop);
 const Admin = lazy(routeImporters.admin); // mounted at /admin
