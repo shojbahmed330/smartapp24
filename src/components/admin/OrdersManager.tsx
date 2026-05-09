@@ -51,9 +51,12 @@ const statusMeta: Record<Order["status"], string> = {
   refunded: "bg-violet-500/15 text-violet-300 border-violet-500/30",
 };
 
+const PAGE_SIZE = 50;
+
 export const OrdersManager = () => {
   const qc = useQueryClient();
   const [filter, setFilter] = useState<"all" | Order["status"]>("all");
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   // Dialogs
@@ -74,14 +77,21 @@ export const OrdersManager = () => {
     notes: "",
   });
 
-  const { data: orders = [] } = useQuery({
-    queryKey: ["admin", "orders"],
-    queryFn: async (): Promise<Order[]> => {
-      const { data } = await supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(200);
-      return (data ?? []) as Order[];
+  const { data } = useQuery({
+    queryKey: ["admin", "orders", filter, page],
+    queryFn: async (): Promise<{ rows: Order[]; count: number }> => {
+      const from = page * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+      let q = supabase.from("orders").select("*", { count: "exact" }).order("created_at", { ascending: false });
+      if (filter !== "all") q = q.eq("status", filter);
+      const { data, count } = await q.range(from, to);
+      return { rows: (data ?? []) as Order[], count: count ?? 0 };
     },
     staleTime: 30_000,
   });
+  const orders = data?.rows ?? [];
+  const totalCount = data?.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const { data: packages = [] } = useQuery({
     queryKey: ["admin", "orders_packages"],
     queryFn: async (): Promise<Pkg[]> => {
