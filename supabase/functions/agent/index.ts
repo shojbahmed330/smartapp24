@@ -282,8 +282,20 @@ function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
       description: "Create or overwrite a project file.",
       inputSchema: z.object({ path: z.string(), content: z.string() }),
       execute: async ({ path, content }) => {
-        await sandbox.writeFile(`${cwd}/${path}`, content);
-        return { ok: true, path };
+        const full = `${cwd}/${path}`;
+        let before = "";
+        try { before = await sandbox.readFile(full); } catch { before = ""; }
+        await sandbox.writeFile(full, content);
+        const d = diffStats(before, content);
+        return {
+          ok: true,
+          path,
+          kind: before ? "modified" : "created",
+          additions: d.additions,
+          deletions: d.deletions,
+          before: capDiffText(before),
+          after: capDiffText(content),
+        };
       },
     }),
     delete_file: tool({
