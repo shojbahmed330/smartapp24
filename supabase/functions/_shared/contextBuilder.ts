@@ -145,21 +145,31 @@ export async function buildDynamicContext(opts: {
     : [];
   const recent = older.length ? opts.messages.slice(-RECENT_KEEP) : opts.messages;
 
-  const [tree, mentionBlobs, rules, summary] = await Promise.all([
+  const [treeRes, mentionRes, rules, summary] = await Promise.all([
     projectTree(opts.sandbox, cwd),
-    lastUserText ? fileMentions(opts.sandbox, cwd, lastUserText) : Promise.resolve([]),
+    lastUserText ? fileMentions(opts.sandbox, cwd, lastUserText) : Promise.resolve({ blobs: [], hash: "00000000" }),
     memoryRules(opts.supabase, opts.projectId, opts.userId),
     older.length ? summarizeOlder(older) : Promise.resolve(null),
   ]);
 
+  // Per-turn cache fingerprint log. If `tree` or `mentions` hashes change
+  // between turns, we know the cached prompt prefix has been (correctly)
+  // invalidated. Stable hashes across turns ⇒ cache hit path is exercised.
+  console.log(
+    `[ctx] tree=${treeRes.hash} mentions=${mentionRes.hash} rules=${rules.length} ` +
+    `recent=${recent.length} older=${older.length}${summary ? " summary=on" : ""}`,
+  );
+
   if (rules.length) {
     sections.push(`## Project memory — rules the user has set, follow them:\n${rules.join("\n")}`);
   }
-  if (tree) {
-    sections.push(`## Current project files (truncated to ${MAX_FILES_TREE}):\n\`\`\`\n${tree}\n\`\`\``);
+  if (treeRes.tree) {
+    // Fingerprint embedded in section header → any tree change forces a
+    // fresh cache key for downstream turns.
+    sections.push(`## Current project files (truncated to ${MAX_FILES_TREE}, fingerprint:${treeRes.hash}):\n\`\`\`\n${treeRes.tree}\n\`\`\``);
   }
-  if (mentionBlobs.length) {
-    sections.push(`## Files referenced by the user with @mention:\n${mentionBlobs.join("\n\n")}`);
+  if (mentionRes.blobs.length) {
+    sections.push(`## Files referenced by the user with @mention (hash:${mentionRes.hash}):\n${mentionRes.blobs.join("\n\n")}`);
   }
   if (summary) {
     sections.push(`## Earlier conversation summary (older messages compressed):\n${summary}`);
