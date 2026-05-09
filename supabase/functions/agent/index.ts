@@ -160,7 +160,13 @@ async function getOrCreateSandbox(
   return sandbox;
 }
 
-function buildTools(sandbox: DaytonaSandbox, cwd = "/root/app") {
+type ToolCtx = {
+  supabase: ReturnType<typeof createClient>;
+  projectId: string;
+  userToken: string;
+};
+
+function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
   return {
     list_dir: tool({
       description: "List files & folders at a project-relative path.",
