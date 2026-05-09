@@ -10,7 +10,7 @@
 //   inside the chat to preserve audit trail).
 
 import { useEffect, useState, useCallback } from "react";
-import { Github, Loader2, CheckCircle2 } from "lucide-react";
+import { GithubIcon as Github, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
