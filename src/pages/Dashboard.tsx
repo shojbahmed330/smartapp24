@@ -222,6 +222,7 @@ const Dashboard = () => {
               <LayoutGrid size={15} />
               <span className="hidden sm:inline">Templates</span>
             </button>
+            <ModelSettingsMenu />
             <NotificationBell />
             <UserMenu />
           </div>
