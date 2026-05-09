@@ -1220,6 +1220,64 @@ Deno.serve(async (req) => {
       };
     }
 
+    // Resumable runs: persist a per-run assistant row progressively. If the
+    // stream is interrupted (network drop, tab close), the partial parts +
+    // status='running' remain so a refresh shows everything up to the last
+    // completed step. The next turn marks stale 'running' rows as 'interrupted'.
+    const runId = crypto.randomUUID();
+    const assistantMessageId = crypto.randomUUID();
+
+    try {
+      await supabase
+        .from("chat_messages")
+        .update({ status: "interrupted" })
+        .eq("project_id", projectId)
+        .eq("status", "running");
+    } catch { /* non-fatal */ }
+
+    // Persist the user turn immediately (survives interruption).
+    try {
+      const lastUser = [...messages].reverse().find((m) => m.role === "user");
+      if (lastUser) {
+        const parts = (lastUser as any).parts ?? [];
+        const textContent = typeof (lastUser as any).content === "string"
+          ? (lastUser as any).content
+          : (Array.isArray(parts)
+              ? parts.filter((p: any) => p.type === "text").map((p: any) => p.text).join("")
+              : "");
+        await supabase.from("chat_messages").insert({
+          project_id: projectId,
+          user_id: userId,
+          role: "user",
+          content: textContent,
+          parts,
+          run_id: runId,
+          status: "complete",
+        });
+      }
+    } catch (err) { console.error("[agent] persist user failed:", err); }
+
+    const accumulatedSteps: any[] = [];
+    const persistAssistant = async (status: "running" | "complete" | "failed") => {
+      try {
+        const textOut = accumulatedSteps
+          .flatMap((s: any) => Array.isArray(s.content) ? s.content : [])
+          .filter((c: any) => c?.type === "text")
+          .map((c: any) => c.text)
+          .join("");
+        await supabase.from("chat_messages").upsert({
+          id: assistantMessageId,
+          project_id: projectId,
+          user_id: userId,
+          role: "assistant",
+          content: textOut,
+          parts: accumulatedSteps,
+          run_id: runId,
+          status,
+        }, { onConflict: "id" });
+      } catch (err) { console.error("[agent] persist assistant failed:", err); }
+    };
+
     const result = streamText({
       model: anthropic("claude-sonnet-4-5-20250929"),
       messages: [
@@ -1234,31 +1292,19 @@ Deno.serve(async (req) => {
       ],
       tools,
       stopWhen: stepCountIs(50),
+      onStepFinish: async ({ response }) => {
+        accumulatedSteps.length = 0;
+        accumulatedSteps.push(...(response.messages as any[]));
+        await persistAssistant("running");
+      },
       onFinish: async ({ response }) => {
-        // Persist the new assistant message
-        try {
-          const lastUser = [...messages].reverse().find((m) => m.role === "user");
-          if (lastUser) {
-            await supabase.from("chat_messages").insert({
-              project_id: projectId,
-              user_id: userId,
-              role: "user",
-              content: typeof (lastUser as any).content === "string" ? (lastUser as any).content : "",
-              parts: (lastUser as any).parts ?? [],
-            });
-          }
-          await supabase.from("chat_messages").insert({
-            project_id: projectId,
-            user_id: userId,
-            role: "assistant",
-            content: response.messages.map((m: any) =>
-              Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("") : "",
-            ).join("\n"),
-            parts: response.messages,
-          });
-        } catch (err) {
-          console.error("[agent] persist failed:", err);
-        }
+        accumulatedSteps.length = 0;
+        accumulatedSteps.push(...(response.messages as any[]));
+        await persistAssistant("complete");
+      },
+      onError: async (err: any) => {
+        console.error("[agent] stream error:", err);
+        await persistAssistant("failed");
       },
     });
 
