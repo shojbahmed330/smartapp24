@@ -133,7 +133,7 @@ export const UserMenu = ({ variant = "default" }: Props) => {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="cursor-pointer">
-          <Link to="/profile?tab=settings" {...prefetchHandlers(routeForPath("/profile"))} className="flex items-center gap-2">
+          <Link to="/profile?tab=security" {...prefetchHandlers(routeForPath("/profile"))} className="flex items-center gap-2">
             <Settings size={14} />
             <span>Settings</span>
           </Link>
