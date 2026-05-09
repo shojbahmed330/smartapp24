@@ -82,6 +82,8 @@ Deno.serve(async (req) => {
             ...runPatch,
             status: "ready",
             download_url: download_url ?? null,
+            aab_download_url: aab_download_url ?? null,
+            keystore_sha1: keystore_sha1 ?? null,
             file_size_bytes: file_size_bytes ?? null,
             finished_at: new Date().toISOString(),
           })
