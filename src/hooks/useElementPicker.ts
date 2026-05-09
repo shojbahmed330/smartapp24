@@ -21,6 +21,7 @@ type SelectedPayload = {
 
 export function useElementPicker(iframeRef: React.RefObject<HTMLIFrameElement>) {
   const [active, setActive] = useState(false);
+  const [editActive, setEditActive] = useState(false);
   const activeRef = useRef(false);
   activeRef.current = active;
 
@@ -39,6 +40,8 @@ export function useElementPicker(iframeRef: React.RefObject<HTMLIFrameElement>) 
 
   const enable = useCallback(() => {
     setActive(true);
+    setEditActive(false);
+    send({ type: "lovable:edit:disable" });
     send({ type: "lovable:picker:enable" });
   }, [send]);
 
@@ -51,29 +54,57 @@ export function useElementPicker(iframeRef: React.RefObject<HTMLIFrameElement>) 
     activeRef.current ? disable() : enable();
   }, [enable, disable]);
 
+  const toggleEdit = useCallback(() => {
+    setEditActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setActive(false);
+        send({ type: "lovable:picker:disable" });
+        send({ type: "lovable:edit:enable" });
+      } else {
+        send({ type: "lovable:edit:disable" });
+      }
+      return next;
+    });
+  }, [send]);
+
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      const data = e.data as { type?: string } & Partial<SelectedPayload>;
+      const data = e.data as any;
       if (!data || typeof data !== "object") return;
 
       if (data.type === "lovable:picker:selected" && data.selector) {
         const label = data.ariaLabel || data.text || data.tag;
         const reference =
           `📍 Selected element: \`${data.selector}\`` +
-          (label ? ` — "${label.slice(0, 80)}"` : "") +
+          (label ? ` — "${String(label).slice(0, 80)}"` : "") +
           "\n\nWhat should I change about it?\n";
         window.dispatchEvent(
           new CustomEvent("agent-composer-append", { detail: { text: reference } }),
         );
         toast.success("Element selected", {
-          description: data.selector.slice(0, 64),
+          description: String(data.selector).slice(0, 64),
           duration: 2500,
         });
         setActive(false);
       }
 
+      if (data.type === "lovable:edit:changed" && data.selector) {
+        const text =
+          `✏️ Inline edit on \`${data.selector}\`\n` +
+          `**Before:** "${String(data.before ?? "").slice(0, 200)}"\n` +
+          `**After:**  "${String(data.after ?? "").slice(0, 200)}"\n\n` +
+          "Update the source so this text change is persisted.\n";
+        window.dispatchEvent(
+          new CustomEvent("agent-composer-append", { detail: { text } }),
+        );
+        toast.success("Edit captured", {
+          description: String(data.after ?? "").slice(0, 64),
+          duration: 2500,
+        });
+      }
+
       if (data.type === "lovable:picker:ready" && activeRef.current) {
-        // Iframe just (re-)loaded but picker mode was on — re-arm it.
         send({ type: "lovable:picker:enable" });
       }
     };
@@ -81,5 +112,5 @@ export function useElementPicker(iframeRef: React.RefObject<HTMLIFrameElement>) 
     return () => window.removeEventListener("message", onMessage);
   }, [send]);
 
-  return { active, enable, disable, toggle };
+  return { active, editActive, enable, disable, toggle, toggleEdit };
 }
