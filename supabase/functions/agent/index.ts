@@ -1969,16 +1969,26 @@ Deno.serve(async (req) => {
     let consecutiveFailures = 0;
     let totalSteps = 0;
 
+    const providerInstance = useProvider === "openrouter" ? openrouterProvider : anthropicProvider;
+    if (!providerInstance) {
+      return new Response(JSON.stringify({ error: `Provider ${useProvider} not configured. Add ${useProvider === "openrouter" ? "OPENROUTER_API_KEY" : "ANTHROPIC_API_KEY"} secret.` }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const systemMsg: any = {
+      role: "system",
+      content: SYSTEM_PROMPT,
+    };
+    if (useProvider === "anthropic") {
+      systemMsg.providerOptions = { anthropic: { cacheControl: { type: "ephemeral" } } };
+    }
+
     const result = streamText({
-      model: anthropic(route.modelId),
+      model: providerInstance(effectiveModelId),
       messages: [
-        {
-          role: "system",
-          content: SYSTEM_PROMPT,
-          providerOptions: {
-            anthropic: { cacheControl: { type: "ephemeral" } },
-          },
-        } as any,
+        systemMsg,
         ...(dynCtx.contextSystem
           ? [{ role: "system" as const, content: dynCtx.contextSystem } as any]
           : []),
