@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 export type SupabaseConnection = {
@@ -39,35 +40,44 @@ export type ProjectSupabaseLink = {
 };
 
 export const useSupabaseIntegration = (projectId?: string) => {
-  const [connection, setConnection] = useState<SupabaseConnection | null>(null);
-  const [link, setLink] = useState<ProjectSupabaseLink | null>(null);
-  const [loading, setLoading] = useState(true);
+  const qc = useQueryClient();
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { data: conn } = await supabase
+  const connQ = useQuery({
+    queryKey: ["user_supabase_connection"],
+    queryFn: async () => {
+      const { data } = await supabase
         .from("user_supabase_connections")
         .select("*")
         .maybeSingle();
-      setConnection(conn as SupabaseConnection | null);
+      return (data as SupabaseConnection | null) ?? null;
+    },
+  });
 
-      if (projectId) {
-        const { data: lk } = await supabase
-          .from("project_supabase_links")
-          .select("*")
-          .eq("project_id", projectId)
-          .maybeSingle();
-        setLink(lk as ProjectSupabaseLink | null);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
+  const linkQ = useQuery({
+    queryKey: ["project_supabase_link", projectId ?? null],
+    enabled: !!projectId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("project_supabase_links")
+        .select("*")
+        .eq("project_id", projectId!)
+        .maybeSingle();
+      return (data as ProjectSupabaseLink | null) ?? null;
+    },
+  });
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const connection = connQ.data ?? null;
+  const link = linkQ.data ?? null;
+  const loading = connQ.isLoading || (!!projectId && linkQ.isLoading);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["user_supabase_connection"] }),
+      projectId
+        ? qc.invalidateQueries({ queryKey: ["project_supabase_link", projectId] })
+        : Promise.resolve(),
+    ]);
+  }, [qc, projectId]);
 
   const startConnect = async (returnTo: string) => {
     const normalizedReturnTo = /^https?:\/\//i.test(returnTo)
