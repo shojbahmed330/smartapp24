@@ -21,6 +21,9 @@ const BuildAPKDialog = lazy(() =>
 const BuildPWADialog = lazy(() =>
   import("@/components/builder/BuildPWADialog").then((m) => ({ default: m.BuildPWADialog })),
 );
+const PublishDialog = lazy(() =>
+  import("@/components/builder/PublishDialog").then((m) => ({ default: m.PublishDialog })),
+);
 
 type RightView = "preview" | "code" | "cloud";
 
