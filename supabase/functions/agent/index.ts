@@ -4,6 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { streamText, tool, stepCountIs, convertToModelMessages, type UIMessage } from "npm:ai@5.0.26";
 import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
+import { createOpenAI } from "npm:@ai-sdk/openai@1.0.11";
 import { z } from "npm:zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
 import { createSandbox, wrapSandbox, getSandboxInfo, startSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
@@ -17,6 +18,7 @@ import { computeDepImpact } from "../_shared/depGraph.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
+const OPENROUTER_API_KEY = Deno.env.get("OPENROUTER_API_KEY") || "";
 const DAYTONA_SNAPSHOT = Deno.env.get("DAYTONA_SNAPSHOT") || ""; // e.g. "lovable-base-v1"
 
 // SYSTEM_PROMPT now lives in ../_shared/systemPrompt.ts (kept under file-modularity rules).
@@ -1809,7 +1811,11 @@ Deno.serve(async (req) => {
     const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
     const tools = buildTools(sandbox, { supabase, projectId, userId, userToken: token });
 
-    const anthropic = createAnthropic({ apiKey: ANTHROPIC_API_KEY });
+    const anthropicProvider = ANTHROPIC_API_KEY ? createAnthropic({ apiKey: ANTHROPIC_API_KEY }) : null;
+    const openrouterProvider = OPENROUTER_API_KEY ? createOpenAI({
+      apiKey: OPENROUTER_API_KEY,
+      baseURL: "https://openrouter.ai/api/v1",
+    }) : null;
 
     // Build dynamic per-turn context: project tree + memory rules + @file
     // mentions + sliding-window summary of older messages.
@@ -1818,9 +1824,27 @@ Deno.serve(async (req) => {
     });
 
     const modelMessages = convertToModelMessages(dynCtx.messages);
+    // ── Provider resolution ────────────────────────────────────
+    // Priority: 1) x-provider header / body.provider, 2) model prefix, 3) env availability
+    const explicitProvider = (req.headers.get("x-provider") || (body as any).provider || "").toLowerCase().trim();
+    const useProvider: "anthropic" | "openrouter" =
+      explicitProvider === "openrouter" ? "openrouter"
+      : explicitProvider === "anthropic" ? "anthropic"
+      : modelOverride?.startsWith("openrouter/") ? "openrouter"
+      : modelOverride?.startsWith("anthropic/") ? "anthropic"
+      : anthropicProvider && ANTHROPIC_API_KEY ? "anthropic"
+      : openrouterProvider && OPENROUTER_API_KEY ? "openrouter"
+      : "anthropic";
+
+    // Strip provider prefix from modelOverride so pickModel sees a clean ID
+    const cleanModelOverride = modelOverride
+      ? modelOverride.replace(/^(openrouter|anthropic)\//, "")
+      : modelOverride;
+
     // Mark the last message with cache_control so Anthropic caches the
     // system + tools + prior conversation prefix (prompt caching).
-    if (modelMessages.length > 0) {
+    // Only applied when using the Anthropic provider directly.
+    if (useProvider === "anthropic" && modelMessages.length > 0) {
       const last: any = modelMessages[modelMessages.length - 1];
       last.providerOptions = {
         ...(last.providerOptions ?? {}),
@@ -1922,10 +1946,20 @@ Deno.serve(async (req) => {
     const route = pickModel({
       lastUserText: extractLastUserText(messages as any[]),
       messageCount: messages.length,
-      override: modelOverride,
+      override: cleanModelOverride,
       mode: body.mode,
     });
-    console.log(`[agent] model=${route.modelId} tier=${route.tier} reason=${route.reason}`);
+
+    // Map internal model IDs to OpenRouter IDs when needed
+    const openRouterModelMap: Record<string, string> = {
+      "claude-haiku-4-5-20251001": "anthropic/claude-3-5-haiku-20241022",
+      "claude-sonnet-4-5-20250929": "anthropic/claude-3-5-sonnet-20241022",
+    };
+    const effectiveModelId = useProvider === "openrouter"
+      ? (cleanModelOverride || openRouterModelMap[route.modelId] || route.modelId)
+      : (cleanModelOverride || route.modelId);
+
+    console.log(`[agent] provider=${useProvider} model=${effectiveModelId} tier=${route.tier} reason=${route.reason}`);
 
     // ── Loop safety: hard step cap + consecutive tool-failure cap ──
     // Prevents credit drain when the model gets stuck retrying the same
@@ -1935,16 +1969,26 @@ Deno.serve(async (req) => {
     let consecutiveFailures = 0;
     let totalSteps = 0;
 
+    const providerInstance = useProvider === "openrouter" ? openrouterProvider : anthropicProvider;
+    if (!providerInstance) {
+      return new Response(JSON.stringify({ error: `Provider ${useProvider} not configured. Add ${useProvider === "openrouter" ? "OPENROUTER_API_KEY" : "ANTHROPIC_API_KEY"} secret.` }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const systemMsg: any = {
+      role: "system",
+      content: SYSTEM_PROMPT,
+    };
+    if (useProvider === "anthropic") {
+      systemMsg.providerOptions = { anthropic: { cacheControl: { type: "ephemeral" } } };
+    }
+
     const result = streamText({
-      model: anthropic(route.modelId),
+      model: providerInstance(effectiveModelId),
       messages: [
-        {
-          role: "system",
-          content: SYSTEM_PROMPT,
-          providerOptions: {
-            anthropic: { cacheControl: { type: "ephemeral" } },
-          },
-        } as any,
+        systemMsg,
         ...(dynCtx.contextSystem
           ? [{ role: "system" as const, content: dynCtx.contextSystem } as any]
           : []),
