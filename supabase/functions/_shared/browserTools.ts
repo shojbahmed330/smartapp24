@@ -6,6 +6,7 @@ import { tool } from "npm:ai@5.0.26";
 import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "./daytona.ts";
 import { PROBE_SCRIPT, PROBE_INSTALL } from "./browserProbe.ts";
+import { computeScreenshotDiff } from "./visualDiff.ts";
 
 async function ensureProbe(sandbox: DaytonaSandbox, cwd: string) {
   // Write the probe script every call (cheap) but install only once.
