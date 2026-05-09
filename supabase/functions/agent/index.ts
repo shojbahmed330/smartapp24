@@ -250,6 +250,24 @@ async function getOrCreateSandbox(
     await sandbox.exec("cd app && npm install", "/root", 300);
   }
 
+  // Install the Lovable visual-edit picker runtime so the parent Builder can
+  // postMessage{enable} and receive {selected} clicks back from this iframe.
+  // Idempotent — re-running just rewrites the same files.
+  try {
+    await sandbox.exec("mkdir -p /root/app/public", "/root", 10);
+    await sandbox.writeFile("/root/app/public/lovable-picker.js", PICKER_RUNTIME_JS);
+    const indexHtml = await sandbox.readFile("/root/app/index.html").catch(() => "");
+    if (indexHtml && !indexHtml.includes("lovable-picker.js")) {
+      const patched = indexHtml.replace(
+        "</head>",
+        '    <script defer src="/lovable-picker.js"></script>\n  </head>',
+      );
+      await sandbox.writeFile("/root/app/index.html", patched);
+    }
+  } catch (e) {
+    console.warn("[picker-runtime] install failed:", (e as Error).message);
+  }
+
   await supabase.from("daytona_workspaces").insert({
     project_id: projectId,
     user_id: userId,
