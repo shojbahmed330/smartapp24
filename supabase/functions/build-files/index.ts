@@ -1,6 +1,9 @@
 // Returns the project files snapshot for a given build_id.
 // Called by the GitHub Action with the shared webhook secret.
 // Response: { files: [{ path, content }], app_name, package_id, version_name, version_code }
+//
+// Auto-injects a default capacitor.config.ts and android resource shims so APK
+// builds succeed even when the agent forgot to scaffold them.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -9,6 +12,31 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-build-secret",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
 };
+
+function defaultCapacitorConfig(appName: string, packageId: string): string {
+  const safeName = JSON.stringify(appName);
+  const safeId = JSON.stringify(packageId);
+  return `import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: ${safeId},
+  appName: ${safeName},
+  webDir: 'dist',
+  android: {
+    allowMixedContent: true,
+  },
+  server: {
+    androidScheme: 'https',
+  },
+};
+
+export default config;
+`;
+}
+
+function ensureFile(files: Array<{ path: string; content: string }>, path: string, content: string) {
+  if (!files.some((f) => f.path === path)) files.push({ path, content });
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -32,20 +60,42 @@ Deno.serve(async (req) => {
     .single();
   if (bErr || !build) return json({ error: "Build not found" }, 404);
 
-  const { data: files, error: fErr } = await admin
+  const { data: rows, error: fErr } = await admin
     .from("project_files")
     .select("path, content")
     .eq("project_id", build.project_id);
   if (fErr) return json({ error: "Could not load files" }, 500);
+
+  const files = (rows ?? []).map((r: any) => ({ path: r.path, content: r.content }));
+
+  // Auto-inject Capacitor config + native android string resource so a fresh
+  // project without explicit Capacitor scaffolding still produces a working APK.
+  ensureFile(files, "capacitor.config.ts", defaultCapacitorConfig(build.app_name, build.package_id));
+  ensureFile(
+    files,
+    "android/app/src/main/res/values/strings.xml",
+    `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">${escapeXml(build.app_name)}</string>
+    <string name="title_activity_main">${escapeXml(build.app_name)}</string>
+    <string name="package_name">${escapeXml(build.package_id)}</string>
+    <string name="custom_url_scheme">${escapeXml(build.package_id)}</string>
+</resources>
+`,
+  );
 
   return json({
     app_name: build.app_name,
     package_id: build.package_id,
     version_name: build.version_name,
     version_code: build.version_code,
-    files: files ?? [],
+    files,
   });
 });
+
+function escapeXml(s: string): string {
+  return s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]!));
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
