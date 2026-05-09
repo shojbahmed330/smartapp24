@@ -108,6 +108,10 @@ Deno.serve(async (req) => {
     package_id: build.package_id,
     version_name: build.version_name,
     version_code: build.version_code,
+    logo_url,
+    splash_url,
+    adaptive_bg_color: build.adaptive_bg_color || "#FFFFFF",
+    splash_bg_color: build.splash_bg_color || "#FFFFFF",
     files,
   });
 });
