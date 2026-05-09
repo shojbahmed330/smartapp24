@@ -534,6 +534,7 @@ export type Database = {
           id: string
           metadata: Json
           mode: string
+          parts: Json | null
           project_id: string
           role: string
           user_id: string
@@ -544,6 +545,7 @@ export type Database = {
           id?: string
           metadata?: Json
           mode: string
+          parts?: Json | null
           project_id: string
           role: string
           user_id: string
@@ -554,6 +556,7 @@ export type Database = {
           id?: string
           metadata?: Json
           mode?: string
+          parts?: Json | null
           project_id?: string
           role?: string
           user_id?: string
@@ -603,6 +606,50 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      daytona_workspaces: {
+        Row: {
+          created_at: string
+          id: string
+          last_used_at: string
+          preview_url: string | null
+          project_id: string
+          status: string
+          updated_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          last_used_at?: string
+          preview_url?: string | null
+          project_id: string
+          status?: string
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_used_at?: string
+          preview_url?: string | null
+          project_id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "daytona_workspaces_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       faqs: {
         Row: {
@@ -984,50 +1031,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
-      }
-      project_error_history: {
-        Row: {
-          created_at: string
-          error_message: string
-          error_stack: string
-          file_path: string
-          fix_kind: string
-          fix_summary: string
-          id: string
-          project_id: string
-          user_id: string
-        }
-        Insert: {
-          created_at?: string
-          error_message?: string
-          error_stack?: string
-          file_path?: string
-          fix_kind?: string
-          fix_summary?: string
-          id?: string
-          project_id: string
-          user_id: string
-        }
-        Update: {
-          created_at?: string
-          error_message?: string
-          error_stack?: string
-          file_path?: string
-          fix_kind?: string
-          fix_summary?: string
-          id?: string
-          project_id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "project_error_history_project_id_fkey"
-            columns: ["project_id"]
-            isOneToOne: false
-            referencedRelation: "projects"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       project_files: {
         Row: {
@@ -1818,7 +1821,6 @@ export type Database = {
         }
         Returns: string
       }
-      get_agent_version_preference: { Args: never; Returns: boolean }
       has_feature_flag: {
         Args: { _flag_key: string; _user_id: string }
         Returns: boolean
@@ -1893,10 +1895,6 @@ export type Database = {
           _user_id: string
         }
         Returns: string
-      }
-      set_agent_version_preference: {
-        Args: { _use_v2: boolean }
-        Returns: undefined
       }
       set_ticket_status: {
         Args: {
