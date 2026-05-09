@@ -5,10 +5,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-// Auth loads eagerly — tiny and on the critical path for sign-in.
-// Landing (Index) is lazy: pulls framer-motion + many landing sections.
-// Signed-in users redirect to /dashboard, so they don't pay for it.
-import Auth from "./pages/Auth.tsx";
+// Auth is lazy-split too — keeps initial bundle minimal even on /auth.
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { PageTransition } from "./components/motion/PageTransition";
 import { useViewportHeight } from "./hooks/useViewportHeight";
@@ -33,6 +30,7 @@ const Admin = lazy(routeImporters.admin); // mounted at /admin
 const AdminActivity = lazy(routeImporters.adminActivity);
 const Support = lazy(routeImporters.support);
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const Auth = lazy(() => import("./pages/Auth.tsx"));
 const Splash = lazy(() => import("./pages/Splash.tsx"));
 const Onboarding = lazy(() => import("./pages/Onboarding.tsx"));
 
@@ -103,7 +101,7 @@ const App = () => (
                 <Route path="/" element={<Lazy><Index /></Lazy>} />
                 <Route path="/splash" element={<Lazy><Splash /></Lazy>} />
                 <Route path="/onboarding" element={<Lazy><Onboarding /></Lazy>} />
-                <Route path="/auth" element={<Auth />} />
+                <Route path="/auth" element={<Lazy><Auth /></Lazy>} />
 
                 {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
                 <Route path="/dashboard" element={<Lazy heavy><Builder /></Lazy>} />
