@@ -12,6 +12,22 @@ import { registerServiceWorker } from "./lib/registerSW";
 // Track which chunk URLs we've already tried to recover, so a single bad
 // chunk can't loop, but a *different* stale chunk later still triggers reload.
 const RELOADED_CHUNKS_KEY = "__chunk_reload_urls__";
+const isEditorPreviewContext = (): boolean => {
+  if (import.meta.env.DEV) return true;
+  try {
+    if (window.self !== window.top) return true;
+  } catch {
+    return true;
+  }
+  const host = window.location.hostname;
+  return (
+    host.includes("id-preview--") ||
+    host.includes("lovableproject.com") ||
+    host === "localhost" ||
+    host === "127.0.0.1"
+  );
+};
+
 const isChunkLoadError = (msg: string): boolean =>
   /Loading chunk \d+ failed|error loading dynamically imported module|Failed to fetch dynamically imported module|Importing a module script failed|disallowed MIME type/i.test(
     msg,
@@ -23,6 +39,10 @@ const extractChunkUrl = (msg: string): string => {
 };
 
 const tryHardReload = (reason: string) => {
+  if (isEditorPreviewContext()) {
+    console.warn("[chunk-recovery] Ignored stale chunk in preview/dev context.", reason);
+    return;
+  }
   const url = extractChunkUrl(reason);
   let tried: string[] = [];
   try { tried = JSON.parse(sessionStorage.getItem(RELOADED_CHUNKS_KEY) || "[]"); } catch {}
@@ -44,14 +64,6 @@ window.addEventListener("error", (e) => {
 window.addEventListener("unhandledrejection", (e) => {
   const msg = String(e.reason?.message ?? e.reason ?? "");
   if (isChunkLoadError(msg)) tryHardReload(msg);
-});
-// Clear the recovery list once the page successfully renders.
-window.addEventListener("load", () => {
-  setTimeout(() => sessionStorage.removeItem(RELOADED_CHUNKS_KEY), 4000);
-});
-// bfcache restore — ensure flag is fresh.
-window.addEventListener("pageshow", (e) => {
-  if ((e as PageTransitionEvent).persisted) sessionStorage.removeItem(RELOADED_CHUNKS_KEY);
 });
 
 createRoot(document.getElementById("root")!).render(<App />);
