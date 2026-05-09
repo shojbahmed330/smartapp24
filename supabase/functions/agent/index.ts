@@ -1244,6 +1244,7 @@ Object.defineProperty(window, "matchMedia", {
       inputSchema: z.object({ thought: z.string() }),
       execute: async ({ thought }) => ({ ok: true, noted: thought.slice(0, 400) }),
     }),
+    ...buildBrowserTools(sandbox, cwd),
   };
 }
 
