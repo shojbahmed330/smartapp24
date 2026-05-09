@@ -65,45 +65,45 @@ export async function createSandbox(opts: {
 }
 
 export function wrapSandbox(id: string): DaytonaSandbox {
-  const base = `/sandbox/${id}`;
+  const toolbox = `/toolbox/${id}`;
   return {
     id,
     async exec(command, cwd, timeoutSec = 120) {
-      const res = await api<{ result: string; exitCode: number }>(`${base}/process/execute`, {
+      const res = await api<{ result: string; exitCode: number }>(`${toolbox}/process/execute`, {
         method: "POST",
         body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
       });
       return { stdout: res.result || "", stderr: "", exitCode: res.exitCode ?? 0 };
     },
     async writeFile(path, content) {
-      await api(`${base}/toolbox/files/upload`, {
+      await api(`${toolbox}/files/upload`, {
         method: "POST",
         body: JSON.stringify({ path, content }),
       });
     },
     async readFile(path) {
       const res = await api<{ content: string }>(
-        `${base}/toolbox/files/download?path=${encodeURIComponent(path)}`,
+        `${toolbox}/files/download?path=${encodeURIComponent(path)}`,
       );
       return res.content || "";
     },
     async deleteFile(path) {
-      await api(`${base}/toolbox/files?path=${encodeURIComponent(path)}`, {
+      await api(`${toolbox}/files?path=${encodeURIComponent(path)}`, {
         method: "DELETE",
       });
     },
     async listDir(path) {
       const res = await api<Array<{ name: string; isDir: boolean }>>(
-        `${base}/toolbox/files/list?path=${encodeURIComponent(path)}`,
+        `${toolbox}/files/list?path=${encodeURIComponent(path)}`,
       );
       return res || [];
     },
     async getPreviewLink(port) {
-      const res = await api<{ url: string; token: string }>(`${base}/preview-link/${port}`);
+      const res = await api<{ url: string; token: string }>(`/sandbox/${id}/preview-link/${port}`);
       return { url: res.url, token: res.token };
     },
     async destroy() {
-      await api(base, { method: "DELETE" });
+      await api(`/sandbox/${id}`, { method: "DELETE" });
     },
   };
 }
