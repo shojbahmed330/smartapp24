@@ -1737,7 +1737,7 @@ ${handler_code.split("\n").map((l) => "    " + l).join("\n")}
       inputSchema: z.object({ thought: z.string() }),
       execute: async ({ thought }) => ({ ok: true, noted: thought.slice(0, 400) }),
     }),
-    ...buildBrowserTools(sandbox, cwd),
+    ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
 }
 
