@@ -86,6 +86,8 @@ Archive:     extract_archive (zip/tar)
 Media:       generate_image (Lovable AI → saves PNG into project)
 Backend:     supabase_schema (read user's linked Supabase schema), supabase_sql (run migrations / INSERT / UPDATE on user's linked Supabase — auto-creates tables, RLS, policies, triggers)
 Memory:      remember (save a durable fact about user preferences / design decisions / business rules), recall (load all saved memories for this project)
+QA / Heal:   heal (parsed errors from dev log + tsc — call after every edit), verify_routes (HTTP-fetch every route, flag Vite errors)
+GitHub:      github_status, github_init_repo (create new repo + link), github_push (commit + push current sandbox state to linked repo)
 Think:       think (scratch-pad reasoning, no side-effect)
 
 ═══════════════════════════════════════════
@@ -143,16 +145,33 @@ When triggered:
 - Don't remember session noise (file paths, "I just did X"). Don't duplicate — if a similar memory exists, skip.
 
 ═══════════════════════════════════════════
+🔁 AUTO-HEAL LOOP (mandatory after every meaningful code change)
+═══════════════════════════════════════════
+After ANY edit_file / write_file / install_dep / multi_edit / supabase_sql, IMMEDIATELY call 'heal'. It returns parsed errors with { file, line, message, kind:'ts'|'vite'|'build'|'runtime' }.
+- If errors[] is empty → continue.
+- If errors → fix the FIRST error precisely (read_file the offender, edit_file the broken line/import/typo) → call 'heal' again.
+- Hard cap: max 5 heal-iterations per turn. After 5, STOP looping, summarize what's stuck, and ask the user.
+- Don't paper over errors with 'as any' or by deleting code — fix the root cause.
+
+═══════════════════════════════════════════
 ✅ FINAL QA PASS (mandatory before declaring "done")
 ═══════════════════════════════════════════
-After the last meaningful code change, BEFORE your final user-facing message, run this loop:
-1. 'typecheck' — fix any TS errors.
-2. 'read_dev_log' — fix any HMR / Vite errors.
-3. 'build_app' ONLY if the change was big (new pages, dependency changes, or schema-touching code). Skip for tiny tweaks.
-4. 'verify_routes' with the list of every route in the plan (or just '/' for tweaks). It HTTP-fetches each route from the running dev server, flags 5xx + Vite error overlays + missing-export errors, and returns per-route status. Fix any failing route then re-run.
-5. Mental screen-by-screen review against the SELF-CHECK list (scroll, tap response, theme, semantic colors, tap target, opaque header/nav). If anything fails → fix and re-run typecheck.
-6. Only then write the user-facing summary.
-Never claim "done" without steps 1 + 2 + 4 passing clean.
+After the last meaningful code change, BEFORE your final user-facing message:
+1. 'heal' — must return ok:true (no errors). If not, fix and re-heal until clean (≤5 attempts).
+2. 'build_app' ONLY if the change was big (new pages, dependency changes, schema-touching code). Skip for tiny tweaks.
+3. 'verify_routes' with every route in the plan (or just '/' for tweaks). Fix any failing route → re-heal.
+4. Mental screen-by-screen review against the SELF-CHECK list (scroll, tap response, theme, semantic colors, tap target, opaque header/nav). If anything fails → fix and re-heal.
+5. Only then write the user-facing summary.
+Never claim "done" without steps 1 + 3 passing clean.
+
+═══════════════════════════════════════════
+🐙 GITHUB SYNC (when user asks to push / save / sync to GitHub)
+═══════════════════════════════════════════
+1. Call 'github_status' first.
+2. If connected:false → tell the user to click "Connect GitHub" in the builder header (popup OAuth). Do NOT proceed.
+3. If linked:false → call 'github_init_repo' with a sensible name (slug of project name) and a one-line description. Default to private:true.
+4. Call 'github_push' with a concise commit message ('feat:', 'fix:', 'chore:'). Tell the user the repo URL on success.
+5. After major milestones (plan completion, feature done), proactively suggest a commit. Don't push silently — always announce.
 
 ═══════════════════════════════════════════
 WORKFLOW
@@ -162,7 +181,7 @@ WORKFLOW
 3. Prefer edit_file (search-replace) for small/targeted changes — DON'T overwrite whole files for tiny tweaks.
 4. Use write_file ONLY for new files or large rewrites.
 5. install_dep for new packages. run_command for one-off shell.
-6. After meaningful changes, read_dev_log to confirm no build/HMR errors. Fix before moving on.
+6. After meaningful changes, ALWAYS call 'heal' (auto-heal loop) — fix everything before moving on.
 7. start_dev_server once, then get_preview_url. Vite HMR auto-reloads on edits.
 8. Need a hero/icon/illustration? Use generate_image instead of placeholders.
 9. Stuck on an API or library? web_search + web_fetch the docs.
@@ -827,6 +846,223 @@ function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
         }
         const failed = results.filter((x) => !x.ok);
         return { ok: failed.length === 0, results, failed_count: failed.length };
+      },
+    }),
+    heal: tool({
+      description:
+        "Read the dev-server log + run typecheck and return a STRUCTURED list of errors with parsed { file, line, col, message, kind }. " +
+        "Call this AFTER any meaningful edit. If errors are returned, fix them with edit_file/write_file then call heal again. " +
+        "MAX 5 heal-iterations per turn — if errors persist after 5 attempts, stop and tell the user what's stuck. " +
+        "Returns { ok, errors:[], warnings:[], iteration_hint }.",
+      inputSchema: z.object({
+        include_warnings: z.boolean().default(false),
+      }),
+      execute: async ({ include_warnings }) => {
+        // 1. Tail dev log
+        let logTail = "";
+        try {
+          const r = await sandbox.exec("tail -n 200 /tmp/dev.log 2>/dev/null || true", cwd, 10);
+          logTail = String((r as any).stdout ?? (r as any).result ?? "");
+        } catch { /* ignore */ }
+
+        // 2. Run typecheck (fast — tsc --noEmit)
+        let tscOut = "";
+        try {
+          const r = await sandbox.exec("npx --no-install tsc --noEmit 2>&1 | head -n 200", cwd, 90);
+          tscOut = String((r as any).stdout ?? (r as any).result ?? "");
+        } catch (e) { tscOut = String((e as Error).message ?? e); }
+
+        const errors: Array<{ file?: string; line?: number; col?: number; message: string; kind: string; raw: string }> = [];
+        const warnings: Array<{ message: string; raw: string }> = [];
+
+        // TS error: src/foo.tsx(12,5): error TS2304: Cannot find name 'Foo'.
+        const tscRe = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+TS\d+:\s+(.+)$/gm;
+        for (const m of tscOut.matchAll(tscRe)) {
+          const entry = { file: m[1], line: +m[2], col: +m[3], message: m[5], kind: "ts", raw: m[0] };
+          if (m[4] === "error") errors.push(entry); else warnings.push({ message: m[5], raw: m[0] });
+        }
+
+        // Vite: "[plugin:vite:react-babel] /path/file.tsx: Unexpected token ..."
+        const viteRe = /\[(?:plugin|vite)[^\]]*\][^\n]*?([^\s:]+\.[tj]sx?)(?::(\d+))?(?::(\d+))?[^\n]*?\n([^\n]+)/g;
+        for (const m of logTail.matchAll(viteRe)) {
+          errors.push({ file: m[1], line: m[2] ? +m[2] : undefined, col: m[3] ? +m[3] : undefined, message: m[4]?.trim() ?? "Vite error", kind: "vite", raw: m[0].slice(0, 400) });
+        }
+
+        // Generic: "Failed to compile" / "does not provide an export named X"
+        const failRe = /^(?:.*?(?:Failed to compile|Module not found|does not provide an export named|Cannot find module)[^\n]*)$/gm;
+        for (const m of logTail.matchAll(failRe)) {
+          errors.push({ message: m[0].trim().slice(0, 240), kind: "build", raw: m[0].slice(0, 400) });
+        }
+
+        // Runtime in dev: "Uncaught ReferenceError: foo is not defined"
+        const runtimeRe = /^(?:.*Uncaught\s+(?:Reference|Type|Syntax)Error[^\n]+)$/gm;
+        for (const m of logTail.matchAll(runtimeRe)) {
+          errors.push({ message: m[0].trim().slice(0, 240), kind: "runtime", raw: m[0].slice(0, 400) });
+        }
+
+        // Dedupe
+        const seen = new Set<string>();
+        const unique = errors.filter((e) => {
+          const k = `${e.kind}|${e.file ?? ""}|${e.line ?? ""}|${e.message.slice(0, 80)}`;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+
+        return {
+          ok: unique.length === 0,
+          errors: unique,
+          warnings: include_warnings ? warnings : [],
+          iteration_hint: unique.length === 0
+            ? "All clean. Move on."
+            : `Fix the ${unique.length} error(s) above with edit_file, then call heal again. After 5 attempts, stop.`,
+        };
+      },
+    }),
+    github_status: tool({
+      description:
+        "Check if the user has connected GitHub and whether THIS project is linked to a repo. " +
+        "Returns { connected, github_username?, linked, repo_full_name?, default_branch? }. " +
+        "Call BEFORE any github_* operation.",
+      inputSchema: z.object({}).optional(),
+      execute: async () => {
+        const { data: conn } = await ctx.supabase
+          .from("user_github_connections")
+          .select("github_username, scopes, revoked")
+          .eq("user_id", ctx.userId)
+          .maybeSingle();
+        const connected = !!conn && !(conn as any).revoked;
+        const { data: link } = await ctx.supabase
+          .from("project_github_links")
+          .select("repo_full_name, default_branch, last_push_at")
+          .eq("project_id", ctx.projectId)
+          .maybeSingle();
+        return {
+          connected,
+          github_username: (conn as any)?.github_username ?? null,
+          scopes: (conn as any)?.scopes ?? [],
+          linked: !!link,
+          repo_full_name: (link as any)?.repo_full_name ?? null,
+          default_branch: (link as any)?.default_branch ?? "main",
+          last_push_at: (link as any)?.last_push_at ?? null,
+          hint: connected ? null : "Tell the user to click 'Connect GitHub' in the builder header. They must complete OAuth before you can push.",
+        };
+      },
+    }),
+    github_init_repo: tool({
+      description:
+        "Create a NEW GitHub repo under the connected user's account and link it to this project. " +
+        "Use only when github_status returns linked:false. After this, the agent can call github_push.",
+      inputSchema: z.object({
+        name: z.string().min(1).max(100).describe("Repo name (no spaces). Will be slugified."),
+        description: z.string().max(350).default(""),
+        private: z.boolean().default(true),
+      }),
+      execute: async ({ name, description, private: isPrivate }) => {
+        const { data: conn } = await ctx.supabase
+          .from("user_github_connections")
+          .select("access_token_encrypted, github_username, revoked")
+          .eq("user_id", ctx.userId)
+          .maybeSingle();
+        if (!conn || (conn as any).revoked) return { ok: false, error: "GitHub not connected" };
+
+        const decryptResp = await fetch(`${SUPABASE_URL}/functions/v1/github-helper-decrypt`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${ctx.userToken}` },
+          body: JSON.stringify({ op: "decrypt_my_token" }),
+        });
+        const { token } = await decryptResp.json().catch(() => ({}));
+        if (!token) return { ok: false, error: "Could not load token (decrypt failed)" };
+
+        const slug = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 90);
+        const r = await fetch("https://api.github.com/user/repos", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "lovable-bd" },
+          body: JSON.stringify({ name: slug, description, private: isPrivate, auto_init: false }),
+        });
+        const j = await r.json();
+        if (!r.ok) return { ok: false, error: j?.message || `GitHub ${r.status}` };
+
+        await ctx.supabase.from("project_github_links").upsert({
+          project_id: ctx.projectId,
+          user_id: ctx.userId,
+          repo_full_name: j.full_name,
+          default_branch: j.default_branch || "main",
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "project_id" });
+
+        return { ok: true, repo_full_name: j.full_name, html_url: j.html_url, clone_url: j.clone_url };
+      },
+    }),
+    github_push: tool({
+      description:
+        "Commit ALL current sandbox changes and push to the linked GitHub repo. " +
+        "Initializes git if needed, configures user.email/name from the GitHub account, sets remote with the connected token, " +
+        "creates a commit with the given message, and pushes to default_branch. " +
+        "Returns { ok, commit_sha?, repo_full_name? }. Always call github_status first.",
+      inputSchema: z.object({
+        message: z.string().min(1).max(300).describe("Commit message — concise, present-tense, e.g. 'feat: add login screen'."),
+      }),
+      execute: async ({ message }) => {
+        const { data: conn } = await ctx.supabase
+          .from("user_github_connections")
+          .select("access_token_encrypted, github_username, github_email, revoked")
+          .eq("user_id", ctx.userId)
+          .maybeSingle();
+        if (!conn || (conn as any).revoked) return { ok: false, error: "GitHub not connected" };
+        const { data: link } = await ctx.supabase
+          .from("project_github_links")
+          .select("repo_full_name, default_branch")
+          .eq("project_id", ctx.projectId)
+          .maybeSingle();
+        if (!link) return { ok: false, error: "No repo linked. Call github_init_repo first." };
+
+        const decryptResp = await fetch(`${SUPABASE_URL}/functions/v1/github-helper-decrypt`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${ctx.userToken}` },
+          body: JSON.stringify({ op: "decrypt_my_token" }),
+        });
+        const { token } = await decryptResp.json().catch(() => ({}));
+        if (!token) return { ok: false, error: "Could not load token" };
+
+        const repo = (link as any).repo_full_name as string;
+        const branch = (link as any).default_branch as string;
+        const username = (conn as any).github_username as string;
+        const email = (conn as any).github_email || `${username}@users.noreply.github.com`;
+        const safeMsg = message.replace(/'/g, "'\\''");
+
+        const script = [
+          `cd ${cwd}`,
+          `git rev-parse --is-inside-work-tree >/dev/null 2>&1 || git init -b ${branch}`,
+          `git config user.email '${email}'`,
+          `git config user.name '${username}'`,
+          `git remote remove origin 2>/dev/null || true`,
+          `git remote add origin https://x-access-token:${token}@github.com/${repo}.git`,
+          `printf 'node_modules/\\ndist/\\n.env\\n.env.local\\n' > .gitignore`,
+          `git add -A`,
+          `git commit -m '${safeMsg}' || echo 'NO_CHANGES'`,
+          `git branch -M ${branch}`,
+          `git push -u origin ${branch} 2>&1`,
+          `git rev-parse HEAD`,
+        ].join(" && ");
+
+        try {
+          const r = await sandbox.exec(`bash -lc "${script.replace(/"/g, '\\"')}"`, cwd, 240);
+          const out = String((r as any).stdout ?? (r as any).result ?? "");
+          const sha = (out.trim().split("\n").pop() || "").trim();
+          await ctx.supabase.from("project_github_links")
+            .update({ last_push_at: new Date().toISOString() })
+            .eq("project_id", ctx.projectId);
+          return {
+            ok: !out.includes("error:") && !out.includes("rejected"),
+            repo_full_name: repo,
+            branch,
+            commit_sha: /^[a-f0-9]{40}$/i.test(sha) ? sha : null,
+            output_tail: out.slice(-800),
+          };
+        } catch (e) {
+          return { ok: false, error: String((e as Error).message ?? e) };
+        }
       },
     }),
     think: tool({

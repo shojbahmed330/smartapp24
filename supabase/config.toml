@@ -1,1 +1,4 @@
 project_id = "hmsslfnhaswqzolufnrc"
+
+[functions.github-oauth-callback]
+verify_jwt = false

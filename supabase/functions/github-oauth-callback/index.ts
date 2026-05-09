@@ -1,0 +1,80 @@
+// GitHub OAuth callback: exchanges code → access_token, fetches user, encrypts + saves token,
+// then returns a small HTML page that postMessage's success back to the opener and closes.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { encrypt } from "../_shared/sboauth.ts";
+
+function html(body: string, status = 200) {
+  return new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
+function closingPage(success: boolean, message: string) {
+  const payload = JSON.stringify({ type: success ? "ghoauth_success" : "ghoauth_error", message });
+  return html(`<!doctype html><html><body style="font-family:system-ui;padding:24px;background:#0b0f17;color:#e5e7eb">
+  <h2>${success ? "✅ GitHub connected" : "❌ Connection failed"}</h2>
+  <p>${message}</p>
+  <script>
+    try { window.opener && window.opener.postMessage(${payload}, "*"); } catch(e){}
+    setTimeout(() => window.close(), 800);
+  </script></body></html>`);
+}
+
+Deno.serve(async (req) => {
+  try {
+    const url = new URL(req.url);
+    const code = url.searchParams.get("code");
+    const stateRaw = url.searchParams.get("state");
+    const ghErr = url.searchParams.get("error_description") || url.searchParams.get("error");
+    if (ghErr) return closingPage(false, ghErr);
+    if (!code || !stateRaw) return closingPage(false, "Missing code/state");
+
+    let userId = "";
+    try { userId = JSON.parse(atob(stateRaw)).uid; } catch { return closingPage(false, "Bad state"); }
+    if (!userId) return closingPage(false, "Bad state");
+
+    const clientId = Deno.env.get("GITHUB_OAUTH_CLIENT_ID");
+    const clientSecret = Deno.env.get("GITHUB_OAUTH_CLIENT_SECRET");
+    if (!clientId || !clientSecret) return closingPage(false, "Server not configured");
+
+    const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+    const tokenResp = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+        redirect_uri: `${SUPABASE_URL}/functions/v1/github-oauth-callback`,
+      }),
+    });
+    const tokenJson = await tokenResp.json();
+    const accessToken = tokenJson?.access_token as string | undefined;
+    if (!accessToken) return closingPage(false, tokenJson?.error_description || "No token");
+    const scopes = String(tokenJson?.scope || "").split(",").filter(Boolean);
+
+    const userResp = await fetch("https://api.github.com/user", {
+      headers: { Authorization: `Bearer ${accessToken}`, "User-Agent": "lovable-bd" },
+    });
+    const ghUser = await userResp.json();
+    if (!ghUser?.login) return closingPage(false, "Could not fetch GitHub user");
+
+    const encrypted = await encrypt(accessToken);
+    const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+    // Upsert connection
+    const { error } = await admin.from("user_github_connections").upsert({
+      user_id: userId,
+      github_username: ghUser.login,
+      github_user_id: ghUser.id,
+      github_email: ghUser.email,
+      access_token_encrypted: encrypted,
+      scopes,
+      revoked: false,
+      last_refreshed_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) return closingPage(false, error.message);
+
+    return closingPage(true, `Connected as @${ghUser.login}`);
+  } catch (e) {
+    return closingPage(false, String((e as Error).message ?? e));
+  }
+});

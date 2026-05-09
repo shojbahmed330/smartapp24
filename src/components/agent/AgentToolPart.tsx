@@ -52,6 +52,10 @@ const ICONS: Record<string, string> = {
   propose_plan: "📝",
   approve_plan: "✅",
   verify_routes: "🔬",
+  heal: "🩺",
+  github_status: "🐙",
+  github_init_repo: "📦",
+  github_push: "⬆️",
   think: "💭",
 };
 
@@ -102,6 +106,10 @@ function describe(name: string, input: any): string {
     case "propose_plan": return `Propose plan: ${(input.app_name ?? "").slice(0, 40)}`;
     case "approve_plan": return "Approve plan";
     case "verify_routes": return `Verify ${(input.routes ?? []).length} route(s)`;
+    case "heal": return "Heal: scan errors";
+    case "github_status": return "GitHub status";
+    case "github_init_repo": return `Create repo: ${input.name ?? ""}`;
+    case "github_push": return `Push: ${(input.message ?? "").slice(0, 50)}`;
     case "think": return `Think: ${(input.thought ?? "").slice(0, 60)}`;
     default: return name;
   }
