@@ -45,23 +45,31 @@ const InvoiceRow = ({ r, onDownload }: { r: Row; onDownload: (r: Row) => void })
   </div>
 );
 
+const PAGE_SIZE = 50;
+
 export const InvoicesManager = () => {
   const { settings } = useAppSettings();
   const [q, setQ] = useState("");
+  const [page, setPage] = useState(0);
   const debouncedQ = useDebounce(q, 300);
 
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["admin-invoices"],
-    queryFn: async (): Promise<Row[]> => {
-      const { data } = await supabase
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-invoices", page],
+    queryFn: async (): Promise<{ rows: Row[]; count: number }> => {
+      const from = page * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+      const { data, count } = await supabase
         .from("invoices")
-        .select("*")
+        .select("*", { count: "exact" })
         .order("issued_at", { ascending: false })
-        .limit(200);
-      return (data ?? []) as Row[];
+        .range(from, to);
+      return { rows: (data ?? []) as Row[], count: count ?? 0 };
     },
     staleTime: 60_000,
   });
+  const rows = data?.rows ?? [];
+  const total = data?.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const filtered = useMemo(
     () => rows.filter((r) => r.invoice_number.toLowerCase().includes(debouncedQ.toLowerCase())),
@@ -123,6 +131,23 @@ export const InvoicesManager = () => {
           {filtered.map((r) => (
             <InvoiceRow key={r.id} r={r} onDownload={download} />
           ))}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {total > PAGE_SIZE && (
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="text-xs text-muted-foreground">
+            Page {page + 1} of {totalPages} · {total} total
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+              Previous
+            </Button>
+            <Button size="sm" variant="secondary" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+              Next
+            </Button>
+          </div>
         </div>
       )}
     </div>
