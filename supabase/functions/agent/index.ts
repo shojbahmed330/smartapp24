@@ -1198,7 +1198,30 @@ CREATE TRIGGER on_auth_user_created
         };
       },
     }),
-    github_status: tool({
+    dep_graph_impact: tool({
+      description:
+        "Per-file dependency-aware planner. Given a list of files you intend to edit/rename/delete, returns the importer files that will likely break. " +
+        "Call BEFORE renaming exported symbols, deleting files, changing prop signatures of shared components, or refactoring hooks/types. " +
+        "Returns { changed, direct_importers, transitive, exported_symbols, hint }. " +
+        "If importers exist, INCLUDE them in your edit batch (multi_edit) — don't ship a half-broken refactor. " +
+        "Note: dynamic imports (import('...')) are not detected.",
+      inputSchema: z.object({
+        changed_paths: z.array(z.string().min(1)).min(1).max(20).describe("Project-relative paths, e.g. ['src/components/Button.tsx']"),
+        max_results: z.number().int().min(1).max(100).default(30),
+        transitive_depth: z.number().int().min(1).max(4).default(2),
+      }),
+      execute: async ({ changed_paths, max_results, transitive_depth }) => {
+        try {
+          const r = await computeDepImpact(sandbox, cwd, changed_paths, {
+            maxResults: max_results,
+            transitiveDepth: transitive_depth,
+          });
+          return { ok: true, ...r };
+        } catch (e) {
+          return { ok: false, error: String((e as Error).message ?? e) };
+        }
+      },
+    }),
       description:
         "Check if the user has connected GitHub and whether THIS project is linked to a repo. " +
         "Returns { connected, github_username?, linked, repo_full_name?, default_branch? }. " +
