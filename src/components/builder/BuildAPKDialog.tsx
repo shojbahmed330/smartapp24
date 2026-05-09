@@ -145,10 +145,14 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
 
         <div className="px-6 py-5 max-h-[65vh] overflow-y-auto">
           <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="mb-4">
-            <TabsList className="grid grid-cols-2 w-full">
+            <TabsList className="grid grid-cols-3 w-full">
               <TabsTrigger value="build"><Smartphone size={14} className="mr-1.5" />Build</TabsTrigger>
+              <TabsTrigger value="branding"><Palette size={14} className="mr-1.5" />Branding</TabsTrigger>
               <TabsTrigger value="signing"><ShieldCheck size={14} className="mr-1.5" />Signing</TabsTrigger>
             </TabsList>
+            <TabsContent value="branding" className="mt-4">
+              <AppBrandingPanel projectId={projectId} />
+            </TabsContent>
             <TabsContent value="signing" className="mt-4">
               <KeystoreSetup />
             </TabsContent>
