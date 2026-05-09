@@ -48,6 +48,10 @@ const ICONS: Record<string, string> = {
   supabase_sql: "🗄️",
   recall: "📚",
   remember: "📌",
+  get_plan: "📋",
+  propose_plan: "📝",
+  approve_plan: "✅",
+  verify_routes: "🔬",
   think: "💭",
 };
 
