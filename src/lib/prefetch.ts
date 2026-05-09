@@ -14,7 +14,7 @@
 
 export const routeImporters = {
   projects: () => import("@/pages/Dashboard.tsx"),
-  builder: () => import("@/pages/Builder.tsx"),
+  builder: () => import("@/pages/BuilderV2.tsx"),
   profile: () => import("@/pages/Profile.tsx"),
   shop: () => import("@/pages/Shop.tsx"),
   admin: () => import("@/pages/AdminShop.tsx"),
