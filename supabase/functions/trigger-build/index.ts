@@ -167,6 +167,7 @@ if (import.meta.main) {
     // signed-fetch endpoint: the action calls /functions/v1/build-files?build_id=... with the secret.
     const callbackUrl = `${SUPABASE_URL}/functions/v1/build-webhook`;
     const filesUrl = `${SUPABASE_URL}/functions/v1/build-files?build_id=${build.id}`;
+    const keystoreUrl = `${SUPABASE_URL}/functions/v1/keystore-action?build_id=${build.id}`;
 
     const dispatchRes = await fetch(
       `https://api.github.com/repos/${REPO}/actions/workflows/${encodeURIComponent(WORKFLOW)}/dispatches`,
@@ -186,8 +187,10 @@ if (import.meta.main) {
             package_id: packageId,
             version_name: "1.0.0",
             version_code: "1",
+            signing_mode: signingMode,
             callback_url: callbackUrl,
             files_url: filesUrl,
+            keystore_url: keystoreUrl,
             webhook_secret: WEBHOOK_SECRET,
           },
         }),
