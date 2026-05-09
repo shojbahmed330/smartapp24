@@ -233,9 +233,17 @@ jobs:
           KS_KEY_PW: ${{ steps.keystore.outputs.kpw }}
           KS_ALIAS: ${{ steps.keystore.outputs.alias }}
         run: |
+          set -e
           ./gradlew assembleRelease
           if [ "${{ inputs.signing_mode }}" = "release" ]; then
-            ./gradlew bundleRelease
+            # AAB step is allowed to fail — we'll still ship the signed APK so
+            # the user isn't left with nothing. Failure is recorded as a warning.
+            if ./gradlew bundleRelease; then
+              echo "aab_ok=1" >> $GITHUB_ENV
+            else
+              echo "::warning ::bundleRelease failed — Play Store AAB unavailable, falling back to signed APK only."
+              echo "aab_ok=0" >> $GITHUB_ENV
+            fi
           fi
 
       - name: Upload APK
@@ -247,7 +255,7 @@ jobs:
           retention-days: 30
 
       - name: Upload AAB
-        if: ${{ inputs.signing_mode == 'release' }}
+        if: ${{ inputs.signing_mode == 'release' && env.aab_ok == '1' }}
         id: aab
         uses: actions/upload-artifact@v4
         with:
