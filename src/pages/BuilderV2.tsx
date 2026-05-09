@@ -84,7 +84,7 @@ const ProjectShell = ({
 
   const chat = (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <AgentTranscript messages={messages} status={status} onRetry={regenerate} />
       </div>
       <SqlConfirmationGate messages={messages} projectId={projectId} />
