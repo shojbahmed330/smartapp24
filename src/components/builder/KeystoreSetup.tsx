@@ -77,7 +77,8 @@ export function KeystoreSetup() {
         </div>
         <div className="flex gap-2">
           {info.download_url && (
-            <Button asChild size="sm" variant="outline" className="flex-1">
+            <Button asChild size="sm" variant="outline" className="flex-1"
+              onClick={() => { markBackupAcked(info.sha1); setTimeout(load, 100); }}>
               <a href={info.download_url} target="_blank" rel="noreferrer">
                 <Download size={14} className="mr-1.5" /> Download keystore backup
               </a>
@@ -87,10 +88,21 @@ export function KeystoreSetup() {
             <Trash2 size={14} />
           </Button>
         </div>
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-400 flex gap-2">
-          <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-          <span>Save the backup somewhere safe. Losing this keystore means losing the ability to update your Play Store app forever.</span>
-        </div>
+        {!isBackupAcked(info.sha1) ? (
+          <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex gap-2">
+            <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+            <span>
+              <strong>Backup not yet downloaded.</strong> If you lose this keystore, your Play Store app
+              can never be updated again — Google requires the same key for every release. Click "Download keystore backup"
+              and store the .jks file somewhere safe (password manager, cloud drive).
+            </span>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs text-emerald-700 dark:text-emerald-400 flex gap-2">
+            <ShieldCheck size={14} className="shrink-0 mt-0.5" />
+            <span>Backup downloaded. Keep at least 2 copies in different places — losing this key permanently locks Play Store updates.</span>
+          </div>
+        )}
       </div>
     );
   }
