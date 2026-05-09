@@ -255,8 +255,8 @@ const Profile = () => {
             </div>
 
             <div className="flex-1 text-center sm:text-left min-w-0">
-              <div className="text-lg font-semibold text-foreground truncate">
-                {profile.display_name || "Unnamed"}
+              <div className="font-display text-[28px] sm:text-[36px] font-normal tracking-[-0.035em] leading-[1.05] text-foreground truncate">
+                <span className="italic">{profile.display_name || "Unnamed"}</span>
               </div>
               <div className="flex items-center gap-1.5 justify-center sm:justify-start text-[13px] text-[hsl(var(--foreground-muted))] mt-0.5 min-w-0">
                 <Mail size={12} className="shrink-0" />
