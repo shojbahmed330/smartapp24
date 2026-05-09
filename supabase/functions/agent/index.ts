@@ -6,11 +6,12 @@ import { streamText, tool, stepCountIs, convertToModelMessages, type UIMessage }
 import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
 import { z } from "npm:zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
-import { createSandbox, wrapSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
+import { createSandbox, wrapSandbox, getSandboxInfo, startSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
+const DAYTONA_SNAPSHOT = Deno.env.get("DAYTONA_SNAPSHOT") || ""; // e.g. "lovable-base-v1"
 
 const SYSTEM_PROMPT = `You are an expert React + TypeScript + Tailwind app builder running inside a Daytona sandbox.
 
@@ -29,6 +30,21 @@ Workflow:
 4. Call get_preview_url at the end so the user can see the result.
 Be concise. Do not narrate every step.`;
 
+async function ensureRunning(id: string): Promise<void> {
+  const info = await getSandboxInfo(id);
+  if (!info) return;
+  const state = (info.state || "").toLowerCase();
+  if (state === "stopped" || state === "archived") {
+    await startSandbox(id);
+    // Poll until started (max ~60s)
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const s = (await getSandboxInfo(id))?.state?.toLowerCase();
+      if (s === "started" || s === "running") return;
+    }
+  }
+}
+
 async function getOrCreateSandbox(
   supabase: ReturnType<typeof createClient>,
   projectId: string,
@@ -41,19 +57,28 @@ async function getOrCreateSandbox(
     .maybeSingle();
 
   if (existing?.workspace_id) {
-    return wrapSandbox(existing.workspace_id as string);
+    const id = existing.workspace_id as string;
+    await ensureRunning(id);
+    await supabase.from("daytona_workspaces")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("project_id", projectId);
+    return wrapSandbox(id);
   }
 
   const sandbox = await createSandbox({
-    language: "typescript",
+    ...(DAYTONA_SNAPSHOT ? { snapshot: DAYTONA_SNAPSHOT } : { language: "typescript" }),
     isPublic: true,
     label: projectId,
     envVars: { NODE_ENV: "development" },
+    autoStopInterval: 30,
+    autoArchiveInterval: 10080,
   });
 
-  // Bootstrap a Vite + React + TS + Tailwind scaffold
-  await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
-  await sandbox.exec("cd app && npm install", "/root", 300);
+  // Bootstrap a Vite + React + TS + Tailwind scaffold only if no snapshot is configured
+  if (!DAYTONA_SNAPSHOT) {
+    await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
+    await sandbox.exec("cd app && npm install", "/root", 300);
+  }
 
   await supabase.from("daytona_workspaces").insert({
     project_id: projectId,
