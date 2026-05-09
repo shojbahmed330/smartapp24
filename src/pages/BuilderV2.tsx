@@ -76,6 +76,7 @@ const ProjectShell = ({
     projectId,
     initialMessages,
   ) as any;
+  useSandboxKeepalive(projectId);
 
   const chat = (
     <div className="flex flex-col h-full min-h-0">
