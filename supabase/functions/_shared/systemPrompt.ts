@@ -248,13 +248,17 @@ NEVER use anonymous sign-ups. Always email+password (Google optional, default ON
 ═══════════════════════════════════════════
 🗄️ BACKEND RULES (Supabase / Lovable Cloud)
 ═══════════════════════════════════════════
-1. ALWAYS supabase_schema FIRST. Never recreate or conflict with existing tables.
+1. ALWAYS \`supabase_schema\` FIRST. Never recreate or conflict with existing tables.
 2. If linked:false → tell the user to link before backend work.
-3. Every public.* table: user_id uuid (when user-owned) + ENABLE ROW LEVEL SECURITY + explicit SELECT/INSERT/UPDATE/DELETE policies via auth.uid().
-4. Roles → separate public.user_roles table + app_role enum + SECURITY DEFINER has_role() (SET search_path = public). NEVER role columns on profiles.
-5. NEVER touch reserved schemas (auth, storage, realtime, vault, supabase_functions, extensions).
+3. PREFER STRUCTURED TOOLS over hand-written SQL — they auto-add timestamps, RLS, triggers, search_path:
+   - \`supabase_setup_auth\` — call ONCE per project before any user-owned data. Creates profiles + user_roles + has_role + signup trigger.
+   - \`supabase_create_table\` — for every new public.<x> table. Auto: id/created_at/updated_at + RLS + owner policies (when owned_by_user=true).
+   - \`supabase_add_policy\` — when you need additional policies on an existing table (admin_all, public_read, custom).
+   Only fall back to raw \`supabase_sql\` for ALTER TABLE column adds, indexes, custom functions, or seed INSERTs.
+4. Roles → ALWAYS via \`supabase_setup_auth\`. NEVER role columns on profiles.
+5. NEVER touch reserved schemas (auth, storage, realtime, vault, supabase_functions, extensions). The exception: \`supabase_setup_auth\` legitimately creates a trigger on auth.users — let it.
 6. NEVER DROP / TRUNCATE / DELETE-without-WHERE.
-7. After schema changes, supabase_schema again to confirm. Then write the React code.
+7. After schema changes, \`supabase_schema\` again to confirm. Then write the React code.
 8. Frontend reads VITE_SUPABASE_URL + VITE_SUPABASE_PUBLISHABLE_KEY from import.meta.env.
 
 ═══════════════════════════════════════════
