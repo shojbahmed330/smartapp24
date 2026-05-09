@@ -57,6 +57,9 @@ if (import.meta.main) {
     const body = await req.json().catch(() => ({}));
     const projectId: string | undefined = body.projectId;
     const platform: "android" | "ios" = body.platform === "ios" ? "ios" : "android";
+    // 'release' = signed APK + signed AAB for Play Store (requires keystore)
+    // 'debug'   = unsigned APK for sideload / testing
+    const signingMode: "debug" | "release" = body.signingMode === "release" ? "release" : "debug";
     if (!projectId) return json({ error: "projectId required" }, 400);
     if (platform === "ios") return json({ error: "iOS build not yet enabled. Android only for now." }, 400);
 
@@ -110,6 +113,23 @@ if (import.meta.main) {
     const safeId = (user.id.replace(/-/g, "")).slice(0, 12);
     const packageId = `app.lovable.u${safeId}`;
 
+    // Release-mode requires that the user has at least configured a keystore.
+    // The .jks file itself may not yet exist (first release build generates it
+    // inside the GH Action and uploads it back), but the config row must.
+    if (signingMode === "release") {
+      const { data: ks } = await admin
+        .from("user_keystores")
+        .select("id, status")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!ks) {
+        return json({
+          error: "no_keystore",
+          message: "Set up a signing keystore before building for Play Store.",
+        }, 400);
+      }
+    }
+
     // Create build row
     const { data: build, error: buildErr } = await admin
       .from("app_builds")
@@ -122,6 +142,7 @@ if (import.meta.main) {
         package_id: packageId,
         version_name: "1.0.0",
         version_code: 1,
+        signing_mode: signingMode,
         started_at: new Date().toISOString(),
       })
       .select("id")
@@ -146,6 +167,7 @@ if (import.meta.main) {
     // signed-fetch endpoint: the action calls /functions/v1/build-files?build_id=... with the secret.
     const callbackUrl = `${SUPABASE_URL}/functions/v1/build-webhook`;
     const filesUrl = `${SUPABASE_URL}/functions/v1/build-files?build_id=${build.id}`;
+    const keystoreUrl = `${SUPABASE_URL}/functions/v1/keystore-action?build_id=${build.id}`;
 
     const dispatchRes = await fetch(
       `https://api.github.com/repos/${REPO}/actions/workflows/${encodeURIComponent(WORKFLOW)}/dispatches`,
@@ -165,8 +187,10 @@ if (import.meta.main) {
             package_id: packageId,
             version_name: "1.0.0",
             version_code: "1",
+            signing_mode: signingMode,
             callback_url: callbackUrl,
             files_url: filesUrl,
+            keystore_url: keystoreUrl,
             webhook_secret: WEBHOOK_SECRET,
           },
         }),

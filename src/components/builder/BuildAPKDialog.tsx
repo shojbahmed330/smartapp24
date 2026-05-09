@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { m, AnimatePresence } from "framer-motion";
-import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw } from "lucide-react";
+import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw, ShieldCheck } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useBuildLive } from "@/hooks/useAppBuilds";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { celebrate } from "@/lib/celebrate";
+import { KeystoreSetup } from "./KeystoreSetup";
 
 type Props = {
   open: boolean;
@@ -24,6 +26,8 @@ type Props = {
 export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, onBuildIdChange }: Props) {
   const [buildId, setBuildId] = useState<string | null>(initialBuildId ?? null);
   const [starting, setStarting] = useState(false);
+  const [signingMode, setSigningMode] = useState<"debug" | "release">("debug");
+  const [tab, setTab] = useState<"build" | "signing">("build");
   const { build, steps } = useBuildLive(buildId);
 
   // Keep local state in sync with parent-supplied id (e.g. user reopens dialog
@@ -54,7 +58,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
     setStarting(true);
     try {
       const { data, error } = await supabase.functions.invoke("trigger-build", {
-        body: { projectId, platform: "android" },
+        body: { projectId, platform: "android", signingMode },
       });
 
       // FunctionsHttpError: payload still arrives in `error.context` for non-2xx.
@@ -139,18 +143,48 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
         </div>
 
         <div className="px-6 py-5 max-h-[65vh] overflow-y-auto">
-          {!buildId && !starting && (
-            <div className="space-y-4">
-              <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
-                <p>• Build runs on our central GitHub Actions runner.</p>
-                <p>• Typical time: <span className="text-foreground font-medium">3–6 minutes</span>.</p>
-                <p>• You'll get a direct download link + QR code when done.</p>
-              </div>
-              <Button onClick={startBuild} className="w-full" size="lg">
-                <Smartphone size={16} className="mr-2" /> Start Android build
-              </Button>
-            </div>
-          )}
+          <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="mb-4">
+            <TabsList className="grid grid-cols-2 w-full">
+              <TabsTrigger value="build"><Smartphone size={14} className="mr-1.5" />Build</TabsTrigger>
+              <TabsTrigger value="signing"><ShieldCheck size={14} className="mr-1.5" />Signing</TabsTrigger>
+            </TabsList>
+            <TabsContent value="signing" className="mt-4">
+              <KeystoreSetup />
+            </TabsContent>
+            <TabsContent value="build" className="mt-4 space-y-4">
+              {!buildId && !starting && (
+                <>
+                  <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
+                    <p>• Build runs on our central GitHub Actions runner.</p>
+                    <p>• Typical time: <span className="text-foreground font-medium">3–6 minutes</span>.</p>
+                    <p>• You'll get a direct download link + QR code when done.</p>
+                  </div>
+                  <div className="flex gap-2 p-1 rounded-lg bg-muted/40 border border-border/60">
+                    <button
+                      onClick={() => setSigningMode("debug")}
+                      className={cn("flex-1 text-xs py-1.5 rounded-md transition-colors active:scale-95",
+                        signingMode === "debug" ? "bg-background shadow-sm font-medium" : "text-muted-foreground")}
+                    >Test APK (debug)</button>
+                    <button
+                      onClick={() => setSigningMode("release")}
+                      className={cn("flex-1 text-xs py-1.5 rounded-md transition-colors active:scale-95 flex items-center justify-center gap-1",
+                        signingMode === "release" ? "bg-background shadow-sm font-medium" : "text-muted-foreground")}
+                    ><ShieldCheck size={12} /> Play Store (signed APK + AAB)</button>
+                  </div>
+                  {signingMode === "release" && (
+                    <p className="text-[11px] text-muted-foreground -mt-2">
+                      Requires a keystore — set one up in the Signing tab first.
+                    </p>
+                  )}
+                  <Button onClick={startBuild} className="w-full" size="lg">
+                    <Smartphone size={16} className="mr-2" />
+                    {signingMode === "release" ? "Build signed APK + AAB" : "Start Android build"}
+                  </Button>
+                </>
+              )}
+            </TabsContent>
+          </Tabs>
+
 
           {(buildId || starting) && (
             <div className="space-y-5">

@@ -30,7 +30,8 @@ Deno.serve(async (req) => {
   if (!accepted) return json({ error: "Forbidden" }, 403);
 
   const { build_id, event, step_key, detail, github_run_id, github_run_url,
-          download_url, file_size_bytes, error_message } = body ?? {};
+          download_url, aab_download_url, keystore_sha1,
+          file_size_bytes, error_message } = body ?? {};
 
   if (!build_id || !event) return json({ error: "build_id and event required" }, 400);
 
@@ -81,6 +82,8 @@ Deno.serve(async (req) => {
             ...runPatch,
             status: "ready",
             download_url: download_url ?? null,
+            aab_download_url: aab_download_url ?? null,
+            keystore_sha1: keystore_sha1 ?? null,
             file_size_bytes: file_size_bytes ?? null,
             finished_at: new Date().toISOString(),
           })
