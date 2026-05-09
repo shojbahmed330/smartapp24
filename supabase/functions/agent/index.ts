@@ -1089,8 +1089,9 @@ Deno.serve(async (req) => {
     }
     const userId = userData.user.id;
 
-    const body = await req.json() as { projectId: string; messages: UIMessage[] };
+    const body = await req.json() as { projectId: string; messages: UIMessage[]; model?: string; mode?: string };
     const { projectId, messages } = body;
+    const modelOverride = body.model || req.headers.get("x-agent-model") || null;
     if (!projectId || !Array.isArray(messages)) {
       return new Response(JSON.stringify({ error: "projectId and messages required" }), {
         status: 400,
