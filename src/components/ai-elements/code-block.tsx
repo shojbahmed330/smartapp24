@@ -109,7 +109,7 @@ const LineSpan = ({
 
 // Types
 type CodeBlockProps = HTMLAttributes<HTMLDivElement> & {
-  code: string;
+  code?: string | null;
   language: BundledLanguage;
   showLineNumbers?: boolean;
 };
@@ -140,6 +140,9 @@ const tokensCache = new Map<string, TokenizedCode>();
 
 // Subscribers for async token updates
 const subscribers = new Map<string, Set<(result: TokenizedCode) => void>>();
+
+const normalizeCode = (value: unknown): string =>
+  typeof value === "string" ? value : value == null ? "" : String(value);
 
 const getTokensCacheKey = (code: string, language: BundledLanguage) => {
   const start = code.slice(0, 100);
