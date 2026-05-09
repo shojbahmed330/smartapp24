@@ -362,6 +362,25 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                 </m.div>
               )}
 
+              {/* Release build but AAB missing — bundleRelease failed in GitHub Actions */}
+              {isReady && build?.signing_mode === "release" && !build?.aab_download_url && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-400">
+                    <AlertTriangle-icon /> AAB generation failed
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    The signed APK above works for sideload, but Play Store needs an .aab.
+                    Rebuild and check the GitHub log if it persists — most often a Gradle plugin mismatch.
+                  </p>
+                  {build?.github_run_url && (
+                    <a href={build.github_run_url} target="_blank" rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                      <ExternalLink size={11} /> Open GitHub log
+                    </a>
+                  )}
+                </div>
+              )}
+
               {/* Expired: GitHub Actions artifacts vanish after 30 days */}
               {build?.status === "ready" && isExpired && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
