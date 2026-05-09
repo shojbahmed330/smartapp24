@@ -496,7 +496,8 @@ function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
       }),
       execute: async ({ path, edits }) => {
         const full = `${cwd}/${path}`;
-        let content = await sandbox.readFile(full);
+        const original = await sandbox.readFile(full);
+        let content = original;
         const applied: number[] = [];
         for (let i = 0; i < edits.length; i++) {
           const { search, replace, replace_all } = edits[i];
@@ -507,7 +508,17 @@ function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
           applied.push(occ);
         }
         await sandbox.writeFile(full, content);
-        return { ok: true, path, edits: applied.length };
+        const d = diffStats(original, content);
+        return {
+          ok: true,
+          path,
+          kind: "modified",
+          edits: applied.length,
+          additions: d.additions,
+          deletions: d.deletions,
+          before: capDiffText(original),
+          after: capDiffText(content),
+        };
       },
     }),
 
