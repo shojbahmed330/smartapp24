@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, MessageSquare, Eye, Code2 } from "lucide-react";
+import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen } from "lucide-react";
 import { useState } from "react";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
@@ -7,6 +7,7 @@ import { AgentTranscript } from "@/components/agent/AgentTranscript";
 import { AgentComposer } from "@/components/agent/AgentComposer";
 import { AgentPreview } from "@/components/agent/AgentPreview";
 import { AgentCodeBrowser } from "@/components/agent/AgentCodeBrowser";
+import { KnowledgePanel } from "@/components/agent/KnowledgePanel";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -16,8 +17,8 @@ import {
   ResizableHandle,
 } from "@/components/ui/resizable";
 
-type MobileTab = "chat" | "code" | "preview";
-type DesktopRight = "preview" | "code";
+type MobileTab = "chat" | "code" | "preview" | "knowledge";
+type DesktopRight = "preview" | "code" | "knowledge";
 
 const BuilderV2 = () => {
   const { id } = useParams();
@@ -82,7 +83,14 @@ const ProjectShell = ({
       <div className="border-t border-border p-3 shrink-0">
         <AgentComposer
           status={status}
-          onSend={(text) => sendMessage({ text })}
+          onSend={(text, images) => {
+            const parts: any[] = [];
+            if (text) parts.push({ type: "text", text });
+            for (const img of images) {
+              parts.push({ type: "file", mediaType: img.mediaType, url: img.url, filename: img.filename });
+            }
+            sendMessage({ parts } as any);
+          }}
           onStop={stop}
         />
       </div>
@@ -91,6 +99,7 @@ const ProjectShell = ({
 
   const preview = <AgentPreview messages={messages} />;
   const code = <AgentCodeBrowser projectId={projectId} />;
+  const knowledge = <KnowledgePanel projectId={projectId} />;
   const [desktopRight, setDesktopRight] = useState<DesktopRight>("preview");
 
   const TabBtn = ({
@@ -131,6 +140,13 @@ const ProjectShell = ({
             >
               <Code2 size={13} /> Code
             </button>
+            <button
+              onClick={() => setDesktopRight("knowledge")}
+              className={cn("px-3 py-1 flex items-center gap-1 transition border-l border-border",
+                desktopRight === "knowledge" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+            >
+              <BookOpen size={13} /> Knowledge
+            </button>
           </div>
         )}
       </header>
@@ -138,7 +154,7 @@ const ProjectShell = ({
       <main className="flex-1 min-h-0">
         {isMobile ? (
           <div className="h-full">
-            {tab === "chat" ? chat : tab === "code" ? code : preview}
+            {tab === "chat" ? chat : tab === "code" ? code : tab === "knowledge" ? knowledge : preview}
           </div>
         ) : (
           <ResizablePanelGroup direction="horizontal">
@@ -147,17 +163,18 @@ const ProjectShell = ({
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={58} minSize={30}>
-              {desktopRight === "preview" ? preview : code}
+              {desktopRight === "preview" ? preview : desktopRight === "code" ? code : knowledge}
             </ResizablePanel>
           </ResizablePanelGroup>
         )}
       </main>
 
       {isMobile && (
-        <nav className="h-14 shrink-0 grid grid-cols-3 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+        <nav className="h-14 shrink-0 grid grid-cols-4 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
           <TabBtn label="Chat" icon={MessageSquare} active={tab === "chat"} onClick={() => setTab("chat")} />
           <TabBtn label="Code" icon={Code2} active={tab === "code"} onClick={() => setTab("code")} />
           <TabBtn label="Preview" icon={Eye} active={tab === "preview"} onClick={() => setTab("preview")} />
+          <TabBtn label="Knowledge" icon={BookOpen} active={tab === "knowledge"} onClick={() => setTab("knowledge")} />
         </nav>
       )}
     </div>

@@ -115,14 +115,82 @@ export const PICKER_RUNTIME_JS = `(() => {
     setEnabled(false);
   }
 
+  // ---- Edit (inline text) mode -----------------------------------------
+  let editOn = false;
+  const editOriginals = new WeakMap();
+
+  function setEditMode(v){
+    editOn = !!v;
+    document.documentElement.classList.toggle("lovable-edit-on", editOn);
+    if (!editOn) {
+      // Disable contenteditable on any element we touched
+      document.querySelectorAll("[data-lovable-edited]").forEach((n) => {
+        n.removeAttribute("contenteditable");
+        n.removeAttribute("data-lovable-edited");
+      });
+    }
+  }
+
+  function onEditFocus(e){
+    if (!editOn) return;
+    const el = e.target;
+    if (!(el instanceof HTMLElement)) return;
+    if (el.isContentEditable) return;
+    // Only enable on text-bearing leaf-ish nodes.
+    if (!el.innerText || el.children.length > 4) return;
+    if (!editOriginals.has(el)) editOriginals.set(el, el.innerText);
+    el.setAttribute("contenteditable", "true");
+    el.setAttribute("data-lovable-edited", "1");
+    el.focus();
+  }
+
+  function onEditBlur(e){
+    if (!editOn) return;
+    const el = e.target;
+    if (!(el instanceof HTMLElement) || !el.hasAttribute("data-lovable-edited")) return;
+    const before = editOriginals.get(el) || "";
+    const after = el.innerText;
+    if (before === after) {
+      el.removeAttribute("contenteditable");
+      el.removeAttribute("data-lovable-edited");
+      return;
+    }
+    try {
+      window.parent.postMessage({
+        type: "lovable:edit:changed",
+        selector: selectorFor(el),
+        tag: el.tagName.toLowerCase(),
+        before: String(before).slice(0, 400),
+        after: String(after).slice(0, 400),
+        url: location.pathname + location.search,
+      }, "*");
+    } catch {}
+    // Revert visually so the live preview doesn't drift from real source.
+    el.innerText = before;
+    el.removeAttribute("contenteditable");
+    el.removeAttribute("data-lovable-edited");
+  }
+
   window.addEventListener("mousemove", onMove, true);
   window.addEventListener("click", onClick, true);
+  window.addEventListener("dblclick", onEditFocus, true);
+  window.addEventListener("blur", onEditBlur, true);
+
+  // Inject edit-mode style.
+  const editStyle = document.createElement("style");
+  editStyle.textContent = \`
+    html.lovable-edit-on [contenteditable="true"]{outline:2px dashed #f59e0b;outline-offset:2px;background:rgba(245,158,11,.08)}
+    html.lovable-edit-on *:hover{outline:1px dashed rgba(245,158,11,.4)}
+  \`;
+  document.documentElement.appendChild(editStyle);
 
   window.addEventListener("message", (e) => {
     const d = e && e.data;
     if (!d || typeof d !== "object") return;
     if (d.type === "lovable:picker:enable") setEnabled(true);
     if (d.type === "lovable:picker:disable") setEnabled(false);
+    if (d.type === "lovable:edit:enable") setEditMode(true);
+    if (d.type === "lovable:edit:disable") setEditMode(false);
   });
 
   // Announce readiness so the parent can flip its toggle state.
