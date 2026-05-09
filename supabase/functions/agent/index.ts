@@ -1188,6 +1188,7 @@ Deno.serve(async (req) => {
           parts: accumulatedSteps,
           run_id: runId,
           status,
+          metadata: { model: route.modelId, tier: route.tier, reason: route.reason },
         }, { onConflict: "id" });
       } catch (err) { console.error("[agent] persist assistant failed:", err); }
     };
