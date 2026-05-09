@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { Eye, MousePointerClick } from "lucide-react";
+import { Eye, MousePointerClick, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useElementPicker } from "@/hooks/useElementPicker";
 
