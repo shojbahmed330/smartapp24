@@ -84,6 +84,7 @@ function describe(name: string, input: any): string {
     case "lint": return `Lint ${p || "src"}`;
     case "format": return `Format ${input.pattern ?? ""}`;
     case "run_tests": return `Run tests ${input.pattern ?? ""}`.trim();
+    case "generate_tests": return `Generate test → ${input.target_path ?? ""}`;
     case "build_app": return "Production build";
     case "start_dev_server": return "Start dev server";
     case "restart_dev_server": return "Restart dev server";
