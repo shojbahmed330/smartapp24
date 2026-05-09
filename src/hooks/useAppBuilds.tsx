@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 export type AppBuild = {
@@ -34,109 +35,141 @@ export type AppBuildStep = {
   finished_at: string | null;
 };
 
-// Subscribe to a single build (status + steps) in realtime.
+const ACTIVE_STATUSES: AppBuild["status"][] = ["queued", "preparing", "building", "uploading"];
+
+// Subscribe to a single build (status + steps) in realtime via TanStack Query.
 export function useBuildLive(buildId: string | null) {
-  const [build, setBuild] = useState<AppBuild | null>(null);
-  const [steps, setSteps] = useState<AppBuildStep[]>([]);
+  const qc = useQueryClient();
+
+  const buildQ = useQuery({
+    queryKey: ["app_build", buildId],
+    enabled: !!buildId,
+    queryFn: async () => {
+      const { data } = await supabase.from("app_builds").select("*").eq("id", buildId!).maybeSingle();
+      return (data as AppBuild) ?? null;
+    },
+  });
+
+  const stepsQ = useQuery({
+    queryKey: ["app_build_steps", buildId],
+    enabled: !!buildId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("app_build_steps")
+        .select("*")
+        .eq("build_id", buildId!)
+        .order("step_order", { ascending: true });
+      return (data as AppBuildStep[]) ?? [];
+    },
+  });
 
   useEffect(() => {
-    if (!buildId) {
-      setBuild(null);
-      setSteps([]);
-      return;
-    }
-    let cancelled = false;
-
-    const load = async () => {
-      const [{ data: b }, { data: s }] = await Promise.all([
-        supabase.from("app_builds").select("*").eq("id", buildId).maybeSingle(),
-        supabase.from("app_build_steps").select("*").eq("build_id", buildId).order("step_order", { ascending: true }),
-      ]);
-      if (cancelled) return;
-      if (b) setBuild(b as AppBuild);
-      if (s) setSteps(s as AppBuildStep[]);
-    };
-    load();
-
-    const chName = `build:${buildId}:${Math.random().toString(36).slice(2, 8)}`;
+    if (!buildId) return;
     const ch = supabase
-      .channel(chName)
-      .on("postgres_changes", { event: "*", schema: "public", table: "app_builds", filter: `id=eq.${buildId}` },
-        (payload) => { if (payload.new) setBuild(payload.new as AppBuild); })
-      .on("postgres_changes", { event: "*", schema: "public", table: "app_build_steps", filter: `build_id=eq.${buildId}` },
-        () => { load(); })
+      .channel(`build:${buildId}:${Math.random().toString(36).slice(2, 8)}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "app_builds", filter: `id=eq.${buildId}` },
+        (payload) => {
+          if (payload.new) qc.setQueryData(["app_build", buildId], payload.new as AppBuild);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "app_build_steps", filter: `build_id=eq.${buildId}` },
+        () => {
+          qc.invalidateQueries({ queryKey: ["app_build_steps", buildId] });
+        },
+      )
       .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [buildId, qc]);
 
-    return () => { cancelled = true; supabase.removeChannel(ch); };
-  }, [buildId]);
-
-  return { build, steps };
+  return { build: buildQ.data ?? null, steps: stepsQ.data ?? [] };
 }
 
 // Active (in-flight) build for a project — picks the latest non-terminal one.
-// Used by the floating live-build badge so users see progress even after
-// closing the build dialog.
-const ACTIVE_STATUSES: AppBuild["status"][] = ["queued", "preparing", "building", "uploading"];
-
 export function useActiveBuild(projectId: string | null) {
-  const [activeBuild, setActiveBuild] = useState<AppBuild | null>(null);
+  const qc = useQueryClient();
 
-  const refresh = async () => {
-    if (!projectId) { setActiveBuild(null); return; }
-    const { data } = await supabase
-      .from("app_builds")
-      .select("*")
-      .eq("project_id", projectId)
-      .in("status", ACTIVE_STATUSES)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    setActiveBuild((data as AppBuild) ?? null);
-  };
+  const q = useQuery({
+    queryKey: ["active_build", projectId],
+    enabled: !!projectId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("app_builds")
+        .select("*")
+        .eq("project_id", projectId!)
+        .in("status", ACTIVE_STATUSES)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      return (data as AppBuild) ?? null;
+    },
+  });
 
   useEffect(() => {
-    refresh();
     if (!projectId) return;
     const ch = supabase
       .channel(`active-build:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
-        () => refresh(),
+        () => {
+          qc.invalidateQueries({ queryKey: ["active_build", projectId] });
+          qc.invalidateQueries({ queryKey: ["project_builds", projectId] });
+        },
       )
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [projectId, qc]);
 
-  return { activeBuild, refresh };
+  return {
+    activeBuild: q.data ?? null,
+    refresh: () => qc.invalidateQueries({ queryKey: ["active_build", projectId] }),
+  };
 }
 
 // List recent builds for a project
 export function useProjectBuilds(projectId: string | null) {
-  const [builds, setBuilds] = useState<AppBuild[]>([]);
-  const [loading, setLoading] = useState(false);
+  const qc = useQueryClient();
 
-  const refresh = async () => {
-    if (!projectId) return;
-    setLoading(true);
-    const { data } = await supabase.from("app_builds").select("*")
-      .eq("project_id", projectId).order("created_at", { ascending: false }).limit(10);
-    setBuilds((data as AppBuild[]) ?? []);
-    setLoading(false);
-  };
+  const q = useQuery({
+    queryKey: ["project_builds", projectId],
+    enabled: !!projectId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("app_builds")
+        .select("*")
+        .eq("project_id", projectId!)
+        .order("created_at", { ascending: false })
+        .limit(10);
+      return (data as AppBuild[]) ?? [];
+    },
+  });
 
   useEffect(() => {
-    refresh();
     if (!projectId) return;
     const ch = supabase
       .channel(`project-builds:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
-        () => refresh())
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
+        () => qc.invalidateQueries({ queryKey: ["project_builds", projectId] }),
+      )
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [projectId, qc]);
 
-  return { builds, loading, refresh };
+  return {
+    builds: q.data ?? [],
+    loading: q.isLoading,
+    refresh: () => qc.invalidateQueries({ queryKey: ["project_builds", projectId] }),
+  };
 }
