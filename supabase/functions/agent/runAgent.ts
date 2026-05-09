@@ -1,0 +1,196 @@
+// Run the agent: pick model, stream with tools, persist messages, charge credits.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { streamText, convertToModelMessages, type UIMessage } from "npm:ai@5.0.26";
+import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
+import { createOpenAI } from "npm:@ai-sdk/openai@2.0.0";
+import { corsHeaders } from "../_shared/cors.ts";
+import { buildDynamicContext } from "../_shared/contextBuilder.ts";
+import { SYSTEM_PROMPT } from "../_shared/systemPrompt.ts";
+import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
+import {
+  SUPABASE_URL,
+  SUPABASE_SERVICE_KEY,
+  ANTHROPIC_API_KEY,
+  OPENROUTER_API_KEY,
+} from "./shared.ts";
+import { getOrCreateSandbox } from "./sandbox.ts";
+import { buildTools } from "./tools/index.ts";
+import { createPersister, persistUserTurn } from "./persist.ts";
+
+const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
+const MAX_STEPS = 40;
+const MAX_CONSECUTIVE_FAILURES = 6;
+
+interface AgentBody {
+  projectId: string;
+  messages: UIMessage[];
+  model?: string;
+  mode?: string;
+  provider?: string;
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+export async function handleAgentRequest(req: Request): Promise<Response> {
+  const auth = req.headers.get("Authorization") || "";
+  const token = auth.replace(/^Bearer\s+/i, "");
+  if (!token) return json(401, { error: "auth required" });
+
+  const supabaseAuth = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+  const { data: userData, error: userErr } = await supabaseAuth.auth.getUser(token);
+  if (userErr || !userData.user) return json(401, { error: "invalid token" });
+  const userId = userData.user.id;
+
+  const body = (await req.json()) as AgentBody;
+  const { projectId, messages } = body;
+  let modelOverride = body.model || req.headers.get("x-agent-model") || null;
+  if (modelOverride && HARMONY_BLOCKED.test(modelOverride)) {
+    console.warn(`[agent] blocked harmony-format model override: ${modelOverride}`);
+    modelOverride = null;
+  }
+  if (!projectId || !Array.isArray(messages)) {
+    return json(400, { error: "projectId and messages required" });
+  }
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+  const { data: project } = await supabase
+    .from("projects")
+    .select("id, user_id")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (!project || project.user_id !== userId) return json(403, { error: "project not owned" });
+
+  const { data: creditRow } = await supabase
+    .from("user_credits")
+    .select("balance")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const balance = creditRow?.balance ?? 0;
+  if (balance < 1) {
+    return json(402, {
+      error: "insufficient_credits",
+      message: "You're out of credits. Top up to keep building.",
+      balance,
+    });
+  }
+
+  const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
+  const tools = buildTools(sandbox, { supabase, projectId, userId, userToken: token });
+
+  const anthropicProvider = ANTHROPIC_API_KEY ? createAnthropic({ apiKey: ANTHROPIC_API_KEY }) : null;
+  const openrouterProvider = OPENROUTER_API_KEY
+    ? createOpenAI({ apiKey: OPENROUTER_API_KEY, baseURL: "https://openrouter.ai/api/v1" })
+    : null;
+
+  const dynCtx = await buildDynamicContext({ sandbox, supabase, projectId, userId, messages });
+  const modelMessages = convertToModelMessages(dynCtx.messages);
+
+  const explicitProvider = (req.headers.get("x-provider") || body.provider || "").toLowerCase().trim();
+  const looksLikeOpenRouterId = !!modelOverride && modelOverride.includes("/");
+  const useProvider: "anthropic" | "openrouter" =
+    explicitProvider === "openrouter" ? "openrouter"
+    : explicitProvider === "anthropic" ? "anthropic"
+    : modelOverride?.startsWith("openrouter/") ? "openrouter"
+    : looksLikeOpenRouterId ? "openrouter"
+    : anthropicProvider && ANTHROPIC_API_KEY ? "anthropic"
+    : openrouterProvider && OPENROUTER_API_KEY ? "openrouter"
+    : "anthropic";
+
+  const cleanModelOverride = modelOverride
+    ? (useProvider === "openrouter" ? modelOverride.replace(/^openrouter\//, "") : modelOverride)
+    : modelOverride;
+
+  if (useProvider === "anthropic" && modelMessages.length > 0) {
+    const last: any = modelMessages[modelMessages.length - 1];
+    last.providerOptions = {
+      ...(last.providerOptions ?? {}),
+      anthropic: { cacheControl: { type: "ephemeral" } },
+    };
+  }
+
+  const route = pickModel({
+    lastUserText: extractLastUserText(messages as any[]),
+    messageCount: messages.length,
+    override: cleanModelOverride,
+    mode: body.mode,
+  });
+
+  const openRouterModelMap: Record<string, string> = {
+    "claude-haiku-4-5-20251001": "anthropic/claude-3-5-haiku-20241022",
+    "claude-sonnet-4-5-20250929": "anthropic/claude-3-5-sonnet-20241022",
+  };
+  const effectiveModelId = useProvider === "openrouter"
+    ? (cleanModelOverride || openRouterModelMap[route.modelId] || route.modelId)
+    : (cleanModelOverride || route.modelId);
+
+  console.log(`[agent] provider=${useProvider} model=${effectiveModelId} tier=${route.tier} reason=${route.reason}`);
+
+  const providerInstance = useProvider === "openrouter" ? openrouterProvider : anthropicProvider;
+  if (!providerInstance) {
+    return json(500, {
+      error: `Provider ${useProvider} not configured. Add ${useProvider === "openrouter" ? "OPENROUTER_API_KEY" : "ANTHROPIC_API_KEY"} secret.`,
+    });
+  }
+
+  // OpenRouter's Responses-compatible endpoint is flaky for tool-heavy turns;
+  // force Chat Completions for OpenRouter traffic.
+  const languageModel = useProvider === "openrouter"
+    ? (openrouterProvider as any).chat(effectiveModelId)
+    : anthropicProvider!(effectiveModelId);
+
+  const persister = await createPersister({
+    supabase, projectId, userId, token, route,
+  });
+  await persistUserTurn(supabase, projectId, userId, persister.runId, messages as any[]);
+
+  const systemMsg: any = { role: "system", content: SYSTEM_PROMPT };
+  if (useProvider === "anthropic") {
+    systemMsg.providerOptions = { anthropic: { cacheControl: { type: "ephemeral" } } };
+  }
+
+  let consecutiveFailures = 0;
+  let totalSteps = 0;
+
+  const result = streamText({
+    model: languageModel,
+    messages: [
+      systemMsg,
+      ...(dynCtx.contextSystem ? [{ role: "system" as const, content: dynCtx.contextSystem } as any] : []),
+      ...modelMessages,
+    ],
+    tools,
+    stopWhen: ({ steps }: any) => {
+      if (steps.length >= MAX_STEPS) {
+        console.warn(`[agent] stop: hit MAX_STEPS=${MAX_STEPS}`);
+        return true;
+      }
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        console.warn(`[agent] stop: ${consecutiveFailures} consecutive tool failures`);
+        return true;
+      }
+      return false;
+    },
+    onStepFinish: async (step: any) => {
+      totalSteps++;
+      const r = persister.recordStep(step);
+      consecutiveFailures = r.allFailed ? consecutiveFailures + r.failureCount : 0;
+      await persister.save("running", totalSteps);
+    },
+    onFinish: async ({ response, usage }: any) => {
+      persister.setFinalSteps(response.messages as any[]);
+      console.log(`[agent] done steps=${totalSteps} usage=`, usage);
+      await persister.charge(usage, totalSteps);
+      await persister.save("complete", totalSteps);
+    },
+    onError: async (err: any) => {
+      console.error("[agent] stream error:", err);
+      await persister.save("failed", totalSteps);
+    },
+  });
+
+  return result.toUIMessageStreamResponse({ headers: corsHeaders });
+}
