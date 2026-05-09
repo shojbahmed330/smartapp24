@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { m } from "framer-motion";
 import {
   ArrowLeft, Bell, CreditCard, ImagePlus, KeyRound,
@@ -263,8 +263,11 @@ const Profile = () => {
           </div>
         </m.section>
 
-        {/* Tabs */}
-        <Tabs defaultValue="profile" className="w-full">
+        {/* Tabs — initial tab driven by ?tab= query param so deep links
+            (e.g. UserMenu "Settings" → /profile?tab=settings) land directly
+            on the right pane. "settings" is an alias for the Profile tab
+            since that's where appearance + behavior preferences live. */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="grid grid-cols-4 w-full h-11 bg-[hsl(var(--bg-muted))] border border-border p-1 rounded-xl">
             <TabsTrigger value="profile" className="text-[12.5px] gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <UserIcon size={13} /><span className="hidden sm:inline">Profile</span>
