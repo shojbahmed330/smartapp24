@@ -83,7 +83,14 @@ const ProjectShell = ({
       <div className="border-t border-border p-3 shrink-0">
         <AgentComposer
           status={status}
-          onSend={(text) => sendMessage({ text })}
+          onSend={(text, images) => {
+            const parts: any[] = [];
+            if (text) parts.push({ type: "text", text });
+            for (const img of images) {
+              parts.push({ type: "file", mediaType: img.mediaType, url: img.url, filename: img.filename });
+            }
+            sendMessage({ parts } as any);
+          }}
           onStop={stop}
         />
       </div>
@@ -92,6 +99,7 @@ const ProjectShell = ({
 
   const preview = <AgentPreview messages={messages} />;
   const code = <AgentCodeBrowser projectId={projectId} />;
+  const knowledge = <KnowledgePanel projectId={projectId} />;
   const [desktopRight, setDesktopRight] = useState<DesktopRight>("preview");
 
   const TabBtn = ({
