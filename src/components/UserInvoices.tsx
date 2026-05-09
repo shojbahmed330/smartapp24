@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Download, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,18 +25,22 @@ export const UserInvoices = () => {
   const { user } = useAuth();
   const { profile } = useProfile();
   const { settings } = useAppSettings();
-  const [rows, setRows] = useState<Row[]>([]);
 
-  useEffect(() => {
-    if (!user) return;
-    supabase
-      .from("invoices")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("issued_at", { ascending: false })
-      .limit(50)
-      .then(({ data }) => setRows((data ?? []) as Row[]));
-  }, [user]);
+  const { data: rows = [] } = useQuery({
+    queryKey: ["user-invoices", user?.id],
+    queryFn: async (): Promise<Row[]> => {
+      if (!user) return [];
+      const { data } = await supabase
+        .from("invoices")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("issued_at", { ascending: false })
+        .limit(50);
+      return (data ?? []) as Row[];
+    },
+    enabled: !!user,
+    staleTime: 60_000,
+  });
 
   const download = async (r: Row) => {
     const { data: order } = await supabase.from("orders").select("*").eq("id", r.order_id).maybeSingle();
