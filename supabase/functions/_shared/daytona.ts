@@ -86,7 +86,7 @@ export async function stopSandbox(id: string): Promise<void> {
 
 
 export function wrapSandbox(id: string): DaytonaSandbox {
-  const toolbox = `/toolbox/${id}/toolbox`;
+  const toolbox = `/toolbox/${id}`;
   return {
     id,
     async exec(command, cwd, timeoutSec = 120) {
