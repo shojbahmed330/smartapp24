@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { m } from "framer-motion";
 import {
   ArrowLeft, Bell, CreditCard, ImagePlus, KeyRound,
@@ -31,12 +31,30 @@ const DEFAULT_PREFS: NotifPrefs = { product: true, security: true, billing: true
 
 const Profile = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, loading: authLoading, signOut } = useAuth();
   const { profile, loading, update, uploadAvatar, removeAvatar } = useProfile();
   const { balance } = useCredits();
   const { hapticsEnabled, setHapticsEnabled: setHapticsPref, defaultChatMode, setDefaultChatMode } = usePreferences();
   // Mirror Zustand value into the haptics module so existing call sites respect the toggle.
   useEffect(() => { setHapticsEnabled(hapticsEnabled); }, [hapticsEnabled]);
+
+  // Initial tab from ?tab= query param. "settings" is an alias for "profile"
+  // (legacy UserMenu link) so deep links don't 404 into a missing tab.
+  const TAB_VALUES = ["profile", "security", "billing", "notifications"] as const;
+  type TabValue = typeof TAB_VALUES[number];
+  const rawTab = searchParams.get("tab");
+  const initialTab: TabValue =
+    rawTab === "settings" ? "profile"
+    : (TAB_VALUES as readonly string[]).includes(rawTab ?? "") ? (rawTab as TabValue)
+    : "profile";
+  const [activeTab, setActiveTabState] = useState<TabValue>(initialTab);
+  const setActiveTab = (v: string) => {
+    setActiveTabState(v as TabValue);
+    const next = new URLSearchParams(searchParams);
+    if (v === "profile") next.delete("tab"); else next.set("tab", v);
+    setSearchParams(next, { replace: true });
+  };
 
   // ─── form state ───
   const [displayName, setDisplayName] = useState("");
@@ -263,8 +281,11 @@ const Profile = () => {
           </div>
         </m.section>
 
-        {/* Tabs */}
-        <Tabs defaultValue="profile" className="w-full">
+        {/* Tabs — initial tab driven by ?tab= query param so deep links
+            (e.g. UserMenu "Settings" → /profile?tab=settings) land directly
+            on the right pane. "settings" is an alias for the Profile tab
+            since that's where appearance + behavior preferences live. */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="grid grid-cols-4 w-full h-11 bg-[hsl(var(--bg-muted))] border border-border p-1 rounded-xl">
             <TabsTrigger value="profile" className="text-[12.5px] gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <UserIcon size={13} /><span className="hidden sm:inline">Profile</span>
