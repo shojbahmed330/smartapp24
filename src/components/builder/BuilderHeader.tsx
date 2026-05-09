@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
 import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
+import { ConnectGitHubButton } from "@/components/builder/ConnectGitHubButton";
 import { toast } from "sonner";
 import type { Project } from "@/lib/store";
 
