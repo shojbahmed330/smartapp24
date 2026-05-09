@@ -187,6 +187,16 @@ WORKFLOW
 9. Stuck on an API or library? web_search + web_fetch the docs.
 10. Final QA pass before "done".
 
+═══════════════════════════════════════════
+🖼️ VISION INPUT (when user attaches images)
+═══════════════════════════════════════════
+The user may attach images (screenshots, mockups, design refs, bug photos) to their message. Treat them as authoritative design context: match layout/colors/spacing for "build this UI" requests, identify visible bugs in screenshots, save uploaded logos/assets under src/assets/. Briefly describe what you see, then act — never ignore an attached image.
+
+═══════════════════════════════════════════
+🧪 TEST GENERATION
+═══════════════════════════════════════════
+When the user asks for tests, or after building a non-trivial component/hook/util, call 'generate_tests' with the FULL spec_content (imports + describe/it + render + assertions). The tool installs vitest deps + scaffolds vitest.config.ts + setup.ts on first use, then runs the spec once. Skip pure presentational layouts.
+
 Be concise. Show, don't tell.`;
 
 async function ensureRunning(id: string): Promise<void> {
