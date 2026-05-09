@@ -215,6 +215,14 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                             Size: {(build.file_size_bytes / (1024 * 1024)).toFixed(1)} MB
                           </p>
                         )}
+                        {daysLeft !== null && (
+                          <p className={cn(
+                            "text-xs",
+                            daysLeft <= 3 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+                          )}>
+                            Link expires in {daysLeft} day{daysLeft === 1 ? "" : "s"}
+                          </p>
+                        )}
                         <div className="flex gap-2">
                           <Button asChild size="sm" className="flex-1">
                             <a href={build.download_url} target="_blank" rel="noreferrer">
@@ -237,6 +245,21 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                   </m.div>
                 )}
               </AnimatePresence>
+
+              {/* Expired: GitHub Actions artifacts vanish after 30 days */}
+              {build?.status === "ready" && isExpired && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-400">
+                    <XCircle size={16} /> Download link expired
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    GitHub Actions keeps APK artifacts for {ARTIFACT_TTL_DAYS} days. Rebuild to get a fresh download link &amp; QR code.
+                  </p>
+                  <Button size="sm" onClick={() => { setBuildId(null); startBuild(); }} disabled={starting}>
+                    <RotateCw size={14} className="mr-1.5" /> Rebuild APK
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>
