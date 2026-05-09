@@ -41,6 +41,10 @@ Deno.serve(async (req) => {
 
     const id = ws.workspace_id as string;
     const info = await getSandboxInfo(id);
+    if (!info) {
+      await admin.from("daytona_workspaces").delete().eq("project_id", project_id);
+      return json({ ok: true, status: "stale_sandbox_cleared" });
+    }
     const state = (info?.state || "").toLowerCase();
 
     if (state === "stopped" || state === "archived") {

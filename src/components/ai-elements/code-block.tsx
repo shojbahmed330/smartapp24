@@ -109,7 +109,7 @@ const LineSpan = ({
 
 // Types
 type CodeBlockProps = HTMLAttributes<HTMLDivElement> & {
-  code: string;
+  code?: string | null;
   language: BundledLanguage;
   showLineNumbers?: boolean;
 };
@@ -140,6 +140,9 @@ const tokensCache = new Map<string, TokenizedCode>();
 
 // Subscribers for async token updates
 const subscribers = new Map<string, Set<(result: TokenizedCode) => void>>();
+
+const normalizeCode = (value: unknown): string =>
+  typeof value === "string" ? value : value == null ? "" : String(value);
 
 const getTokensCacheKey = (code: string, language: BundledLanguage) => {
   const start = code.slice(0, 100);
@@ -376,36 +379,38 @@ export const CodeBlockContent = ({
   language,
   showLineNumbers = false,
 }: {
-  code: string;
+  code?: string | null;
   language: BundledLanguage;
   showLineNumbers?: boolean;
 }) => {
+  const safeCode = normalizeCode(code);
+
   // Memoized raw tokens for immediate display
-  const rawTokens = useMemo(() => createRawTokens(code), [code]);
+  const rawTokens = useMemo(() => createRawTokens(safeCode), [safeCode]);
 
   // Synchronous cache lookup — avoids setState in effect for cached results
   const syncTokens = useMemo(
-    () => highlightCode(code, language) ?? rawTokens,
-    [code, language, rawTokens]
+    () => highlightCode(safeCode, language) ?? rawTokens,
+    [safeCode, language, rawTokens]
   );
 
   // Async highlighting result (populated after shiki loads)
   const [asyncTokens, setAsyncTokens] = useState<TokenizedCode | null>(null);
-  const asyncKeyRef = useRef({ code, language });
+  const asyncKeyRef = useRef({ code: safeCode, language });
 
   // Invalidate stale async tokens synchronously during render
   if (
-    asyncKeyRef.current.code !== code ||
+    asyncKeyRef.current.code !== safeCode ||
     asyncKeyRef.current.language !== language
   ) {
-    asyncKeyRef.current = { code, language };
+    asyncKeyRef.current = { code: safeCode, language };
     setAsyncTokens(null);
   }
 
   useEffect(() => {
     let cancelled = false;
 
-    highlightCode(code, language, (result) => {
+    highlightCode(safeCode, language, (result) => {
       if (!cancelled) {
         setAsyncTokens(result);
       }
@@ -414,7 +419,7 @@ export const CodeBlockContent = ({
     return () => {
       cancelled = true;
     };
-  }, [code, language]);
+  }, [safeCode, language]);
 
   const tokenized = asyncTokens ?? syncTokens;
 
@@ -433,14 +438,15 @@ export const CodeBlock = ({
   children,
   ...props
 }: CodeBlockProps) => {
-  const contextValue = useMemo(() => ({ code }), [code]);
+  const safeCode = normalizeCode(code);
+  const contextValue = useMemo(() => ({ code: safeCode }), [safeCode]);
 
   return (
     <CodeBlockContext.Provider value={contextValue}>
       <CodeBlockContainer className={className} language={language} {...props}>
         {children}
         <CodeBlockContent
-          code={code}
+          code={safeCode}
           language={language}
           showLineNumbers={showLineNumbers}
         />
