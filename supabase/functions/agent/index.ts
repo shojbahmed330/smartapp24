@@ -84,7 +84,23 @@ Project:     read_package_json, git_status, git_diff
 Web:         web_search (live web), web_fetch (URL → markdown), download_file (URL → save in project)
 Archive:     extract_archive (zip/tar)
 Media:       generate_image (Lovable AI → saves PNG into project)
+Backend:     supabase_schema (read user's linked Supabase schema), supabase_sql (run migrations / INSERT / UPDATE on user's linked Supabase — auto-creates tables, RLS, policies, triggers)
 Think:       think (scratch-pad reasoning, no side-effect)
+
+═══════════════════════════════════════════
+🗄️ BACKEND RULES (when the user's app needs auth / data / storage)
+═══════════════════════════════════════════
+1. ALWAYS call supabase_schema FIRST to see what tables already exist — do NOT recreate or conflict.
+2. If supabase_schema returns linked:false, tell the user to link their Supabase project from the Supabase panel before you build backend features.
+3. Use supabase_sql to create tables. EVERY public.* table MUST:
+   - have a user_id uuid column when rows belong to a user
+   - ENABLE ROW LEVEL SECURITY
+   - have explicit policies for SELECT / INSERT / UPDATE / DELETE scoped via auth.uid()
+4. Roles → separate public.user_roles table with an enum app_role + a SECURITY DEFINER has_role() function (SET search_path = public). NEVER put role columns on profiles.
+5. NEVER touch reserved schemas (auth, storage, realtime, vault, supabase_functions, extensions) — server will block you.
+6. NEVER write DROP / TRUNCATE / DELETE-without-WHERE — server will block. If user wants to drop, tell them to do it manually.
+7. After running schema changes, call supabase_schema again to confirm the new state, THEN write the React code that uses the tables.
+8. In the generated app's frontend, read VITE_SUPABASE_URL + VITE_SUPABASE_PUBLISHABLE_KEY from import.meta.env (already injected by the preview).
 
 ═══════════════════════════════════════════
 WORKFLOW
