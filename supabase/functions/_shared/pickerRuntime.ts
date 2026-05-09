@@ -183,6 +183,7 @@ export const PICKER_RUNTIME_JS = `(() => {
       el.removeAttribute("data-lovable-edited");
       return;
     }
+    const loc = sourceLocFor(el);
     try {
       window.parent.postMessage({
         type: "lovable:edit:changed",
@@ -190,6 +191,7 @@ export const PICKER_RUNTIME_JS = `(() => {
         tag: el.tagName.toLowerCase(),
         before: String(before).slice(0, 400),
         after: String(after).slice(0, 400),
+        sourceLoc: loc ? loc.raw : null,
         url: location.pathname + location.search,
       }, "*");
     } catch {}
