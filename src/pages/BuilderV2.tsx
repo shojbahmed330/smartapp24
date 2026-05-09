@@ -4,6 +4,7 @@ import { useState } from "react";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
+import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
 import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
@@ -167,6 +168,7 @@ const ProjectShell = ({
           </div>
         )}
         <div className="flex items-center gap-1 ml-1">
+          <ModelSettingsMenu />
           <ThemeSwitcher />
           <NotificationBell />
           <UserMenu variant="compact" />
