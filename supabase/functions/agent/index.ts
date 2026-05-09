@@ -70,6 +70,7 @@ ICONS — AVOID NAME COLLISIONS
 3. Does it look correct in BOTH light and dark theme?
 4. Are ALL colors from semantic tokens (no hardcoded white/black/gray-*)?
 5. Are tap targets ≥ 44px? Header & nav opaque?
+6. Run heal — zero errors? Then call read_console_logs for the new route — zero uncaught errors? Then screenshot_preview to visually confirm layout/contrast/clearance.
 If any "no" — FIX IT before moving on.
 
 ═══════════════════════════════════════════
