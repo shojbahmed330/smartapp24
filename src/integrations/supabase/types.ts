@@ -149,6 +149,7 @@ export type Database = {
           context_summary: string | null
           created_at: string
           error_message: string | null
+          estimated_credits: number
           events: Json
           finished_at: string | null
           id: string
@@ -171,6 +172,7 @@ export type Database = {
           context_summary?: string | null
           created_at?: string
           error_message?: string | null
+          estimated_credits?: number
           events?: Json
           finished_at?: string | null
           id?: string
@@ -193,6 +195,7 @@ export type Database = {
           context_summary?: string | null
           created_at?: string
           error_message?: string | null
+          estimated_credits?: number
           events?: Json
           finished_at?: string | null
           id?: string

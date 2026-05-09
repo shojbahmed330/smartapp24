@@ -12,6 +12,7 @@ import { buildBrowserTools } from "../_shared/browserTools.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
 import { SYSTEM_PROMPT } from "../_shared/systemPrompt.ts";
 import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
+import { computeDepImpact } from "../_shared/depGraph.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -1197,7 +1198,30 @@ CREATE TRIGGER on_auth_user_created
         };
       },
     }),
-    github_status: tool({
+    dep_graph_impact: tool({
+      description:
+        "Per-file dependency-aware planner. Given a list of files you intend to edit/rename/delete, returns the importer files that will likely break. " +
+        "Call BEFORE renaming exported symbols, deleting files, changing prop signatures of shared components, or refactoring hooks/types. " +
+        "Returns { changed, direct_importers, transitive, exported_symbols, hint }. " +
+        "If importers exist, INCLUDE them in your edit batch (multi_edit) — don't ship a half-broken refactor. " +
+        "Note: dynamic imports (import('...')) are not detected.",
+      inputSchema: z.object({
+        changed_paths: z.array(z.string().min(1)).min(1).max(20).describe("Project-relative paths, e.g. ['src/components/Button.tsx']"),
+        max_results: z.number().int().min(1).max(100).default(30),
+        transitive_depth: z.number().int().min(1).max(4).default(2),
+      }),
+      execute: async ({ changed_paths, max_results, transitive_depth }) => {
+        try {
+          const r = await computeDepImpact(sandbox, cwd, changed_paths, {
+            maxResults: max_results,
+            transitiveDepth: transitive_depth,
+          });
+          return { ok: true, ...r };
+        } catch (e) {
+          return { ok: false, error: String((e as Error).message ?? e) };
+        }
+      },
+    }),
       description:
         "Check if the user has connected GitHub and whether THIS project is linked to a repo. " +
         "Returns { connected, github_username?, linked, repo_full_name?, default_branch? }. " +
@@ -1713,7 +1737,7 @@ ${handler_code.split("\n").map((l) => "    " + l).join("\n")}
       inputSchema: z.object({ thought: z.string() }),
       execute: async ({ thought }) => ({ ok: true, noted: thought.slice(0, 400) }),
     }),
-    ...buildBrowserTools(sandbox, cwd),
+    ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
 }
 
@@ -1842,6 +1866,26 @@ Deno.serve(async (req) => {
 
     const accumulatedSteps: any[] = [];
     let creditCost = 0;
+
+    // ── Live progress meter (#12) ─────────────────────────────
+    // Per-step token accumulators + tool timeline are written into the
+    // assistant message metadata on every onStepFinish so the chat realtime
+    // pipeline pushes them to the UI as the run streams.
+    let cumIn = 0;
+    let cumOut = 0;
+    const toolTimeline: Array<{ name: string; status: "started" | "ok" | "fail"; t: number; ms?: number; summary?: string }> = [];
+    const toolStartedAt = new Map<string, number>();
+
+    const estimateCost = (inTok: number, outTok: number, steps: number, model: string): number => {
+      const m = (model || "").toLowerCase();
+      let inRate = 1, outRate = 4;
+      if (m.includes("sonnet") || m.includes("opus")) { inRate = 3; outRate = 15; }
+      else if (m.includes("haiku") || m.includes("flash")) { inRate = 0.25; outRate = 1.25; }
+      else if (m.includes("gpt-5") || m.includes("gemini-2.5-pro") || (m.includes("gemini") && m.includes("pro"))) { inRate = 1.25; outRate = 5; }
+      const cost = (inTok / 1000) * inRate + (outTok / 1000) * outRate + steps * 0.5;
+      return Math.max(1, Math.ceil(cost));
+    };
+
     const persistAssistant = async (status: "running" | "complete" | "failed") => {
       try {
         const textOut = accumulatedSteps
@@ -1849,6 +1893,7 @@ Deno.serve(async (req) => {
           .filter((c: any) => c?.type === "text")
           .map((c: any) => c.text)
           .join("");
+        const liveEstimated = estimateCost(cumIn, cumOut, totalSteps, route?.modelId ?? "");
         await supabase.from("chat_messages").upsert({
           id: assistantMessageId,
           project_id: projectId,
@@ -1862,6 +1907,11 @@ Deno.serve(async (req) => {
             model: route.modelId,
             tier: route.tier,
             reason: route.reason,
+            tokens_in: cumIn,
+            tokens_out: cumOut,
+            steps: totalSteps,
+            estimated_credits: liveEstimated,
+            tool_timeline: toolTimeline.slice(-25),
             ...(creditCost > 0 ? { credit_cost: creditCost } : {}),
           },
         }, { onConflict: "id" });
@@ -1911,18 +1961,48 @@ Deno.serve(async (req) => {
         }
         return false;
       },
-      onStepFinish: async ({ response }: any) => {
+      onStepFinish: async (step: any) => {
         totalSteps++;
-        // Inspect tool-result messages from this step. If every tool result
-        // returned ok:false (or threw), bump the failure counter — otherwise reset.
+        const response = step?.response ?? {};
+        // Per-step usage (AI SDK v5 surfaces it on the step). Accumulate.
+        const sUsage = step?.usage ?? {};
+        cumIn += Number(sUsage?.inputTokens ?? sUsage?.promptTokens ?? 0) || 0;
+        cumOut += Number(sUsage?.outputTokens ?? sUsage?.completionTokens ?? 0) || 0;
+
         const msgs = (response.messages ?? []) as any[];
+        const toolCalls: any[] = [];
         const toolResults: any[] = [];
         for (const m of msgs) {
           const content = Array.isArray(m?.content) ? m.content : [];
           for (const c of content) {
-            if (c?.type === "tool-result") toolResults.push(c);
+            if (c?.type === "tool-call") toolCalls.push(c);
+            else if (c?.type === "tool-result") toolResults.push(c);
           }
         }
+        // Live tool timeline
+        const now = Date.now();
+        for (const tc of toolCalls) {
+          const id = tc.toolCallId ?? tc.id ?? `${tc.toolName}-${now}`;
+          if (!toolStartedAt.has(id)) {
+            toolStartedAt.set(id, now);
+            toolTimeline.push({ name: tc.toolName ?? "tool", status: "started", t: now });
+          }
+        }
+        for (const tr of toolResults) {
+          const id = tr.toolCallId ?? tr.id;
+          const startedAt = id ? toolStartedAt.get(id) : undefined;
+          const ms = startedAt ? now - startedAt : undefined;
+          const out = tr?.output ?? tr?.result;
+          const ok = !(out && typeof out === "object" && "ok" in out && out.ok === false);
+          let summary: string | undefined;
+          if (out && typeof out === "object") {
+            if ("error" in out && out.error) summary = String(out.error).slice(0, 120);
+            else if ("hint" in out && out.hint) summary = String(out.hint).slice(0, 120);
+            else if (Array.isArray(out.errors) && out.errors.length) summary = `${out.errors.length} error(s)`;
+          }
+          toolTimeline.push({ name: tr.toolName ?? "tool", status: ok ? "ok" : "fail", t: now, ms, summary });
+        }
+        // Failure counter (unchanged behavior)
         if (toolResults.length > 0) {
           const allFailed = toolResults.every((t) => {
             const out = t?.output ?? t?.result;
