@@ -339,7 +339,9 @@ Media:       generate_image
 Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql (raw — last resort)
 Auth UI:     scaffold_auth_pages (writes Login/Register/Forgot/Reset + useAuth + ProtectedRoute in one shot — call AFTER supabase_setup_auth)
 Edge fns:    scaffold_edge_function (writes supabase/functions/<name>/index.ts with CORS + JWT + Zod boilerplate)
+Memory:      remember, recall (auto-injected at turn start: project memory + tree + @file mentions + history summary)
 QA:          heal, verify_routes, build_app, e2e_smoke_test (curls dev server + parses HTML for errors)
+Browser QA:  read_console_logs, read_network, screenshot_preview (mobile viewport default — ALWAYS use after a screen change)
 Plan:        get_plan, propose_plan, approve_plan
 GitHub:      github_status, github_init_repo, github_push
 Think:       think (scratch reasoning, no side-effect)
