@@ -14,12 +14,14 @@ import { corsHeaders, SBOAUTH_API_BASE, getValidAccessToken, logOp } from "../_s
 
 const RESERVED_SCHEMAS = ["auth", "storage", "realtime", "vault", "supabase_functions", "extensions", "graphql", "graphql_public", "pgsodium", "pgsodium_masks"];
 
-type GuardResult = { ok: true } | { ok: false; reason: string };
+type GuardResult =
+  | { ok: true }
+  | { ok: false; reason: string; kind: "forbidden" | "destructive" };
 
 function guardSql(rawSql: string): GuardResult {
   const sql = rawSql.trim();
-  if (!sql) return { ok: false, reason: "Empty SQL" };
-  if (sql.length > 50_000) return { ok: false, reason: "SQL too large (>50KB)" };
+  if (!sql) return { ok: false, reason: "Empty SQL", kind: "forbidden" };
+  if (sql.length > 50_000) return { ok: false, reason: "SQL too large (>50KB)", kind: "forbidden" };
 
   // Strip comments and string literals so keywords inside them don't trip the guard.
   const stripped = sql
@@ -29,12 +31,8 @@ function guardSql(rawSql: string): GuardResult {
     .replace(/\$\$[\s\S]*?\$\$/g, "$$$$");
   const upper = stripped.toUpperCase();
 
-  // Hard-block dangerous statements.
-  const denyPatterns: Array<{ re: RegExp; reason: string }> = [
-    { re: /\bDROP\s+(TABLE|SCHEMA|DATABASE|EXTENSION|ROLE|USER|FUNCTION|TRIGGER|POLICY|TYPE|VIEW|MATERIALIZED\s+VIEW|SEQUENCE)\b/, reason: "DROP statements are not allowed (data loss risk). Ask the user to drop manually in SQL Editor if needed." },
-    { re: /\bTRUNCATE\b/, reason: "TRUNCATE is not allowed (data loss risk)." },
-    { re: /\bDELETE\s+FROM\b(?![\s\S]*\bWHERE\b)/, reason: "DELETE without WHERE clause is not allowed (data loss risk)." },
-    { re: /\bUPDATE\s+\S+\s+SET\b(?![\s\S]*\bWHERE\b)/, reason: "UPDATE without WHERE clause is not allowed." },
+  // Hard-forbidden: never allowed even with confirmation.
+  const forbiddenPatterns: Array<{ re: RegExp; reason: string }> = [
     { re: /\bALTER\s+(USER|ROLE|DATABASE|SYSTEM)\b/, reason: "ALTER USER/ROLE/DATABASE/SYSTEM is not allowed." },
     { re: /\bGRANT\b[\s\S]*\bTO\s+(POSTGRES|SUPABASE_ADMIN|SERVICE_ROLE)\b/, reason: "Granting privileges to system roles is not allowed." },
     { re: /\bCREATE\s+(USER|ROLE|EXTENSION|DATABASE)\b/, reason: "CREATE USER/ROLE/EXTENSION/DATABASE is not allowed." },
@@ -42,22 +40,30 @@ function guardSql(rawSql: string): GuardResult {
     { re: /\bCOPY\b/, reason: "COPY is not allowed." },
     { re: /\bRESET\s+ROLE\b|\bSET\s+ROLE\b/, reason: "SET/RESET ROLE is not allowed." },
   ];
-  for (const { re, reason } of denyPatterns) {
-    if (re.test(upper)) return { ok: false, reason };
+  for (const { re, reason } of forbiddenPatterns) {
+    if (re.test(upper)) return { ok: false, reason, kind: "forbidden" };
   }
 
-  // Block any reference to reserved schemas (e.g. `auth.users`, `ALTER TABLE storage.objects`).
+  // Reserved schemas — also hard-forbidden.
   for (const schema of RESERVED_SCHEMAS) {
     const re = new RegExp(`\\b${schema}\\.`, "i");
     if (re.test(stripped)) {
-      return { ok: false, reason: `Touching reserved schema "${schema}" is not allowed.` };
+      return { ok: false, reason: `Touching reserved schema "${schema}" is not allowed.`, kind: "forbidden" };
     }
     const altRe = new RegExp(`\\bALTER\\s+SCHEMA\\s+${schema}\\b`, "i");
-    if (altRe.test(stripped)) return { ok: false, reason: `Cannot alter schema "${schema}".` };
+    if (altRe.test(stripped)) return { ok: false, reason: `Cannot alter schema "${schema}".`, kind: "forbidden" };
   }
 
-  // Require RLS enable when CREATE TABLE in public is used (strong recommendation).
-  // We don't block — just warn via metadata downstream. (Soft check skipped here.)
+  // Destructive: requires explicit user confirmation (confirm: true).
+  const destructivePatterns: Array<{ re: RegExp; reason: string }> = [
+    { re: /\bDROP\s+(TABLE|SCHEMA|DATABASE|EXTENSION|ROLE|USER|FUNCTION|TRIGGER|POLICY|TYPE|VIEW|MATERIALIZED\s+VIEW|SEQUENCE)\b/, reason: "DROP statement detected — this can permanently remove data." },
+    { re: /\bTRUNCATE\b/, reason: "TRUNCATE will empty the table — all rows will be lost." },
+    { re: /\bDELETE\s+FROM\b(?![\s\S]*\bWHERE\b)/, reason: "DELETE without WHERE will remove every row in the table." },
+    { re: /\bUPDATE\s+\S+\s+SET\b(?![\s\S]*\bWHERE\b)/, reason: "UPDATE without WHERE will modify every row in the table." },
+  ];
+  for (const { re, reason } of destructivePatterns) {
+    if (re.test(upper)) return { ok: false, reason, kind: "destructive" };
+  }
 
   return { ok: true };
 }
@@ -104,7 +110,7 @@ Deno.serve(async (req) => {
     const userId = userData.user.id;
 
     const body = await req.json().catch(() => ({}));
-    const { project_id, sql } = body as { project_id?: string; sql?: string };
+    const { project_id, sql, confirm } = body as { project_id?: string; sql?: string; confirm?: boolean };
     if (!project_id || !sql) {
       return new Response(JSON.stringify({ ok: false, error: "project_id and sql are required" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -114,9 +120,23 @@ Deno.serve(async (req) => {
     // Guard the SQL.
     const guard = guardSql(sql);
     if (!guard.ok) {
-      return new Response(JSON.stringify({ ok: false, blocked: true, reason: guard.reason }), {
-        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      // Hard-forbidden patterns are always blocked.
+      if (guard.kind === "forbidden") {
+        return new Response(JSON.stringify({ ok: false, blocked: true, reason: guard.reason }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      // Destructive patterns require explicit user confirmation.
+      if (guard.kind === "destructive" && !confirm) {
+        return new Response(JSON.stringify({
+          ok: false,
+          requires_confirmation: true,
+          reason: guard.reason,
+          sql,
+        }), {
+          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
