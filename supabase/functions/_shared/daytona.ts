@@ -65,7 +65,24 @@ export async function createSandbox(opts: {
       autoArchiveInterval: opts.autoArchiveInterval ?? 10080, // 7 days
     }),
   });
+  // Wait until sandbox toolbox is ready — Daytona returns the id immediately,
+  // but /toolbox/{id}/... endpoints 404 until state becomes started/running.
+  await waitUntilStarted(created.id);
   return wrapSandbox(created.id);
+}
+
+async function waitUntilStarted(id: string, maxSeconds = 90): Promise<void> {
+  const deadline = Date.now() + maxSeconds * 1000;
+  while (Date.now() < deadline) {
+    const info = await getSandboxInfo(id);
+    const state = (info?.state || "").toLowerCase();
+    if (state === "started" || state === "running") return;
+    if (state === "error" || state === "failed") {
+      throw new Error(`Daytona sandbox ${id} failed to start (state=${state})`);
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error(`Daytona sandbox ${id} did not become ready within ${maxSeconds}s`);
 }
 
 export async function getSandboxInfo(id: string): Promise<{ id: string; state: string } | null> {
