@@ -1,0 +1,147 @@
+// Dynamic context builder — assembles per-turn enrichment for the agent:
+//   1. Project tree summary (top files in sandbox)
+//   2. @file mentions from last user message → inject file contents
+//   3. Sliding window: summarize older messages, keep last 20 verbatim
+//   4. Project memory rules from project_memory table
+//
+// Returns a single string to inject as a system message, plus the
+// (possibly trimmed) message list to send to the model.
+
+import type { DaytonaSandbox } from "./daytona.ts";
+import type { UIMessage } from "npm:ai@5.0.26";
+
+const RECENT_KEEP = 20;
+const MAX_FILES_TREE = 30;
+const MAX_MENTIONS = 8;
+const MAX_FILE_BYTES = 6000;
+const MAX_MEMORY = 20;
+
+function extractText(m: any): string {
+  if (typeof m?.content === "string") return m.content;
+  const parts = m?.parts ?? [];
+  if (Array.isArray(parts)) {
+    return parts.filter((p: any) => p?.type === "text").map((p: any) => p.text).join("\n");
+  }
+  return "";
+}
+
+async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<string> {
+  try {
+    const r = await sandbox.exec(
+      `find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o -path ./build -prune -o -type f \\( -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.md' \\) -print 2>/dev/null | sed 's|^./||' | head -n ${MAX_FILES_TREE}`,
+      cwd, 10,
+    );
+    return String((r as any).stdout ?? (r as any).result ?? "").trim();
+  } catch { return ""; }
+}
+
+async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<string[]> {
+  const re = /@([a-zA-Z0-9_./\\-]+\.(?:tsx?|jsx?|css|json|md|html|svg))/g;
+  const seen = new Set<string>();
+  const blobs: string[] = [];
+  for (const m of text.matchAll(re)) {
+    const path = m[1].replace(/^\/+/, "");
+    if (seen.has(path)) continue;
+    seen.add(path);
+    if (seen.size > MAX_MENTIONS) break;
+    try {
+      const content = await sandbox.readFile(`${cwd}/${path}`);
+      const truncated = content.length > MAX_FILE_BYTES
+        ? content.slice(0, MAX_FILE_BYTES) + "\n… [truncated, full " + content.length + " bytes]"
+        : content;
+      blobs.push(`### @${path}\n\`\`\`\n${truncated}\n\`\`\``);
+    } catch { /* file not found, skip */ }
+  }
+  return blobs;
+}
+
+async function memoryRules(supabase: any, projectId: string, userId: string): Promise<string[]> {
+  try {
+    const { data } = await supabase
+      .from("project_memory")
+      .select("category, content, weight")
+      .eq("project_id", projectId)
+      .eq("user_id", userId)
+      .order("weight", { ascending: false })
+      .order("updated_at", { ascending: false })
+      .limit(MAX_MEMORY);
+    return (data ?? []).map((m: any) => `- [${m.category}] ${m.content}`);
+  } catch { return []; }
+}
+
+async function summarizeOlder(older: UIMessage[]): Promise<string | null> {
+  const key = Deno.env.get("LOVABLE_API_KEY");
+  if (!key || older.length === 0) return null;
+  const flat = older
+    .map((m) => `[${m.role}] ${extractText(m).slice(0, 600)}`)
+    .join("\n\n")
+    .slice(0, 12_000);
+  try {
+    const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash-lite",
+        messages: [
+          { role: "system", content: "Summarize this user↔agent coding conversation in ≤200 words. Capture: explicit user requests, decisions, files created/edited, unresolved errors, current state. Bullet form. No fluff." },
+          { role: "user", content: flat },
+        ],
+      }),
+    });
+    if (!r.ok) return null;
+    const data = await r.json();
+    const out = data?.choices?.[0]?.message?.content;
+    return typeof out === "string" ? out.trim() : null;
+  } catch { return null; }
+}
+
+export interface DynamicContext {
+  contextSystem: string | null;
+  messages: UIMessage[];
+}
+
+export async function buildDynamicContext(opts: {
+  sandbox: DaytonaSandbox;
+  supabase: any;
+  projectId: string;
+  userId: string;
+  messages: UIMessage[];
+  cwd?: string;
+}): Promise<DynamicContext> {
+  const cwd = opts.cwd ?? "/root/app";
+  const sections: string[] = [];
+
+  // Run independent fetches in parallel
+  const lastUser = [...opts.messages].reverse().find((m) => m.role === "user");
+  const lastUserText = lastUser ? extractText(lastUser) : "";
+
+  const older = opts.messages.length > RECENT_KEEP
+    ? opts.messages.slice(0, opts.messages.length - RECENT_KEEP)
+    : [];
+  const recent = older.length ? opts.messages.slice(-RECENT_KEEP) : opts.messages;
+
+  const [tree, mentionBlobs, rules, summary] = await Promise.all([
+    projectTree(opts.sandbox, cwd),
+    lastUserText ? fileMentions(opts.sandbox, cwd, lastUserText) : Promise.resolve([]),
+    memoryRules(opts.supabase, opts.projectId, opts.userId),
+    older.length ? summarizeOlder(older) : Promise.resolve(null),
+  ]);
+
+  if (rules.length) {
+    sections.push(`## Project memory — rules the user has set, follow them:\n${rules.join("\n")}`);
+  }
+  if (tree) {
+    sections.push(`## Current project files (truncated to ${MAX_FILES_TREE}):\n\`\`\`\n${tree}\n\`\`\``);
+  }
+  if (mentionBlobs.length) {
+    sections.push(`## Files referenced by the user with @mention:\n${mentionBlobs.join("\n\n")}`);
+  }
+  if (summary) {
+    sections.push(`## Earlier conversation summary (older messages compressed):\n${summary}`);
+  }
+
+  return {
+    contextSystem: sections.length ? sections.join("\n\n") : null,
+    messages: recent,
+  };
+}

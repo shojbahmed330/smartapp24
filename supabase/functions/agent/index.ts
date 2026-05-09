@@ -9,6 +9,7 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { createSandbox, wrapSandbox, getSandboxInfo, startSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
 import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
 import { buildBrowserTools } from "../_shared/browserTools.ts";
+import { buildDynamicContext } from "../_shared/contextBuilder.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -88,7 +89,7 @@ Web:         web_search (live web), web_fetch (URL → markdown), download_file 
 Archive:     extract_archive (zip/tar)
 Media:       generate_image (Lovable AI → saves PNG into project)
 Backend:     supabase_schema (read user's linked Supabase schema), supabase_sql (run migrations / INSERT / UPDATE on user's linked Supabase — auto-creates tables, RLS, policies, triggers)
-Memory:      remember (save a durable fact about user preferences / design decisions / business rules), recall (load all saved memories for this project)
+Memory:      remember (save a durable fact about user preferences / design decisions / business rules), recall (load all saved memories for this project). NOTE: at the start of each turn the system AUTO-INJECTS a "Project memory — rules the user has set" section + the current project-file tree + the contents of any @file the user mentioned + a summary of older conversation turns. Read those carefully before acting.
 QA / Heal:   heal (parsed errors from dev log + tsc — call after every edit), verify_routes (HTTP-fetch every route, flag Vite errors)
 Browser QA:  read_console_logs (headless Chromium → browser console + uncaught errors at a route), read_network (headless Chromium → network requests, 4xx/5xx/failed), screenshot_preview (headless Chromium → PNG of a route, mobile viewport by default — use to visually self-verify screens)
 GitHub:      github_status, github_init_repo (create new repo + link), github_push (commit + push current sandbox state to linked repo)
@@ -1299,7 +1300,13 @@ Deno.serve(async (req) => {
 
     const anthropic = createAnthropic({ apiKey: ANTHROPIC_API_KEY });
 
-    const modelMessages = convertToModelMessages(messages);
+    // Build dynamic per-turn context: project tree + memory rules + @file
+    // mentions + sliding-window summary of older messages.
+    const dynCtx = await buildDynamicContext({
+      sandbox, supabase, projectId, userId, messages,
+    });
+
+    const modelMessages = convertToModelMessages(dynCtx.messages);
     // Mark the last message with cache_control so Anthropic caches the
     // system + tools + prior conversation prefix (prompt caching).
     if (modelMessages.length > 0) {
@@ -1378,6 +1385,9 @@ Deno.serve(async (req) => {
             anthropic: { cacheControl: { type: "ephemeral" } },
           },
         } as any,
+        ...(dynCtx.contextSystem
+          ? [{ role: "system" as const, content: dynCtx.contextSystem } as any]
+          : []),
         ...modelMessages,
       ],
       tools,
