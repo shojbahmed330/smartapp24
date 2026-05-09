@@ -25,20 +25,41 @@ function extractText(m: any): string {
   return "";
 }
 
-async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<string> {
-  try {
-    const r = await sandbox.exec(
-      `find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o -path ./build -prune -o -type f \\( -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.md' \\) -print 2>/dev/null | sed 's|^./||' | head -n ${MAX_FILES_TREE}`,
-      cwd, 10,
-    );
-    return String((r as any).stdout ?? (r as any).result ?? "").trim();
-  } catch { return ""; }
+// Quick non-cryptographic hash so we can log cache invalidations cheaply.
+function fnv1a(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
 }
 
-async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<string[]> {
+// Returns both the displayable tree and a content fingerprint based on
+// file path + size + mtime. Including this fingerprint as a header line
+// guarantees Anthropic's content-keyed prompt cache is invalidated the
+// moment any tracked file in the tree is created/edited/deleted.
+async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<{ tree: string; hash: string }> {
+  try {
+    // List path|size|mtime for each tracked file so the hash captures changes.
+    const r = await sandbox.exec(
+      `find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o -path ./build -prune -o -type f \\( -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.md' \\) -printf '%p|%s|%T@\\n' 2>/dev/null | sort | head -n ${MAX_FILES_TREE * 4}`,
+      cwd, 10,
+    );
+    const raw = String((r as any).stdout ?? (r as any).result ?? "").trim();
+    if (!raw) return { tree: "", hash: "00000000" };
+    const lines = raw.split("\n");
+    const hash = fnv1a(lines.join("\n"));
+    const tree = lines.slice(0, MAX_FILES_TREE).map((l) => l.split("|")[0].replace(/^\.\//, "")).join("\n");
+    return { tree, hash };
+  } catch { return { tree: "", hash: "00000000" }; }
+}
+
+async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<{ blobs: string[]; hash: string }> {
   const re = /@([a-zA-Z0-9_./\\-]+\.(?:tsx?|jsx?|css|json|md|html|svg))/g;
   const seen = new Set<string>();
   const blobs: string[] = [];
+  const hashParts: string[] = [];
   for (const m of text.matchAll(re)) {
     const path = m[1].replace(/^\/+/, "");
     if (seen.has(path)) continue;
@@ -46,13 +67,17 @@ async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string):
     if (seen.size > MAX_MENTIONS) break;
     try {
       const content = await sandbox.readFile(`${cwd}/${path}`);
+      const fileHash = fnv1a(content);
+      hashParts.push(`${path}:${fileHash}`);
       const truncated = content.length > MAX_FILE_BYTES
         ? content.slice(0, MAX_FILE_BYTES) + "\n… [truncated, full " + content.length + " bytes]"
         : content;
-      blobs.push(`### @${path}\n\`\`\`\n${truncated}\n\`\`\``);
+      // Embed file hash in the blob — guarantees a change in this file invalidates
+      // the Anthropic prompt cache for all turns that follow.
+      blobs.push(`### @${path} (sha:${fileHash})\n\`\`\`\n${truncated}\n\`\`\``);
     } catch { /* file not found, skip */ }
   }
-  return blobs;
+  return { blobs, hash: fnv1a(hashParts.join("|")) };
 }
 
 async function memoryRules(supabase: any, projectId: string, userId: string): Promise<string[]> {
@@ -120,21 +145,31 @@ export async function buildDynamicContext(opts: {
     : [];
   const recent = older.length ? opts.messages.slice(-RECENT_KEEP) : opts.messages;
 
-  const [tree, mentionBlobs, rules, summary] = await Promise.all([
+  const [treeRes, mentionRes, rules, summary] = await Promise.all([
     projectTree(opts.sandbox, cwd),
-    lastUserText ? fileMentions(opts.sandbox, cwd, lastUserText) : Promise.resolve([]),
+    lastUserText ? fileMentions(opts.sandbox, cwd, lastUserText) : Promise.resolve({ blobs: [], hash: "00000000" }),
     memoryRules(opts.supabase, opts.projectId, opts.userId),
     older.length ? summarizeOlder(older) : Promise.resolve(null),
   ]);
 
+  // Per-turn cache fingerprint log. If `tree` or `mentions` hashes change
+  // between turns, we know the cached prompt prefix has been (correctly)
+  // invalidated. Stable hashes across turns ⇒ cache hit path is exercised.
+  console.log(
+    `[ctx] tree=${treeRes.hash} mentions=${mentionRes.hash} rules=${rules.length} ` +
+    `recent=${recent.length} older=${older.length}${summary ? " summary=on" : ""}`,
+  );
+
   if (rules.length) {
     sections.push(`## Project memory — rules the user has set, follow them:\n${rules.join("\n")}`);
   }
-  if (tree) {
-    sections.push(`## Current project files (truncated to ${MAX_FILES_TREE}):\n\`\`\`\n${tree}\n\`\`\``);
+  if (treeRes.tree) {
+    // Fingerprint embedded in section header → any tree change forces a
+    // fresh cache key for downstream turns.
+    sections.push(`## Current project files (truncated to ${MAX_FILES_TREE}, fingerprint:${treeRes.hash}):\n\`\`\`\n${treeRes.tree}\n\`\`\``);
   }
-  if (mentionBlobs.length) {
-    sections.push(`## Files referenced by the user with @mention:\n${mentionBlobs.join("\n\n")}`);
+  if (mentionRes.blobs.length) {
+    sections.push(`## Files referenced by the user with @mention (hash:${mentionRes.hash}):\n${mentionRes.blobs.join("\n\n")}`);
   }
   if (summary) {
     sections.push(`## Earlier conversation summary (older messages compressed):\n${summary}`);

@@ -78,6 +78,33 @@ if (import.meta.main) {
     if (filesErr) return json({ error: "Could not load project files" }, 500);
     if (!files || files.length === 0) return json({ error: "Project has no files to build" }, 400);
 
+    // ── Concurrent build guard ─────────────────────────────────────────
+    // GitHub Actions queues parallel workflow_dispatch calls, so a user
+    // hammering "Build" can drain their concurrency credits and fan out
+    // identical APKs they'll never use. Cap to MAX_CONCURRENT in-flight
+    // builds per user across all of their projects.
+    const MAX_CONCURRENT = 2;
+    const { data: activeBuilds } = await admin
+      .from("app_builds")
+      .select("id, project_id, status, started_at")
+      .eq("user_id", user.id)
+      .in("status", ["queued", "running"])
+      .order("started_at", { ascending: false });
+
+    if (activeBuilds && activeBuilds.length >= MAX_CONCURRENT) {
+      return json({
+        error: "concurrent_limit",
+        message: `You already have ${activeBuilds.length} build${activeBuilds.length === 1 ? "" : "s"} in progress. Wait for one to finish before starting another.`,
+        active_builds: activeBuilds.map((b) => ({
+          id: b.id,
+          project_id: b.project_id,
+          status: b.status,
+          started_at: b.started_at,
+        })),
+        limit: MAX_CONCURRENT,
+      }, 409);
+    }
+
     // Sanitize app + package metadata
     const appName = (project.name || "My App").slice(0, 40);
     const safeId = (user.id.replace(/-/g, "")).slice(0, 12);
