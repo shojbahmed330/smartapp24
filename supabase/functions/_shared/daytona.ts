@@ -147,32 +147,44 @@ export function wrapSandbox(id: string): DaytonaSandbox {
   return {
     id,
     async exec(command, cwd, timeoutSec = 120) {
-      const res = await api<{ result: string; exitCode: number }>(`${toolbox}/process/execute`, {
-        method: "POST",
-        body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
-      });
+      const res = await toolboxApi<{ result: string; exitCode: number }>(
+        `${toolbox}/process/execute`,
+        {
+          method: "POST",
+          body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
+        },
+      );
       return { stdout: res.result || "", stderr: "", exitCode: res.exitCode ?? 0 };
     },
     async writeFile(path, content) {
-      await api(`${toolbox}/files/upload`, {
+      // Daytona file upload is multipart/form-data with raw `file` field.
+      const form = new FormData();
+      form.append("file", new Blob([content]), path.split("/").pop() || "file");
+      await toolboxApi(`${toolbox}/files/upload?path=${encodeURIComponent(path)}`, {
         method: "POST",
-        body: JSON.stringify({ path, content }),
+        body: form,
       });
     },
     async readFile(path) {
-      const res = await api<{ content: string }>(
-        `${toolbox}/files/download?path=${encodeURIComponent(path)}`,
+      // Returns raw file bytes/text, not JSON.
+      const res = await fetch(
+        `${DAYTONA_TOOLBOX_URL}${toolbox}/files/download?path=${encodeURIComponent(path)}`,
+        { headers: { Authorization: `Bearer ${DAYTONA_API_KEY}` } },
       );
-      return res.content || "";
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        throw new Error(`Daytona API ${res.status} ${res.statusText}: ${body.slice(0, 500)}`);
+      }
+      return await res.text();
     },
     async deleteFile(path) {
-      await api(`${toolbox}/files?path=${encodeURIComponent(path)}`, {
+      await toolboxApi(`${toolbox}/files?path=${encodeURIComponent(path)}`, {
         method: "DELETE",
       });
     },
     async listDir(path) {
-      const res = await api<Array<{ name: string; isDir: boolean }>>(
-        `${toolbox}/files/list?path=${encodeURIComponent(path)}`,
+      const res = await toolboxApi<Array<{ name: string; isDir: boolean }>>(
+        `${toolbox}/files?path=${encodeURIComponent(path)}`,
       );
       return res || [];
     },
