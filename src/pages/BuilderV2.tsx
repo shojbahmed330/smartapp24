@@ -155,8 +155,8 @@ const ProjectShell = ({
             <Sparkles size={14} className="text-primary-foreground" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-semibold truncate leading-tight">{name}</h1>
-            <p className="text-[10px] text-muted-foreground leading-tight hidden sm:block">AI Workspace</p>
+            <h1 className="font-display text-[16px] font-normal tracking-[-0.025em] truncate leading-tight italic">{name}</h1>
+            <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground leading-tight hidden sm:block font-semibold">AI Workspace</p>
           </div>
         </div>
         {!isMobile && (

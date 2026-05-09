@@ -23,16 +23,15 @@ export const AuthBrandShowcase = () => {
 
       <div className="relative space-y-12 max-w-md">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-primary/15 border border-primary/25 text-primary text-[11px] font-semibold uppercase tracking-wider px-3 py-1.5 mb-5">
+          <div className="inline-flex items-center gap-2 rounded-full bg-primary/15 border border-primary/25 text-primary text-[11px] font-semibold uppercase tracking-[0.18em] px-3 py-1.5 mb-6">
             <Sparkles size={12} /> Build apps by describing them
           </div>
-          <h2 className="text-4xl xl:text-5xl font-bold leading-[1.1] tracking-tight">
-            Ship a real app{" "}
-            <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary to-primary-glow">
-              before lunch.
-            </span>
+          <h2 className="font-display text-[68px] xl:text-[88px] font-normal leading-[0.92] tracking-[-0.045em]">
+            Ship a real app
+            <br />
+            <span className="italic font-black text-editorial">before lunch.</span>
           </h2>
-          <p className="mt-4 text-[15px] text-[hsl(var(--foreground-muted))] leading-relaxed">
+          <p className="mt-6 text-[15px] text-[hsl(var(--foreground-muted))] leading-relaxed max-w-sm">
             One prompt away from a working product. Your stack, your data — fully yours.
           </p>
         </div>

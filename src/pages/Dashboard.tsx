@@ -229,19 +229,28 @@ const Dashboard = () => {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-28 sm:pb-20">
         {/* Page header — compact one-liner on mobile, full greeting on desktop */}
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-5 sm:mb-6">
-          <div className="min-w-0">
-            {/* Mobile: single line, no paragraph */}
-            <h2 className="sm:hidden text-xl font-bold tracking-tight truncate">
-              Hi, {firstName} <span className="inline-block">👋</span>
+        <div className="relative flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-7 sm:mb-10">
+          <div className="absolute -inset-x-6 -top-6 -bottom-2 bg-editorial pointer-events-none rounded-3xl opacity-60" aria-hidden />
+          <div className="relative min-w-0 animate-editorial-rise">
+            {/* Mobile: tight editorial greeting */}
+            <p className="sm:hidden text-[11px] uppercase tracking-[0.22em] text-muted-foreground mb-1.5 font-semibold">
+              Workspace
+            </p>
+            <h2 className="sm:hidden font-display text-[40px] leading-[0.92] tracking-[-0.045em] text-display-tight">
+              Hi, <span className="italic">{firstName}</span>
+              <span className="font-black">.</span>
             </h2>
 
-            {/* Desktop: full greeting + helper */}
-            <h2 className="hidden sm:block text-2xl sm:text-3xl font-bold tracking-tight">
-              Welcome back 👋
+            {/* Desktop: oversized editorial */}
+            <p className="hidden sm:block text-[12px] uppercase tracking-[0.22em] text-muted-foreground mb-2 font-semibold">
+              Workspace · Welcome back
+            </p>
+            <h2 className="hidden sm:block font-display text-[64px] xl:text-[84px] leading-[0.9] tracking-[-0.045em] font-normal">
+              Hi, <span className="italic">{firstName}</span>
+              <span className="font-black text-editorial">.</span>
             </h2>
-            <p className="hidden sm:block text-sm sm:text-base text-muted-foreground mt-1">
-              Here's a snapshot of your workspace.
+            <p className="hidden sm:block text-[15px] text-muted-foreground mt-3 max-w-md">
+              Here's a snapshot of your workspace — pick up where you left off.
             </p>
           </div>
 

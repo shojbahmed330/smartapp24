@@ -158,28 +158,32 @@ const Shop = () => {
         <m.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-10"
+          className="relative text-center mb-12 py-8 sm:py-12"
         >
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-[11px] font-semibold text-primary uppercase tracking-wider mb-4">
-            <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-            Token-based pricing
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">
-            Top up your <span className="text-primary">credits</span>
-          </h1>
-          <p className="mt-3 text-muted-foreground max-w-xl mx-auto">
-            Pay only for what the AI actually generates — chat is cheap, full app builds use more.
-            Bangladeshi mobile banking and crypto supported.
-          </p>
-          <div className="mt-6 inline-flex items-center gap-6 px-6 py-3 rounded-2xl bg-[hsl(var(--bg-elevated))] border border-[hsl(0_0%_100%/0.08)]">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-primary tabular-nums">{balance}</div>
-              <div className="text-xs text-muted-foreground">Available</div>
+          <div className="absolute inset-x-0 -top-6 -bottom-2 bg-editorial pointer-events-none rounded-3xl" aria-hidden />
+          <div className="relative">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-[11px] font-semibold text-primary uppercase tracking-[0.22em] mb-5">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+              Token-based pricing
             </div>
-            <div className="h-8 w-px bg-[hsl(0_0%_100%/0.08)]" />
-            <div className="text-center">
-              <div className="text-2xl font-bold tabular-nums">{totalPurchased}</div>
-              <div className="text-xs text-muted-foreground">Lifetime</div>
+            <h1 className="font-display text-[52px] sm:text-[88px] xl:text-[112px] font-normal leading-[0.9] tracking-[-0.045em]">
+              Top up your{" "}
+              <span className="italic font-black text-editorial">credits.</span>
+            </h1>
+            <p className="mt-5 text-[15px] text-muted-foreground max-w-xl mx-auto leading-relaxed">
+              Pay only for what the AI actually generates — chat is cheap, full app builds use more.
+              Bangladeshi mobile banking and crypto supported.
+            </p>
+            <div className="mt-7 inline-flex items-center gap-6 px-6 py-3.5 rounded-2xl bg-[hsl(var(--bg-elevated))]/80 backdrop-blur-md border border-border shadow-editorial">
+              <div className="text-center">
+                <div className="font-display text-[32px] font-black text-primary tabular-nums leading-none">{balance}</div>
+                <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mt-1.5 font-semibold">Available</div>
+              </div>
+              <div className="h-10 w-px bg-border" />
+              <div className="text-center">
+                <div className="font-display text-[32px] font-black tabular-nums leading-none">{totalPurchased}</div>
+                <div className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground mt-1.5 font-semibold">Lifetime</div>
+              </div>
             </div>
           </div>
         </m.div>

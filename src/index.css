@@ -84,6 +84,19 @@
       radial-gradient(at 85% 10%, hsl(188 86% 53% / 0.10) 0px, transparent 50%),
       radial-gradient(at 50% 100%, hsl(265 85% 60% / 0.08) 0px, transparent 50%);
 
+    /* Editorial / maximalist surfaces (used by hero/auth/shop headers) */
+    --gradient-editorial:
+      radial-gradient(at 18% 0%, hsl(270 91% 65% / 0.28) 0px, transparent 55%),
+      radial-gradient(at 92% 28%, hsl(330 90% 60% / 0.14) 0px, transparent 50%),
+      radial-gradient(at 60% 100%, hsl(188 86% 53% / 0.18) 0px, transparent 55%);
+    --gradient-editorial-text:
+      linear-gradient(120deg, hsl(0 0% 100%) 0%, hsl(280 100% 88%) 40%, hsl(195 95% 78%) 70%, hsl(0 0% 100%) 100%);
+    --shadow-editorial:
+      0 1px 0 0 hsl(0 0% 100% / 0.06) inset,
+      0 30px 60px -20px hsl(270 91% 65% / 0.45),
+      0 8px 24px -8px hsl(0 0% 0% / 0.6);
+    --font-display: 'Fraunces', 'Times New Roman', Georgia, serif;
+
     /* ─── Glass / Blur Surfaces ─────────────────────────────────── */
     --glass-bg: hsl(240 8% 6% / 0.55);
     --glass-bg-strong: hsl(240 8% 5% / 0.78);
@@ -1166,3 +1179,67 @@
 
 /* Streaming cursor used by AgentMessage / chat assistant streams */
 @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+/* ════════════════════════════════════════════════════════════════
+   EDITORIAL UTILITIES (Phase 1 — bold maximalist polish)
+   ════════════════════════════════════════════════════════════════ */
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display);
+    font-feature-settings: 'ss01', 'liga', 'kern';
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .text-editorial {
+    background: var(--gradient-editorial-text);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .bg-editorial {
+    background-image: var(--gradient-editorial);
+  }
+  .shadow-editorial {
+    box-shadow: var(--shadow-editorial);
+  }
+  /* Mobile-only type tighten — better rhythm in 411px viewports */
+  @media (max-width: 767px) {
+    .text-display-tight {
+      letter-spacing: -0.045em;
+      line-height: 0.95;
+    }
+    .text-body-relaxed {
+      line-height: 1.55;
+    }
+  }
+  /* Editorial reveal animation — used by EditorialReveal wrapper */
+  @keyframes editorial-rise {
+    0% { opacity: 0; transform: translateY(24px); filter: blur(6px); }
+    100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+  }
+  .animate-editorial-rise {
+    animation: editorial-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  /* Stagger children — set --i: 0,1,2... on each child */
+  .stagger-children > * {
+    animation: editorial-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-editorial-rise, .stagger-children > * { animation: none; }
+  }
+}
+
+/* Light-theme override for editorial gradient (softer for white bg) */
+.light {
+  --gradient-editorial:
+    radial-gradient(at 18% 0%, hsl(270 91% 60% / 0.14) 0px, transparent 55%),
+    radial-gradient(at 92% 28%, hsl(330 90% 55% / 0.10) 0px, transparent 50%),
+    radial-gradient(at 60% 100%, hsl(188 86% 48% / 0.12) 0px, transparent 55%);
+  --gradient-editorial-text:
+    linear-gradient(120deg, hsl(240 10% 8%) 0%, hsl(270 91% 45%) 45%, hsl(195 90% 38%) 75%, hsl(240 10% 8%) 100%);
+  --shadow-editorial:
+    0 1px 0 0 hsl(0 0% 100% / 0.6) inset,
+    0 30px 60px -20px hsl(270 91% 58% / 0.22),
+    0 8px 24px -8px hsl(240 10% 20% / 0.18);
+}

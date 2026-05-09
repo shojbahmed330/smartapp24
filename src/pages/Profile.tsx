@@ -214,9 +214,9 @@ const Profile = () => {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
-          className="relative overflow-hidden rounded-2xl border border-border bg-[hsl(var(--bg-muted))] p-5 sm:p-6"
+          className="relative overflow-hidden rounded-3xl border border-border bg-[hsl(var(--bg-muted))] p-6 sm:p-8 shadow-editorial"
         >
-          <div className="absolute inset-0 bg-[var(--gradient-primary-soft)] opacity-60 pointer-events-none" />
+          <div className="absolute inset-0 bg-editorial opacity-90 pointer-events-none" />
           <div className="relative flex flex-col sm:flex-row items-center gap-5">
             <div
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
@@ -255,8 +255,8 @@ const Profile = () => {
             </div>
 
             <div className="flex-1 text-center sm:text-left min-w-0">
-              <div className="text-lg font-semibold text-foreground truncate">
-                {profile.display_name || "Unnamed"}
+              <div className="font-display text-[28px] sm:text-[36px] font-normal tracking-[-0.035em] leading-[1.05] text-foreground truncate">
+                <span className="italic">{profile.display_name || "Unnamed"}</span>
               </div>
               <div className="flex items-center gap-1.5 justify-center sm:justify-start text-[13px] text-[hsl(var(--foreground-muted))] mt-0.5 min-w-0">
                 <Mail size={12} className="shrink-0" />
