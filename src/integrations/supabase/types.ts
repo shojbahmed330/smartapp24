@@ -416,6 +416,7 @@ export type Database = {
       }
       app_builds: {
         Row: {
+          aab_download_url: string | null
           app_name: string
           created_at: string
           download_url: string | null
@@ -425,9 +426,11 @@ export type Database = {
           github_run_id: string | null
           github_run_url: string | null
           id: string
+          keystore_sha1: string | null
           package_id: string
           platform: Database["public"]["Enums"]["build_platform"]
           project_id: string
+          signing_mode: string
           started_at: string | null
           status: Database["public"]["Enums"]["build_status"]
           updated_at: string
@@ -436,6 +439,7 @@ export type Database = {
           version_name: string
         }
         Insert: {
+          aab_download_url?: string | null
           app_name?: string
           created_at?: string
           download_url?: string | null
@@ -445,9 +449,11 @@ export type Database = {
           github_run_id?: string | null
           github_run_url?: string | null
           id?: string
+          keystore_sha1?: string | null
           package_id?: string
           platform?: Database["public"]["Enums"]["build_platform"]
           project_id: string
+          signing_mode?: string
           started_at?: string | null
           status?: Database["public"]["Enums"]["build_status"]
           updated_at?: string
@@ -456,6 +462,7 @@ export type Database = {
           version_name?: string
         }
         Update: {
+          aab_download_url?: string | null
           app_name?: string
           created_at?: string
           download_url?: string | null
@@ -465,9 +472,11 @@ export type Database = {
           github_run_id?: string | null
           github_run_url?: string | null
           id?: string
+          keystore_sha1?: string | null
           package_id?: string
           platform?: Database["public"]["Enums"]["build_platform"]
           project_id?: string
+          signing_mode?: string
           started_at?: string | null
           status?: Database["public"]["Enums"]["build_status"]
           updated_at?: string
@@ -1667,6 +1676,72 @@ export type Database = {
           revoked?: boolean
           scopes?: string[]
           user_id?: string
+        }
+        Relationships: []
+      }
+      user_keystores: {
+        Row: {
+          alias: string
+          city: string
+          country: string
+          created_at: string
+          full_name: string
+          generated_at: string | null
+          id: string
+          key_password_encrypted: string
+          org_name: string
+          org_unit: string
+          sha1_fingerprint: string | null
+          sha256_fingerprint: string | null
+          state: string
+          status: string
+          storage_path: string | null
+          store_password_encrypted: string
+          updated_at: string
+          user_id: string
+          validity_years: number
+        }
+        Insert: {
+          alias?: string
+          city?: string
+          country?: string
+          created_at?: string
+          full_name?: string
+          generated_at?: string | null
+          id?: string
+          key_password_encrypted: string
+          org_name?: string
+          org_unit?: string
+          sha1_fingerprint?: string | null
+          sha256_fingerprint?: string | null
+          state?: string
+          status?: string
+          storage_path?: string | null
+          store_password_encrypted: string
+          updated_at?: string
+          user_id: string
+          validity_years?: number
+        }
+        Update: {
+          alias?: string
+          city?: string
+          country?: string
+          created_at?: string
+          full_name?: string
+          generated_at?: string | null
+          id?: string
+          key_password_encrypted?: string
+          org_name?: string
+          org_unit?: string
+          sha1_fingerprint?: string | null
+          sha256_fingerprint?: string | null
+          state?: string
+          status?: string
+          storage_path?: string | null
+          store_password_encrypted?: string
+          updated_at?: string
+          user_id?: string
+          validity_years?: number
         }
         Relationships: []
       }
