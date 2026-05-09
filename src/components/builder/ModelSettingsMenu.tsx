@@ -91,10 +91,11 @@ export const ModelSettingsMenu = () => {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[320px] p-3">
         <DropdownMenuLabel className="px-0 pt-0 pb-1 text-xs font-semibold">
-          AI Model (OpenRouter ID)
+          AI Model
         </DropdownMenuLabel>
         <p className="text-[11px] text-[hsl(var(--foreground-muted))] mb-2 leading-snug">
-          Paste any OpenRouter model ID. Leave empty to use the default.
+          Empty = Claude (production). Paste any OpenRouter model ID
+          (e.g. <span className="font-mono">vendor/model:free</span>) to test via OpenRouter.
         </p>
         <div className="flex gap-1.5">
           <Input
