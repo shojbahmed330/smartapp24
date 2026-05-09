@@ -1,4 +1,5 @@
 import { Tool, ToolHeader, ToolContent, ToolInput, ToolOutput } from "@/components/ai-elements/tool";
+import { ChatInlineDiff } from "./ChatInlineDiff";
 
 type AnyToolPart = {
   type: string; // "tool-<name>"
@@ -120,12 +121,30 @@ function describe(name: string, input: any): string {
 export const AgentToolPart = ({ part }: { part: AnyToolPart }) => {
   const name = part.type.replace(/^tool-/, "");
   const title = `${ICONS[name] ?? "🔧"}  ${describe(name, part.input)}`;
+  const out = (part.output ?? null) as
+    | { before?: string; after?: string; path?: string; additions?: number; deletions?: number; ok?: boolean }
+    | null;
+  const hasDiff =
+    (name === "write_file" || name === "edit_file" || name === "multi_edit") &&
+    !!out && typeof out.before === "string" && typeof out.after === "string" && out.ok !== false;
+  // Auto-open file-mutation tool cards so the diff is visible at a glance.
+  const defaultOpen = hasDiff;
   return (
-    <Tool defaultOpen={false}>
+    <Tool defaultOpen={defaultOpen}>
       <ToolHeader type={`tool-${name}`} state={part.state} title={title} />
       <ToolContent>
         <ToolInput input={part.input} />
-        <ToolOutput output={part.output as any} errorText={part.errorText} />
+        {hasDiff ? (
+          <ChatInlineDiff
+            before={out!.before ?? ""}
+            after={out!.after ?? ""}
+            path={out!.path ?? part.input?.path}
+            additions={out!.additions}
+            deletions={out!.deletions}
+          />
+        ) : (
+          <ToolOutput output={part.output as never} errorText={part.errorText} />
+        )}
       </ToolContent>
     </Tool>
   );
