@@ -77,7 +77,7 @@ File ops:    list_dir, read_file, write_file, edit_file (search/replace — PREF
              multi_edit (multiple edits in one file atomically), delete_file, move_file, copy_file, make_dir
 Search:      search_code (ripgrep), glob_files (find by pattern)
 Shell:       run_command, install_dep, uninstall_dep, npm_script (run package.json script)
-Quality:     typecheck (tsc --noEmit), lint (eslint), format (prettier), run_tests (vitest), build_app (npm run build)
+Quality:     typecheck (tsc --noEmit), lint (eslint), format (prettier), run_tests (vitest), generate_tests (auto-create vitest spec for a component, scaffolds setup), build_app (npm run build)
 Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
 Process:     list_processes, kill_process
 Project:     read_package_json, git_status, git_diff
