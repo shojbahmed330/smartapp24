@@ -8,6 +8,7 @@ import { z } from "npm:zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
 import { createSandbox, wrapSandbox, getSandboxInfo, startSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
 import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
+import { buildBrowserTools } from "../_shared/browserTools.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -69,6 +70,7 @@ ICONS — AVOID NAME COLLISIONS
 3. Does it look correct in BOTH light and dark theme?
 4. Are ALL colors from semantic tokens (no hardcoded white/black/gray-*)?
 5. Are tap targets ≥ 44px? Header & nav opaque?
+6. Run heal — zero errors? Then call read_console_logs for the new route — zero uncaught errors? Then screenshot_preview to visually confirm layout/contrast/clearance.
 If any "no" — FIX IT before moving on.
 
 ═══════════════════════════════════════════
@@ -88,6 +90,7 @@ Media:       generate_image (Lovable AI → saves PNG into project)
 Backend:     supabase_schema (read user's linked Supabase schema), supabase_sql (run migrations / INSERT / UPDATE on user's linked Supabase — auto-creates tables, RLS, policies, triggers)
 Memory:      remember (save a durable fact about user preferences / design decisions / business rules), recall (load all saved memories for this project)
 QA / Heal:   heal (parsed errors from dev log + tsc — call after every edit), verify_routes (HTTP-fetch every route, flag Vite errors)
+Browser QA:  read_console_logs (headless Chromium → browser console + uncaught errors at a route), read_network (headless Chromium → network requests, 4xx/5xx/failed), screenshot_preview (headless Chromium → PNG of a route, mobile viewport by default — use to visually self-verify screens)
 GitHub:      github_status, github_init_repo (create new repo + link), github_push (commit + push current sandbox state to linked repo)
 Think:       think (scratch-pad reasoning, no side-effect)
 
@@ -1242,6 +1245,7 @@ Object.defineProperty(window, "matchMedia", {
       inputSchema: z.object({ thought: z.string() }),
       execute: async ({ thought }) => ({ ok: true, noted: thought.slice(0, 400) }),
     }),
+    ...buildBrowserTools(sandbox, cwd),
   };
 }
 
