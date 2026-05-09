@@ -1946,10 +1946,20 @@ Deno.serve(async (req) => {
     const route = pickModel({
       lastUserText: extractLastUserText(messages as any[]),
       messageCount: messages.length,
-      override: modelOverride,
+      override: cleanModelOverride,
       mode: body.mode,
     });
-    console.log(`[agent] model=${route.modelId} tier=${route.tier} reason=${route.reason}`);
+
+    // Map internal model IDs to OpenRouter IDs when needed
+    const openRouterModelMap: Record<string, string> = {
+      "claude-haiku-4-5-20251001": "anthropic/claude-3-5-haiku-20241022",
+      "claude-sonnet-4-5-20250929": "anthropic/claude-3-5-sonnet-20241022",
+    };
+    const effectiveModelId = useProvider === "openrouter"
+      ? (cleanModelOverride || openRouterModelMap[route.modelId] || route.modelId)
+      : (cleanModelOverride || route.modelId);
+
+    console.log(`[agent] provider=${useProvider} model=${effectiveModelId} tier=${route.tier} reason=${route.reason}`);
 
     // ── Loop safety: hard step cap + consecutive tool-failure cap ──
     // Prevents credit drain when the model gets stuck retrying the same
