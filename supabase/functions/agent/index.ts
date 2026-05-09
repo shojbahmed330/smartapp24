@@ -943,8 +943,8 @@ CREATE TRIGGER on_auth_user_created
         "Keep content ONE specific line. Skip if a similar memory already exists (call recall first).",
       inputSchema: z.object({
         content: z.string().min(3).max(500),
-        category: z.enum(["preference", "design", "feature", "constraint"]).default("preference"),
-        weight: z.number().int().min(1).max(10).default(1).describe("Higher = more important. Corrections = 5+."),
+        category: z.enum(["preference", "design", "feature", "constraint", "lesson", "bug"]).default("preference"),
+        weight: z.number().int().min(1).max(10).default(1).describe("Higher = more important. Corrections = 5+, lessons from bugs = 3+."),
       }),
       execute: async ({ content, category, weight }) => {
         // Dedupe: skip if exact same content already exists
