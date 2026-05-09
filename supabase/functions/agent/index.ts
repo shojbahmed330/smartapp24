@@ -1292,6 +1292,34 @@ Deno.serve(async (req) => {
         accumulatedSteps.length = 0;
         accumulatedSteps.push(...(response.messages as any[]));
         console.log(`[agent] done steps=${totalSteps} usage=`, usage);
+
+        // ── Token-based credit deduction ──
+        try {
+          const inTok = Number(usage?.inputTokens ?? usage?.promptTokens ?? 0);
+          const outTok = Number(usage?.outputTokens ?? usage?.completionTokens ?? 0);
+          const userClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
+            global: { headers: { Authorization: `Bearer ${token}` } },
+          });
+          const { data: rpcData, error: rpcErr } = await userClient.rpc(
+            "consume_run_credits",
+            {
+              _input_tokens: inTok,
+              _output_tokens: outTok,
+              _tool_iterations: totalSteps,
+              _model: route.modelId,
+              _reason: `agent run · ${route.tier}`,
+            },
+          );
+          if (rpcErr) {
+            console.error("[agent] consume_run_credits failed:", rpcErr);
+          } else if (rpcData && typeof rpcData === "object") {
+            creditCost = Number((rpcData as any).cost ?? 0);
+            console.log(`[agent] charged ${creditCost} credits (in=${inTok} out=${outTok} steps=${totalSteps})`);
+          }
+        } catch (e) {
+          console.error("[agent] credit deduction error:", e);
+        }
+
         await persistAssistant("complete");
       },
       onError: async (err: any) => {
