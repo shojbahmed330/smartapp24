@@ -366,7 +366,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
               {isReady && build?.signing_mode === "release" && !build?.aab_download_url && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-2">
                   <div className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-400">
-                    <AlertTriangle-icon /> AAB generation failed
+                    <AlertTriangle size={14} /> AAB generation failed
                   </div>
                   <p className="text-xs text-muted-foreground">
                     The signed APK above works for sideload, but Play Store needs an .aab.
