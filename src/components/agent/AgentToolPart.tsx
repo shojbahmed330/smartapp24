@@ -52,6 +52,10 @@ const ICONS: Record<string, string> = {
   propose_plan: "📝",
   approve_plan: "✅",
   verify_routes: "🔬",
+  heal: "🩺",
+  github_status: "🐙",
+  github_init_repo: "📦",
+  github_push: "⬆️",
   think: "💭",
 };
 
