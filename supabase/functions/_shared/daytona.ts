@@ -114,11 +114,11 @@ export async function waitUntilToolboxReady(id: string, maxSeconds = 90): Promis
   let lastError = "toolbox not ready";
   while (Date.now() < deadline) {
     try {
-      await api(`/toolbox/${id}/files/list?path=${encodeURIComponent("/root")}`);
+      await toolboxApi(`/toolbox/${id}/files?path=${encodeURIComponent("/root")}`);
       return;
     } catch (err) {
       lastError = String((err as Error)?.message || err);
-      if (!isToolboxNotReadyError(err)) throw err;
+      if (!isNotFoundError(err)) throw err;
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
