@@ -2,6 +2,11 @@
 // Designed so the Sandbox interface stays decoupled from Daytona specifics.
 
 const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
+// The Daytona toolbox (in-sandbox file/process API) lives on a different host
+// than the sandbox management API. Sandbox CRUD = app.daytona.io/api/sandbox/*,
+// while files/process/etc. live on proxy.app.daytona.io/toolbox/{id}/*.
+const DAYTONA_TOOLBOX_URL =
+  Deno.env.get("DAYTONA_TOOLBOX_URL") || "https://proxy.app.daytona.io";
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
 
 export interface ExecResult {
@@ -27,14 +32,22 @@ export interface DaytonaSandbox {
 }
 
 async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${DAYTONA_API_URL}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${DAYTONA_API_KEY}`,
-      "Content-Type": "application/json",
-      ...(init.headers || {}),
-    },
-  });
+  return apiRaw<T>(`${DAYTONA_API_URL}${path}`, init);
+}
+
+async function toolboxApi<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+  return apiRaw<T>(`${DAYTONA_TOOLBOX_URL}${path}`, init);
+}
+
+async function apiRaw<T>(url: string, init: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${DAYTONA_API_KEY}`,
+    ...((init.headers as Record<string, string>) || {}),
+  };
+  if (!headers["Content-Type"] && init.body && typeof init.body === "string") {
+    headers["Content-Type"] = "application/json";
+  }
+  const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`Daytona API ${res.status} ${res.statusText}: ${body.slice(0, 500)}`);
@@ -101,11 +114,11 @@ export async function waitUntilToolboxReady(id: string, maxSeconds = 90): Promis
   let lastError = "toolbox not ready";
   while (Date.now() < deadline) {
     try {
-      await api(`/toolbox/${id}/files/list?path=${encodeURIComponent("/root")}`);
+      await toolboxApi(`/toolbox/${id}/files?path=${encodeURIComponent("/root")}`);
       return;
     } catch (err) {
       lastError = String((err as Error)?.message || err);
-      if (!isToolboxNotReadyError(err)) throw err;
+      if (!isNotFoundError(err)) throw err;
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
@@ -134,32 +147,44 @@ export function wrapSandbox(id: string): DaytonaSandbox {
   return {
     id,
     async exec(command, cwd, timeoutSec = 120) {
-      const res = await api<{ result: string; exitCode: number }>(`${toolbox}/process/execute`, {
-        method: "POST",
-        body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
-      });
+      const res = await toolboxApi<{ result: string; exitCode: number }>(
+        `${toolbox}/process/execute`,
+        {
+          method: "POST",
+          body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
+        },
+      );
       return { stdout: res.result || "", stderr: "", exitCode: res.exitCode ?? 0 };
     },
     async writeFile(path, content) {
-      await api(`${toolbox}/files/upload`, {
+      // Daytona file upload is multipart/form-data with raw `file` field.
+      const form = new FormData();
+      form.append("file", new Blob([content]), path.split("/").pop() || "file");
+      await toolboxApi(`${toolbox}/files/upload?path=${encodeURIComponent(path)}`, {
         method: "POST",
-        body: JSON.stringify({ path, content }),
+        body: form,
       });
     },
     async readFile(path) {
-      const res = await api<{ content: string }>(
-        `${toolbox}/files/download?path=${encodeURIComponent(path)}`,
+      // Returns raw file bytes/text, not JSON.
+      const res = await fetch(
+        `${DAYTONA_TOOLBOX_URL}${toolbox}/files/download?path=${encodeURIComponent(path)}`,
+        { headers: { Authorization: `Bearer ${DAYTONA_API_KEY}` } },
       );
-      return res.content || "";
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        throw new Error(`Daytona API ${res.status} ${res.statusText}: ${body.slice(0, 500)}`);
+      }
+      return await res.text();
     },
     async deleteFile(path) {
-      await api(`${toolbox}/files?path=${encodeURIComponent(path)}`, {
+      await toolboxApi(`${toolbox}/files?path=${encodeURIComponent(path)}`, {
         method: "DELETE",
       });
     },
     async listDir(path) {
-      const res = await api<Array<{ name: string; isDir: boolean }>>(
-        `${toolbox}/files/list?path=${encodeURIComponent(path)}`,
+      const res = await toolboxApi<Array<{ name: string; isDir: boolean }>>(
+        `${toolbox}/files?path=${encodeURIComponent(path)}`,
       );
       return res || [];
     },
