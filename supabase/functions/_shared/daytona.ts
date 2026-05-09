@@ -46,6 +46,7 @@ async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
 
 export async function createSandbox(opts: {
   snapshot?: string;
+  language?: "typescript" | "javascript" | "python";
   envVars?: Record<string, string>;
   isPublic?: boolean;
   label?: string;
@@ -53,7 +54,8 @@ export async function createSandbox(opts: {
   const created = await api<{ id: string }>("/sandbox", {
     method: "POST",
     body: JSON.stringify({
-      snapshot: opts.snapshot,
+      ...(opts.snapshot ? { snapshot: opts.snapshot } : {}),
+      language: opts.language || "typescript",
       env: opts.envVars || {},
       public: opts.isPublic ?? true,
       labels: opts.label ? { project: opts.label } : undefined,
