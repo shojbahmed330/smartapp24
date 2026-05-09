@@ -195,10 +195,29 @@ Deno.serve(async (req) => {
 
     const anthropic = createAnthropic({ apiKey: ANTHROPIC_API_KEY });
 
+    const modelMessages = convertToModelMessages(messages);
+    // Mark the last message with cache_control so Anthropic caches the
+    // system + tools + prior conversation prefix (prompt caching).
+    if (modelMessages.length > 0) {
+      const last: any = modelMessages[modelMessages.length - 1];
+      last.providerOptions = {
+        ...(last.providerOptions ?? {}),
+        anthropic: { cacheControl: { type: "ephemeral" } },
+      };
+    }
+
     const result = streamText({
       model: anthropic("claude-sonnet-4-5-20250929"),
-      system: SYSTEM_PROMPT,
-      messages: convertToModelMessages(messages),
+      messages: [
+        {
+          role: "system",
+          content: SYSTEM_PROMPT,
+          providerOptions: {
+            anthropic: { cacheControl: { type: "ephemeral" } },
+          },
+        } as any,
+        ...modelMessages,
+      ],
       tools,
       stopWhen: stepCountIs(50),
       onFinish: async ({ response }) => {
