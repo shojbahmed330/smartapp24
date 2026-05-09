@@ -22,6 +22,8 @@ const isEditorPreviewContext = (): boolean => {
   const host = window.location.hostname;
   return (
     host.includes("id-preview--") ||
+    host.includes("preview--") ||
+    host.includes("lovable.app") ||
     host.includes("lovableproject.com") ||
     host === "localhost" ||
     host === "127.0.0.1"
