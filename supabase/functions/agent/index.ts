@@ -539,9 +539,58 @@ Object.defineProperty(window, "matchMedia", {
       },
     }),
     build_app: tool({
-      description: "Run a production build (npm run build) and return tail of output.",
+      description:
+        "Run a production build (vite build) and return STRUCTURED diagnostics: { ok, errors:[{file,line,col,message,kind}], output_tail }. " +
+        "MANDATORY before declaring a non-trivial change done. If errors[] is non-empty, fix them with edit_file/write_file then call build_app again. " +
+        "Hard cap: 3 build retries per turn — after that, summarize and ask the user.",
       inputSchema: z.object({}),
-      execute: async () => sandbox.exec("npm run build 2>&1 | tail -n 120", cwd, 600),
+      execute: async () => {
+        const r = await sandbox.exec("npm run build 2>&1 | tail -n 300", cwd, 600);
+        const out = String((r as any).stdout ?? (r as any).result ?? "");
+        const errors: Array<{ file?: string; line?: number; col?: number; message: string; kind: string; raw: string }> = [];
+
+        // Vite/Rollup: "src/foo.tsx (12:5): Cannot find name 'Foo'"
+        const viteRe = /(?:^|\n)(?:\[vite[^\]]*\]\s*)?([^\s:()]+\.[tj]sx?)[\s:()]*(?:\((\d+)[,:](\d+)\))?[^\n]*?:\s*(.+)/gi;
+        for (const m of out.matchAll(viteRe)) {
+          const msg = (m[4] ?? "").trim();
+          if (!msg || msg.length < 4) continue;
+          if (/^node_modules\//.test(m[1])) continue;
+          errors.push({ file: m[1], line: m[2] ? +m[2] : undefined, col: m[3] ? +m[3] : undefined, message: msg.slice(0, 300), kind: "build", raw: m[0].slice(0, 400) });
+        }
+        // Rollup "Could not resolve" / "is not exported by"
+        const resolveRe = /(?:Could not resolve|is not exported by|Module not found)[^\n]+/g;
+        for (const m of out.matchAll(resolveRe)) {
+          errors.push({ message: m[0].trim().slice(0, 300), kind: "resolve", raw: m[0].slice(0, 400) });
+        }
+        // TypeScript errors (when build pipes tsc)
+        const tscRe = /^(.+?)\((\d+),(\d+)\):\s+error\s+TS\d+:\s+(.+)$/gm;
+        for (const m of out.matchAll(tscRe)) {
+          errors.push({ file: m[1], line: +m[2], col: +m[3], message: m[4], kind: "ts", raw: m[0] });
+        }
+
+        // Detect overall failure even if no parsed line matched
+        const failed = /(?:error during build|build failed|✘|exit\s+(?:code\s+)?[1-9])/i.test(out)
+          || errors.length > 0;
+
+        // Dedupe
+        const seen = new Set<string>();
+        const unique = errors.filter((e) => {
+          const k = `${e.kind}|${e.file ?? ""}|${e.line ?? ""}|${e.message.slice(0, 80)}`;
+          if (seen.has(k)) return false;
+          seen.add(k); return true;
+        });
+
+        return {
+          ok: !failed && unique.length === 0,
+          errors: unique,
+          output_tail: out.slice(-2000),
+          hint: !failed
+            ? "Build succeeded. Safe to declare done."
+            : unique.length > 0
+              ? `Build failed with ${unique.length} parsed error(s). Fix the files above, then call build_app again.`
+              : "Build failed but no errors could be parsed — read output_tail manually and diagnose.",
+        };
+      },
     }),
 
     // ── Dev-server lifecycle ──────────────────────────────────
@@ -667,6 +716,206 @@ Object.defineProperty(window, "matchMedia", {
         try { return JSON.parse(text); } catch { return { ok: false, error: text.slice(0, 500) }; }
       },
     }),
+
+    // ── High-level structured Supabase migrations ────────────────
+    // These wrap supabase_sql with hard-coded safe templates so the model
+    // can't forget RLS, search_path, or timestamps. PREFER these over
+    // hand-written SQL for the common cases.
+    supabase_create_table: tool({
+      description:
+        "Create a public.<name> table the SAFE way: auto-adds id (uuid PK), created_at, updated_at, " +
+        "auto-attaches an updated_at trigger, ENABLES RLS, and (when owned_by_user=true) adds user_id + the four owner policies. " +
+        "Use this instead of raw supabase_sql for new tables. Skip id/created_at/updated_at/user_id in columns — added automatically.",
+      inputSchema: z.object({
+        name: z.string().regex(/^[a-z_][a-z0-9_]*$/, "snake_case only"),
+        owned_by_user: z.boolean().default(true),
+        columns: z.array(z.object({
+          name: z.string().regex(/^[a-z_][a-z0-9_]*$/),
+          type: z.string().describe("Postgres type, e.g. text, integer, boolean, jsonb, numeric(10,2), timestamptz"),
+          nullable: z.boolean().default(true),
+          default: z.string().optional().describe("Raw SQL default, e.g. \"'pending'\" or 'false'"),
+          unique: z.boolean().default(false),
+        })).min(1),
+        public_read: z.boolean().default(false),
+      }),
+      execute: async ({ name, owned_by_user, columns, public_read }) => {
+        const cols = columns.map((c) => {
+          const parts = [`  ${c.name} ${c.type}`];
+          if (!c.nullable) parts.push("NOT NULL");
+          if (c.default !== undefined) parts.push(`DEFAULT ${c.default}`);
+          if (c.unique) parts.push("UNIQUE");
+          return parts.join(" ");
+        }).join(",\n");
+
+        const userIdLine = owned_by_user
+          ? `  user_id uuid NOT NULL DEFAULT auth.uid(),\n`
+          : "";
+
+        const ownerPolicies = owned_by_user ? `
+CREATE POLICY "${name}_owner_select" ON public.${name}
+  FOR SELECT TO authenticated USING (auth.uid() = user_id);
+CREATE POLICY "${name}_owner_insert" ON public.${name}
+  FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "${name}_owner_update" ON public.${name}
+  FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "${name}_owner_delete" ON public.${name}
+  FOR DELETE TO authenticated USING (auth.uid() = user_id);
+` : "";
+
+        const publicReadPolicy = public_read ? `
+CREATE POLICY "${name}_public_read" ON public.${name}
+  FOR SELECT TO anon, authenticated USING (true);
+` : "";
+
+        const sql = `
+CREATE TABLE IF NOT EXISTS public.${name} (
+  id uuid NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+${userIdLine}${cols},
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.${name} ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN NEW.updated_at = now(); RETURN NEW; END;
+$$;
+
+DROP TRIGGER IF EXISTS ${name}_set_updated_at ON public.${name};
+CREATE TRIGGER ${name}_set_updated_at
+  BEFORE UPDATE ON public.${name}
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+${ownerPolicies}${publicReadPolicy}`.trim();
+
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/supabase-run-sql`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${ctx.userToken}` },
+          body: JSON.stringify({ project_id: ctx.projectId, sql }),
+        });
+        const text = await r.text();
+        try { const j = JSON.parse(text); return { ...j, sql_used: sql }; }
+        catch { return { ok: false, error: text.slice(0, 500), sql_used: sql }; }
+      },
+    }),
+    supabase_add_policy: tool({
+      description:
+        "Add an RLS policy to an existing public.<table> via named template. " +
+        "template = 'owner_all' (4 owner policies), 'public_read' (anon SELECT), 'admin_all' (uses public.has_role), or 'custom'.",
+      inputSchema: z.object({
+        table: z.string().regex(/^[a-z_][a-z0-9_]*$/),
+        template: z.enum(["owner_all", "public_read", "admin_all", "custom"]),
+        custom_name: z.string().optional(),
+        custom_op: z.enum(["SELECT","INSERT","UPDATE","DELETE","ALL"]).optional(),
+        custom_using: z.string().optional(),
+        custom_check: z.string().optional(),
+      }),
+      execute: async ({ table, template, custom_name, custom_op, custom_using, custom_check }) => {
+        let sql = "";
+        if (template === "owner_all") {
+          sql = `
+CREATE POLICY "${table}_owner_select" ON public.${table} FOR SELECT TO authenticated USING (auth.uid() = user_id);
+CREATE POLICY "${table}_owner_insert" ON public.${table} FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "${table}_owner_update" ON public.${table} FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "${table}_owner_delete" ON public.${table} FOR DELETE TO authenticated USING (auth.uid() = user_id);
+`.trim();
+        } else if (template === "public_read") {
+          sql = `CREATE POLICY "${table}_public_read" ON public.${table} FOR SELECT TO anon, authenticated USING (true);`;
+        } else if (template === "admin_all") {
+          sql = `CREATE POLICY "${table}_admin_all" ON public.${table} FOR ALL TO authenticated USING (public.has_role(auth.uid(),'admin')) WITH CHECK (public.has_role(auth.uid(),'admin'));`;
+        } else {
+          if (!custom_name || !custom_op) return { ok: false, error: "custom requires custom_name + custom_op" };
+          const usingPart = custom_using ? `USING (${custom_using})` : "";
+          const checkPart = custom_check ? `WITH CHECK (${custom_check})` : "";
+          sql = `CREATE POLICY "${custom_name}" ON public.${table} FOR ${custom_op} TO authenticated ${usingPart} ${checkPart};`.trim();
+        }
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/supabase-run-sql`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${ctx.userToken}` },
+          body: JSON.stringify({ project_id: ctx.projectId, sql }),
+        });
+        const text = await r.text();
+        try { const j = JSON.parse(text); return { ...j, sql_used: sql }; }
+        catch { return { ok: false, error: text.slice(0, 500), sql_used: sql }; }
+      },
+    }),
+    supabase_setup_auth: tool({
+      description:
+        "One-shot scaffold for user auth: creates public.profiles, public.user_roles + app_role enum, " +
+        "SECURITY DEFINER public.has_role(uuid, app_role), and a handle_new_user trigger that auto-creates profile + default 'user' role on signup. " +
+        "Idempotent. Call BEFORE any feature that depends on user identity.",
+      inputSchema: z.object({}).optional(),
+      execute: async () => {
+        const sql = `
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  display_name text,
+  avatar_url text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+  CREATE POLICY "profiles_self_select" ON public.profiles FOR SELECT TO authenticated USING (auth.uid() = id);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE POLICY "profiles_self_update" ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  CREATE POLICY "profiles_self_insert" ON public.profiles FOR INSERT TO authenticated WITH CHECK (auth.uid() = id);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.app_role AS ENUM ('admin', 'moderator', 'user');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE TABLE IF NOT EXISTS public.user_roles (
+  id uuid NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  role public.app_role NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, role)
+);
+ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN
+  CREATE POLICY "user_roles_self_select" ON public.user_roles FOR SELECT TO authenticated USING (auth.uid() = user_id);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role public.app_role)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role = _role
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO public.profiles (id, display_name)
+  VALUES (NEW.id, COALESCE(NEW.raw_user_meta_data->>'display_name', split_part(NEW.email, '@', 1)))
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.user_roles (user_id, role) VALUES (NEW.id, 'user')
+  ON CONFLICT (user_id, role) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+`.trim();
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/supabase-run-sql`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${ctx.userToken}` },
+          body: JSON.stringify({ project_id: ctx.projectId, sql }),
+        });
+        const text = await r.text();
+        try { const j = JSON.parse(text); return { ...j, sql_used: sql }; }
+        catch { return { ok: false, error: text.slice(0, 500), sql_used: sql }; }
+      },
+    }),
+
     recall: tool({
       description:
         "Load all saved memories for THIS project (user preferences, design decisions, business rules). " +
