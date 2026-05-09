@@ -1,0 +1,107 @@
+// Daytona sandbox adapter — thin wrapper over Daytona REST API.
+// Designed so the Sandbox interface stays decoupled from Daytona specifics.
+
+const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
+const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
+
+export interface ExecResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+export interface PreviewLink {
+  url: string;
+  token: string;
+}
+
+export interface DaytonaSandbox {
+  id: string;
+  exec(command: string, cwd?: string, timeoutSec?: number): Promise<ExecResult>;
+  writeFile(path: string, content: string): Promise<void>;
+  readFile(path: string): Promise<string>;
+  deleteFile(path: string): Promise<void>;
+  listDir(path: string): Promise<Array<{ name: string; isDir: boolean }>>;
+  getPreviewLink(port: number): Promise<PreviewLink>;
+  destroy(): Promise<void>;
+}
+
+async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${DAYTONA_API_URL}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${DAYTONA_API_KEY}`,
+      "Content-Type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Daytona API ${res.status} ${res.statusText}: ${body.slice(0, 500)}`);
+  }
+  const ct = res.headers.get("content-type") || "";
+  if (ct.includes("application/json")) return (await res.json()) as T;
+  return (await res.text()) as unknown as T;
+}
+
+export async function createSandbox(opts: {
+  snapshot?: string;
+  envVars?: Record<string, string>;
+  isPublic?: boolean;
+  label?: string;
+}): Promise<DaytonaSandbox> {
+  const created = await api<{ id: string }>("/sandbox", {
+    method: "POST",
+    body: JSON.stringify({
+      snapshot: opts.snapshot,
+      env: opts.envVars || {},
+      public: opts.isPublic ?? true,
+      labels: opts.label ? { project: opts.label } : undefined,
+    }),
+  });
+  return wrapSandbox(created.id);
+}
+
+export function wrapSandbox(id: string): DaytonaSandbox {
+  const base = `/sandbox/${id}`;
+  return {
+    id,
+    async exec(command, cwd, timeoutSec = 120) {
+      const res = await api<{ result: string; exitCode: number }>(`${base}/process/execute`, {
+        method: "POST",
+        body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
+      });
+      return { stdout: res.result || "", stderr: "", exitCode: res.exitCode ?? 0 };
+    },
+    async writeFile(path, content) {
+      await api(`${base}/toolbox/files/upload`, {
+        method: "POST",
+        body: JSON.stringify({ path, content }),
+      });
+    },
+    async readFile(path) {
+      const res = await api<{ content: string }>(
+        `${base}/toolbox/files/download?path=${encodeURIComponent(path)}`,
+      );
+      return res.content || "";
+    },
+    async deleteFile(path) {
+      await api(`${base}/toolbox/files?path=${encodeURIComponent(path)}`, {
+        method: "DELETE",
+      });
+    },
+    async listDir(path) {
+      const res = await api<Array<{ name: string; isDir: boolean }>>(
+        `${base}/toolbox/files/list?path=${encodeURIComponent(path)}`,
+      );
+      return res || [];
+    },
+    async getPreviewLink(port) {
+      const res = await api<{ url: string; token: string }>(`${base}/preview-link/${port}`);
+      return { url: res.url, token: res.token };
+    },
+    async destroy() {
+      await api(base, { method: "DELETE" });
+    },
+  };
+}

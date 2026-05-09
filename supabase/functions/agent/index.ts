@@ -1,0 +1,215 @@
+// New agent orchestrator — Claude (via AI SDK) + Daytona sandbox.
+// Replaces legacy ai-agent / ai-agent-v2 / heal-claude / plan-chat / visual-review.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { streamText, tool, stepCountIs, convertToModelMessages, type UIMessage } from "npm:ai@4";
+import { createAnthropic } from "npm:@ai-sdk/anthropic@1";
+import { z } from "npm:zod@3";
+import { corsHeaders } from "../_shared/cors.ts";
+import { createSandbox, wrapSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
+
+const SYSTEM_PROMPT = `You are an expert React + TypeScript + Tailwind app builder running inside a Daytona sandbox.
+
+You build mobile-first PWAs. Hard rules for every generated app:
+- Use 100dvh, never 100vh
+- Bottom-nav must never overlap last item; scroll containers end with pb-[calc(64px+env(safe-area-inset-bottom)+16px)]
+- Use semantic color tokens only (no text-white/black/gray-*)
+- Sticky header & bottom nav are opaque
+- Every interactive button has active:scale tap response
+- Works in light & dark themes
+
+Workflow:
+1. Use list_dir/read_file to inspect the project before changes.
+2. Use write_file to create/edit files.
+3. Run install_dep to add deps. Run start_dev_server once setup is ready.
+4. Call get_preview_url at the end so the user can see the result.
+Be concise. Do not narrate every step.`;
+
+async function getOrCreateSandbox(
+  supabase: ReturnType<typeof createClient>,
+  projectId: string,
+  userId: string,
+): Promise<DaytonaSandbox> {
+  const { data: existing } = await supabase
+    .from("daytona_workspaces")
+    .select("workspace_id")
+    .eq("project_id", projectId)
+    .maybeSingle();
+
+  if (existing?.workspace_id) {
+    return wrapSandbox(existing.workspace_id as string);
+  }
+
+  const sandbox = await createSandbox({
+    snapshot: "node:20",
+    isPublic: true,
+    label: projectId,
+    envVars: { NODE_ENV: "development" },
+  });
+
+  // Bootstrap a Vite + React + TS + Tailwind scaffold
+  await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
+  await sandbox.exec("cd app && npm install", "/root", 300);
+
+  await supabase.from("daytona_workspaces").insert({
+    project_id: projectId,
+    user_id: userId,
+    workspace_id: sandbox.id,
+    status: "ready",
+  });
+
+  return sandbox;
+}
+
+function buildTools(sandbox: DaytonaSandbox, cwd = "/root/app") {
+  return {
+    list_dir: tool({
+      description: "List files & folders at a project-relative path.",
+      inputSchema: z.object({ path: z.string().default(".") }),
+      execute: async ({ path }) => sandbox.listDir(`${cwd}/${path}`.replace(/\/+$/, "")),
+    }),
+    read_file: tool({
+      description: "Read a file from the project.",
+      inputSchema: z.object({ path: z.string() }),
+      execute: async ({ path }) => ({ content: await sandbox.readFile(`${cwd}/${path}`) }),
+    }),
+    write_file: tool({
+      description: "Create or overwrite a project file.",
+      inputSchema: z.object({ path: z.string(), content: z.string() }),
+      execute: async ({ path, content }) => {
+        await sandbox.writeFile(`${cwd}/${path}`, content);
+        return { ok: true, path };
+      },
+    }),
+    delete_file: tool({
+      description: "Delete a project file.",
+      inputSchema: z.object({ path: z.string() }),
+      execute: async ({ path }) => {
+        await sandbox.deleteFile(`${cwd}/${path}`);
+        return { ok: true };
+      },
+    }),
+    run_command: tool({
+      description: "Run a shell command in the project root.",
+      inputSchema: z.object({ command: z.string(), timeout_sec: z.number().default(120) }),
+      execute: async ({ command, timeout_sec }) => sandbox.exec(command, cwd, timeout_sec),
+    }),
+    install_dep: tool({
+      description: "Install one or more npm packages.",
+      inputSchema: z.object({ packages: z.array(z.string()).min(1), dev: z.boolean().default(false) }),
+      execute: async ({ packages, dev }) =>
+        sandbox.exec(`npm install ${dev ? "-D " : ""}${packages.join(" ")}`, cwd, 300),
+    }),
+    start_dev_server: tool({
+      description: "Start `npm run dev` in the background on port 5173.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        await sandbox.exec("nohup npm run dev -- --host 0.0.0.0 --port 5173 > /tmp/dev.log 2>&1 &", cwd, 10);
+        return { ok: true, port: 5173 };
+      },
+    }),
+    get_preview_url: tool({
+      description: "Get the public preview URL for the running dev server.",
+      inputSchema: z.object({ port: z.number().default(5173) }),
+      execute: async ({ port }) => sandbox.getPreviewLink(port),
+    }),
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    const auth = req.headers.get("Authorization") || "";
+    const token = auth.replace(/^Bearer\s+/i, "");
+    if (!token) {
+      return new Response(JSON.stringify({ error: "auth required" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabaseAuth = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+    const { data: userData, error: userErr } = await supabaseAuth.auth.getUser(token);
+    if (userErr || !userData.user) {
+      return new Response(JSON.stringify({ error: "invalid token" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const userId = userData.user.id;
+
+    const body = await req.json() as { projectId: string; messages: UIMessage[] };
+    const { projectId, messages } = body;
+    if (!projectId || !Array.isArray(messages)) {
+      return new Response(JSON.stringify({ error: "projectId and messages required" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+    const { data: project } = await supabase
+      .from("projects")
+      .select("id, user_id")
+      .eq("id", projectId)
+      .maybeSingle();
+    if (!project || project.user_id !== userId) {
+      return new Response(JSON.stringify({ error: "project not owned" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
+    const tools = buildTools(sandbox);
+
+    const anthropic = createAnthropic({ apiKey: ANTHROPIC_API_KEY });
+
+    const result = streamText({
+      model: anthropic("claude-sonnet-4-5-20250929"),
+      system: SYSTEM_PROMPT,
+      messages: convertToModelMessages(messages),
+      tools,
+      stopWhen: stepCountIs(50),
+      onFinish: async ({ response }) => {
+        // Persist the new assistant message
+        try {
+          const lastUser = [...messages].reverse().find((m) => m.role === "user");
+          if (lastUser) {
+            await supabase.from("chat_messages").insert({
+              project_id: projectId,
+              user_id: userId,
+              role: "user",
+              content: typeof (lastUser as any).content === "string" ? (lastUser as any).content : "",
+              parts: (lastUser as any).parts ?? [],
+            });
+          }
+          await supabase.from("chat_messages").insert({
+            project_id: projectId,
+            user_id: userId,
+            role: "assistant",
+            content: response.messages.map((m: any) =>
+              Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("") : "",
+            ).join("\n"),
+            parts: response.messages,
+          });
+        } catch (err) {
+          console.error("[agent] persist failed:", err);
+        }
+      },
+    });
+
+    return result.toUIMessageStreamResponse({ headers: corsHeaders });
+  } catch (err) {
+    console.error("[agent] fatal:", err);
+    return new Response(JSON.stringify({ error: String((err as Error).message || err) }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
