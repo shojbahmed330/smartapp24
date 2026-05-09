@@ -359,7 +359,17 @@ function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
         }
         const next = replace_all ? content.split(search).join(replace) : content.replace(search, replace);
         await sandbox.writeFile(full, next);
-        return { ok: true, path, replacements: occurrences };
+        const d = diffStats(content, next);
+        return {
+          ok: true,
+          path,
+          kind: "modified",
+          replacements: occurrences,
+          additions: d.additions,
+          deletions: d.deletions,
+          before: capDiffText(content),
+          after: capDiffText(next),
+        };
       },
     }),
     move_file: tool({
