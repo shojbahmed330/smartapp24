@@ -30,6 +30,7 @@ const Admin = lazy(routeImporters.admin); // mounted at /admin
 const AdminActivity = lazy(routeImporters.adminActivity);
 const Support = lazy(routeImporters.support);
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const Auth = lazy(() => import("./pages/Auth.tsx"));
 const Splash = lazy(() => import("./pages/Splash.tsx"));
 const Onboarding = lazy(() => import("./pages/Onboarding.tsx"));
 
