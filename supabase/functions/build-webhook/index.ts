@@ -15,6 +15,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET");
+  // Rotation grace window: also accept previous secret if set.
+  const SECRET_PREV = Deno.env.get("GITHUB_WEBHOOK_SECRET_PREVIOUS");
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
@@ -24,7 +26,8 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
 
   const provided = body?.secret ?? req.headers.get("x-build-secret");
-  if (provided !== SECRET) return json({ error: "Forbidden" }, 403);
+  const accepted = provided === SECRET || (!!SECRET_PREV && provided === SECRET_PREV);
+  if (!accepted) return json({ error: "Forbidden" }, 403);
 
   const { build_id, event, step_key, detail, github_run_id, github_run_url,
           download_url, file_size_bytes, error_message } = body ?? {};

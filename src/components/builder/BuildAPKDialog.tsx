@@ -68,7 +68,15 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
   };
 
   const isFailed = build?.status === "failed" || build?.status === "cancelled";
-  const isReady = build?.status === "ready" && !!build.download_url;
+  // GitHub Actions artifacts auto-expire after 30 days. We surface this in the
+  // UI so users aren't surprised by a dead link, and offer a one-click rebuild.
+  const ARTIFACT_TTL_DAYS = 30;
+  const finishedAt = build?.finished_at ? new Date(build.finished_at).getTime() : null;
+  const expiresAt = finishedAt ? finishedAt + ARTIFACT_TTL_DAYS * 86400_000 : null;
+  const now = Date.now();
+  const isExpired = !!expiresAt && now > expiresAt;
+  const daysLeft = expiresAt ? Math.max(0, Math.ceil((expiresAt - now) / 86400_000)) : null;
+  const isReady = build?.status === "ready" && !!build.download_url && !isExpired;
 
   // Confetti on first transition to ready state
   const celebratedRef = useRef(false);
@@ -207,6 +215,14 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                             Size: {(build.file_size_bytes / (1024 * 1024)).toFixed(1)} MB
                           </p>
                         )}
+                        {daysLeft !== null && (
+                          <p className={cn(
+                            "text-xs",
+                            daysLeft <= 3 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+                          )}>
+                            Link expires in {daysLeft} day{daysLeft === 1 ? "" : "s"}
+                          </p>
+                        )}
                         <div className="flex gap-2">
                           <Button asChild size="sm" className="flex-1">
                             <a href={build.download_url} target="_blank" rel="noreferrer">
@@ -229,6 +245,21 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
                   </m.div>
                 )}
               </AnimatePresence>
+
+              {/* Expired: GitHub Actions artifacts vanish after 30 days */}
+              {build?.status === "ready" && isExpired && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-400">
+                    <XCircle size={16} /> Download link expired
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    GitHub Actions keeps APK artifacts for {ARTIFACT_TTL_DAYS} days. Rebuild to get a fresh download link &amp; QR code.
+                  </p>
+                  <Button size="sm" onClick={() => { setBuildId(null); startBuild(); }} disabled={starting}>
+                    <RotateCw size={14} className="mr-1.5" /> Rebuild APK
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>

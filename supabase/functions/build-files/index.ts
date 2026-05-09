@@ -42,6 +42,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET");
+  // During a rotation window, accept the previous secret too so in-flight
+  // builds keep working. Set GITHUB_WEBHOOK_SECRET_PREVIOUS to the old value
+  // for ~24h after rotating, then delete it.
+  const SECRET_PREV = Deno.env.get("GITHUB_WEBHOOK_SECRET_PREVIOUS");
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   if (!SECRET) return json({ error: "Not configured" }, 500);
@@ -49,7 +53,8 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
   const buildId = url.searchParams.get("build_id");
   const provided = req.headers.get("x-build-secret") ?? url.searchParams.get("secret");
-  if (provided !== SECRET) return json({ error: "Forbidden" }, 403);
+  const accepted = provided === SECRET || (!!SECRET_PREV && provided === SECRET_PREV);
+  if (!accepted) return json({ error: "Forbidden" }, 403);
   if (!buildId) return json({ error: "build_id required" }, 400);
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY);
