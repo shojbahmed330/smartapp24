@@ -66,7 +66,7 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
 
         const { data: rows } = await supabase
           .from("chat_messages")
-          .select("id, role, content, parts, created_at, status, run_id")
+          .select("id, role, content, parts, created_at, status, run_id, metadata")
           .eq("project_id", id!)
           .order("created_at", { ascending: true });
 
@@ -81,6 +81,7 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
           return {
             id: r.id,
             role: r.role,
+            metadata: r.metadata ?? undefined,
             parts:
               Array.isArray(r.parts) && r.parts.length > 0
                 ? (isStale
