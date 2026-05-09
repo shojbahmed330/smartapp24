@@ -3,6 +3,7 @@ import { AgentToolPart } from "./AgentToolPart";
 import { StreamingCursor } from "./StreamingCursor";
 import { MessageActions } from "./MessageActions";
 import { ThinkingAccordion } from "./ThinkingAccordion";
+import { AgentRunMeter } from "./AgentRunMeter";
 
 type AgentMessageProps = {
   message: any;
