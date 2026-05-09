@@ -5,10 +5,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-// Auth loads eagerly — tiny and on the critical path for sign-in.
-// Landing (Index) is lazy: pulls framer-motion + many landing sections.
-// Signed-in users redirect to /dashboard, so they don't pay for it.
-import Auth from "./pages/Auth.tsx";
+// Auth is lazy-split too — keeps initial bundle minimal even on /auth.
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { PageTransition } from "./components/motion/PageTransition";
 import { useViewportHeight } from "./hooks/useViewportHeight";
