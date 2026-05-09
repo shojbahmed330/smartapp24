@@ -17,6 +17,7 @@ import {
   type VisualIssue,
 } from "@/lib/visualReview";
 import { DeviceFrame, DEVICE_SPECS, type DeviceId, type Orientation, type ColorScheme } from "./DeviceFrame";
+import { HotReloadIndicator } from "./HotReloadIndicator";
 
 // Simplified Sandpack-powered preview. Sandpack handles the bundler,
 // JSX/TS transform, module resolution, and runtime — so we don't have to
@@ -338,6 +339,7 @@ export const PreviewPanel = ({
   const [visualSummary, setVisualSummary] = useState<string>("");
   const [showVisual, setShowVisual] = useState(false);
   const previewWrapRef = useRef<HTMLDivElement>(null);
+  const [iframeEl, setIframeEl] = useState<HTMLIFrameElement | null>(null);
   // Auto-fit: measured size of the preview stage so the device frame can
   // shrink to fit on small viewports (e.g. the mobile Builder preview tab).
   const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -444,6 +446,19 @@ export const PreviewPanel = ({
     const stop = window.setTimeout(() => window.clearInterval(id), 5000);
     return () => { window.clearInterval(id); window.clearTimeout(stop); };
   }, [scheme, reloadKey, isReady]);
+
+  // Track the live iframe element for the hot-reload indicator.
+  useEffect(() => {
+    const findFrame = () => {
+      const f = previewWrapRef.current?.querySelector("iframe") as HTMLIFrameElement | null;
+      if (f && f !== iframeEl) setIframeEl(f);
+      return !!f;
+    };
+    if (findFrame()) return;
+    const id = window.setInterval(() => { if (findFrame()) window.clearInterval(id); }, 250);
+    const stop = window.setTimeout(() => window.clearInterval(id), 6000);
+    return () => { window.clearInterval(id); window.clearTimeout(stop); };
+  }, [reloadKey, iframeEl]);
 
   // Capture runtime errors from inside the preview iframe so the agent can
   // see "did this actually work?" — broken renders, undefined access, failed
@@ -828,6 +843,7 @@ export const PreviewPanel = ({
       </div>
 
       <div ref={previewWrapRef} className="flex flex-1 items-center justify-center overflow-hidden bg-gradient-to-br from-background via-background to-[hsl(var(--bg-subtle))] p-3 sm:p-6 relative">
+        <HotReloadIndicator iframe={iframeEl} hasError={!!errorMsg} />
         {(() => {
           // Auto-fit: shrink the device frame to fit the available stage.
           // Desktop "frame" is fluid (uses 100%) so it doesn't need scaling.

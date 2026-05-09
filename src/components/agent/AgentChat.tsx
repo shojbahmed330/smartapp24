@@ -3,7 +3,7 @@ import { AgentTranscript } from "./AgentTranscript";
 import { AgentComposer, type AttachedImage } from "./AgentComposer";
 
 export const AgentChat = ({ projectId }: { projectId: string }) => {
-  const { messages, sendMessage, status, stop } = useAgent(projectId);
+  const { messages, sendMessage, status, stop, regenerate } = useAgent(projectId) as any;
 
   const handleSend = (text: string, images: AttachedImage[]) => {
     const parts: any[] = [];
@@ -18,7 +18,7 @@ export const AgentChat = ({ projectId }: { projectId: string }) => {
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex-1 min-h-0 overflow-hidden">
-        <AgentTranscript messages={messages} status={status} />
+        <AgentTranscript messages={messages} status={status} onRetry={regenerate} />
       </div>
       <div className="border-t border-border p-3 shrink-0">
         <AgentComposer status={status} onSend={handleSend} onStop={stop} />
