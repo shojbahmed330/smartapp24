@@ -9,8 +9,12 @@ export function createAgentTransport(projectId: string) {
     prepareSendMessagesRequest: async ({ messages }) => {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
+      const model =
+        typeof window !== "undefined"
+          ? (window.localStorage.getItem("lovable_agent_model") || "").trim()
+          : "";
       return {
-        body: { projectId, messages },
+        body: { projectId, messages, ...(model ? { model } : {}) },
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

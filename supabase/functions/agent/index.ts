@@ -1825,20 +1825,29 @@ Deno.serve(async (req) => {
 
     const modelMessages = convertToModelMessages(dynCtx.messages);
     // ── Provider resolution ────────────────────────────────────
-    // Priority: 1) x-provider header / body.provider, 2) model prefix, 3) env availability
+    // Rules:
+    //  - No model override → use Anthropic (default, production).
+    //  - Model override that contains "/" (e.g. "nvidia/nemotron-...:free",
+    //    "deepseek/deepseek-chat-v3.1:free") → route to OpenRouter as-is.
+    //  - Explicit "x-provider" header / body.provider wins over heuristics.
+    //  - Prefix "openrouter/<id>" forces OpenRouter and the prefix is stripped.
     const explicitProvider = (req.headers.get("x-provider") || (body as any).provider || "").toLowerCase().trim();
+    const looksLikeOpenRouterId = !!modelOverride && modelOverride.includes("/");
     const useProvider: "anthropic" | "openrouter" =
       explicitProvider === "openrouter" ? "openrouter"
       : explicitProvider === "anthropic" ? "anthropic"
       : modelOverride?.startsWith("openrouter/") ? "openrouter"
-      : modelOverride?.startsWith("anthropic/") ? "anthropic"
+      : looksLikeOpenRouterId ? "openrouter"
       : anthropicProvider && ANTHROPIC_API_KEY ? "anthropic"
       : openrouterProvider && OPENROUTER_API_KEY ? "openrouter"
       : "anthropic";
 
-    // Strip provider prefix from modelOverride so pickModel sees a clean ID
+    // For OpenRouter we keep the full ID (incl. ":free" suffix). Only strip
+    // the synthetic "openrouter/" prefix if the user typed it.
     const cleanModelOverride = modelOverride
-      ? modelOverride.replace(/^(openrouter|anthropic)\//, "")
+      ? (useProvider === "openrouter"
+          ? modelOverride.replace(/^openrouter\//, "")
+          : modelOverride)
       : modelOverride;
 
     // Mark the last message with cache_control so Anthropic caches the
