@@ -632,6 +632,58 @@ function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
         try { return JSON.parse(text); } catch { return { ok: false, error: text.slice(0, 500) }; }
       },
     }),
+    recall: tool({
+      description:
+        "Load all saved memories for THIS project (user preferences, design decisions, business rules). " +
+        "Call at the start of every turn before planning. Returns array of { category, content, updated_at }.",
+      inputSchema: z.object({}).optional(),
+      execute: async () => {
+        const { data, error } = await ctx.supabase
+          .from("project_memory")
+          .select("category, content, weight, updated_at")
+          .eq("project_id", ctx.projectId)
+          .eq("user_id", ctx.userId)
+          .order("weight", { ascending: false })
+          .order("updated_at", { ascending: false })
+          .limit(50);
+        if (error) return { ok: false, error: error.message, memories: [] };
+        return { ok: true, memories: data ?? [] };
+      },
+    }),
+    remember: tool({
+      description:
+        "Save a DURABLE fact about this project so future turns/rebuilds remember it. " +
+        "Use for: stated user preferences ('always serif'), design decisions ('primary = #FF3366'), business rules ('discount=15%'), " +
+        "things the user corrected you on, hard constraints ('never use Tailwind purple'). " +
+        "DO NOT save: file paths, what you just did, session-only notes. " +
+        "Keep content ONE specific line. Skip if a similar memory already exists (call recall first).",
+      inputSchema: z.object({
+        content: z.string().min(3).max(500),
+        category: z.enum(["preference", "design", "feature", "constraint"]).default("preference"),
+        weight: z.number().int().min(1).max(10).default(1).describe("Higher = more important. Corrections = 5+."),
+      }),
+      execute: async ({ content, category, weight }) => {
+        // Dedupe: skip if exact same content already exists
+        const { data: existing } = await ctx.supabase
+          .from("project_memory")
+          .select("id")
+          .eq("project_id", ctx.projectId)
+          .eq("user_id", ctx.userId)
+          .eq("content", content)
+          .maybeSingle();
+        if (existing) return { ok: true, deduped: true };
+        const { error } = await ctx.supabase.from("project_memory").insert({
+          project_id: ctx.projectId,
+          user_id: ctx.userId,
+          content,
+          category,
+          weight: weight ?? 1,
+          source: "agent",
+        });
+        if (error) return { ok: false, error: error.message };
+        return { ok: true, saved: { content, category, weight } };
+      },
+    }),
     think: tool({
       description:
         "Internal scratch-pad for planning — no side-effects. Use to outline a multi-step plan before executing tools.",
