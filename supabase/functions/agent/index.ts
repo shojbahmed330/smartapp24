@@ -1222,6 +1222,7 @@ CREATE TRIGGER on_auth_user_created
         }
       },
     }),
+    github_status: tool({
       description:
         "Check if the user has connected GitHub and whether THIS project is linked to a repo. " +
         "Returns { connected, github_username?, linked, repo_full_name?, default_branch? }. " +
