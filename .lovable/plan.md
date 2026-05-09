@@ -1,104 +1,67 @@
-## Goal
-Tinta high-leverage agent improvement add korbo ja error rate ar build delivery quality aro upore niye jabe — code shob agent backend (`supabase/functions/agent/`, `_shared/`) + minimal frontend UI add hobe.
+# Bold Editorial UI Polish — Mobile + Desktop
 
----
+## Direction
+Bold editorial / maximalist with conviction:
+- **Display type**: oversized, tight tracking, mixed weights (regular + black) for editorial contrast
+- **Color**: keep existing primary token; add layered gradient washes, single saturated accent per screen
+- **Composition**: asymmetric grids, generous negative space on desktop / dense rhythm on mobile
+- **Motion**: framer-motion springs (stiffness 260 / damping 28), staggered list reveals, magnetic hover on desktop, haptic-tied tap feedback on mobile
+- **Surfaces**: layered glass + soft 1px borders + dramatic shadow stacks (`0 30px 60px -20px primary/0.35`)
 
-## #10 — Per-file Dependency-aware Planner
+No new color classes — extend `index.css` tokens (`--gradient-editorial`, `--shadow-editorial`, `--surface-glass`).
 
-**Problem:** Ekhon jokhon agent kono file edit kore (e.g. `Button.tsx` rename), tar importer-ra (Login, Register…) silent-vabe break hoy — heal/build-ei dhora pore, but next turn-er jonno costly retry hoy.
+## Scope (in approved order)
 
-**Solution — new tool: `dep_graph_impact`**
-- Input: `{ changed_paths: string[] }`
-- Output: `{ direct_importers: string[], transitive: string[], exported_symbols: Record<path, string[]>, suggestion: string }`
-- Implementation:
-  - Sandbox e `rg -l "from ['\"](\\./|@/)…"` chaliye reverse-import map banabo (cached by file mtime, ~2s for ~200 files).
-  - `tsc --listFiles` overkill — ripgrep + simple resolver enough for `@/foo` and relative paths.
-  - Returns top 20 importers + symbols that need re-checking.
-- **Workflow rule (system prompt):** Multi-file refactor er agee `dep_graph_impact` call koro, planning-er moddhe importer-list include koro, edit korar somoy oi files-o sathe touch koro.
+### 1. Foundations (touches all screens)
+- `src/index.css` — add editorial gradients, shadow stack, glass surface tokens, `--font-display` (Fraunces or similar serif for display, paired with existing sans body)
+- `tailwind.config.ts` — register new tokens + spring keyframes (`reveal-up`, `stagger-fade`, `magnetic`)
+- New `src/components/motion/EditorialReveal.tsx` — stagger wrapper used across pages
+- Tighten mobile type scale in `index.css` (line-height 1.15 for display, 1.55 for body)
 
-**Files:**
-- `supabase/functions/_shared/depGraph.ts` (new, ~80 lines)
-- `supabase/functions/agent/index.ts` — register `dep_graph_impact` tool
-- `supabase/functions/_shared/systemPrompt.ts` — add Dependency-Aware Editing section + tool list entry
+### 2. Auth + Onboarding
+- `src/pages/Auth.tsx` + `auth/AuthBrandShowcase.tsx` — split layout: oversized editorial wordmark left, glass card form right; mobile becomes single-column with floating glass card over animated aurora
+- `src/pages/Splash.tsx` — typewriter → reveal sequence with stagger
+- `src/pages/Onboarding.tsx` — full-bleed step cards with progress dots, bottom-anchored CTA on mobile (thumb-zone), keyboard-aware
 
----
+### 3. Dashboard + Builder shell
+- `src/pages/Dashboard.tsx` — editorial hero ("Your projects, ready to ship") with oversized count, asymmetric stat cards, magnetic project cards, sticky filter chip rail on mobile
+- `src/components/dashboard/StatCard.tsx`, `EmptyProjectsState.tsx`, `RecentActivityTimeline.tsx` — refined typography + reveal motion
+- `src/pages/BuilderV2.tsx` chrome — translucent top bar w/ project name display-serif, refined tab pills, mobile bottom-sheet for chat/preview swap with spring physics
+- `src/components/agent/AgentMessage.tsx`, `AgentRunMeter.tsx` — tighter density, monospace numerics for token counts, subtle glow on streaming
 
-## #11 — Auto Screenshot-Diff QA
+### 4. Shop + Profile
+- `src/pages/Shop.tsx` + `pages/shop/PackageGrid.tsx`, `ShopHeader.tsx` — editorial header with display-serif "Credits" + tagline, asymmetric package cards (one featured XL), animated counter on price, tilt only on desktop
+- `src/pages/Profile.tsx` — banner with gradient mesh, avatar with concentric ring on hover, sectioned cards with reveal-up
 
-**Problem:** Visual regression dhora pore na — agent bole "done" kintu screen broken/empty/overflowed.
+### 5. Admin
+- `src/pages/AdminShop.tsx`, `AdminActivity.tsx` and `src/components/admin/*` — tightened tables, sticky toolbar with glass blur, refined empty states, monospace ID columns, status badges with dot+pulse for active states
 
-**Solution — new tool: `screenshot_diff`**
-- Input: `{ route, baseline_label?, width=390, height=844 }`
-- Behavior:
-  1. Existing `screenshot_preview` probe diye PNG nai
-  2. PNG ke `/tmp/_baselines/<projectId>/<route_slug>.png` e save kore (first call = baseline-set)
-  3. 2nd+ call e — pixel-mismatch percentage compute kore (simple per-channel diff via Deno's built-in `Uint8Array` compare on decoded PNG; jodi diff > threshold ⇒ flag)
-  4. Returns `{ ok, diff_pct, baseline_path, current_path, current_base64, hint }`
-- **Heuristic flags (no baseline needed):**
-  - All-white / all-black detection (>95% same color → "blank screen")
-  - Bottom-nav clip detection (last 80px row brightness check vs middle)
-- **Workflow rule:** FINAL QA pass e `screenshot_diff` add hobe — first run baseline lock kore, subsequent run-e regression auto-detect.
+### 6. Mobile-native polish (cross-cutting)
+- `src/components/mobile/BottomNav.tsx` — active pill indicator with layoutId spring transition, haptic on tap, larger 44px tap targets, label fade on inactive
+- `src/components/mobile/MobileLayout.tsx` — already strong, add scroll-driven header opacity
+- `src/components/motion/PageTransition.tsx` — refined enter (slide+fade) tuned to 240ms
+- Add `active:scale-[0.97]` + haptic on every primary CTA via Button variants
+- Tighten line-height + letter-spacing in mobile breakpoint via CSS
 
-**Storage:** Baseline images `/tmp` e thake (sandbox lifetime). Long-term persistence pore — for now session-level enough.
+## Out of scope
+- Landing page (`/`) — user did not select
+- Backend/agent logic, auth flow, business rules
+- New routes or features
 
-**Files:**
-- `supabase/functions/_shared/visualDiff.ts` (new, ~120 lines — pngjs via npm)
-- `supabase/functions/_shared/browserTools.ts` — register `screenshot_diff`
-- `supabase/functions/_shared/systemPrompt.ts` — replace `screenshot_preview` mention in FINAL QA with `screenshot_diff`
+## Technical notes
+- All work is presentation-only. No DB migrations, no edge function edits.
+- Files >150 lines split into subcomponents per project memory.
+- Semantic tokens only — no `text-white` / `bg-black` / hex literals in components.
+- Both light & dark themes verified on each screen via preview.
+- Display font added via `index.html` `<link>` (Fraunces 400/900 + variable) — keep payload <30KB by subsetting Latin.
 
----
+## Delivery order
+Phase 1 (Foundations) → Phase 2 (Auth+Onboarding) → Phase 3 (Dashboard+Builder) → Phase 4 (Shop+Profile) → Phase 5 (Admin) → Phase 6 (Mobile polish sweep). Each phase shippable independently; I'll verify visually before moving on.
 
-## #12 — Streaming Progress + Token / Cost Meter
-
-**Problem:** User-er kache opaque — kon tool runtime, koto token poured, koto credit kete jabe ekhono boja jay na till shesh.
-
-**Backend:**
-- `agent_runs.events` jsonb e already events push hoche; ekhane `tool_start` / `tool_end` / `token_tick` events add korbo (per `onChunk`).
-- `onFinish` time-e `usage` already capture hoche — add interim `token_tick` every ~3s with running totals.
-- New table column: `agent_runs.estimated_credits` (int, default 0) updated live during run via `update`.
-
-**Frontend:**
-- New component: `src/components/agent/AgentRunMeter.tsx` (~120 lines)
-  - Subscribes to `agent_turn_events` realtime channel (already enabled)
-  - Shows: live tool-call timeline (icon + name + duration), running token count (in/out), estimated credit cost (live formula), spinner + step count
-  - Sticky pill at top of `AgentTranscript` while `status='running'`, collapses to a one-line summary on completion
-- Hook: `src/hooks/useAgentRunMeter.ts` (~60 lines) — supabase realtime subscribe, derive aggregate state
-
-**Cost preview formula** (matches backend `consume_run_credits`):
+```text
+foundations  ──►  auth/onboard ──►  dashboard/builder
+                                    │
+                       shop/profile ◄┘
+                                    │
+                              admin ─┴──►  mobile polish sweep
 ```
-estimated = ceil((inTok * inRate + outTok * outRate + steps * stepRate) * tierMultiplier)
-```
-Rates static client-side const matching server.
-
-**Files:**
-- migration: `ALTER TABLE agent_runs ADD COLUMN estimated_credits int NOT NULL DEFAULT 0;`
-- `supabase/functions/agent/index.ts` — emit `token_tick` + `tool_start`/`tool_end` to `agent_turn_events`, update `estimated_credits` periodically
-- `src/components/agent/AgentRunMeter.tsx` (new)
-- `src/hooks/useAgentRunMeter.ts` (new)
-- `src/components/agent/AgentTranscript.tsx` — mount meter
-- `src/integrations/supabase/types.ts` — auto-regenerated
-
----
-
-## Order of Execution
-1. Migration (add `estimated_credits` column) → auto-approval gate
-2. `_shared/depGraph.ts` + `_shared/visualDiff.ts` (pure utils)
-3. Wire tools into `agent/index.ts` + `browserTools.ts`
-4. System prompt updates (one shot — Dep-Aware Editing section + Visual QA section + tool list entries)
-5. Backend live metering events in `onChunk`/`onStepFinish`
-6. Frontend `AgentRunMeter` + hook + Transcript mount
-7. Deploy `agent` edge function, brace-balance check, done
-
----
-
-## Out of Scope (next round)
-- Persistent baseline storage in Supabase Storage (cross-session diffs)
-- Distributed dep-graph cache (per-project Postgres index)
-- Cost-cap user setting ("stop run if > X credits")
-
----
-
-## Risks
-- pngjs npm import in Deno — fallback to manual PNG decode if module fails (simple IDAT/IHDR parse).
-- Realtime event flood — throttle `token_tick` to max 1 / 3s, batch tool events.
-- depGraph false negatives on dynamic imports — accept (rare in this stack).
