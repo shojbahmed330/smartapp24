@@ -159,7 +159,7 @@ export const AgentCodeBrowser = ({ projectId }: { projectId: string }) => {
             Pick a file from the tree to view its source.
           </div>
         ) : (
-          <CodeBlock code={content.text} language={langFromPath(active)} className="rounded-none border-0 text-xs" />
+          <CodeBlock code={content.text} language={langFromPath(active) as any} className="rounded-none border-0 text-xs" />
         )}
       </div>
     </div>
