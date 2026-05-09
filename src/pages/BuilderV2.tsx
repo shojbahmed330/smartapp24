@@ -78,7 +78,7 @@ const ProjectShell = ({
   const chat = (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex-1 min-h-0 overflow-hidden">
-        <AgentTranscript messages={messages} status={status} />
+        <AgentTranscript messages={messages} status={status} onRetry={(agent as any).regenerate} />
       </div>
       <div className="border-t border-border p-3 shrink-0">
         <AgentComposer
