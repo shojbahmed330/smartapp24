@@ -56,24 +56,39 @@ export const AgentPreview = ({ messages }: Props) => {
         className="w-full h-full border-0 bg-background"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
       />
-      {/* Floating "Select element" toggle — bottom-right, picker overlay drawn
-          inside the iframe by lovable-picker.js. */}
-      <button
-        type="button"
-        onClick={picker.toggle}
-        className={cn(
-          "absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5",
-          "rounded-full border border-border px-3 py-1.5 text-xs font-medium",
-          "shadow-lg backdrop-blur-md transition-all active:scale-95",
-          picker.active
-            ? "bg-primary text-primary-foreground border-primary"
-            : "bg-background/85 text-foreground hover:bg-background",
-        )}
-        title={picker.active ? "Click an element in the preview…" : "Pick an element to reference in chat"}
-      >
-        <MousePointerClick size={13} />
-        {picker.active ? "Click an element…" : "Select"}
-      </button>
+      {/* Floating toolbar — picker + inline edit toggles. */}
+      <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={picker.toggleEdit}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium",
+            "shadow-lg backdrop-blur-md transition-all active:scale-95",
+            picker.editActive
+              ? "bg-amber-500 text-white border-amber-500"
+              : "bg-background/85 text-foreground border-border hover:bg-background",
+          )}
+          title={picker.editActive ? "Double-click any text to edit it" : "Enable inline edit mode"}
+        >
+          <Pencil size={13} />
+          {picker.editActive ? "Editing…" : "Edit"}
+        </button>
+        <button
+          type="button"
+          onClick={picker.toggle}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium",
+            "shadow-lg backdrop-blur-md transition-all active:scale-95",
+            picker.active
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-background/85 text-foreground border-border hover:bg-background",
+          )}
+          title={picker.active ? "Click an element in the preview…" : "Pick an element to reference in chat"}
+        >
+          <MousePointerClick size={13} />
+          {picker.active ? "Click an element…" : "Select"}
+        </button>
+      </div>
     </div>
   );
 };
