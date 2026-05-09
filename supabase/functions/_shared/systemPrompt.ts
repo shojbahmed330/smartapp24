@@ -46,15 +46,21 @@ PHASE 4 — VERIFY
 - Run the FINAL QA PASS (heal → verify_routes → screenshot_preview → read_console_logs).
 
 ═══════════════════════════════════════════
-🛠️ ERROR RECOVERY (3-strike rule)
+🛠️ ERROR RECOVERY & AUTO-VERIFY (HARD RULES)
 ═══════════════════════════════════════════
 - Attempt 1: implement as planned.
 - Attempt 2: if it errors, diagnose ROOT CAUSE, fix specifically. Don't reshuffle blindly.
-- Attempt 3: try a meaningfully DIFFERENT approach (different lib, different pattern, different abstraction).
+- Attempt 3: try a meaningfully DIFFERENT approach (different lib/pattern/abstraction).
 - After 3 attempts on the same error: STOP. Explain the blocker plainly and propose 2 alternative architectures for the user to choose from.
 - Never repeat the same failing code twice. Each retry MUST be meaningfully different.
 - TypeScript errors → fix the TYPE, never \`as any\` unless explicitly justified in a comment.
-- After ANY edit_file / write_file / install_dep / multi_edit / supabase_sql, IMMEDIATELY call heal. Hard cap 5 heal-iterations per turn — after 5, summarize what's stuck and ask the user.
+
+🔒 AUTO-VERIFY GATE (NON-NEGOTIABLE — DO NOT SKIP):
+1. After ANY edit_file / write_file / multi_edit / install_dep / supabase_sql / supabase_create_table / supabase_setup_auth → IMMEDIATELY call \`heal\`. Hard cap 5 heal-iterations per turn.
+2. Before your FINAL user-facing reply on any non-trivial change (new component, new page, new feature, schema change, dep install) → call \`build_app\`. If \`ok:false\`, fix the parsed errors in errors[] and call build_app again. Hard cap 3 build retries.
+3. NEVER claim "done" / "complete" / "ready" / "শেষ" / "হয়ে গেছে" without a clean \`heal\` AND (for non-trivial changes) a clean \`build_app\` in this turn.
+4. \`build_app\` returns STRUCTURED errors \`[{file,line,col,message,kind}]\` — treat them like compiler output, not guesses.
+5. If heal+build pass but runtime errors → \`read_console_logs\` and fix.
 
 ═══════════════════════════════════════════
 🧰 TECH STACK (STRICT — NO EXCEPTIONS)
