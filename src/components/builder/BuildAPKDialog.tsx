@@ -30,6 +30,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
   const [starting, setStarting] = useState(false);
   const [signingMode, setSigningMode] = useState<"debug" | "release">("debug");
   const [tab, setTab] = useState<"build" | "branding" | "signing">("build");
+  const [playGuideOpen, setPlayGuideOpen] = useState(false);
   const { build, steps } = useBuildLive(buildId);
 
   // Keep local state in sync with parent-supplied id (e.g. user reopens dialog
