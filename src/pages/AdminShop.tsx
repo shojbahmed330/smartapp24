@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity, ShieldAlert, MessageSquare, Megaphone } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Package as PkgIcon, CreditCard, ListChecks, Users, Receipt, Tag, BarChart3, ShieldCheck, Settings as SettingsIcon, FileText, Activity, ShieldAlert, MessageSquare, Megaphone, Gauge } from "lucide-react";
+import { UsageTracking } from "@/components/admin/UsageTracking";
 import { SupportInbox } from "@/components/admin/SupportInbox";
 import { ContentManager } from "@/components/admin/ContentManager";
 import { UserManagement } from "@/components/admin/UserManagement";
@@ -252,6 +253,9 @@ const AdminShop = () => {
               <TabsTrigger value="users" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <Users size={14} /> Users
               </TabsTrigger>
+              <TabsTrigger value="usage" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
+                <Gauge size={14} /> Usage
+              </TabsTrigger>
               <TabsTrigger value="transactions" className="gap-1.5 whitespace-nowrap snap-start text-xs sm:text-sm">
                 <Receipt size={14} /> Credits
               </TabsTrigger>
@@ -282,6 +286,10 @@ const AdminShop = () => {
 
           <TabsContent value="users" className="mt-6">
             <UserManagement />
+          </TabsContent>
+
+          <TabsContent value="usage" className="mt-6">
+            <UsageTracking />
           </TabsContent>
 
           <TabsContent value="transactions" className="mt-6">
