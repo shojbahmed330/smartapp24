@@ -643,11 +643,13 @@ Object.defineProperty(window, "matchMedia", {
         "Run SQL on the user's LINKED Supabase project (their own backend, not yours). " +
         "Use for: CREATE TABLE, ALTER TABLE ADD COLUMN, CREATE INDEX, ENABLE RLS, CREATE POLICY, " +
         "CREATE FUNCTION (with SET search_path), CREATE TRIGGER, INSERT seed rows, UPDATE … WHERE. " +
-        "Server BLOCKS dangerous ops (DROP, TRUNCATE, DELETE/UPDATE without WHERE, touching auth/storage/realtime/vault schemas, " +
-        "ALTER USER/ROLE, GRANT to system roles, CREATE EXTENSION/USER/ROLE/DATABASE). " +
+        "Server BLOCKS forbidden ops (touching auth/storage/realtime/vault, ALTER USER/ROLE, GRANT to system roles, " +
+        "CREATE EXTENSION/USER/ROLE/DATABASE). " +
+        "DESTRUCTIVE ops (DROP, TRUNCATE, DELETE/UPDATE without WHERE) return { requires_confirmation: true } — " +
+        "the user must approve in the UI before they actually run. Tell the user clearly what will be lost and wait. " +
         "ALWAYS: enable RLS on every public.* table you create, and add policies that scope rows to auth.uid(). " +
         "Store roles in a separate user_roles table — NEVER on profiles. After success, schema cache auto-refreshes — " +
-        "call supabase_schema again if you need updated info. Returns { ok, blocked?, reason?, error?, result? }.",
+        "call supabase_schema again if you need updated info. Returns { ok, blocked?, requires_confirmation?, reason?, error?, result? }.",
       inputSchema: z.object({
         sql: z.string().min(1).describe("Single statement OR multi-statement SQL block. Use ; to separate."),
         rationale: z.string().optional().describe("One-line why — for the activity log."),
