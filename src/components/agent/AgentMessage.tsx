@@ -13,6 +13,16 @@ export const AgentMessage = ({ message }: { message: any }) => {
               <span key={i}>{part.text}</span>
             );
           }
+          if (part.type === "file" && typeof part.mediaType === "string" && part.mediaType.startsWith("image/")) {
+            return (
+              <img
+                key={i}
+                src={part.url}
+                alt={part.filename ?? "attachment"}
+                className="max-h-64 rounded-md border border-border my-2"
+              />
+            );
+          }
           if (typeof part.type === "string" && part.type.startsWith("tool-")) {
             return <AgentToolPart key={i} part={part} />;
           }

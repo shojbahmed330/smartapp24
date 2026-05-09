@@ -77,7 +77,7 @@ File ops:    list_dir, read_file, write_file, edit_file (search/replace — PREF
              multi_edit (multiple edits in one file atomically), delete_file, move_file, copy_file, make_dir
 Search:      search_code (ripgrep), glob_files (find by pattern)
 Shell:       run_command, install_dep, uninstall_dep, npm_script (run package.json script)
-Quality:     typecheck (tsc --noEmit), lint (eslint), format (prettier), run_tests (vitest), build_app (npm run build)
+Quality:     typecheck (tsc --noEmit), lint (eslint), format (prettier), run_tests (vitest), generate_tests (auto-create vitest spec for a component, scaffolds setup), build_app (npm run build)
 Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
 Process:     list_processes, kill_process
 Project:     read_package_json, git_status, git_diff
@@ -186,6 +186,16 @@ WORKFLOW
 8. Need a hero/icon/illustration? Use generate_image instead of placeholders.
 9. Stuck on an API or library? web_search + web_fetch the docs.
 10. Final QA pass before "done".
+
+═══════════════════════════════════════════
+🖼️ VISION INPUT (when user attaches images)
+═══════════════════════════════════════════
+The user may attach images (screenshots, mockups, design refs, bug photos) to their message. Treat them as authoritative design context: match layout/colors/spacing for "build this UI" requests, identify visible bugs in screenshots, save uploaded logos/assets under src/assets/. Briefly describe what you see, then act — never ignore an attached image.
+
+═══════════════════════════════════════════
+🧪 TEST GENERATION
+═══════════════════════════════════════════
+When the user asks for tests, or after building a non-trivial component/hook/util, call 'generate_tests' with the FULL spec_content (imports + describe/it + render + assertions). The tool installs vitest deps + scaffolds vitest.config.ts + setup.ts on first use, then runs the spec once. Skip pure presentational layouts.
 
 Be concise. Show, don't tell.`;
 
@@ -546,6 +556,91 @@ function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
       inputSchema: z.object({ pattern: z.string().default("") }),
       execute: async ({ pattern }) =>
         sandbox.exec(`npx -y vitest run ${pattern} 2>&1 | tail -n 200`, cwd, 300),
+    }),
+    generate_tests: tool({
+      description:
+        "Auto-create a Vitest spec file for a component/module. Ensures vitest + @testing-library/react + jsdom are installed, " +
+        "writes vitest.config.ts and src/test/setup.ts if missing, then writes the spec file you provide and runs it once. " +
+        "Returns { ok, spec_path, test_output }. Use this AFTER you've designed what to test — " +
+        "pass `spec_content` as a complete vitest test file (imports, describe/it, render + assertions).",
+      inputSchema: z.object({
+        target_path: z.string().describe("Source file under test, e.g. 'src/components/Button.tsx'"),
+        spec_path: z.string().optional().describe("Spec file path. Defaults to sibling .test.tsx of target_path."),
+        spec_content: z.string().min(20).describe("Full vitest spec file contents."),
+        run_after_write: z.boolean().default(true),
+      }),
+      execute: async ({ target_path, spec_path, spec_content, run_after_write }) => {
+        // 1. Ensure vitest deps
+        const pkgRaw = await sandbox.readFile(`${cwd}/package.json`).catch(() => "");
+        let needsInstall = false;
+        try {
+          const pkg = JSON.parse(pkgRaw || "{}");
+          const all = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+          if (!all.vitest || !all["@testing-library/react"] || !all.jsdom || !all["@testing-library/jest-dom"]) {
+            needsInstall = true;
+          }
+        } catch { needsInstall = true; }
+        if (needsInstall) {
+          await sandbox.exec(
+            `npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom @vitejs/plugin-react-swc`,
+            cwd, 360,
+          );
+        }
+
+        // 2. Ensure vitest.config.ts
+        const cfgPath = `${cwd}/vitest.config.ts`;
+        const cfgExists = await sandbox.exec(`test -f '${cfgPath}' && echo Y || echo N`, cwd, 5);
+        const cfgFlag = String((cfgExists as any).stdout ?? (cfgExists as any).result ?? "").trim();
+        if (cfgFlag !== "Y") {
+          await sandbox.writeFile(cfgPath, `import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react-swc";
+import path from "path";
+
+export default defineConfig({
+  plugins: [react()],
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["./src/test/setup.ts"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+  },
+  resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
+});
+`);
+        }
+
+        // 3. Ensure setup file
+        const setupPath = `${cwd}/src/test/setup.ts`;
+        const setupExists = await sandbox.exec(`test -f '${setupPath}' && echo Y || echo N`, cwd, 5);
+        const setupFlag = String((setupExists as any).stdout ?? (setupExists as any).result ?? "").trim();
+        if (setupFlag !== "Y") {
+          await sandbox.writeFile(setupPath, `import "@testing-library/jest-dom";
+
+Object.defineProperty(window, "matchMedia", {
+  writable: true,
+  value: (query: string) => ({
+    matches: false, media: query, onchange: null,
+    addListener: () => {}, removeListener: () => {},
+    addEventListener: () => {}, removeEventListener: () => {},
+    dispatchEvent: () => {},
+  }),
+});
+`);
+        }
+
+        // 4. Write spec
+        const finalSpecPath = spec_path
+          ?? target_path.replace(/\.(tsx?|jsx?)$/, ".test.$1");
+        await sandbox.writeFile(`${cwd}/${finalSpecPath}`, spec_content);
+
+        // 5. Run
+        let test_output = "(skipped)";
+        if (run_after_write) {
+          const r = await sandbox.exec(`npx -y vitest run '${finalSpecPath}' 2>&1 | tail -n 120`, cwd, 240);
+          test_output = String((r as any).stdout ?? (r as any).result ?? "").slice(-4000);
+        }
+        return { ok: true, spec_path: finalSpecPath, installed_deps: needsInstall, test_output };
+      },
     }),
     build_app: tool({
       description: "Run a production build (npm run build) and return tail of output.",
@@ -1135,6 +1230,64 @@ Deno.serve(async (req) => {
       };
     }
 
+    // Resumable runs: persist a per-run assistant row progressively. If the
+    // stream is interrupted (network drop, tab close), the partial parts +
+    // status='running' remain so a refresh shows everything up to the last
+    // completed step. The next turn marks stale 'running' rows as 'interrupted'.
+    const runId = crypto.randomUUID();
+    const assistantMessageId = crypto.randomUUID();
+
+    try {
+      await supabase
+        .from("chat_messages")
+        .update({ status: "interrupted" })
+        .eq("project_id", projectId)
+        .eq("status", "running");
+    } catch { /* non-fatal */ }
+
+    // Persist the user turn immediately (survives interruption).
+    try {
+      const lastUser = [...messages].reverse().find((m) => m.role === "user");
+      if (lastUser) {
+        const parts = (lastUser as any).parts ?? [];
+        const textContent = typeof (lastUser as any).content === "string"
+          ? (lastUser as any).content
+          : (Array.isArray(parts)
+              ? parts.filter((p: any) => p.type === "text").map((p: any) => p.text).join("")
+              : "");
+        await supabase.from("chat_messages").insert({
+          project_id: projectId,
+          user_id: userId,
+          role: "user",
+          content: textContent,
+          parts,
+          run_id: runId,
+          status: "complete",
+        });
+      }
+    } catch (err) { console.error("[agent] persist user failed:", err); }
+
+    const accumulatedSteps: any[] = [];
+    const persistAssistant = async (status: "running" | "complete" | "failed") => {
+      try {
+        const textOut = accumulatedSteps
+          .flatMap((s: any) => Array.isArray(s.content) ? s.content : [])
+          .filter((c: any) => c?.type === "text")
+          .map((c: any) => c.text)
+          .join("");
+        await supabase.from("chat_messages").upsert({
+          id: assistantMessageId,
+          project_id: projectId,
+          user_id: userId,
+          role: "assistant",
+          content: textOut,
+          parts: accumulatedSteps,
+          run_id: runId,
+          status,
+        }, { onConflict: "id" });
+      } catch (err) { console.error("[agent] persist assistant failed:", err); }
+    };
+
     const result = streamText({
       model: anthropic("claude-sonnet-4-5-20250929"),
       messages: [
@@ -1149,31 +1302,19 @@ Deno.serve(async (req) => {
       ],
       tools,
       stopWhen: stepCountIs(50),
+      onStepFinish: async ({ response }) => {
+        accumulatedSteps.length = 0;
+        accumulatedSteps.push(...(response.messages as any[]));
+        await persistAssistant("running");
+      },
       onFinish: async ({ response }) => {
-        // Persist the new assistant message
-        try {
-          const lastUser = [...messages].reverse().find((m) => m.role === "user");
-          if (lastUser) {
-            await supabase.from("chat_messages").insert({
-              project_id: projectId,
-              user_id: userId,
-              role: "user",
-              content: typeof (lastUser as any).content === "string" ? (lastUser as any).content : "",
-              parts: (lastUser as any).parts ?? [],
-            });
-          }
-          await supabase.from("chat_messages").insert({
-            project_id: projectId,
-            user_id: userId,
-            role: "assistant",
-            content: response.messages.map((m: any) =>
-              Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("") : "",
-            ).join("\n"),
-            parts: response.messages,
-          });
-        } catch (err) {
-          console.error("[agent] persist failed:", err);
-        }
+        accumulatedSteps.length = 0;
+        accumulatedSteps.push(...(response.messages as any[]));
+        await persistAssistant("complete");
+      },
+      onError: async (err: any) => {
+        console.error("[agent] stream error:", err);
+        await persistAssistant("failed");
       },
     });
 
