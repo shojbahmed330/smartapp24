@@ -5,8 +5,11 @@ const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.
 // The Daytona toolbox (in-sandbox file/process API) lives on a different host
 // than the sandbox management API. Sandbox CRUD = app.daytona.io/api/sandbox/*,
 // while files/process/etc. live on proxy.app.daytona.io/toolbox/{id}/*.
-const DAYTONA_TOOLBOX_URL =
-  Deno.env.get("DAYTONA_TOOLBOX_URL") || "https://proxy.app.daytona.io";
+// BUG FIX: Ensure trailing slash is stripped so paths like /toolbox/{id}/... are correct.
+const DAYTONA_TOOLBOX_URL = (
+  Deno.env.get("DAYTONA_TOOLBOX_URL") || "https://proxy.app.daytona.io"
+).replace(/\/$/, "");
+
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
 
 export interface ExecResult {
@@ -90,12 +93,29 @@ function isNotFoundError(err: unknown): boolean {
   return message.includes("Daytona API 404") || message.includes('"statusCode":404');
 }
 
-export function isToolboxNotReadyError(err: unknown): boolean {
+// BUG FIX: Also treat 502/503/504 as transient "not ready" errors worth retrying,
+// not just 404. Previously a 503 during startup would immediately throw and crash.
+function isTransientError(err: unknown): boolean {
   const message = String((err as Error)?.message || err || "");
-  return isNotFoundError(err) && message.includes("/toolbox/");
+  return (
+    isNotFoundError(err) ||
+    message.includes("Daytona API 502") ||
+    message.includes("Daytona API 503") ||
+    message.includes("Daytona API 504") ||
+    message.includes("fetch failed") ||
+    message.includes("ECONNREFUSED") ||
+    message.includes("ECONNRESET")
+  );
 }
 
-async function waitUntilStarted(id: string, maxSeconds = 90): Promise<void> {
+export function isToolboxNotReadyError(err: unknown): boolean {
+  const message = String((err as Error)?.message || err || "");
+  return isTransientError(err) && message.includes("/toolbox/");
+}
+
+// BUG FIX: Increased maxSeconds from 90 → 150 because cold sandbox boot
+// can take over 90s on a busy cluster.
+async function waitUntilStarted(id: string, maxSeconds = 150): Promise<void> {
   const deadline = Date.now() + maxSeconds * 1000;
   while (Date.now() < deadline) {
     const info = await getSandboxInfo(id);
@@ -109,7 +129,10 @@ async function waitUntilStarted(id: string, maxSeconds = 90): Promise<void> {
   throw new Error(`Daytona sandbox ${id} did not become ready within ${maxSeconds}s`);
 }
 
-export async function waitUntilToolboxReady(id: string, maxSeconds = 90): Promise<void> {
+// BUG FIX: Use isTransientError instead of isNotFoundError so 502/503/504
+// during toolbox startup are retried rather than immediately thrown.
+// BUG FIX: Increased maxSeconds from 90 → 120.
+export async function waitUntilToolboxReady(id: string, maxSeconds = 120): Promise<void> {
   const deadline = Date.now() + maxSeconds * 1000;
   let lastError = "toolbox not ready";
   while (Date.now() < deadline) {
@@ -118,11 +141,14 @@ export async function waitUntilToolboxReady(id: string, maxSeconds = 90): Promis
       return;
     } catch (err) {
       lastError = String((err as Error)?.message || err);
-      if (!isNotFoundError(err)) throw err;
+      // BUG FIX: Was `isNotFoundError` — now also retries on 502/503/504.
+      if (!isTransientError(err)) throw err;
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
-  throw new Error(`Daytona sandbox ${id} toolbox did not become ready within ${maxSeconds}s: ${lastError}`);
+  throw new Error(
+    `Daytona sandbox ${id} toolbox did not become ready within ${maxSeconds}s: ${lastError}`,
+  );
 }
 
 export async function getSandboxInfo(id: string): Promise<{ id: string; state: string } | null> {
@@ -141,30 +167,42 @@ export async function stopSandbox(id: string): Promise<void> {
   await api(`/sandbox/${id}/stop`, { method: "POST" });
 }
 
-
 export function wrapSandbox(id: string): DaytonaSandbox {
   const toolbox = `/toolbox/${id}`;
   return {
     id,
     async exec(command, cwd, timeoutSec = 120) {
-      const res = await toolboxApi<{ result: string; exitCode: number }>(
-        `${toolbox}/process/execute`,
-        {
-          method: "POST",
-          body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
-        },
-      );
-      return { stdout: res.result || "", stderr: "", exitCode: res.exitCode ?? 0 };
+      const res = await toolboxApi<{
+        // BUG FIX: Daytona API may return either `result` or `stdout` depending
+        // on version — handle both so exec never silently returns empty string.
+        result?: string;
+        stdout?: string;
+        exitCode?: number;
+        exit_code?: number;
+      }>(`${toolbox}/process/execute`, {
+        method: "POST",
+        body: JSON.stringify({ command, cwd, timeout: timeoutSec }),
+      });
+      return {
+        stdout: res.stdout ?? res.result ?? "",
+        stderr: "",
+        exitCode: res.exitCode ?? res.exit_code ?? 0,
+      };
     },
+
     async writeFile(path, content) {
       // Daytona file upload is multipart/form-data with raw `file` field.
+      // BUG FIX: path.split("/").pop() returns "" for paths ending in "/".
+      // Use a safer filename extraction with a guaranteed non-empty fallback.
+      const filename = path.split("/").filter(Boolean).pop() || "file";
       const form = new FormData();
-      form.append("file", new Blob([content]), path.split("/").pop() || "file");
+      form.append("file", new Blob([content]), filename);
       await toolboxApi(`${toolbox}/files/upload?path=${encodeURIComponent(path)}`, {
         method: "POST",
         body: form,
       });
     },
+
     async readFile(path) {
       // Returns raw file bytes/text, not JSON.
       const res = await fetch(
@@ -177,21 +215,34 @@ export function wrapSandbox(id: string): DaytonaSandbox {
       }
       return await res.text();
     },
+
     async deleteFile(path) {
       await toolboxApi(`${toolbox}/files?path=${encodeURIComponent(path)}`, {
         method: "DELETE",
       });
     },
+
     async listDir(path) {
-      const res = await toolboxApi<Array<{ name: string; isDir: boolean }>>(
-        `${toolbox}/files?path=${encodeURIComponent(path)}`,
-      );
-      return res || [];
+      // BUG FIX: Daytona may return { files: [...] } instead of a bare array.
+      // Handle both shapes so listing never silently returns [].
+      const res = await toolboxApi<
+        Array<{ name: string; isDir: boolean }> | { files: Array<{ name: string; isDir: boolean }> }
+      >(`${toolbox}/files?path=${encodeURIComponent(path)}`);
+
+      if (Array.isArray(res)) return res;
+      if (res && typeof res === "object" && "files" in res && Array.isArray(res.files)) {
+        return res.files;
+      }
+      return [];
     },
+
     async getPreviewLink(port) {
-      const res = await api<{ url: string; token: string }>(`/sandbox/${id}/preview-link/${port}`);
+      const res = await api<{ url: string; token: string }>(
+        `/sandbox/${id}/preview-link/${port}`,
+      );
       return { url: res.url, token: res.token };
     },
+
     async destroy() {
       await api(`/sandbox/${id}`, { method: "DELETE" });
     },
