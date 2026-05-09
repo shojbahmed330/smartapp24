@@ -73,12 +73,18 @@ If any "no" — FIX IT before moving on.
 ═══════════════════════════════════════════
 🛠️ AVAILABLE TOOLS
 ═══════════════════════════════════════════
-File ops:    list_dir, read_file, write_file, edit_file (search/replace — PREFER for small changes), delete_file, move_file
-Search:      search_code (ripgrep over project), glob_files (find by pattern)
-Shell:       run_command, install_dep
-Dev server:  start_dev_server, read_dev_log (debug build errors), get_preview_url
-Web:         web_search (live web), web_fetch (URL → markdown)
+File ops:    list_dir, read_file, write_file, edit_file (search/replace — PREFER for small changes),
+             multi_edit (multiple edits in one file atomically), delete_file, move_file, copy_file, make_dir
+Search:      search_code (ripgrep), glob_files (find by pattern)
+Shell:       run_command, install_dep, uninstall_dep, npm_script (run package.json script)
+Quality:     typecheck (tsc --noEmit), lint (eslint), format (prettier), run_tests (vitest), build_app (npm run build)
+Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
+Process:     list_processes, kill_process
+Project:     read_package_json, git_status, git_diff
+Web:         web_search (live web), web_fetch (URL → markdown), download_file (URL → save in project)
+Archive:     extract_archive (zip/tar)
 Media:       generate_image (Lovable AI → saves PNG into project)
+Think:       think (scratch-pad reasoning, no side-effect)
 
 ═══════════════════════════════════════════
 WORKFLOW
@@ -346,6 +352,181 @@ function buildTools(sandbox: DaytonaSandbox, cwd = "/root/app") {
         );
         return { ok: true, path };
       },
+    }),
+
+    // ── Multi-edit (atomic batch search/replace) ──────────────
+    multi_edit: tool({
+      description:
+        "Apply multiple search/replace edits to a single file atomically. " +
+        "Each edit's `search` must match exactly once unless replace_all is true. " +
+        "If any edit fails, NO changes are written.",
+      inputSchema: z.object({
+        path: z.string(),
+        edits: z
+          .array(z.object({ search: z.string().min(1), replace: z.string(), replace_all: z.boolean().default(false) }))
+          .min(1),
+      }),
+      execute: async ({ path, edits }) => {
+        const full = `${cwd}/${path}`;
+        let content = await sandbox.readFile(full);
+        const applied: number[] = [];
+        for (let i = 0; i < edits.length; i++) {
+          const { search, replace, replace_all } = edits[i];
+          const occ = content.split(search).length - 1;
+          if (occ === 0) return { ok: false, error: `edit ${i}: search not found`, applied };
+          if (occ > 1 && !replace_all) return { ok: false, error: `edit ${i}: matched ${occ} times`, applied };
+          content = replace_all ? content.split(search).join(replace) : content.replace(search, replace);
+          applied.push(occ);
+        }
+        await sandbox.writeFile(full, content);
+        return { ok: true, path, edits: applied.length };
+      },
+    }),
+
+    // ── File ops extras ───────────────────────────────────────
+    copy_file: tool({
+      description: "Copy a file or directory inside the project.",
+      inputSchema: z.object({ from: z.string(), to: z.string() }),
+      execute: async ({ from, to }) =>
+        sandbox.exec(`mkdir -p "$(dirname '${cwd}/${to}')" && cp -r '${cwd}/${from}' '${cwd}/${to}'`, cwd, 30),
+    }),
+    make_dir: tool({
+      description: "Create a directory (recursive).",
+      inputSchema: z.object({ path: z.string() }),
+      execute: async ({ path }) => sandbox.exec(`mkdir -p '${cwd}/${path}'`, cwd, 10),
+    }),
+
+    // ── Package / scripts ─────────────────────────────────────
+    uninstall_dep: tool({
+      description: "Uninstall one or more npm packages.",
+      inputSchema: z.object({ packages: z.array(z.string()).min(1) }),
+      execute: async ({ packages }) => sandbox.exec(`npm uninstall ${packages.join(" ")}`, cwd, 180),
+    }),
+    npm_script: tool({
+      description: "Run a script defined in package.json (npm run <name>).",
+      inputSchema: z.object({ name: z.string(), timeout_sec: z.number().default(300) }),
+      execute: async ({ name, timeout_sec }) => sandbox.exec(`npm run ${name}`, cwd, timeout_sec),
+    }),
+    read_package_json: tool({
+      description: "Read and parse package.json (scripts + deps).",
+      inputSchema: z.object({}),
+      execute: async () => {
+        try {
+          const raw = await sandbox.readFile(`${cwd}/package.json`);
+          const pkg = JSON.parse(raw);
+          return {
+            ok: true,
+            name: pkg.name,
+            version: pkg.version,
+            scripts: pkg.scripts ?? {},
+            dependencies: pkg.dependencies ?? {},
+            devDependencies: pkg.devDependencies ?? {},
+          };
+        } catch (e) {
+          return { ok: false, error: String((e as Error).message || e) };
+        }
+      },
+    }),
+
+    // ── Quality / build ───────────────────────────────────────
+    typecheck: tool({
+      description: "Run TypeScript type-check (tsc --noEmit). Returns diagnostics.",
+      inputSchema: z.object({}),
+      execute: async () => sandbox.exec("npx -y tsc --noEmit --pretty false 2>&1 | head -n 200", cwd, 240),
+    }),
+    lint: tool({
+      description: "Run ESLint over the project.",
+      inputSchema: z.object({ path: z.string().default("src") }),
+      execute: async ({ path }) =>
+        sandbox.exec(`npx -y eslint '${path}' --no-error-on-unmatched-pattern 2>&1 | head -n 200`, cwd, 180),
+    }),
+    format: tool({
+      description: "Format files with Prettier (writes in place).",
+      inputSchema: z.object({ pattern: z.string().default("src/**/*.{ts,tsx,css}") }),
+      execute: async ({ pattern }) => sandbox.exec(`npx -y prettier --write '${pattern}'`, cwd, 120),
+    }),
+    run_tests: tool({
+      description: "Run vitest once and return output tail.",
+      inputSchema: z.object({ pattern: z.string().default("") }),
+      execute: async ({ pattern }) =>
+        sandbox.exec(`npx -y vitest run ${pattern} 2>&1 | tail -n 200`, cwd, 300),
+    }),
+    build_app: tool({
+      description: "Run a production build (npm run build) and return tail of output.",
+      inputSchema: z.object({}),
+      execute: async () => sandbox.exec("npm run build 2>&1 | tail -n 120", cwd, 600),
+    }),
+
+    // ── Dev-server lifecycle ──────────────────────────────────
+    stop_dev_server: tool({
+      description: "Stop the running Vite dev server.",
+      inputSchema: z.object({}),
+      execute: async () => sandbox.exec("pkill -f 'vite' || true", cwd, 10),
+    }),
+    restart_dev_server: tool({
+      description: "Stop and restart the Vite dev server on port 5173.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        await sandbox.exec("pkill -f 'vite' || true", cwd, 10);
+        await sandbox.exec("nohup npm run dev -- --host 0.0.0.0 --port 5173 > /tmp/dev.log 2>&1 &", cwd, 10);
+        return { ok: true };
+      },
+    }),
+
+    // ── Process control ───────────────────────────────────────
+    list_processes: tool({
+      description: "List running processes.",
+      inputSchema: z.object({}),
+      execute: async () => sandbox.exec("ps aux | head -n 40", cwd, 10),
+    }),
+    kill_process: tool({
+      description: "Kill a process by PID or pattern.",
+      inputSchema: z.object({ pid: z.number().optional(), pattern: z.string().optional() }),
+      execute: async ({ pid, pattern }) => {
+        if (pid) return sandbox.exec(`kill -9 ${pid} || true`, cwd, 10);
+        if (pattern) return sandbox.exec(`pkill -9 -f '${pattern}' || true`, cwd, 10);
+        return { ok: false, error: "pid or pattern required" };
+      },
+    }),
+
+    // ── Git diagnostics ───────────────────────────────────────
+    git_status: tool({
+      description: "git status (porcelain).",
+      inputSchema: z.object({}),
+      execute: async () => sandbox.exec("git status --porcelain=v1 -b 2>&1 || true", cwd, 15),
+    }),
+    git_diff: tool({
+      description: "git diff for changed files (truncated).",
+      inputSchema: z.object({ path: z.string().default("") }),
+      execute: async ({ path }) => sandbox.exec(`git diff --stat ${path}; echo '---'; git diff ${path} | head -n 400`, cwd, 30),
+    }),
+
+    // ── Download / archive ────────────────────────────────────
+    download_file: tool({
+      description: "Download a URL into the project at the given path.",
+      inputSchema: z.object({ url: z.string().url(), path: z.string() }),
+      execute: async ({ url, path }) =>
+        sandbox.exec(`mkdir -p "$(dirname '${cwd}/${path}')" && curl -fsSL '${url}' -o '${cwd}/${path}'`, cwd, 120),
+    }),
+    extract_archive: tool({
+      description: "Extract a .zip or .tar.gz archive into a destination directory.",
+      inputSchema: z.object({ archive: z.string(), dest: z.string().default(".") }),
+      execute: async ({ archive, dest }) => {
+        const a = `${cwd}/${archive}`;
+        const d = `${cwd}/${dest}`;
+        const cmd = archive.endsWith(".zip")
+          ? `mkdir -p '${d}' && unzip -o '${a}' -d '${d}'`
+          : `mkdir -p '${d}' && tar -xzf '${a}' -C '${d}'`;
+        return sandbox.exec(cmd, cwd, 120);
+      },
+    }),
+
+    // ── Reasoning scratchpad ──────────────────────────────────
+    think: tool({
+      description:
+        "Internal scratch-pad for planning — no side-effects. Use to outline a multi-step plan before executing tools.",
+      inputSchema: z.object({ thought: z.string() }),
+      execute: async ({ thought }) => ({ ok: true, noted: thought.slice(0, 400) }),
     }),
   };
 }
