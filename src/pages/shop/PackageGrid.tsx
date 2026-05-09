@@ -1,10 +1,11 @@
 import { m } from "framer-motion";
-import { Check, Coins } from "lucide-react";
+import { Check, Coins, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TiltCard } from "@/components/shop/TiltCard";
 import { AnimatedCounter } from "@/components/shop/AnimatedCounter";
 import type { Package } from "./types";
+import { formatUsageLine } from "./packageUsage";
 
 type Props = {
   packages: Package[];
