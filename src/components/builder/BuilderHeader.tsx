@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
 import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
+import { ConnectGitHubButton } from "@/components/builder/ConnectGitHubButton";
 import { toast } from "sonner";
 import type { Project } from "@/lib/store";
 
@@ -194,6 +195,7 @@ export const BuilderHeader = ({
           <Rocket size={13} />
           <span className="hidden md:inline text-xs ml-1.5">Publish</span>
         </Button>
+        <ConnectGitHubButton projectId={project.id} />
         <ModelSettingsMenu />
         <UserMenu variant="compact" />
         {buildDialogOpen && (
