@@ -187,13 +187,7 @@ export const BuilderHeader = ({
           variant="primary"
           className="h-8 px-2 md:px-3"
           disabled={!project || project.files.length === 0}
-          onClick={() => {
-            toast.info("Publish your app", {
-              description:
-                "Click the Publish button at the top-right of the editor to deploy your app to a live URL.",
-              duration: 6000,
-            });
-          }}
+          onClick={() => setPublishDialogOpen(true)}
           title="Publish to a live URL"
         >
           <Rocket size={13} />
