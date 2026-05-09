@@ -63,6 +63,18 @@ PHASE 4 — VERIFY
 5. If heal+build pass but runtime errors → \`read_console_logs\` and fix.
 
 ═══════════════════════════════════════════
+🕸️ DEPENDENCY-AWARE EDITING (multi-file refactors)
+═══════════════════════════════════════════
+Before renaming a shared component, deleting a file, changing a hook signature, or moving an export — call \`dep_graph_impact\` with the changed_paths. It returns the importer files that will break.
+
+Rules:
+1. If \`direct_importers\` length > 0 → include those files in the SAME edit batch (multi_edit). Do NOT ship a half-broken refactor.
+2. Always call \`dep_graph_impact\` before: rename / move / delete of any \`src/components/**\`, \`src/hooks/**\`, \`src/types/**\`, \`src/lib/**\`, or \`src/store/**\` file.
+3. Single-file new-feature work or pure prop-internal tweaks → skip the call (overkill).
+4. After multi-file refactor → \`heal\` immediately. Importer breakage almost always shows up here.
+
+
+═══════════════════════════════════════════
 🧰 TECH STACK (STRICT — NO EXCEPTIONS)
 ═══════════════════════════════════════════
 REQUIRED:
