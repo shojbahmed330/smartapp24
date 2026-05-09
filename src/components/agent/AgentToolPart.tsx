@@ -123,13 +123,35 @@ export const AgentToolPart = ({ part }: { part: AnyToolPart }) => {
   const name = part.type.replace(/^tool-/, "");
   const title = `${ICONS[name] ?? "🔧"}  ${describe(name, part.input)}`;
   const out = (part.output ?? null) as
-    | { before?: string; after?: string; path?: string; additions?: number; deletions?: number; ok?: boolean }
+    | { before?: string; after?: string; path?: string; additions?: number; deletions?: number; ok?: boolean; stderr?: string; error?: string }
     | null;
   const hasDiff =
     (name === "write_file" || name === "edit_file" || name === "multi_edit") &&
     !!out && typeof out.before === "string" && typeof out.after === "string" && out.ok !== false;
-  // Auto-open file-mutation tool cards so the diff is visible at a glance.
-  const defaultOpen = hasDiff;
+
+  // Detect failure: explicit output-error state, or tool output with ok:false / error / non-empty stderr.
+  const errorText = part.errorText
+    || (out && (out.ok === false || out.error)
+        ? (out.error || out.stderr || JSON.stringify(out).slice(0, 600))
+        : null);
+  const hasError = part.state === "output-error" || !!errorText;
+
+  const defaultOpen = hasDiff || hasError;
+
+  const tryFix = () => {
+    const summary = describe(name, part.input);
+    const detail =
+      `🔧 Try to fix this error from \`${name}\`\n` +
+      `**Step:** ${summary}\n\n` +
+      "```\n" +
+      String(errorText ?? "Unknown error").slice(0, 2000) +
+      "\n```\n\n" +
+      "Investigate the root cause and apply a fix, then re-run the failed step.";
+    window.dispatchEvent(
+      new CustomEvent("agent-composer-append", { detail: { text: detail } }),
+    );
+  };
+
   return (
     <Tool defaultOpen={defaultOpen}>
       <ToolHeader type={`tool-${name}`} state={part.state} title={title} />
@@ -145,6 +167,18 @@ export const AgentToolPart = ({ part }: { part: AnyToolPart }) => {
           />
         ) : (
           <ToolOutput output={part.output as never} errorText={part.errorText} />
+        )}
+        {hasError && (
+          <div className="px-3 pb-3 pt-1">
+            <button
+              type="button"
+              onClick={tryFix}
+              className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/15 active:scale-95 transition"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              Try to fix
+            </button>
+          </div>
         )}
       </ToolContent>
     </Tool>
