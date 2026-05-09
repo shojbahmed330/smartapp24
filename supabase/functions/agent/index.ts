@@ -1385,6 +1385,9 @@ Deno.serve(async (req) => {
             anthropic: { cacheControl: { type: "ephemeral" } },
           },
         } as any,
+        ...(dynCtx.contextSystem
+          ? [{ role: "system" as const, content: dynCtx.contextSystem } as any]
+          : []),
         ...modelMessages,
       ],
       tools,
