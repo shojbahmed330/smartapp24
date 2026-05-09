@@ -65,10 +65,21 @@ export async function createSandbox(opts: {
       autoArchiveInterval: opts.autoArchiveInterval ?? 10080, // 7 days
     }),
   });
-  // Wait until sandbox toolbox is ready — Daytona returns the id immediately,
-  // but /toolbox/{id}/... endpoints 404 until state becomes started/running.
+  // Daytona returns the id immediately; wait for both sandbox state and the
+  // toolbox API because /toolbox/{id}/... can still 404 briefly after started.
   await waitUntilStarted(created.id);
+  await waitUntilToolboxReady(created.id);
   return wrapSandbox(created.id);
+}
+
+function isNotFoundError(err: unknown): boolean {
+  const message = String((err as Error)?.message || err || "");
+  return message.includes("Daytona API 404") || message.includes('"statusCode":404');
+}
+
+export function isToolboxNotReadyError(err: unknown): boolean {
+  const message = String((err as Error)?.message || err || "");
+  return isNotFoundError(err) && message.includes("/toolbox/");
 }
 
 async function waitUntilStarted(id: string, maxSeconds = 90): Promise<void> {
@@ -83,6 +94,22 @@ async function waitUntilStarted(id: string, maxSeconds = 90): Promise<void> {
     await new Promise((r) => setTimeout(r, 2000));
   }
   throw new Error(`Daytona sandbox ${id} did not become ready within ${maxSeconds}s`);
+}
+
+export async function waitUntilToolboxReady(id: string, maxSeconds = 90): Promise<void> {
+  const deadline = Date.now() + maxSeconds * 1000;
+  let lastError = "toolbox not ready";
+  while (Date.now() < deadline) {
+    try {
+      await api(`/toolbox/${id}/files/list?path=${encodeURIComponent("/root")}`);
+      return;
+    } catch (err) {
+      lastError = String((err as Error)?.message || err);
+      if (!isToolboxNotReadyError(err)) throw err;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  throw new Error(`Daytona sandbox ${id} toolbox did not become ready within ${maxSeconds}s: ${lastError}`);
 }
 
 export async function getSandboxInfo(id: string): Promise<{ id: string; state: string } | null> {
