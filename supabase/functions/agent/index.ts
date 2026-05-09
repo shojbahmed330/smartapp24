@@ -7,6 +7,7 @@ import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
 import { z } from "npm:zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
 import { createSandbox, wrapSandbox, getSandboxInfo, startSandbox, type DaytonaSandbox } from "../_shared/daytona.ts";
+import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -247,6 +248,24 @@ async function getOrCreateSandbox(
   if (!DAYTONA_SNAPSHOT) {
     await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
     await sandbox.exec("cd app && npm install", "/root", 300);
+  }
+
+  // Install the Lovable visual-edit picker runtime so the parent Builder can
+  // postMessage{enable} and receive {selected} clicks back from this iframe.
+  // Idempotent — re-running just rewrites the same files.
+  try {
+    await sandbox.exec("mkdir -p /root/app/public", "/root", 10);
+    await sandbox.writeFile("/root/app/public/lovable-picker.js", PICKER_RUNTIME_JS);
+    const indexHtml = await sandbox.readFile("/root/app/index.html").catch(() => "");
+    if (indexHtml && !indexHtml.includes("lovable-picker.js")) {
+      const patched = indexHtml.replace(
+        "</head>",
+        '    <script defer src="/lovable-picker.js"></script>\n  </head>',
+      );
+      await sandbox.writeFile("/root/app/index.html", patched);
+    }
+  } catch (e) {
+    console.warn("[picker-runtime] install failed:", (e as Error).message);
   }
 
   await supabase.from("daytona_workspaces").insert({

@@ -37,6 +37,25 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
     if (status === "ready") ref.current?.focus();
   }, [status]);
 
+  // Listen for external prefill events (e.g. from the visual element picker).
+  useEffect(() => {
+    const onAppend = (e: Event) => {
+      const detail = (e as CustomEvent<{ text?: string }>).detail;
+      if (!detail?.text) return;
+      setText((prev) => (prev ? prev.replace(/\s*$/, "\n\n") + detail.text : detail.text));
+      // Defer focus + caret-to-end until after the textarea re-renders.
+      setTimeout(() => {
+        const ta = ref.current;
+        if (!ta) return;
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+        ta.scrollTop = ta.scrollHeight;
+      }, 0);
+    };
+    window.addEventListener("agent-composer-append", onAppend);
+    return () => window.removeEventListener("agent-composer-append", onAppend);
+  }, []);
+
   const handleSubmit = (e: { preventDefault?: () => void }) => {
     e.preventDefault?.();
     const trimmed = text.trim();
