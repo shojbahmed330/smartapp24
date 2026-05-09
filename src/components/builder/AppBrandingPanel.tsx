@@ -129,7 +129,15 @@ export function AppBrandingPanel({ projectId }: Props) {
           <Input value={form.package_id}
             onChange={(e) => setForm({ ...form, package_id: e.target.value.toLowerCase() })}
             placeholder="com.yourname.appname" className="font-mono text-xs" />
-          <p className="text-[10px] text-muted-foreground mt-1">Lowercase, dot-separated. Cannot change after Play Store upload.</p>
+          <p className="text-[10px] text-muted-foreground mt-1 leading-relaxed">
+            Lowercase, dot-separated (e.g. <code>com.yourname.appname</code>).
+            <strong> Cannot change after Play Store upload.</strong> Search&nbsp;
+            <a className="underline hover:text-foreground" target="_blank" rel="noreferrer"
+              href={`https://play.google.com/store/search?q=${encodeURIComponent(form.package_id)}&c=apps`}>
+              Play Store
+            </a>
+            &nbsp;to verify nobody else has claimed this id.
+          </p>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
