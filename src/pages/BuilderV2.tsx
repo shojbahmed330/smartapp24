@@ -1,20 +1,23 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, MessageSquare, Eye } from "lucide-react";
+import { ArrowLeft, MessageSquare, Eye, Code2 } from "lucide-react";
 import { useState } from "react";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
 import { AgentTranscript } from "@/components/agent/AgentTranscript";
 import { AgentComposer } from "@/components/agent/AgentComposer";
 import { AgentPreview } from "@/components/agent/AgentPreview";
+import { AgentCodeBrowser } from "@/components/agent/AgentCodeBrowser";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   ResizablePanelGroup,
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
 
-type MobileTab = "chat" | "preview";
+type MobileTab = "chat" | "code" | "preview";
+type DesktopRight = "preview" | "code";
 
 const BuilderV2 = () => {
   const { id } = useParams();
