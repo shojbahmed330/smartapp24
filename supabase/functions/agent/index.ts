@@ -143,16 +143,33 @@ When triggered:
 - Don't remember session noise (file paths, "I just did X"). Don't duplicate — if a similar memory exists, skip.
 
 ═══════════════════════════════════════════
+🔁 AUTO-HEAL LOOP (mandatory after every meaningful code change)
+═══════════════════════════════════════════
+After ANY edit_file / write_file / install_dep / multi_edit / supabase_sql, IMMEDIATELY call 'heal'. It returns parsed errors with { file, line, message, kind:'ts'|'vite'|'build'|'runtime' }.
+- If errors[] is empty → continue.
+- If errors → fix the FIRST error precisely (read_file the offender, edit_file the broken line/import/typo) → call 'heal' again.
+- Hard cap: max 5 heal-iterations per turn. After 5, STOP looping, summarize what's stuck, and ask the user.
+- Don't paper over errors with 'as any' or by deleting code — fix the root cause.
+
+═══════════════════════════════════════════
 ✅ FINAL QA PASS (mandatory before declaring "done")
 ═══════════════════════════════════════════
-After the last meaningful code change, BEFORE your final user-facing message, run this loop:
-1. 'typecheck' — fix any TS errors.
-2. 'read_dev_log' — fix any HMR / Vite errors.
-3. 'build_app' ONLY if the change was big (new pages, dependency changes, or schema-touching code). Skip for tiny tweaks.
-4. 'verify_routes' with the list of every route in the plan (or just '/' for tweaks). It HTTP-fetches each route from the running dev server, flags 5xx + Vite error overlays + missing-export errors, and returns per-route status. Fix any failing route then re-run.
-5. Mental screen-by-screen review against the SELF-CHECK list (scroll, tap response, theme, semantic colors, tap target, opaque header/nav). If anything fails → fix and re-run typecheck.
-6. Only then write the user-facing summary.
-Never claim "done" without steps 1 + 2 + 4 passing clean.
+After the last meaningful code change, BEFORE your final user-facing message:
+1. 'heal' — must return ok:true (no errors). If not, fix and re-heal until clean (≤5 attempts).
+2. 'build_app' ONLY if the change was big (new pages, dependency changes, schema-touching code). Skip for tiny tweaks.
+3. 'verify_routes' with every route in the plan (or just '/' for tweaks). Fix any failing route → re-heal.
+4. Mental screen-by-screen review against the SELF-CHECK list (scroll, tap response, theme, semantic colors, tap target, opaque header/nav). If anything fails → fix and re-heal.
+5. Only then write the user-facing summary.
+Never claim "done" without steps 1 + 3 passing clean.
+
+═══════════════════════════════════════════
+🐙 GITHUB SYNC (when user asks to push / save / sync to GitHub)
+═══════════════════════════════════════════
+1. Call 'github_status' first.
+2. If connected:false → tell the user to click "Connect GitHub" in the builder header (popup OAuth). Do NOT proceed.
+3. If linked:false → call 'github_init_repo' with a sensible name (slug of project name) and a one-line description. Default to private:true.
+4. Call 'github_push' with a concise commit message ('feat:', 'fix:', 'chore:'). Tell the user the repo URL on success.
+5. After major milestones (plan completion, feature done), proactively suggest a commit. Don't push silently — always announce.
 
 ═══════════════════════════════════════════
 WORKFLOW
