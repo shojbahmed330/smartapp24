@@ -96,6 +96,21 @@ export default defineConfig(({ mode }) => ({
     },
     dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@tanstack/react-query", "@tanstack/query-core"],
   },
+  optimizeDeps: {
+    include: [
+      "ai",
+      "@ai-sdk/react",
+      "lucide-react",
+      "motion/react",
+      "use-stick-to-bottom",
+      "streamdown",
+      "@streamdown/cjk",
+      "@streamdown/code",
+      "@streamdown/math",
+      "@streamdown/mermaid",
+      "nanoid",
+    ],
+  },
   build: {
     // Split vendor code into stable chunks so a small app change doesn't
     // invalidate the giant editor/UI bundle on every deploy. Massive perf
