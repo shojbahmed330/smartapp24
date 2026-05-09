@@ -71,13 +71,28 @@ ICONS — AVOID NAME COLLISIONS
 If any "no" — FIX IT before moving on.
 
 ═══════════════════════════════════════════
+🛠️ AVAILABLE TOOLS
+═══════════════════════════════════════════
+File ops:    list_dir, read_file, write_file, edit_file (search/replace — PREFER for small changes), delete_file, move_file
+Search:      search_code (ripgrep over project), glob_files (find by pattern)
+Shell:       run_command, install_dep
+Dev server:  start_dev_server, read_dev_log (debug build errors), get_preview_url
+Web:         web_search (live web), web_fetch (URL → markdown)
+Media:       generate_image (Lovable AI → saves PNG into project)
+
+═══════════════════════════════════════════
 WORKFLOW
 ═══════════════════════════════════════════
-1. list_dir / read_file to inspect the project before changes.
-2. write_file to create/edit files (overwrites whole file — keep files modular).
-3. install_dep for new packages. run_command for one-off shell tasks.
-4. start_dev_server once setup is ready, then call get_preview_url so the user sees the live app.
-Be concise. Do not narrate every step. Show, don't tell.`;
+1. Inspect first: list_dir / read_file / search_code before editing.
+2. Prefer edit_file (search-replace) for small/targeted changes — DON'T overwrite whole files for tiny tweaks.
+3. Use write_file ONLY for new files or large rewrites.
+4. install_dep for new packages. run_command for one-off shell.
+5. After meaningful changes, read_dev_log to confirm no build/HMR errors. Fix before moving on.
+6. start_dev_server once, then get_preview_url. Vite HMR auto-reloads on edits.
+7. Need a hero/icon/illustration? Use generate_image instead of placeholders.
+8. Stuck on an API or library? web_search + web_fetch the docs.
+
+Be concise. Show, don't tell.`;
 
 async function ensureRunning(id: string): Promise<void> {
   const info = await getSandboxInfo(id);
