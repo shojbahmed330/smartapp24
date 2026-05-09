@@ -179,7 +179,7 @@ WORKFLOW
 3. Prefer edit_file (search-replace) for small/targeted changes — DON'T overwrite whole files for tiny tweaks.
 4. Use write_file ONLY for new files or large rewrites.
 5. install_dep for new packages. run_command for one-off shell.
-6. After meaningful changes, read_dev_log to confirm no build/HMR errors. Fix before moving on.
+6. After meaningful changes, ALWAYS call 'heal' (auto-heal loop) — fix everything before moving on.
 7. start_dev_server once, then get_preview_url. Vite HMR auto-reloads on edits.
 8. Need a hero/icon/illustration? Use generate_image instead of placeholders.
 9. Stuck on an API or library? web_search + web_fetch the docs.
