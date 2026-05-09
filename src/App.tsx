@@ -33,6 +33,7 @@ const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 const Auth = lazy(() => import("./pages/Auth.tsx"));
 const Splash = lazy(() => import("./pages/Splash.tsx"));
 const Onboarding = lazy(() => import("./pages/Onboarding.tsx"));
+const Notifications = lazy(() => import("./pages/Notifications.tsx"));
 
 /**
  * Once auth resolves, idle-prefetch the heavy signed-in pages so subsequent
@@ -118,6 +119,7 @@ const App = () => (
                 <Route path="/admin/activity" element={<Lazy><AdminActivity /></Lazy>} />
 
                 <Route path="/support" element={<Lazy><Support /></Lazy>} />
+                <Route path="/notifications" element={<Lazy><Notifications /></Lazy>} />
 
                 {/* ── Legacy redirects (keep old links/bookmarks/notifications working) ── */}
                 <Route path="/builder" element={<BuilderRedirect />} />
