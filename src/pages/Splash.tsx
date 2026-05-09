@@ -26,11 +26,16 @@ export default function Splash() {
   }, [user, loading, navigate]);
 
   return (
-    <div className="min-h-[100dvh] grid place-items-center bg-gradient-to-b from-primary/10 via-background to-background">
-      <div className="flex flex-col items-center gap-4 animate-in fade-in zoom-in-95 duration-500">
+    <div className="min-h-[100dvh] grid place-items-center bg-background relative overflow-hidden">
+      <div className="absolute inset-0 bg-editorial pointer-events-none" aria-hidden />
+      <div className="absolute inset-0 grid-bg opacity-[0.08] pointer-events-none" aria-hidden />
+      <div className="relative flex flex-col items-center gap-6 animate-editorial-rise">
         <Logo size="lg" />
-        <div className="h-1 w-24 rounded-full bg-muted overflow-hidden">
-          <div className="h-full w-1/2 bg-primary animate-[shimmer_1.2s_linear_infinite]" />
+        <div className="font-display text-[28px] tracking-[-0.04em] leading-none text-editorial italic">
+          one prompt, one app.
+        </div>
+        <div className="h-[3px] w-32 rounded-full bg-muted/60 overflow-hidden">
+          <div className="h-full w-1/2 bg-gradient-to-r from-primary to-accent-cyan animate-[shimmer_1.2s_linear_infinite]" />
         </div>
       </div>
     </div>
