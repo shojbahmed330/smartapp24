@@ -92,6 +92,8 @@ function describe(name: string, input: any): string {
     case "generate_image": return `Generate image → ${p}`;
     case "supabase_schema": return "Read Supabase schema";
     case "supabase_sql": return `Run SQL: ${(input.sql ?? "").replace(/\s+/g, " ").slice(0, 60)}`;
+    case "recall": return "Recall memories";
+    case "remember": return `Remember: ${(input.content ?? "").slice(0, 60)}`;
     case "think": return `Think: ${(input.thought ?? "").slice(0, 60)}`;
     default: return name;
   }
