@@ -214,9 +214,9 @@ const Profile = () => {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
-          className="relative overflow-hidden rounded-2xl border border-border bg-[hsl(var(--bg-muted))] p-5 sm:p-6"
+          className="relative overflow-hidden rounded-3xl border border-border bg-[hsl(var(--bg-muted))] p-6 sm:p-8 shadow-editorial"
         >
-          <div className="absolute inset-0 bg-[var(--gradient-primary-soft)] opacity-60 pointer-events-none" />
+          <div className="absolute inset-0 bg-editorial opacity-90 pointer-events-none" />
           <div className="relative flex flex-col sm:flex-row items-center gap-5">
             <div
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
