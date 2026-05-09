@@ -44,6 +44,8 @@ const ICONS: Record<string, string> = {
   download_file: "⬇️",
   extract_archive: "🗜",
   generate_image: "🖼",
+  supabase_schema: "🗂️",
+  supabase_sql: "🗄️",
   think: "💭",
 };
 
