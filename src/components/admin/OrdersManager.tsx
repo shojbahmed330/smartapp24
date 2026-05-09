@@ -102,10 +102,8 @@ export const OrdersManager = () => {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin", "orders"] });
 
-  const filtered = useMemo(
-    () => (filter === "all" ? orders : orders.filter((o) => o.status === filter)),
-    [orders, filter],
-  );
+  // Server filters by status; rows on this page are already filtered.
+  const filtered = orders;
 
   const pendingIds = useMemo(
     () => filtered.filter((o) => o.status === "pending").map((o) => o.id),
@@ -219,15 +217,11 @@ export const OrdersManager = () => {
               variant={filter === s ? "primary" : "secondary"}
               onClick={() => {
                 setFilter(s);
+                setPage(0);
                 setSelected(new Set());
               }}
             >
               {s}
-              {s === "pending" && (
-                <span className="ml-1.5 text-[10px] opacity-70">
-                  ({orders.filter((o) => o.status === "pending").length})
-                </span>
-              )}
             </Button>
           ))}
         </div>
