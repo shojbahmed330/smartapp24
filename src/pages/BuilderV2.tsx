@@ -1,6 +1,9 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen } from "lucide-react";
+import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { UserMenu } from "@/components/UserMenu";
+import { NotificationBell } from "@/components/NotificationBell";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
 import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
