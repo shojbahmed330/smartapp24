@@ -188,5 +188,6 @@ CREATE POLICY "${table}_owner_delete" ON public.${table} FOR DELETE TO authentic
         try { const j = JSON.parse(text); return { ...j, sql_used: sql }; }
         catch { return { ok: false, error: text.slice(0, 500), sql_used: sql }; }
       },
+    }),
   };
 }

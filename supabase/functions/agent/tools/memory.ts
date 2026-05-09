@@ -94,5 +94,6 @@ export function makeMemoryTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: stri
         if (error) return { ok: false, error: error.message };
         return { ok: true, saved: { lesson, kind, weight } };
       },
+    }),
   };
 }

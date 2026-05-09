@@ -138,5 +138,6 @@ export function makePlanTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         const failed = results.filter((x) => !x.ok);
         return { ok: failed.length === 0, results, failed_count: failed.length };
       },
+    }),
   };
 }

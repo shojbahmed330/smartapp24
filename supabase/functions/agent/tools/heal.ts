@@ -102,5 +102,6 @@ export function makeHealTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
           return { ok: false, error: String((e as Error).message ?? e) };
         }
       },
+    }),
   };
 }

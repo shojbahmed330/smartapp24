@@ -145,5 +145,6 @@ Object.defineProperty(window, "matchMedia", {
         }
         return { ok: true, spec_path: finalSpecPath, installed_deps: needsInstall, test_output };
       },
+    }),
   };
 }
