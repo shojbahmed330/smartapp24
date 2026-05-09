@@ -71,10 +71,10 @@ const RouteLoading = () => (
 // Heavy branded fallback — only for the Builder route (Monaco etc.)
 const BuilderLoading = () => <BuilderSkeleton />;
 
-// Legacy redirect: /builder/:id → /dashboard/:id (and /builder → /dashboard).
+// Legacy redirect: /builder/:id → /dashboard/:id (and /builder → projects list).
 const BuilderRedirect = () => {
   const { id } = useParams();
-  return <Navigate to={id ? `/dashboard/${id}` : "/dashboard"} replace />;
+  return <Navigate to={id ? `/dashboard/${id}` : "/projects"} replace />;
 };
 
 // Wraps a lazy element in its own Suspense boundary so siblings don't share a heavy fallback.
@@ -104,8 +104,9 @@ const App = () => (
                 <Route path="/onboarding" element={<Lazy><Onboarding /></Lazy>} />
                 <Route path="/auth" element={<Lazy><Auth /></Lazy>} />
 
-                {/* Dashboard = the AI chat workspace (formerly /builder) — heavy */}
-                <Route path="/dashboard" element={<Lazy heavy><Builder /></Lazy>} />
+                {/* /dashboard without an id should be the project list, not auto-create a workspace */}
+                <Route path="/dashboard" element={<Navigate to="/projects" replace />} />
+                {/* /dashboard/:id = the AI chat workspace (formerly /builder) — heavy */}
                 <Route path="/dashboard/:id" element={<Lazy heavy><Builder /></Lazy>} />
 
                 {/* Projects = the project list (formerly /dashboard) */}
