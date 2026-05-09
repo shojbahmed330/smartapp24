@@ -157,7 +157,7 @@ export const UsageTracking = () => {
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-[280px]"
         />
-        <Button variant="ghost" size="sm" onClick={() => void load()} leftIcon={<RefreshCw size={14} />}>
+        <Button variant="ghost" size="sm" onClick={() => void refetch()} leftIcon={<RefreshCw size={14} />}>
           Refresh
         </Button>
       </div>
