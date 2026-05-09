@@ -2,6 +2,11 @@
 // Designed so the Sandbox interface stays decoupled from Daytona specifics.
 
 const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
+// The Daytona toolbox (in-sandbox file/process API) lives on a different host
+// than the sandbox management API. Sandbox CRUD = app.daytona.io/api/sandbox/*,
+// while files/process/etc. live on proxy.app.daytona.io/toolbox/{id}/*.
+const DAYTONA_TOOLBOX_URL =
+  Deno.env.get("DAYTONA_TOOLBOX_URL") || "https://proxy.app.daytona.io";
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
 
 export interface ExecResult {
