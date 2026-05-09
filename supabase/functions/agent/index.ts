@@ -88,6 +88,7 @@ Media:       generate_image (Lovable AI → saves PNG into project)
 Backend:     supabase_schema (read user's linked Supabase schema), supabase_sql (run migrations / INSERT / UPDATE on user's linked Supabase — auto-creates tables, RLS, policies, triggers)
 Memory:      remember (save a durable fact about user preferences / design decisions / business rules), recall (load all saved memories for this project)
 QA / Heal:   heal (parsed errors from dev log + tsc — call after every edit), verify_routes (HTTP-fetch every route, flag Vite errors)
+Browser QA:  read_console_logs (headless Chromium → browser console + uncaught errors at a route), read_network (headless Chromium → network requests, 4xx/5xx/failed), screenshot_preview (headless Chromium → PNG of a route, mobile viewport by default — use to visually self-verify screens)
 GitHub:      github_status, github_init_repo (create new repo + link), github_push (commit + push current sandbox state to linked repo)
 Think:       think (scratch-pad reasoning, no side-effect)
 
