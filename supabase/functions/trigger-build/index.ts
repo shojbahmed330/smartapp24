@@ -108,10 +108,19 @@ if (import.meta.main) {
       }, 409);
     }
 
-    // Sanitize app + package metadata
-    const appName = (project.name || "My App").slice(0, 40);
+    // App branding (custom name / package id / version / logo / splash) —
+    // falls back to safe defaults derived from the project + user id.
+    const { data: branding } = await admin
+      .from("app_branding")
+      .select("app_name, package_id, version_name, version_code, logo_path, splash_path, splash_bg_color, adaptive_bg_color")
+      .eq("project_id", projectId)
+      .maybeSingle();
+
     const safeId = (user.id.replace(/-/g, "")).slice(0, 12);
-    const packageId = `app.lovable.u${safeId}`;
+    const appName = (branding?.app_name || project.name || "My App").slice(0, 40);
+    const packageId = branding?.package_id || `app.lovable.u${safeId}`;
+    const versionName = branding?.version_name || "1.0.0";
+    const versionCode = branding?.version_code ?? 1;
 
     // Release-mode requires that the user has at least configured a keystore.
     // The .jks file itself may not yet exist (first release build generates it
@@ -140,9 +149,13 @@ if (import.meta.main) {
         status: "queued",
         app_name: appName,
         package_id: packageId,
-        version_name: "1.0.0",
-        version_code: 1,
+        version_name: versionName,
+        version_code: versionCode,
         signing_mode: signingMode,
+        logo_path: branding?.logo_path ?? null,
+        splash_path: branding?.splash_path ?? null,
+        adaptive_bg_color: branding?.adaptive_bg_color ?? null,
+        splash_bg_color: branding?.splash_bg_color ?? null,
         started_at: new Date().toISOString(),
       })
       .select("id")
@@ -185,8 +198,8 @@ if (import.meta.main) {
             build_id: build.id,
             app_name: appName,
             package_id: packageId,
-            version_name: "1.0.0",
-            version_code: "1",
+            version_name: versionName,
+            version_code: String(versionCode),
             signing_mode: signingMode,
             callback_url: callbackUrl,
             files_url: filesUrl,

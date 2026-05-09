@@ -60,10 +60,24 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE_KEY);
   const { data: build, error: bErr } = await admin
     .from("app_builds")
-    .select("id, project_id, app_name, package_id, version_name, version_code")
+    .select("id, project_id, app_name, package_id, version_name, version_code, logo_path, splash_path, adaptive_bg_color, splash_bg_color")
     .eq("id", buildId)
     .single();
   if (bErr || !build) return json({ error: "Build not found" }, 404);
+
+  // Short-lived signed URLs the GitHub Action can curl to fetch user-uploaded
+  // logo / splash images. We don't bake them into files.json (binary) — workflow
+  // downloads them separately and uses ImageMagick to generate icon densities.
+  let logo_url: string | null = null;
+  let splash_url: string | null = null;
+  if (build.logo_path) {
+    const { data } = await admin.storage.from("app-branding").createSignedUrl(build.logo_path, 60 * 60);
+    logo_url = data?.signedUrl ?? null;
+  }
+  if (build.splash_path) {
+    const { data } = await admin.storage.from("app-branding").createSignedUrl(build.splash_path, 60 * 60);
+    splash_url = data?.signedUrl ?? null;
+  }
 
   const { data: rows, error: fErr } = await admin
     .from("project_files")
@@ -94,6 +108,10 @@ Deno.serve(async (req) => {
     package_id: build.package_id,
     version_name: build.version_name,
     version_code: build.version_code,
+    logo_url,
+    splash_url,
+    adaptive_bg_color: build.adaptive_bg_color || "#FFFFFF",
+    splash_bg_color: build.splash_bg_color || "#FFFFFF",
     files,
   });
 });

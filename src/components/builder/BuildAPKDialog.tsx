@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { m, AnimatePresence } from "framer-motion";
-import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw, ShieldCheck } from "lucide-react";
+import { Smartphone, Download, Loader2, CheckCircle2, XCircle, Circle, ExternalLink, Copy, RotateCw, ShieldCheck, Palette } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { celebrate } from "@/lib/celebrate";
 import { KeystoreSetup } from "./KeystoreSetup";
+import { AppBrandingPanel } from "./AppBrandingPanel";
 
 type Props = {
   open: boolean;
@@ -27,7 +28,7 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
   const [buildId, setBuildId] = useState<string | null>(initialBuildId ?? null);
   const [starting, setStarting] = useState(false);
   const [signingMode, setSigningMode] = useState<"debug" | "release">("debug");
-  const [tab, setTab] = useState<"build" | "signing">("build");
+  const [tab, setTab] = useState<"build" | "branding" | "signing">("build");
   const { build, steps } = useBuildLive(buildId);
 
   // Keep local state in sync with parent-supplied id (e.g. user reopens dialog
@@ -144,10 +145,14 @@ export function BuildAPKDialog({ open, onOpenChange, projectId, initialBuildId, 
 
         <div className="px-6 py-5 max-h-[65vh] overflow-y-auto">
           <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="mb-4">
-            <TabsList className="grid grid-cols-2 w-full">
+            <TabsList className="grid grid-cols-3 w-full">
               <TabsTrigger value="build"><Smartphone size={14} className="mr-1.5" />Build</TabsTrigger>
+              <TabsTrigger value="branding"><Palette size={14} className="mr-1.5" />Branding</TabsTrigger>
               <TabsTrigger value="signing"><ShieldCheck size={14} className="mr-1.5" />Signing</TabsTrigger>
             </TabsList>
+            <TabsContent value="branding" className="mt-4">
+              <AppBrandingPanel projectId={projectId} />
+            </TabsContent>
             <TabsContent value="signing" className="mt-4">
               <KeystoreSetup />
             </TabsContent>

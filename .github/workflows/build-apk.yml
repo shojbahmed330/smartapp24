@@ -65,6 +65,104 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
+      # ── Custom branding (logo + name + package id + version) ────────
+      # files.json carries logo_url / splash_url / colors. We rewrite
+      # applicationId, versionCode, versionName in app/build.gradle and
+      # regenerate every mipmap density from the user-supplied 512×512 PNG.
+      - name: Apply custom branding
+        working-directory: workspace
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null
+          node -e "
+            const fs=require('fs');const j=JSON.parse(fs.readFileSync('files.json','utf8'));
+            const out={
+              app_name:j.app_name||'My App',
+              package_id:j.package_id||'app.lovable.unknown',
+              version_name:j.version_name||'1.0.0',
+              version_code:String(j.version_code||1),
+              logo_url:j.logo_url||'',
+              splash_url:j.splash_url||'',
+              adaptive_bg:j.adaptive_bg_color||'#FFFFFF',
+              splash_bg:j.splash_bg_color||'#FFFFFF',
+            };
+            for(const [k,v] of Object.entries(out)) console.log('::add-mask::'+v.length); // noop — keeps node happy
+            fs.writeFileSync('branding.env',Object.entries(out).map(([k,v])=>k+'='+v).join('\n'));
+          "
+          set -a; . ./branding.env; set +a
+          GRADLE=android/app/build.gradle
+          if [ -f "$GRADLE" ]; then
+            # applicationId
+            sed -i -E "s|applicationId\s+\"[^\"]+\"|applicationId \"${package_id}\"|g" "$GRADLE"
+            sed -i -E "s|applicationId\s+'[^']+'|applicationId \"${package_id}\"|g" "$GRADLE"
+            # versionCode
+            sed -i -E "s|versionCode\s+[0-9]+|versionCode ${version_code}|g" "$GRADLE"
+            # versionName
+            sed -i -E "s|versionName\s+\"[^\"]+\"|versionName \"${version_name}\"|g" "$GRADLE"
+          fi
+
+          # AndroidManifest package attribute (legacy) — best effort
+          MAN=android/app/src/main/AndroidManifest.xml
+          if [ -f "$MAN" ]; then
+            sed -i -E "s|package=\"[^\"]+\"|package=\"${package_id}\"|" "$MAN" || true
+          fi
+
+          # strings.xml app_name
+          STR=android/app/src/main/res/values/strings.xml
+          if [ -f "$STR" ]; then
+            sed -i -E "s|(<string name=\"app_name\">)[^<]*(</string>)|\1${app_name}\2|" "$STR" || true
+            sed -i -E "s|(<string name=\"title_activity_main\">)[^<]*(</string>)|\1${app_name}\2|" "$STR" || true
+          fi
+
+          # Logo → mipmap-* icons
+          if [ -n "${logo_url}" ]; then
+            curl -fsSL "${logo_url}" -o /tmp/logo.png
+            RES=android/app/src/main/res
+            declare -A SIZES=( [mdpi]=48 [hdpi]=72 [xhdpi]=96 [xxhdpi]=144 [xxxhdpi]=192 )
+            for d in "${!SIZES[@]}"; do
+              S=${SIZES[$d]}
+              mkdir -p "$RES/mipmap-$d"
+              convert /tmp/logo.png -resize ${S}x${S} "$RES/mipmap-$d/ic_launcher.png"
+              # Round icon — same square (Android masks it at runtime)
+              cp "$RES/mipmap-$d/ic_launcher.png" "$RES/mipmap-$d/ic_launcher_round.png"
+              # Adaptive foreground (108dp -> use 432 base, scale per density)
+              FG=$((S * 9 / 4))
+              convert /tmp/logo.png -resize ${FG}x${FG} -background none -gravity center -extent ${FG}x${FG} "$RES/mipmap-$d/ic_launcher_foreground.png"
+            done
+
+            # Adaptive icon XML + background color
+            mkdir -p "$RES/mipmap-anydpi-v26" "$RES/values"
+            cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_launcher_background"/>
+            <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+            cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+
+            # ic_launcher_background color
+            COLORS="$RES/values/ic_launcher_background.xml"
+            cat > "$COLORS" <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+            <color name="ic_launcher_background">${adaptive_bg}</color>
+          </resources>
+          XML
+          fi
+
+          # Splash screen (Capacitor SplashScreen plugin reads drawable/splash.png)
+          if [ -n "${splash_url}" ]; then
+            curl -fsSL "${splash_url}" -o /tmp/splash.png
+            RES=android/app/src/main/res
+            for d in drawable drawable-port-hdpi drawable-port-xhdpi drawable-port-xxhdpi drawable-port-xxxhdpi drawable-land-hdpi drawable-land-xhdpi drawable-land-xxhdpi drawable-land-xxxhdpi; do
+              mkdir -p "$RES/$d"
+              convert /tmp/splash.png "$RES/$d/splash.png"
+            done
+          fi
+        shell: bash
+
+
       # ── Release signing path ────────────────────────────────────────
       - name: Fetch / generate keystore
         if: ${{ inputs.signing_mode == 'release' }}

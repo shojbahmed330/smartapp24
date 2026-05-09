@@ -367,6 +367,59 @@ export type Database = {
         }
         Relationships: []
       }
+      app_branding: {
+        Row: {
+          adaptive_bg_color: string | null
+          app_name: string
+          created_at: string
+          logo_path: string | null
+          package_id: string
+          project_id: string
+          splash_bg_color: string | null
+          splash_path: string | null
+          updated_at: string
+          user_id: string
+          version_code: number
+          version_name: string
+        }
+        Insert: {
+          adaptive_bg_color?: string | null
+          app_name?: string
+          created_at?: string
+          logo_path?: string | null
+          package_id: string
+          project_id: string
+          splash_bg_color?: string | null
+          splash_path?: string | null
+          updated_at?: string
+          user_id: string
+          version_code?: number
+          version_name?: string
+        }
+        Update: {
+          adaptive_bg_color?: string | null
+          app_name?: string
+          created_at?: string
+          logo_path?: string | null
+          package_id?: string
+          project_id?: string
+          splash_bg_color?: string | null
+          splash_path?: string | null
+          updated_at?: string
+          user_id?: string
+          version_code?: number
+          version_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_branding_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_build_steps: {
         Row: {
           build_id: string
@@ -417,6 +470,7 @@ export type Database = {
       app_builds: {
         Row: {
           aab_download_url: string | null
+          adaptive_bg_color: string | null
           app_name: string
           created_at: string
           download_url: string | null
@@ -427,10 +481,13 @@ export type Database = {
           github_run_url: string | null
           id: string
           keystore_sha1: string | null
+          logo_path: string | null
           package_id: string
           platform: Database["public"]["Enums"]["build_platform"]
           project_id: string
           signing_mode: string
+          splash_bg_color: string | null
+          splash_path: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["build_status"]
           updated_at: string
@@ -440,6 +497,7 @@ export type Database = {
         }
         Insert: {
           aab_download_url?: string | null
+          adaptive_bg_color?: string | null
           app_name?: string
           created_at?: string
           download_url?: string | null
@@ -450,10 +508,13 @@ export type Database = {
           github_run_url?: string | null
           id?: string
           keystore_sha1?: string | null
+          logo_path?: string | null
           package_id?: string
           platform?: Database["public"]["Enums"]["build_platform"]
           project_id: string
           signing_mode?: string
+          splash_bg_color?: string | null
+          splash_path?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["build_status"]
           updated_at?: string
@@ -463,6 +524,7 @@ export type Database = {
         }
         Update: {
           aab_download_url?: string | null
+          adaptive_bg_color?: string | null
           app_name?: string
           created_at?: string
           download_url?: string | null
@@ -473,10 +535,13 @@ export type Database = {
           github_run_url?: string | null
           id?: string
           keystore_sha1?: string | null
+          logo_path?: string | null
           package_id?: string
           platform?: Database["public"]["Enums"]["build_platform"]
           project_id?: string
           signing_mode?: string
+          splash_bg_color?: string | null
+          splash_path?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["build_status"]
           updated_at?: string
