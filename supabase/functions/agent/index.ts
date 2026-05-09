@@ -1824,9 +1824,27 @@ Deno.serve(async (req) => {
     });
 
     const modelMessages = convertToModelMessages(dynCtx.messages);
+    // ── Provider resolution ────────────────────────────────────
+    // Priority: 1) x-provider header / body.provider, 2) model prefix, 3) env availability
+    const explicitProvider = (req.headers.get("x-provider") || (body as any).provider || "").toLowerCase().trim();
+    const useProvider: "anthropic" | "openrouter" =
+      explicitProvider === "openrouter" ? "openrouter"
+      : explicitProvider === "anthropic" ? "anthropic"
+      : modelOverride?.startsWith("openrouter/") ? "openrouter"
+      : modelOverride?.startsWith("anthropic/") ? "anthropic"
+      : anthropicProvider && ANTHROPIC_API_KEY ? "anthropic"
+      : openrouterProvider && OPENROUTER_API_KEY ? "openrouter"
+      : "anthropic";
+
+    // Strip provider prefix from modelOverride so pickModel sees a clean ID
+    const cleanModelOverride = modelOverride
+      ? modelOverride.replace(/^(openrouter|anthropic)\//, "")
+      : modelOverride;
+
     // Mark the last message with cache_control so Anthropic caches the
     // system + tools + prior conversation prefix (prompt caching).
-    if (modelMessages.length > 0) {
+    // Only applied when using the Anthropic provider directly.
+    if (useProvider === "anthropic" && modelMessages.length > 0) {
       const last: any = modelMessages[modelMessages.length - 1];
       last.providerOptions = {
         ...(last.providerOptions ?? {}),
