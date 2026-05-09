@@ -1,5 +1,6 @@
 import { Tool, ToolHeader, ToolContent, ToolInput, ToolOutput } from "@/components/ai-elements/tool";
 import { ChatInlineDiff } from "./ChatInlineDiff";
+import { Wrench } from "lucide-react";
 
 type AnyToolPart = {
   type: string; // "tool-<name>"
