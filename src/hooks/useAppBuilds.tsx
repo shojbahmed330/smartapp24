@@ -66,7 +66,7 @@ export function useBuildLive(buildId: string | null) {
   useEffect(() => {
     if (!buildId) return;
     const ch = supabase
-      .channel(`build:${buildId}:${Math.random().toString(36).slice(2, 8)}`)
+      .channel(`build:${buildId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "app_builds", filter: `id=eq.${buildId}` },
@@ -113,7 +113,7 @@ export function useActiveBuild(projectId: string | null) {
   useEffect(() => {
     if (!projectId) return;
     const ch = supabase
-      .channel(`active-build:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
+      .channel(`active-build:${projectId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
@@ -155,7 +155,7 @@ export function useProjectBuilds(projectId: string | null) {
   useEffect(() => {
     if (!projectId) return;
     const ch = supabase
-      .channel(`project-builds:${projectId}:${Math.random().toString(36).slice(2, 8)}`)
+      .channel(`project-builds:${projectId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "app_builds", filter: `project_id=eq.${projectId}` },
