@@ -1,67 +1,97 @@
-# Bold Editorial UI Polish — Mobile + Desktop
+# Refactor: agent edge function modularization
 
-## Direction
-Bold editorial / maximalist with conviction:
-- **Display type**: oversized, tight tracking, mixed weights (regular + black) for editorial contrast
-- **Color**: keep existing primary token; add layered gradient washes, single saturated accent per screen
-- **Composition**: asymmetric grids, generous negative space on desktop / dense rhythm on mobile
-- **Motion**: framer-motion springs (stiffness 260 / damping 28), staggered list reveals, magnetic hover on desktop, haptic-tied tap feedback on mobile
-- **Surfaces**: layered glass + soft 1px borders + dramatic shadow stacks (`0 30px 60px -20px primary/0.35`)
+## Why
 
-No new color classes — extend `index.css` tokens (`--gradient-editorial`, `--shadow-editorial`, `--surface-glass`).
+`supabase/functions/agent/index.ts` is **2172 lines** — way over the 250-line rule. The bulk is:
 
-## Scope (in approved order)
+- `buildTools(...)` at lines 158–1680 (~1500 lines!) — one giant function that returns ~25 AI-SDK tool definitions, most of which embed long template strings for scaffolding files (vitest config, auth pages, edge function templates, etc.).
+- The actual HTTP entrypoint (`Deno.serve`) is only ~500 lines at the bottom and that's where the real agent loop lives.
 
-### 1. Foundations (touches all screens)
-- `src/index.css` — add editorial gradients, shadow stack, glass surface tokens, `--font-display` (Fraunces or similar serif for display, paired with existing sans body)
-- `tailwind.config.ts` — register new tokens + spring keyframes (`reveal-up`, `stagger-fade`, `magnetic`)
-- New `src/components/motion/EditorialReveal.tsx` — stagger wrapper used across pages
-- Tighten mobile type scale in `index.css` (line-height 1.15 for display, 1.55 for body)
+Same pattern for several other big files (see "Other oversized files" below).
 
-### 2. Auth + Onboarding
-- `src/pages/Auth.tsx` + `auth/AuthBrandShowcase.tsx` — split layout: oversized editorial wordmark left, glass card form right; mobile becomes single-column with floating glass card over animated aurora
-- `src/pages/Splash.tsx` — typewriter → reveal sequence with stagger
-- `src/pages/Onboarding.tsx` — full-bleed step cards with progress dots, bottom-anchored CTA on mobile (thumb-zone), keyboard-aware
-
-### 3. Dashboard + Builder shell
-- `src/pages/Dashboard.tsx` — editorial hero ("Your projects, ready to ship") with oversized count, asymmetric stat cards, magnetic project cards, sticky filter chip rail on mobile
-- `src/components/dashboard/StatCard.tsx`, `EmptyProjectsState.tsx`, `RecentActivityTimeline.tsx` — refined typography + reveal motion
-- `src/pages/BuilderV2.tsx` chrome — translucent top bar w/ project name display-serif, refined tab pills, mobile bottom-sheet for chat/preview swap with spring physics
-- `src/components/agent/AgentMessage.tsx`, `AgentRunMeter.tsx` — tighter density, monospace numerics for token counts, subtle glow on streaming
-
-### 4. Shop + Profile
-- `src/pages/Shop.tsx` + `pages/shop/PackageGrid.tsx`, `ShopHeader.tsx` — editorial header with display-serif "Credits" + tagline, asymmetric package cards (one featured XL), animated counter on price, tilt only on desktop
-- `src/pages/Profile.tsx` — banner with gradient mesh, avatar with concentric ring on hover, sectioned cards with reveal-up
-
-### 5. Admin
-- `src/pages/AdminShop.tsx`, `AdminActivity.tsx` and `src/components/admin/*` — tightened tables, sticky toolbar with glass blur, refined empty states, monospace ID columns, status badges with dot+pulse for active states
-
-### 6. Mobile-native polish (cross-cutting)
-- `src/components/mobile/BottomNav.tsx` — active pill indicator with layoutId spring transition, haptic on tap, larger 44px tap targets, label fade on inactive
-- `src/components/mobile/MobileLayout.tsx` — already strong, add scroll-driven header opacity
-- `src/components/motion/PageTransition.tsx` — refined enter (slide+fade) tuned to 240ms
-- Add `active:scale-[0.97]` + haptic on every primary CTA via Button variants
-- Tighten line-height + letter-spacing in mobile breakpoint via CSS
-
-## Out of scope
-- Landing page (`/`) — user did not select
-- Backend/agent logic, auth flow, business rules
-- New routes or features
-
-## Technical notes
-- All work is presentation-only. No DB migrations, no edge function edits.
-- Files >150 lines split into subcomponents per project memory.
-- Semantic tokens only — no `text-white` / `bg-black` / hex literals in components.
-- Both light & dark themes verified on each screen via preview.
-- Display font added via `index.html` `<link>` (Fraunces 400/900 + variable) — keep payload <30KB by subsetting Latin.
-
-## Delivery order
-Phase 1 (Foundations) → Phase 2 (Auth+Onboarding) → Phase 3 (Dashboard+Builder) → Phase 4 (Shop+Profile) → Phase 5 (Admin) → Phase 6 (Mobile polish sweep). Each phase shippable independently; I'll verify visually before moving on.
+## Files >250 lines (top offenders)
 
 ```text
-foundations  ──►  auth/onboard ──►  dashboard/builder
-                                    │
-                       shop/profile ◄┘
-                                    │
-                              admin ─┴──►  mobile polish sweep
+2395  src/integrations/supabase/types.ts          ← auto-generated, leave alone
+2172  supabase/functions/agent/index.ts           ← THIS REFACTOR
+1463  src/components/ai-elements/prompt-input.tsx ← shadcn upstream, low priority
+1015  src/hooks/useBuilderAgent.ts                ← legacy/deprecated path, can delete later
+ 976  src/components/builder/PreviewPanel.tsx     ← legacy builder
+ 931  src/components/builder/AgentTimeline.tsx    ← legacy builder
+ 828  src/components/builder/ChatInput.tsx        ← legacy builder
+ 646  src/components/builder/ChatPanel.tsx        ← legacy builder
+ 637  src/components/ui/sidebar.tsx               ← shadcn upstream
+ 567  src/components/ai-elements/code-block.tsx   ← shadcn upstream
+ 521  src/components/admin/OrdersManager.tsx
+ 519  supabase/functions/_shared/systemPrompt.ts  ← single big prompt string, OK
+ 513  src/hooks/useBuilderHeal.ts                 ← legacy
+ 499  src/lib/aiAgent.ts                          ← legacy
+ 496  src/components/builder/SupabaseCloudPanel.tsx
+ 495  src/pages/Profile.tsx
+ 485  src/components/admin/AnalyticsDashboard.tsx
+ 481  src/pages/Dashboard.tsx
+ 451  src/components/admin/UserManagement.tsx
+ 445  src/components/builder/BuildAPKDialog.tsx
 ```
+
+Note: many `src/components/builder/*` files are **legacy** (replaced by `src/components/agent/*` + `BuilderV2.tsx`). Per the project memory, the old builder/heal/plan-chat path is deprecated. Those are candidates for **deletion**, not refactor — flagged for a separate cleanup pass.
+
+This plan only tackles `agent/index.ts`.
+
+## New file layout
+
+```text
+supabase/functions/agent/
+├── index.ts                    (~150 lines) — Deno.serve entry + auth + routing
+├── runAgent.ts                 (~180 lines) — agent loop: model pick, streamText, persist
+├── persistMessages.ts          (~80 lines)  — user/assistant chat_messages upsert helpers
+├── credits.ts                  (~60 lines)  — consume_run_credits + cost estimation
+├── sandbox.ts                  (~120 lines) — ensureRunning + getOrCreateSandbox (moved from top)
+├── diff.ts                     (~30 lines)  — capDiffText + diffStats
+└── tools/
+    ├── index.ts                (~80 lines)  — buildTools() composes all tools, returns map
+    ├── fs.ts                   (~120 lines) — list_dir, read_file, write_file, edit_file, multi_edit, delete_file, copy_file, move_file, make_dir
+    ├── shell.ts                (~80 lines)  — run_command, install_dep, uninstall_dep, npm_script, read_package_json
+    ├── search.ts               (~60 lines)  — search_code, glob_files
+    ├── dev.ts                  (~80 lines)  — start_dev_server, stop_dev_server, get_preview_url, read_dev_log
+    ├── quality.ts              (~120 lines) — typecheck, lint, format, build_app, heal, verify_routes
+    ├── tests.ts                (~150 lines) — run_tests + generate_tests (with the vitest-config template)
+    ├── web.ts                  (~50 lines)  — web_search, web_fetch
+    ├── images.ts               (~40 lines)  — generate_image
+    ├── supabase.ts             (~140 lines) — supabase_sql, supabase_create_table, supabase_add_policy, supabase_setup_auth
+    ├── scaffold.ts             (~180 lines) — scaffold_auth_pages, scaffold_edge_function (the big template strings)
+    ├── memory.ts               (~50 lines)  — recall, remember, record_lesson
+    ├── plan.ts                 (~60 lines)  — get_plan, propose_plan, approve_plan
+    ├── deps.ts                 (~50 lines)  — dep_graph_impact
+    ├── github.ts               (~60 lines)  — github_status, github_init_repo, github_push
+    ├── browser.ts              (~80 lines)  — read_console_logs, read_network, screenshot_preview, screenshot_diff, e2e_smoke_test
+    └── meta.ts                 (~40 lines)  — think (and any other reflection tools)
+```
+
+Total: same logic, but every file ≤180 lines.
+
+## Approach
+
+1. **Don't touch `Deno.serve` behavior or tool I/O contracts** — rename only, no logic change. The currently-deployed agent must keep working.
+2. **Split `buildTools` first** into `tools/*.ts`, each exporting a `makeXxxTools(sandbox, ctx, cwd)` function that returns a partial tool map. `tools/index.ts` merges them.
+3. **Move helpers**: `ensureRunning`, `getOrCreateSandbox`, `capDiffText`, `diffStats` to `sandbox.ts` / `diff.ts`.
+4. **Extract the agent loop** from inside `Deno.serve` into `runAgent.ts` — takes `{ projectId, userId, messages, model, token }`, returns the streamed `Response`.
+5. **Extract persistence + credits** into `persistMessages.ts` and `credits.ts`.
+6. **`index.ts` shrinks** to: CORS + JWT validation + body parse + `runAgent(...)` call.
+7. After each step run `supabase--deploy_edge_functions` + a smoke test (`curl_edge_functions` with a tiny "hi" prompt) to confirm nothing regressed.
+
+## Out of scope (separate follow-up tasks)
+
+- Deleting legacy `src/components/builder/*` and `src/hooks/useBuilder*` files (memory says these are deprecated).
+- Refactoring admin pages (`OrdersManager`, `UserManagement`, etc.) — each into ~3 subcomponents.
+- Splitting `src/pages/Profile.tsx` and `src/pages/Dashboard.tsx`.
+
+## Risk & verification
+
+- Risk: edge function imports break Daytona sandbox calls or AI SDK wiring → caught by deploy + smoke test after each phase.
+- No DB migrations, no schema change, no API contract change — frontend untouched.
+- Build check + edge function logs confirm green before declaring done.
+
+## Approval needed
+
+This is a ~6-step refactor touching ~20 new files. Want me to proceed with just `agent/index.ts` modularization now, or should I also clean up the legacy `builder/*` files in the same pass?
