@@ -11,59 +11,83 @@ type AnyToolPart = {
 const ICONS: Record<string, string> = {
   write_file: "✏️",
   edit_file: "🩹",
+  multi_edit: "🪡",
   read_file: "👁",
   delete_file: "🗑",
   move_file: "📦",
+  copy_file: "📋",
+  make_dir: "📂",
   list_dir: "📁",
   search_code: "🔎",
   glob_files: "🗂",
   run_command: "⚡",
   install_dep: "📥",
+  uninstall_dep: "📤",
+  npm_script: "📜",
+  read_package_json: "📦",
+  typecheck: "🧪",
+  lint: "🧹",
+  format: "💅",
+  run_tests: "✅",
+  build_app: "🏗",
   start_dev_server: "🚀",
-  read_dev_log: "📜",
+  restart_dev_server: "♻️",
+  stop_dev_server: "🛑",
+  read_dev_log: "📃",
   get_preview_url: "🔗",
+  list_processes: "🧾",
+  kill_process: "💀",
+  git_status: "🌿",
+  git_diff: "📝",
   web_search: "🌐",
   web_fetch: "📡",
+  download_file: "⬇️",
+  extract_archive: "🗜",
   generate_image: "🖼",
+  think: "💭",
 };
 
 function describe(name: string, input: any): string {
   if (!input) return name;
+  const p = input.path ?? "";
   switch (name) {
-    case "write_file":
-      return `Write ${input.path ?? ""}`;
-    case "edit_file":
-      return `Edit ${input.path ?? ""}`;
-    case "read_file":
-      return `Read ${input.path ?? ""}`;
-    case "delete_file":
-      return `Delete ${input.path ?? ""}`;
-    case "move_file":
-      return `Move ${input.from ?? ""} → ${input.to ?? ""}`;
-    case "list_dir":
-      return `List ${input.path ?? "."}`;
-    case "search_code":
-      return `Search "${(input.query ?? "").slice(0, 40)}"`;
-    case "glob_files":
-      return `Glob ${input.pattern ?? ""}`;
-    case "run_command":
-      return `Run: ${(input.command ?? "").slice(0, 60)}`;
-    case "install_dep":
-      return `Install ${(input.packages ?? []).join(", ")}`;
-    case "start_dev_server":
-      return "Start dev server";
-    case "read_dev_log":
-      return "Read dev log";
-    case "get_preview_url":
-      return "Get preview URL";
-    case "web_search":
-      return `Web search: ${(input.query ?? "").slice(0, 50)}`;
-    case "web_fetch":
-      return `Fetch ${input.url ?? ""}`;
-    case "generate_image":
-      return `Generate image → ${input.path ?? ""}`;
-    default:
-      return name;
+    case "write_file": return `Write ${p}`;
+    case "edit_file": return `Edit ${p}`;
+    case "multi_edit": return `Multi-edit ${p} (${input.edits?.length ?? 0})`;
+    case "read_file": return `Read ${p}`;
+    case "delete_file": return `Delete ${p}`;
+    case "move_file": return `Move ${input.from ?? ""} → ${input.to ?? ""}`;
+    case "copy_file": return `Copy ${input.from ?? ""} → ${input.to ?? ""}`;
+    case "make_dir": return `Mkdir ${p}`;
+    case "list_dir": return `List ${p || "."}`;
+    case "search_code": return `Search "${(input.query ?? "").slice(0, 40)}"`;
+    case "glob_files": return `Glob ${input.pattern ?? ""}`;
+    case "run_command": return `Run: ${(input.command ?? "").slice(0, 60)}`;
+    case "install_dep": return `Install ${(input.packages ?? []).join(", ")}`;
+    case "uninstall_dep": return `Uninstall ${(input.packages ?? []).join(", ")}`;
+    case "npm_script": return `npm run ${input.name ?? ""}`;
+    case "read_package_json": return "Read package.json";
+    case "typecheck": return "Type-check";
+    case "lint": return `Lint ${p || "src"}`;
+    case "format": return `Format ${input.pattern ?? ""}`;
+    case "run_tests": return `Run tests ${input.pattern ?? ""}`.trim();
+    case "build_app": return "Production build";
+    case "start_dev_server": return "Start dev server";
+    case "restart_dev_server": return "Restart dev server";
+    case "stop_dev_server": return "Stop dev server";
+    case "read_dev_log": return "Read dev log";
+    case "get_preview_url": return "Get preview URL";
+    case "list_processes": return "List processes";
+    case "kill_process": return `Kill ${input.pid ?? input.pattern ?? ""}`;
+    case "git_status": return "git status";
+    case "git_diff": return `git diff ${p}`.trim();
+    case "web_search": return `Web search: ${(input.query ?? "").slice(0, 50)}`;
+    case "web_fetch": return `Fetch ${input.url ?? ""}`;
+    case "download_file": return `Download → ${p}`;
+    case "extract_archive": return `Extract ${input.archive ?? ""}`;
+    case "generate_image": return `Generate image → ${p}`;
+    case "think": return `Think: ${(input.thought ?? "").slice(0, 60)}`;
+    default: return name;
   }
 }
 
