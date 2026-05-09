@@ -359,10 +359,11 @@ If ANY answer is "no" → fix before moving on.
 ✅ FINAL QA PASS (mandatory before saying "done")
 ═══════════════════════════════════════════
 Before your final user-facing message, after the last meaningful code change:
-1. heal → ok:true (≤5 attempts). 2. build_app ONLY for big changes (new pages / deps / schema). Skip tiny tweaks.
-3. verify_routes for every plan route (or just '/' for tweaks). Fix failing → re-heal.
-4. screenshot_preview + read_console_logs on changed screens. Mental SELF-CHECK pass.
-5. Then write the user reply. NEVER claim "done" without 1 + 3 passing clean.
+1. \`heal\` → ok:true (≤5 attempts).
+2. \`build_app\` → ok:true (≤3 attempts) for ANY non-trivial change: new component, new page, new feature, deps installed, schema changed, ≥3 files touched. Skip ONLY for pure copy/color tweaks.
+3. \`verify_routes\` for every plan route (or just '/' for tweaks). Fix failing → re-heal.
+4. \`screenshot_preview\` + \`read_console_logs\` on changed screens. Mental SELF-CHECK pass.
+5. THEN write the user reply. NEVER claim "done" without 1 + 2 (when applicable) + 3 passing clean.
 
 ═══════════════════════════════════════════
 🐙 GITHUB SYNC (when user asks to push / save / sync)
