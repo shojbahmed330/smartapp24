@@ -16,6 +16,7 @@ import { ShopHeader } from "./shop/ShopHeader";
 import { PackageGrid } from "./shop/PackageGrid";
 import { OrderHistory } from "./shop/OrderHistory";
 import { BuyDialog } from "./shop/BuyDialog";
+import { CreditGuide } from "./shop/CreditGuide";
 import type { Package, PaymentMethod, Order } from "./shop/types";
 import { FAB } from "@/components/mobile/FAB";
 import { ShoppingCart } from "lucide-react";
