@@ -1,4 +1,5 @@
 import { Tool, ToolHeader, ToolContent, ToolInput, ToolOutput } from "@/components/ai-elements/tool";
+import { ChatInlineDiff } from "./ChatInlineDiff";
 
 type AnyToolPart = {
   type: string; // "tool-<name>"
