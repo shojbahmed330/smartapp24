@@ -623,7 +623,7 @@ export type Database = {
           created_at?: string
           id?: string
           metadata?: Json
-          mode: string
+          mode?: string
           parts?: Json | null
           project_id: string
           role: string
