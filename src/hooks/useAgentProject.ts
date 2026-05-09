@@ -66,18 +66,29 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
 
         const { data: rows } = await supabase
           .from("chat_messages")
-          .select("id, role, content, parts, created_at")
+          .select("id, role, content, parts, created_at, status, run_id")
           .eq("project_id", id!)
           .order("created_at", { ascending: true });
 
-        const initial = (rows ?? []).map((r) => ({
-          id: r.id,
-          role: r.role,
-          parts:
-            Array.isArray(r.parts) && r.parts.length > 0
-              ? r.parts
-              : [{ type: "text", text: r.content ?? "" }],
-        }));
+        // Mark any 'running' rows older than 3 minutes as interrupted (UI-only).
+        const STALE_MS = 3 * 60 * 1000;
+        const now = Date.now();
+        const initial = (rows ?? []).map((r: any) => {
+          const isStale =
+            r.status === "running" &&
+            r.created_at &&
+            now - new Date(r.created_at).getTime() > STALE_MS;
+          return {
+            id: r.id,
+            role: r.role,
+            parts:
+              Array.isArray(r.parts) && r.parts.length > 0
+                ? (isStale
+                    ? [...r.parts, { type: "text", text: "\n\n_⏸ Run interrupted — send another message to resume._" }]
+                    : r.parts)
+                : [{ type: "text", text: r.content ?? "" }],
+          };
+        });
 
         if (!cancelled) {
           setState({ id, name, initialMessages: initial, loading: false });
