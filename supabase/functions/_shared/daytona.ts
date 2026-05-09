@@ -6,9 +6,9 @@ const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.
 // than the sandbox management API. Sandbox CRUD = app.daytona.io/api/sandbox/*,
 // while files/process/etc. live on proxy.app.daytona.io/toolbox/{id}/*.
 // BUG FIX: Ensure trailing slash is stripped so paths like /toolbox/{id}/... are correct.
-const DAYTONA_TOOLBOX_URL = (
-  Deno.env.get("DAYTONA_TOOLBOX_URL") || "https://proxy.app.daytona.io"
-).replace(/\/$/, "");
+const DAYTONA_TOOLBOX_URL = normalizeToolboxUrl(
+  Deno.env.get("DAYTONA_TOOLBOX_URL") || "https://proxy.app.daytona.io",
+);
 
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
 
@@ -34,12 +34,21 @@ export interface DaytonaSandbox {
   destroy(): Promise<void>;
 }
 
+type DaytonaSandboxInfo = { id: string; state: string; toolboxProxyUrl?: string };
+
+function normalizeToolboxUrl(url: string): string {
+  const trimmed = url.replace(/\/+$/, "");
+  // If the management API URL is accidentally configured as the toolbox URL,
+  // switch to Daytona's proxy host. `/api/toolbox/...` returns 404.
+  return trimmed.replace(/^https:\/\/app\.daytona\.io\/api$/, "https://proxy.app.daytona.io");
+}
+
 async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   return apiRaw<T>(`${DAYTONA_API_URL}${path}`, init);
 }
 
-async function toolboxApi<T = any>(path: string, init: RequestInit = {}): Promise<T> {
-  return apiRaw<T>(`${DAYTONA_TOOLBOX_URL}${path}`, init);
+async function toolboxApi<T = any>(baseUrl: string, path: string, init: RequestInit = {}): Promise<T> {
+  return apiRaw<T>(`${baseUrl}${path}`, init);
 }
 
 async function apiRaw<T>(url: string, init: RequestInit): Promise<T> {
