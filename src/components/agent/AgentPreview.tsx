@@ -14,10 +14,17 @@ function findPreviewUrl(messages: any[]): string | null {
     const parts = messages[i]?.parts ?? [];
     for (let j = parts.length - 1; j >= 0; j--) {
       const p = parts[j];
-      if (p?.type === "tool-get_preview_url" && p.state === "output-available") {
+      if (
+        (p?.type === "tool-get_preview_url" ||
+          p?.type === "tool-start_dev_server" ||
+          p?.type === "tool-restart_dev_server" ||
+          p?.type === "tool-run_command") &&
+        p.state === "output-available"
+      ) {
         const out = p.output;
         if (typeof out === "string") return out;
         if (out?.url) return out.url as string;
+        if (out?.preview?.url) return out.preview.url as string;
       }
     }
   }
