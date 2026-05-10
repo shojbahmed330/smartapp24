@@ -25,7 +25,12 @@ function isSafePreviewTarget(value: string): boolean {
 }
 
 function isDaytonaPreviewHost(hostname: string): boolean {
-  return /(^|\.)daytona\.work$/i.test(hostname) || /(^|\.)daytonaproxy\d*\.net$/i.test(hostname);
+  return (
+    /(^|\.)daytona\.work$/i.test(hostname) ||
+    /(^|\.)daytonaproxy\d*\.net$/i.test(hostname) ||
+    /(^|\.)daytona\.app$/i.test(hostname) ||
+    /(^|\.)daytonaapp\.io$/i.test(hostname)
+  );
 }
 
 function normalizeTarget(value: string): URL | null {
@@ -98,6 +103,7 @@ async function proxyPreview(req: Request, target: URL, requestUrl: URL, encodedT
     const params = new URLSearchParams(requestUrl.search);
     params.forEach((value, key) => target.searchParams.append(key, value));
   }
+  target.protocol = "https:";
 
   const upstream = await fetch(target, {
     method: req.method,
@@ -118,6 +124,10 @@ async function proxyPreview(req: Request, target: URL, requestUrl: URL, encodedT
   headers.set("Access-Control-Allow-Origin", "*");
   headers.delete("content-security-policy");
   headers.delete("x-frame-options");
+  headers.delete("x-content-type-options");
+  headers.delete("cross-origin-opener-policy");
+  headers.delete("cross-origin-embedder-policy");
+  headers.delete("cross-origin-resource-policy");
   const contentType = headers.get("content-type") || "";
   if (isRewritableContent(contentType)) {
     const proxyBase = `${requestUrl.origin}/functions/v1/daytona-preview/${encodedTarget}`;
