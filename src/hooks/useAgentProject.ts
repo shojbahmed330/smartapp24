@@ -151,7 +151,11 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
     return () => {
       cancelled = true;
     };
-  }, [routeId, user, authLoading, navigate]);
+    // Depend on user.id (stable string), not the user object itself —
+    // otherwise auth refresh re-creates the object reference and re-runs the
+    // effect mid-build, which previously could redirect away on a transient
+    // failure.
+  }, [routeId, user?.id, authLoading, navigate]);
 
   return state;
 }
