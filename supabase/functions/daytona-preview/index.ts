@@ -156,6 +156,15 @@ function isRewritableContent(contentType: string): boolean {
 function rewritePreviewPaths(source: string, proxyBase: string): string {
   const base = proxyBase.replace(/\/$/, "");
   return source
+    .replace(/https?:\/\/\d+-[0-9a-f-]{8,}[^"'`\s<>]*/gi, (url) => {
+      try {
+        const parsed = new URL(url);
+        if (!isDaytonaPreviewHost(parsed.hostname)) return url;
+        return `${base}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      } catch {
+        return url;
+      }
+    })
     .replace(/\b(src|href|action)=(['"])\/(?!\/)/g, `$1=$2${base}/`)
     .replace(/url\(\/(?!\/)/g, `url(${base}/`)
     .replace(/([\"'`(=:\s])\/(?!\/)((?:@vite|@react-refresh|src|node_modules|assets|vite|favicon|manifest|placeholder)[^\"'`)\s]*)/g, `$1${base}/$2`);
