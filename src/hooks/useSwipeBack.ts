@@ -6,11 +6,12 @@ import { useNavigate } from "react-router-dom";
  * Trigger zone = leftmost 24px; min horizontal distance 80px and dx > 2*dy.
  * Falls back gracefully when no history (navigates to fallback path).
  */
-export function useSwipeBack(fallback = "/") {
+export function useSwipeBack(fallback = "/", enabled = true) {
   const navigate = useNavigate();
   const start = useRef<{ x: number; y: number; t: number } | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const onStart = (e: TouchEvent) => {
       const t = e.touches[0];
       if (t.clientX > 24) return;
