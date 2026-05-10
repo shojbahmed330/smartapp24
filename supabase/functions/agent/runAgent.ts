@@ -155,6 +155,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   let consecutiveFailures = 0;
   let totalSteps = 0;
 
+  let streamErrored = false;
   const result = streamText({
     model: languageModel,
     messages: [
@@ -187,10 +188,54 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
       await persister.save("complete", totalSteps);
     },
     onError: async (err: any) => {
+      streamErrored = true;
       console.error("[agent] stream error:", err);
       await persister.save("failed", totalSteps);
     },
   });
 
-  return result.toUIMessageStreamResponse({ headers: corsHeaders });
+  // Re-wrap the AI SDK stream in a fresh Deno-native ReadableStream.
+  // Without this, certain Deno + ai@5 + npm transform-stream interactions
+  // throw `controller[_transformAlgorithm] is not a function` mid-stream,
+  // which the client surfaces as a generic "Error in input stream" toast.
+  const aiResponse = result.toUIMessageStreamResponse({ headers: corsHeaders });
+  const upstream = aiResponse.body;
+  if (!upstream) {
+    return new Response(aiResponse.body, {
+      status: aiResponse.status,
+      headers: aiResponse.headers,
+    });
+  }
+  const reader = upstream.getReader();
+  const relay = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        if (value) controller.enqueue(value);
+      } catch (err) {
+        console.error("[agent] relay read error:", err);
+        // Emit a UI-message error event so the client renders a friendly
+        // message instead of a generic "Error in input stream" toast.
+        const msg = String((err as Error)?.message || err || "stream interrupted");
+        const payload = `data: ${JSON.stringify({ type: "error", errorText: msg })}\n\n`;
+        controller.enqueue(new TextEncoder().encode(payload));
+        controller.close();
+        if (!streamErrored) {
+          try { await persister.save("failed", totalSteps); } catch { /* ignore */ }
+        }
+      }
+    },
+    cancel(reason) {
+      try { reader.cancel(reason); } catch { /* ignore */ }
+    },
+  });
+
+  return new Response(relay, {
+    status: aiResponse.status,
+    headers: aiResponse.headers,
+  });
 }
