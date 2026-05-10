@@ -3,5 +3,3 @@ project_id = "hmsslfnhaswqzolufnrc"
 [functions.github-oauth-callback]
 verify_jwt = false
 
-[functions.daytona-preview]
-verify_jwt = false
