@@ -1,6 +1,8 @@
 // Daytona sandbox adapter — thin wrapper over Daytona REST API.
 // Designed so the Sandbox interface stays decoupled from Daytona specifics.
 
+import { toPreviewProxyUrl } from "./previewProxy.ts";
+
 const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
 // The Daytona toolbox (in-sandbox file/process API) lives on a different host
 // than the sandbox management API. Sandbox CRUD = app.daytona.io/api/sandbox/*,
@@ -67,44 +69,6 @@ async function apiRaw<T>(url: string, init: RequestInit): Promise<T> {
   const ct = res.headers.get("content-type") || "";
   if (ct.includes("application/json")) return (await res.json()) as T;
   return (await res.text()) as unknown as T;
-}
-
-function base64UrlFromBytes(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function base64UrlEncode(value: string): string {
-  return base64UrlFromBytes(new TextEncoder().encode(value));
-}
-
-async function signPreviewProxy(encodedOrigin: string, expiresAt: number): Promise<string> {
-  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || DAYTONA_API_KEY;
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(`${encodedOrigin}.${expiresAt}`),
-  );
-  return base64UrlFromBytes(new Uint8Array(sig));
-}
-
-async function toPreviewProxyUrl(rawUrl: string): Promise<string> {
-  const functionsBase = Deno.env.get("SUPABASE_URL");
-  if (!functionsBase) return rawUrl;
-  const parsed = new URL(rawUrl);
-  const encodedOrigin = base64UrlEncode(parsed.origin);
-  const expiresAt = Math.floor(Date.now() / 1000) + 86400;
-  const signature = await signPreviewProxy(encodedOrigin, expiresAt);
-  const path = parsed.pathname === "/" ? "/" : parsed.pathname;
-  return `${functionsBase}/functions/v1/daytona-preview/${expiresAt}/${signature}/${encodedOrigin}${path}${parsed.search}`;
 }
 
 export async function createSandbox(opts: {
