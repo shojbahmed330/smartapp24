@@ -29,7 +29,9 @@ function isDaytonaPreviewHost(hostname: string): boolean {
     /(^|\.)daytona\.work$/i.test(hostname) ||
     /(^|\.)daytonaproxy\d*\.net$/i.test(hostname) ||
     /(^|\.)daytona\.app$/i.test(hostname) ||
-    /(^|\.)daytonaapp\.io$/i.test(hostname)
+    /(^|\.)daytonaapp\.io$/i.test(hostname) ||
+    // Dynamic sandbox preview subdomains: PORT-SANDBOXID.somedomain
+    /^\d+-[0-9a-z-]{8,}\./i.test(hostname)
   );
 }
 
@@ -163,17 +165,40 @@ function normalizedContentType(contentType: string): string {
 
 function rewritePreviewPaths(source: string, proxyBase: string): string {
   const base = proxyBase.replace(/\/$/, "");
-  return source
-    .replace(/https?:\/\/\d+-[a-z0-9-]{8,}[^"'`\s<>]*/gi, (url) => {
+
+  // Rewrite raw Daytona preview origins (e.g. http://5173-abc.daytona.work/...)
+  source = source.replace(/https?:\/\/\d+-[a-z0-9-]{8,}[^"'`\s<>]*/gi, (url) => {
+    try {
+      const parsed = new URL(url);
+      if (isDaytonaPreviewHost(parsed.hostname)) {
+        return `${base}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+      return url;
+    } catch {
+      return url;
+    }
+  });
+
+  // Rewrite already-proxied Supabase function URLs (force https + re-root)
+  source = source.replace(
+    /https?:\/\/[^"'`\s<>]*\/functions\/v1\/daytona-preview\/[^"'`\s<>]*/gi,
+    (url) => {
       try {
         const parsed = new URL(url);
-        if (!isDaytonaPreviewHost(parsed.hostname)) return url;
-        return `${base}${parsed.pathname}${parsed.search}${parsed.hash}`;
+        const match = parsed.pathname.match(/\/functions\/v1\/daytona-preview\/[^/]+(\/.*)$/);
+        const subPath = match?.[1] ?? "/";
+        return `${base}${subPath}${parsed.search}${parsed.hash}`;
       } catch {
         return url;
       }
-    })
+    },
+  );
+
+  return source
     .replace(/\b(src|href|action)=(['"])\/(?!\/)/g, `$1=$2${base}/`)
     .replace(/url\(\/(?!\/)/g, `url(${base}/`)
-    .replace(/([\"'`(=:\s])\/(?!\/)((?:@vite|@react-refresh|src|node_modules|assets|vite|favicon|manifest|placeholder)[^\"'`)\s]*)/g, `$1${base}/$2`);
+    .replace(
+      /([\"'`(=:\s])\/(?!\/)((?:@vite|@react-refresh|src|node_modules|assets|vite|favicon|manifest|placeholder)[^\"'`)\s]*)/g,
+      `$1${base}/$2`,
+    );
 }
