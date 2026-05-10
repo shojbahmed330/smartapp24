@@ -5,6 +5,7 @@ import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { capDiffText, diffStats } from "../diff.ts";
+import { isDevServerCommand, startDevServer } from "./devServer.ts";
 
 export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -49,7 +50,10 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
     run_command: tool({
       description: "Run a shell command in the project root.",
       inputSchema: z.object({ command: z.string(), timeout_sec: z.number().default(120) }),
-      execute: async ({ command, timeout_sec }) => sandbox.exec(command, cwd, timeout_sec),
+      execute: async ({ command, timeout_sec }) => {
+        if (isDevServerCommand(command)) return startDevServer(sandbox, cwd);
+        return sandbox.exec(command, cwd, timeout_sec);
+      },
     }),
     install_dep: tool({
       description: "Install one or more npm packages.",
@@ -60,10 +64,7 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
     start_dev_server: tool({
       description: "Start `npm run dev` in the background on port 5173.",
       inputSchema: z.object({}),
-      execute: async () => {
-        await sandbox.exec("nohup npm run dev -- --host 0.0.0.0 --port 5173 > /tmp/dev.log 2>&1 &", cwd, 10);
-        return { ok: true, port: 5173 };
-      },
+      execute: async () => startDevServer(sandbox, cwd),
     }),
     get_preview_url: tool({
       description: "Get the public preview URL for the running dev server.",
