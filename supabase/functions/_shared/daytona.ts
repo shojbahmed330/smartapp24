@@ -1,8 +1,8 @@
 // Daytona sandbox adapter — thin wrapper over Daytona REST API.
 // Designed so the Sandbox interface stays decoupled from Daytona specifics.
 
-// Note: previewProxy was removed because Supabase Edge Functions force
-// text/plain + restrictive CSP, breaking iframe HTML rendering.
+// Preview URLs are wrapped through daytona-preview so the browser can load
+// Daytona sandboxes without the first-visit warning page.
 
 const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
 // The Daytona toolbox (in-sandbox file/process API) lives on a different host
