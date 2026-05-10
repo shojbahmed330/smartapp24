@@ -1,4 +1,5 @@
 const INTERRUPTED_STATUSES = ["running", "interrupted"];
+const NON_CONTEXT_STATUSES = ["running", "interrupted", "failed"];
 const NOTICE_RE = /Run interrupted|Previous run stopped|send another message to resume/i;
 
 export interface ResumeRecovery {
@@ -44,9 +45,36 @@ export async function recoverInterruptedMessages(
   };
 }
 
-export function prepareMessagesForAgent(messages: any[], recovery: ResumeRecovery): any[] {
+export async function getNonContextAssistantIds(
+  supabase: any,
+  projectId: string,
+  userId: string,
+): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from("chat_messages")
+    .select("id")
+    .eq("project_id", projectId)
+    .eq("user_id", userId)
+    .eq("role", "assistant")
+    .in("status", NON_CONTEXT_STATUSES)
+    .limit(50);
+
+  if (error) {
+    console.warn("[agent] non-context assistant lookup failed:", error);
+    return new Set();
+  }
+
+  return new Set((data ?? []).map((row: any) => row.id).filter(Boolean));
+}
+
+export function prepareMessagesForAgent(
+  messages: any[],
+  recovery: ResumeRecovery,
+  skipAssistantIds: Set<string> = new Set(),
+): any[] {
   return messages
     .filter((message) => !recovery.interruptedIds.has(message?.id))
+    .filter((message) => !skipAssistantIds.has(message?.id))
     .map((message) => stripNoticeParts(message))
     .filter(Boolean);
 }
