@@ -204,48 +204,55 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     },
   });
 
-  // Re-wrap the AI SDK stream in a fresh Deno-native ReadableStream.
-  // Without this, certain Deno + ai@5 + npm transform-stream interactions
-  // throw `controller[_transformAlgorithm] is not a function` mid-stream,
-  // which the client surfaces as a generic "Error in input stream" toast.
-  const aiResponse = result.toUIMessageStreamResponse({ headers: corsHeaders });
-  const upstream = aiResponse.body;
-  if (!upstream) {
-    return new Response(aiResponse.body, {
-      status: aiResponse.status,
-      headers: aiResponse.headers,
-    });
-  }
-  const reader = upstream.getReader();
-  const relay = new ReadableStream<Uint8Array>({
-    async pull(controller) {
+  // Manually encode the UI message stream as SSE, bypassing the AI SDK's
+  // internal TransformStream. In Deno + ai@5 + npm interop, that transform
+  // stream intermittently throws `controller[_transformAlgorithm] is not a
+  // function` mid-run, which the client sees as "Error in input stream".
+  // We read the raw UIMessageChunk objects and emit `data: {...}\n\n` ourselves.
+  const uiStream = (result as any).toUIMessageStream({
+    sendReasoning: true,
+    sendSources: true,
+  }) as ReadableStream<any>;
+  const encoder = new TextEncoder();
+
+  const sseStream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const reader = uiStream.getReader();
       try {
-        const { done, value } = await reader.read();
-        if (done) {
-          controller.close();
-          return;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value !== undefined) {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`));
+          }
         }
-        if (value) controller.enqueue(value);
+        controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
       } catch (err) {
-        console.error("[agent] relay read error:", err);
-        // Emit a UI-message error event so the client renders a friendly
-        // message instead of a generic "Error in input stream" toast.
+        console.error("[agent] sse encode error:", err);
         const msg = String((err as Error)?.message || err || "stream interrupted");
         const payload = `data: ${JSON.stringify({ type: "error", errorText: msg })}\n\n`;
-        controller.enqueue(new TextEncoder().encode(payload));
-        controller.close();
+        try { controller.enqueue(encoder.encode(payload)); } catch { /* ignore */ }
         if (!streamErrored) {
           try { await persister.save("failed", totalSteps); } catch { /* ignore */ }
         }
+      } finally {
+        try { controller.close(); } catch { /* ignore */ }
+        try { reader.releaseLock(); } catch { /* ignore */ }
       }
     },
     cancel(reason) {
-      try { reader.cancel(reason); } catch { /* ignore */ }
+      try { (uiStream as any).cancel?.(reason); } catch { /* ignore */ }
     },
   });
 
-  return new Response(relay, {
-    status: aiResponse.status,
-    headers: aiResponse.headers,
+  return new Response(sseStream, {
+    status: 200,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "x-vercel-ai-ui-message-stream": "v1",
+    },
   });
 }
