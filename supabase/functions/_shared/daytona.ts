@@ -273,27 +273,32 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
     },
 
     async getPreviewLink(port) {
-      // Browser iframes cannot send Daytona's warning-skip header. Return our
-      // own preview proxy URL instead; the proxy forwards to Daytona with
-      // `X-Daytona-Skip-Preview-Warning: true` and rewrites Vite asset paths.
+      // Use Daytona's signed preview URL — token is embedded in the URL,
+      // so iframes load it directly without needing custom headers and
+      // Daytona's warning page is bypassed for signed URLs.
+      // We do NOT proxy through a Supabase Edge Function because the Supabase
+      // gateway forces `Content-Type: text/plain` + restrictive CSP on all
+      // function responses, which makes the browser show raw source instead
+      // of running the app.
       try {
         const res = await api<{ url: string; token: string }>(
-          `/sandbox/${id}/ports/${port}/preview-url`,
+          `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
         );
-        return { url: await toPreviewProxyUrl(res.url), token: res.token };
+        return { url: res.url, token: res.token };
       } catch (err) {
         if (!isNotFoundError(err)) throw err;
+        // Fallbacks for older Daytona deployments.
         try {
           const res = await api<{ url: string; token: string }>(
-            `/sandbox/${id}/preview-link/${port}`,
+            `/sandbox/${id}/ports/${port}/preview-url`,
           );
-          return { url: await toPreviewProxyUrl(res.url), token: res.token };
+          return { url: res.url, token: res.token };
         } catch (err2) {
           if (!isNotFoundError(err2)) throw err2;
           const res = await api<{ url: string; token: string }>(
-            `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
+            `/sandbox/${id}/preview-link/${port}`,
           );
-          return { url: await toPreviewProxyUrl(res.url), token: res.token };
+          return { url: res.url, token: res.token };
         }
       }
     },
