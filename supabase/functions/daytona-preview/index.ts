@@ -18,15 +18,26 @@ function decodeBase64Url(value: string): string | null {
 function isSafePreviewTarget(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && /(^|\.)daytona\.work$/.test(url.hostname);
+    return (url.protocol === "https:" || url.protocol === "http:") && isDaytonaPreviewHost(url.hostname);
   } catch {
     return false;
   }
 }
 
+function isDaytonaPreviewHost(hostname: string): boolean {
+  return /(^|\.)daytona\.work$/i.test(hostname) || /(^|\.)daytonaproxy\d*\.net$/i.test(hostname);
+}
+
+function normalizeTarget(value: string): URL | null {
+  if (!isSafePreviewTarget(value)) return null;
+  const url = new URL(value);
+  url.protocol = "https:";
+  return url;
+}
+
 async function getFreshSignedUrl(value: string): Promise<string | null> {
   if (!DAYTONA_API_KEY) return null;
-  const match = value.match(/^https:\/\/(?<port>\d+)-(?<id>[0-9a-f-]{8,36})(?:\.|$)/i);
+  const match = value.match(/^https?:\/\/(?<port>\d+)-(?<id>[0-9a-f-]{8,36})(?:\.|$)/i);
   const port = match?.groups?.port;
   let id = match?.groups?.id;
   if (!port || !id) return null;
