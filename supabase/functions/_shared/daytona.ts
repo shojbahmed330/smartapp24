@@ -271,21 +271,30 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
     },
 
     async getPreviewLink(port) {
-      // BUG FIX: Daytona renamed this endpoint. Old path
-      // `/sandbox/{id}/preview-link/{port}` returns 404 on current API.
-      // New path: `/sandbox/{id}/ports/{port}/preview-url`. Fall back to the
-      // legacy path on 404 so older self-hosted Daytona installs still work.
+      // Use a SIGNED preview URL — token is embedded in the URL itself, so the
+      // iframe loads directly without `x-daytona-preview-token` headers AND
+      // bypasses the Daytona warning page. Required for in-app preview iframes.
+      // Token expires in 24h (max); we refresh on every dev-server start.
       try {
         const res = await api<{ url: string; token: string }>(
-          `/sandbox/${id}/ports/${port}/preview-url`,
+          `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
         );
         return { url: res.url, token: res.token };
       } catch (err) {
         if (!isNotFoundError(err)) throw err;
-        const res = await api<{ url: string; token: string }>(
-          `/sandbox/${id}/preview-link/${port}`,
-        );
-        return { url: res.url, token: res.token };
+        // Fallback: standard preview URL (will show warning page in iframe).
+        try {
+          const res = await api<{ url: string; token: string }>(
+            `/sandbox/${id}/ports/${port}/preview-url`,
+          );
+          return { url: res.url, token: res.token };
+        } catch (err2) {
+          if (!isNotFoundError(err2)) throw err2;
+          const res = await api<{ url: string; token: string }>(
+            `/sandbox/${id}/preview-link/${port}`,
+          );
+          return { url: res.url, token: res.token };
+        }
       }
     },
 
