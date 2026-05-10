@@ -271,10 +271,22 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
     },
 
     async getPreviewLink(port) {
-      const res = await api<{ url: string; token: string }>(
-        `/sandbox/${id}/preview-link/${port}`,
-      );
-      return { url: res.url, token: res.token };
+      // BUG FIX: Daytona renamed this endpoint. Old path
+      // `/sandbox/{id}/preview-link/{port}` returns 404 on current API.
+      // New path: `/sandbox/{id}/ports/{port}/preview-url`. Fall back to the
+      // legacy path on 404 so older self-hosted Daytona installs still work.
+      try {
+        const res = await api<{ url: string; token: string }>(
+          `/sandbox/${id}/ports/${port}/preview-url`,
+        );
+        return { url: res.url, token: res.token };
+      } catch (err) {
+        if (!isNotFoundError(err)) throw err;
+        const res = await api<{ url: string; token: string }>(
+          `/sandbox/${id}/preview-link/${port}`,
+        );
+        return { url: res.url, token: res.token };
+      }
     },
 
     async destroy() {

@@ -57,8 +57,11 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
             .maybeSingle();
           if (error) throw error;
           if (!data) {
-            toast.error("Project not found");
-            navigate("/projects", { replace: true });
+            // Don't yank the user away mid-build. Surface a toast and stay
+            // on the builder page so any transient lookup error can be
+            // retried/resolved here instead of redirecting to /projects.
+            toast.error("Could not load project — please refresh");
+            if (!cancelled) setState((s) => ({ ...s, loading: false }));
             return;
           }
           name = data.name;
@@ -148,7 +151,11 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
     return () => {
       cancelled = true;
     };
-  }, [routeId, user, authLoading, navigate]);
+    // Depend on user.id (stable string), not the user object itself —
+    // otherwise auth refresh re-creates the object reference and re-runs the
+    // effect mid-build, which previously could redirect away on a transient
+    // failure.
+  }, [routeId, user?.id, authLoading, navigate]);
 
   return state;
 }
