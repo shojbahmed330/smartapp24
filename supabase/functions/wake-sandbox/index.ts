@@ -85,7 +85,7 @@ function json(data: unknown, status = 200) {
 async function getPreviewPayload(admin: ReturnType<typeof createClient>, projectId: string, sandboxId: string) {
   try {
     const sandbox = await wrapSandbox(sandboxId);
-    const result = await startDevServer(sandbox, "/root/app");
+    const result = await startDevServerLocal(sandbox, "/root/app");
     if (!result?.url) return {};
     await admin.from("daytona_workspaces")
       .update({ preview_url: result.url, last_used_at: new Date().toISOString() })
@@ -95,4 +95,31 @@ async function getPreviewPayload(admin: ReturnType<typeof createClient>, project
     console.warn("[wake-sandbox] preview unavailable:", (e as Error).message);
     return {};
   }
+}
+
+async function isReady(sandbox: Awaited<ReturnType<typeof wrapSandbox>>, cwd: string) {
+  const r = await sandbox.exec(
+    `curl -fsS -o /dev/null -w '%{http_code}' http://localhost:${DEV_PORT} 2>/dev/null || echo 000`,
+    cwd,
+    5,
+  );
+  return String(r.stdout ?? "").trim() === "200";
+}
+
+async function startDevServerLocal(sandbox: Awaited<ReturnType<typeof wrapSandbox>>, cwd: string) {
+  if (!(await isReady(sandbox, cwd))) {
+    await sandbox.exec(
+      `nohup npm run dev -- --host 0.0.0.0 --port ${DEV_PORT} > /tmp/dev.log 2>&1 < /dev/null &`,
+      cwd,
+      10,
+    );
+  }
+  let ready = false;
+  for (let i = 0; i < 30; i++) {
+    ready = await isReady(sandbox, cwd);
+    if (ready) break;
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  const preview = ready ? await sandbox.getPreviewLink(DEV_PORT) : null;
+  return { ok: ready, port: DEV_PORT, url: preview?.url, preview };
 }
