@@ -10,9 +10,16 @@ import { isDevServerCommand, startDevServer } from "./devServer.ts";
 export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
     list_dir: tool({
-      description: "List files & folders at a project-relative path.",
+      description:
+        "List files & folders at a project-relative path. Returns an empty " +
+        "array when the path does not exist (does NOT throw) — treat that as " +
+        "“directory not yet created” and proceed (e.g. create files with " +
+        "write_file, which auto-creates parent dirs).",
       inputSchema: z.object({ path: z.string().default(".") }),
-      execute: async ({ path }) => sandbox.listDir(`${cwd}/${path}`.replace(/\/+$/, "")),
+      execute: async ({ path }) => {
+        const entries = await sandbox.listDir(`${cwd}/${path}`.replace(/\/+$/, ""));
+        return { path, entries, count: entries.length };
+      },
     }),
     read_file: tool({
       description: "Read a file from the project.",
