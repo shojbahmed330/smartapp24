@@ -42,7 +42,7 @@ function normalizeTarget(value: string): URL | null {
 
 async function getFreshSignedUrl(value: string): Promise<string | null> {
   if (!DAYTONA_API_KEY) return null;
-  const match = value.match(/^https?:\/\/(?<port>\d+)-(?<id>[0-9a-f-]{8,36})(?:\.|$)/i);
+  const match = value.match(/^https?:\/\/(?<port>\d+)-(?<id>[a-z0-9-]{8,64})(?:\.|$)/i);
   const port = match?.groups?.port;
   let id = match?.groups?.id;
   if (!port || !id) return null;
@@ -156,7 +156,7 @@ function isRewritableContent(contentType: string): boolean {
 function rewritePreviewPaths(source: string, proxyBase: string): string {
   const base = proxyBase.replace(/\/$/, "");
   return source
-    .replace(/https?:\/\/\d+-[0-9a-f-]{8,}[^"'`\s<>]*/gi, (url) => {
+    .replace(/https?:\/\/\d+-[a-z0-9-]{8,}[^"'`\s<>]*/gi, (url) => {
       try {
         const parsed = new URL(url);
         if (!isDaytonaPreviewHost(parsed.hostname)) return url;
