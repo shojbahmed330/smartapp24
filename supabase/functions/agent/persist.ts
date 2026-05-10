@@ -128,6 +128,15 @@ export async function createPersister({ supabase, projectId, userId, token, rout
     accumulatedSteps.push({ role: "assistant", content: [{ type: "text", text }] });
   };
 
+  const isExternallyFailed = async () => {
+    const { data } = await supabase
+      .from("chat_messages")
+      .select("status")
+      .eq("id", assistantMessageId)
+      .maybeSingle();
+    return data?.status === "failed";
+  };
+
   const charge = async (usage: any, totalSteps: number) => {
     try {
       const inTok = Number(usage?.inputTokens ?? usage?.promptTokens ?? 0);
@@ -154,6 +163,7 @@ export async function createPersister({ supabase, projectId, userId, token, rout
 
   const save = async (status: "running" | "complete" | "failed", totalSteps: number) => {
     try {
+      if (status !== "failed" && await isExternallyFailed()) return;
       const textOut = accumulatedSteps
         .flatMap((s: any) => Array.isArray(s.content) ? s.content : [])
         .filter((c: any) => c?.type === "text")
@@ -186,7 +196,7 @@ export async function createPersister({ supabase, projectId, userId, token, rout
     }
   };
 
-  return { runId, recordStep, setFinalSteps, hasOutput, setFallbackText, charge, save };
+  return { runId, recordStep, setFinalSteps, hasOutput, setFallbackText, isExternallyFailed, charge, save };
 }
 
 // Persist the user's last message immediately at request start.
