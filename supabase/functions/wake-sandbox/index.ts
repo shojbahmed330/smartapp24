@@ -4,7 +4,8 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
-import { getSandboxInfo, startSandbox } from "../_shared/daytona.ts";
+import { getSandboxInfo, startSandbox, wrapSandbox } from "../_shared/daytona.ts";
+import { startDevServer } from "../agent/tools/devServer.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -49,12 +50,17 @@ Deno.serve(async (req) => {
 
     if (state === "stopped" || state === "archived") {
       await startSandbox(id);
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const s = (await getSandboxInfo(id))?.state?.toLowerCase();
+        if (s === "started" || s === "running") break;
+      }
       // Best-effort: bump last_used_at. Daytona's autoStopInterval also resets on activity.
       await admin
         .from("daytona_workspaces")
         .update({ last_used_at: new Date().toISOString() })
         .eq("project_id", project_id);
-      return json({ ok: true, status: "starting", state });
+      return json({ ok: true, status: "starting", state, ...(await getPreviewPayload(admin, project_id, id)) });
     }
 
     // Running — just stamp last_used so any heartbeat-style logic sees activity.
@@ -62,7 +68,7 @@ Deno.serve(async (req) => {
       .from("daytona_workspaces")
       .update({ last_used_at: new Date().toISOString() })
       .eq("project_id", project_id);
-    return json({ ok: true, status: "running", state });
+    return json({ ok: true, status: "running", state, ...(await getPreviewPayload(admin, project_id, id)) });
   } catch (e) {
     console.error("[wake-sandbox]", e);
     return json({ ok: false, error: (e as Error).message ?? String(e) }, 500);
@@ -74,4 +80,19 @@ function json(data: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+async function getPreviewPayload(admin: ReturnType<typeof createClient>, projectId: string, sandboxId: string) {
+  try {
+    const sandbox = await wrapSandbox(sandboxId);
+    const result = await startDevServer(sandbox, "/root/app");
+    if (!result?.url) return {};
+    await admin.from("daytona_workspaces")
+      .update({ preview_url: result.url, last_used_at: new Date().toISOString() })
+      .eq("project_id", projectId);
+    return { url: result.url, preview_url: result.url, preview: result.preview };
+  } catch (e) {
+    console.warn("[wake-sandbox] preview unavailable:", (e as Error).message);
+    return {};
+  }
 }
