@@ -69,6 +69,44 @@ async function apiRaw<T>(url: string, init: RequestInit): Promise<T> {
   return (await res.text()) as unknown as T;
 }
 
+function base64UrlFromBytes(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlEncode(value: string): string {
+  return base64UrlFromBytes(new TextEncoder().encode(value));
+}
+
+async function signPreviewProxy(encodedOrigin: string, expiresAt: number): Promise<string> {
+  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || DAYTONA_API_KEY;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(`${encodedOrigin}.${expiresAt}`),
+  );
+  return base64UrlFromBytes(new Uint8Array(sig));
+}
+
+async function toPreviewProxyUrl(rawUrl: string): Promise<string> {
+  const functionsBase = Deno.env.get("SUPABASE_URL");
+  if (!functionsBase) return rawUrl;
+  const parsed = new URL(rawUrl);
+  const encodedOrigin = base64UrlEncode(parsed.origin);
+  const expiresAt = Math.floor(Date.now() / 1000) + 86400;
+  const signature = await signPreviewProxy(encodedOrigin, expiresAt);
+  const path = parsed.pathname === "/" ? "/" : parsed.pathname;
+  return `${functionsBase}/functions/v1/daytona-preview/${expiresAt}/${signature}/${encodedOrigin}${path}${parsed.search}`;
+}
+
 export async function createSandbox(opts: {
   snapshot?: string;
   language?: "typescript" | "javascript" | "python";
@@ -271,29 +309,27 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
     },
 
     async getPreviewLink(port) {
-      // Use a SIGNED preview URL — token is embedded in the URL itself, so the
-      // iframe loads directly without `x-daytona-preview-token` headers AND
-      // bypasses the Daytona warning page. Required for in-app preview iframes.
-      // Token expires in 24h (max); we refresh on every dev-server start.
+      // Browser iframes cannot send Daytona's warning-skip header. Return our
+      // own preview proxy URL instead; the proxy forwards to Daytona with
+      // `X-Daytona-Skip-Preview-Warning: true` and rewrites Vite asset paths.
       try {
         const res = await api<{ url: string; token: string }>(
-          `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
+          `/sandbox/${id}/ports/${port}/preview-url`,
         );
-        return { url: res.url, token: res.token };
+        return { url: await toPreviewProxyUrl(res.url), token: res.token };
       } catch (err) {
         if (!isNotFoundError(err)) throw err;
-        // Fallback: standard preview URL (will show warning page in iframe).
         try {
-          const res = await api<{ url: string; token: string }>(
-            `/sandbox/${id}/ports/${port}/preview-url`,
-          );
-          return { url: res.url, token: res.token };
-        } catch (err2) {
-          if (!isNotFoundError(err2)) throw err2;
           const res = await api<{ url: string; token: string }>(
             `/sandbox/${id}/preview-link/${port}`,
           );
-          return { url: res.url, token: res.token };
+          return { url: await toPreviewProxyUrl(res.url), token: res.token };
+        } catch (err2) {
+          if (!isNotFoundError(err2)) throw err2;
+          const res = await api<{ url: string; token: string }>(
+            `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
+          );
+          return { url: await toPreviewProxyUrl(res.url), token: res.token };
         }
       }
     },
