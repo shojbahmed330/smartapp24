@@ -3,6 +3,7 @@ import { m } from "framer-motion";
 import { ArrowRight, Bot, Code2, Eye, MessageSquare, Sparkles, Zap, Layers, Rocket } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { getLastProjectId } from "@/lib/lastProject";
 import { Button } from "@/components/ui/button";
 import { Navbar } from "@/components/Navbar";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -48,7 +49,8 @@ const Index = () => {
   const { user, loading } = useAuth();
 
   if (!loading && user) {
-    return <Navigate to="/dashboard" replace />;
+    const last = getLastProjectId();
+    return <Navigate to={last ? `/dashboard/${last}` : "/projects"} replace />;
   }
 
   // First-time visitor (no auth, no onboarded flag) → splash/onboarding flow.

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { setLastProjectId, clearLastProjectId } from "@/lib/lastProject";
 
 export interface AgentProjectState {
   id: string | null;
@@ -57,15 +58,20 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
             .maybeSingle();
           if (error) throw error;
           if (!data) {
-            // Don't yank the user away mid-build. Surface a toast and stay
-            // on the builder page so any transient lookup error can be
-            // retried/resolved here instead of redirecting to /projects.
+            // Project no longer exists (deleted, or stale lastProjectId).
+            // Clear the pointer so future `/` / `/dashboard` visits don't
+            // keep trying to open it, but stay on the page so the user can
+            // decide what to do instead of yanking them away mid-build.
+            clearLastProjectId();
             toast.error("Could not load project — please refresh");
             if (!cancelled) setState((s) => ({ ...s, loading: false }));
             return;
           }
           name = data.name;
         }
+
+        // Remember this as the active workspace.
+        if (id) setLastProjectId(id);
 
         const { data: rows } = await supabase
           .from("chat_messages")

@@ -17,6 +17,7 @@ import { ThemeProvider } from "./components/ThemeProvider";
 import { InstallBanner } from "./components/InstallBanner";
 import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
 import { MobileShell } from "./components/mobile/MobileShell";
+import { getLastProjectId } from "./lib/lastProject";
 
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 // We share importers with src/lib/prefetch.ts so a hover-prefetched chunk and
@@ -77,6 +78,15 @@ const BuilderRedirect = () => {
   return <Navigate to={id ? `/dashboard/${id}` : "/projects"} replace />;
 };
 
+// /dashboard (no id) → resume last active project if we have one,
+// otherwise fall through to the project list. This prevents accidental
+// `/` or `/dashboard` navigations from yanking the user out of their
+// builder workspace when they reload or auth refreshes.
+const DashboardEntry = () => {
+  const last = getLastProjectId();
+  return <Navigate to={last ? `/dashboard/${last}` : "/projects"} replace />;
+};
+
 // Wraps a lazy element in its own Suspense boundary so siblings don't share a heavy fallback.
 const Lazy = ({ children, heavy = false }: { children: React.ReactNode; heavy?: boolean }) => (
   <Suspense fallback={heavy ? <BuilderLoading /> : <RouteLoading />}>{children}</Suspense>
@@ -105,7 +115,7 @@ const App = () => (
                 <Route path="/auth" element={<Lazy><Auth /></Lazy>} />
 
                 {/* /dashboard without an id should be the project list, not auto-create a workspace */}
-                <Route path="/dashboard" element={<Navigate to="/projects" replace />} />
+                <Route path="/dashboard" element={<DashboardEntry />} />
                 {/* /dashboard/:id = the AI chat workspace (formerly /builder) — heavy */}
                 <Route path="/dashboard/:id" element={<Lazy heavy><Builder /></Lazy>} />
 
