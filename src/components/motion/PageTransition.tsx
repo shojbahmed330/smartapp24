@@ -13,10 +13,14 @@ import type { ReactNode } from "react";
  */
 export const PageTransition = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
+  // Key on the FIRST path segment only. Otherwise navigating between
+  // /dashboard/A → /dashboard/B (or any same-section transition) would
+  // unmount the whole Builder subtree, killing the in-flight AI stream.
+  const sectionKey = "/" + (location.pathname.split("/")[1] || "");
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       <m.div
-        key={location.pathname}
+        key={sectionKey}
         initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
         animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
