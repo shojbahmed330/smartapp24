@@ -9,7 +9,13 @@ interface Props {
   fallbackUrl?: string | null;
 }
 
-/** Pulls the latest get_preview_url tool result from the message stream. */
+/**
+ * Pulls the latest preview URL from tool outputs ONLY.
+ * We deliberately DO NOT scan assistant message text — old chats reference
+ * dead sandbox URLs that no longer resolve (the sandbox ID changes when
+ * Daytona recreates the workspace), which would override the live
+ * `fallbackUrl` from the keep-alive ping and show "Server Not Found".
+ */
 function findPreviewUrl(messages: any[]): string | null {
   const extractUrl = (value: unknown): string | null => {
     if (typeof value !== "string") return null;
@@ -21,9 +27,6 @@ function findPreviewUrl(messages: any[]): string | null {
     const parts = messages[i]?.parts ?? [];
     for (let j = parts.length - 1; j >= 0; j--) {
       const p = parts[j];
-      const textUrl = p?.type === "text" ? extractUrl(p.text) : null;
-      if (textUrl) return textUrl;
-
       if (
         (p?.type === "tool-get_preview_url" ||
           p?.type === "tool-start_dev_server" ||
@@ -42,7 +45,9 @@ function findPreviewUrl(messages: any[]): string | null {
 }
 
 export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
-  const url = useMemo(() => findPreviewUrl(messages) ?? fallbackUrl ?? null, [messages, fallbackUrl]);
+  // Live keep-alive URL ALWAYS wins over historic tool outputs — older
+  // tool results can reference a sandbox that has since been recreated.
+  const url = useMemo(() => fallbackUrl ?? findPreviewUrl(messages) ?? null, [messages, fallbackUrl]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
