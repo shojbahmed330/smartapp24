@@ -105,7 +105,12 @@ Deno.serve(async (req) => {
     const upstreamPathname = upstreamUrl.pathname;
     if (shouldRewrite(contentType, upstreamPathname)) {
       const body = await upstream.text();
-      outHeaders.set("Content-Type", inferContentType(contentType, upstreamPathname, body));
+      // Force HTML/CSS/JS MIME after rewriting. Some upstream Daytona preview
+      // responses arrive as text/plain and keep a lower-case `content-type`
+      // header in the copied header bag; deleting first avoids duplicate/conflicting
+      // MIME headers that make browsers render the document as source text.
+      outHeaders.delete("content-type");
+      outHeaders.set("content-type", inferContentType(contentType, upstreamPathname, body));
       return new Response(rewriteBody(body, incoming, expiresAt, signature, encodedOrigin), {
         status: upstream.status,
         headers: outHeaders,
