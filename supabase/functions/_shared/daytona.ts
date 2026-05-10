@@ -14,6 +14,13 @@ const DAYTONA_TOOLBOX_URL = normalizeToolboxUrl(
 );
 
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+
+function toPreviewProxyUrl(url: string): string {
+  if (!SUPABASE_URL) return url;
+  const encoded = btoa(url).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${SUPABASE_URL}/functions/v1/daytona-preview/${encoded}/`;
+}
 
 export interface ExecResult {
   stdout: string;
@@ -274,18 +281,14 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
     },
 
     async getPreviewLink(port) {
-      // Use Daytona's signed preview URL — token is embedded in the URL,
-      // so iframes load it directly without needing custom headers and
-      // Daytona's warning page is bypassed for signed URLs.
-      // We do NOT proxy through a Supabase Edge Function because the Supabase
-      // gateway forces `Content-Type: text/plain` + restrictive CSP on all
-      // function responses, which makes the browser show raw source instead
-      // of running the app.
+      // Use Daytona's signed preview URL, then wrap it in our preview proxy.
+      // Browser iframes cannot send `X-Daytona-Skip-Preview-Warning`, so the
+      // proxy adds that header and rewrites Vite asset paths back through it.
       try {
         const res = await api<{ url: string; token: string }>(
           `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
         );
-        return { url: res.url, token: res.token };
+        return { url: toPreviewProxyUrl(res.url), token: res.token };
       } catch (err) {
         if (!isNotFoundError(err)) throw err;
         // Fallbacks for older Daytona deployments.
@@ -293,13 +296,13 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
           const res = await api<{ url: string; token: string }>(
             `/sandbox/${id}/ports/${port}/preview-url`,
           );
-          return { url: res.url, token: res.token };
+          return { url: toPreviewProxyUrl(res.url), token: res.token };
         } catch (err2) {
           if (!isNotFoundError(err2)) throw err2;
           const res = await api<{ url: string; token: string }>(
             `/sandbox/${id}/preview-link/${port}`,
           );
-          return { url: res.url, token: res.token };
+          return { url: toPreviewProxyUrl(res.url), token: res.token };
         }
       }
     },
