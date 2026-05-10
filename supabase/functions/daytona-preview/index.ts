@@ -72,12 +72,11 @@ Deno.serve(async (req) => {
   const encodedTarget = parts.at(-1) || "";
   const decodedTarget = decodeBase64Url(encodedTarget);
 
-  if (decodedTarget && isSafePreviewTarget(decodedTarget)) {
-    return Response.redirect(decodedTarget + requestUrl.search, 302);
-  }
   if (decodedTarget) {
+    const target = normalizeTarget(decodedTarget);
     const freshUrl = await getFreshSignedUrl(decodedTarget).catch(() => null);
-    if (freshUrl) return Response.redirect(freshUrl, 302);
+    if (freshUrl) return proxyPreview(req, new URL(freshUrl), requestUrl.search);
+    if (target) return proxyPreview(req, target, requestUrl.search);
   }
 
   return new Response(
@@ -88,3 +87,30 @@ Deno.serve(async (req) => {
     { status: 410, headers: { ...corsHeaders, "Content-Type": "application/json" } },
   );
 });
+
+async function proxyPreview(req: Request, target: URL, originalSearch: string): Promise<Response> {
+  if (originalSearch) {
+    const params = new URLSearchParams(originalSearch);
+    params.forEach((value, key) => target.searchParams.append(key, value));
+  }
+
+  const upstream = await fetch(target, {
+    method: req.method,
+    headers: { "X-Daytona-Skip-Preview-Warning": "true" },
+    redirect: "manual",
+  });
+
+  if ([301, 302, 303, 307, 308].includes(upstream.status)) {
+    const location = upstream.headers.get("location");
+    if (location) {
+      const next = new URL(location, target);
+      if (isSafePreviewTarget(next.href)) return proxyPreview(req, next, "");
+    }
+  }
+
+  const headers = new Headers(upstream.headers);
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.delete("content-security-policy");
+  headers.delete("x-frame-options");
+  return new Response(upstream.body, { status: upstream.status, headers });
+}
