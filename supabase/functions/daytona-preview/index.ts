@@ -102,8 +102,10 @@ Deno.serve(async (req) => {
     }
 
     const contentType = upstream.headers.get("content-type") || "";
-    if (isRewritable(contentType)) {
+    const upstreamPathname = upstreamUrl.pathname;
+    if (shouldRewrite(contentType, upstreamPathname)) {
       const body = await upstream.text();
+      outHeaders.set("Content-Type", inferContentType(contentType, upstreamPathname, body));
       return new Response(rewriteBody(body, incoming, expiresAt, signature, encodedOrigin), {
         status: upstream.status,
         headers: outHeaders,
@@ -121,8 +123,22 @@ function text(message: string, status: number) {
   return new Response(message, { status, headers: { ...corsHeaders, "Content-Type": "text/plain" } });
 }
 
-function isRewritable(contentType: string): boolean {
-  return /text\/html|text\/css|javascript|typescript|json/.test(contentType);
+function shouldRewrite(contentType: string, pathname: string): boolean {
+  if (/text\/html|text\/css|javascript|typescript|json|text\/plain/.test(contentType)) return true;
+  return /\/$|\.html?$|\.(css|m?js|jsx|ts|tsx|json)$/i.test(pathname);
+}
+
+function inferContentType(contentType: string, pathname: string, body: string): string {
+  if (/text\/html|text\/css|javascript|typescript|json/.test(contentType)) return contentType;
+  const lowerPath = pathname.toLowerCase();
+  const startsLikeHtml = /^\s*(<!doctype\s+html|<html[\s>])/i.test(body);
+  if (startsLikeHtml || lowerPath.endsWith("/") || !lowerPath.split("/").pop()?.includes(".")) {
+    return "text/html; charset=utf-8";
+  }
+  if (lowerPath.endsWith(".css")) return "text/css; charset=utf-8";
+  if (/\.(m?js|jsx|ts|tsx)$/.test(lowerPath)) return "application/javascript; charset=utf-8";
+  if (lowerPath.endsWith(".json")) return "application/json; charset=utf-8";
+  return contentType || "text/plain; charset=utf-8";
 }
 
 function prefix(url: URL, expiresAt: string, signature: string, encodedOrigin: string): string {
