@@ -105,8 +105,16 @@ Deno.serve(async (req) => {
     const upstreamPathname = upstreamUrl.pathname;
     if (shouldRewrite(contentType, upstreamPathname)) {
       const body = await upstream.text();
-      outHeaders.set("Content-Type", inferContentType(contentType, upstreamPathname, body));
-      return new Response(rewriteBody(body, incoming, expiresAt, signature, encodedOrigin), {
+      // Force HTML/CSS/JS MIME after rewriting. Daytona can send the Vite HTML
+      // as text/plain with `nosniff` and a restrictive CSP, which makes the
+      // iframe show raw source instead of executing the app.
+      const inferredType = inferContentType(contentType, upstreamPathname, body);
+      outHeaders.delete("content-type");
+      outHeaders.delete("content-security-policy");
+      outHeaders.delete("x-content-type-options");
+      outHeaders.set("Content-Type", inferredType);
+      outHeaders.set("Cache-Control", "no-store");
+      return new Response(new Blob([rewriteBody(body, incoming, expiresAt, signature, encodedOrigin)], { type: inferredType }), {
         status: upstream.status,
         headers: outHeaders,
       });
