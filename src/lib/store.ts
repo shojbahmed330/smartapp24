@@ -260,8 +260,6 @@ export const loadProject = async (id: string): Promise<Project | null> => {
   ]);
 
   if (!p) return null;
-  // Lazy-import to avoid a circular dep with hooks/useBuilderResume.
-  const { isBuildLogMessage } = await import("@/hooks/useBuilderResume");
   return {
     id: (p as any).id,
     name: (p as any).name,
@@ -270,10 +268,12 @@ export const loadProject = async (id: string): Promise<Project | null> => {
     updatedAt: new Date((p as any).updated_at).getTime(),
     pinned: !!(p as any).pinned,
     messages: ((msgs as any[]) || [])
-      // Filter legacy build-log rows ("Will create…", "Writing…", "Chunk 2/4 done", etc.)
-      // saved by older versions of the builder. Keeps chat history clean and prevents
-      // context bloat on auto-resume — see useBuilderResume.isBuildLogMessage.
-      .filter((m: any) => !isBuildLogMessage({ role: m.role, content: m.content }))
+      // Filter legacy build-log rows saved by older builder versions.
+      .filter((m: any) => {
+        if (m.role !== "assistant") return true;
+        const c = String(m.content || "");
+        return !/^(Will create|Writing |Chunk \d+\/\d+|Created file|Updated file|Build (complete|started|failed))/i.test(c);
+      })
       .map((m: any) => {
         const meta = (m.metadata && typeof m.metadata === "object") ? m.metadata : {};
         const out: ChatMessage = {
