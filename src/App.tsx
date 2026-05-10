@@ -115,7 +115,7 @@ const App = () => (
                 <Route path="/auth" element={<Lazy><Auth /></Lazy>} />
 
                 {/* /dashboard without an id should be the project list, not auto-create a workspace */}
-                <Route path="/dashboard" element={<Navigate to="/projects" replace />} />
+                <Route path="/dashboard" element={<DashboardEntry />} />
                 {/* /dashboard/:id = the AI chat workspace (formerly /builder) — heavy */}
                 <Route path="/dashboard/:id" element={<Lazy heavy><Builder /></Lazy>} />
 
