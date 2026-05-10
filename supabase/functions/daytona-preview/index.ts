@@ -1,7 +1,10 @@
 import { corsHeaders } from "../_shared/cors.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY") || "";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
 function decodeBase64Url(value: string): string | null {
   try {
@@ -23,10 +26,11 @@ function isSafePreviewTarget(value: string): boolean {
 
 async function getFreshSignedUrl(value: string): Promise<string | null> {
   if (!DAYTONA_API_KEY) return null;
-  const match = value.match(/^https:\/\/(?<port>\d+)-(?<id>[0-9a-f-]{36})(?:\.|$)/i);
+  const match = value.match(/^https:\/\/(?<port>\d+)-(?<id>[0-9a-f-]{8,36})(?:\.|$)/i);
   const port = match?.groups?.port;
-  const id = match?.groups?.id;
+  let id = match?.groups?.id;
   if (!port || !id) return null;
+  if (id.length < 36) id = await resolveSandboxId(id) ?? id;
 
   const res = await fetch(
     `${DAYTONA_API_URL}/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
@@ -35,6 +39,18 @@ async function getFreshSignedUrl(value: string): Promise<string | null> {
   if (!res.ok) return null;
   const json = await res.json().catch(() => null) as { url?: string } | null;
   return json?.url ?? null;
+}
+
+async function resolveSandboxId(prefix: string): Promise<string | null> {
+  if (!SUPABASE_URL || !SERVICE_ROLE) return null;
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
+  const { data } = await admin
+    .from("daytona_workspaces")
+    .select("workspace_id")
+    .ilike("workspace_id", `${prefix}%`)
+    .limit(1)
+    .maybeSingle();
+  return (data?.workspace_id as string | undefined) ?? null;
 }
 
 Deno.serve(async (req) => {
