@@ -1,6 +1,8 @@
 // Daytona sandbox adapter — thin wrapper over Daytona REST API.
 // Designed so the Sandbox interface stays decoupled from Daytona specifics.
 
+import { toPreviewProxyUrl } from "./previewProxy.ts";
+
 const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
 // The Daytona toolbox (in-sandbox file/process API) lives on a different host
 // than the sandbox management API. Sandbox CRUD = app.daytona.io/api/sandbox/*,
@@ -271,29 +273,27 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
     },
 
     async getPreviewLink(port) {
-      // Use a SIGNED preview URL — token is embedded in the URL itself, so the
-      // iframe loads directly without `x-daytona-preview-token` headers AND
-      // bypasses the Daytona warning page. Required for in-app preview iframes.
-      // Token expires in 24h (max); we refresh on every dev-server start.
+      // Browser iframes cannot send Daytona's warning-skip header. Return our
+      // own preview proxy URL instead; the proxy forwards to Daytona with
+      // `X-Daytona-Skip-Preview-Warning: true` and rewrites Vite asset paths.
       try {
         const res = await api<{ url: string; token: string }>(
-          `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
+          `/sandbox/${id}/ports/${port}/preview-url`,
         );
-        return { url: res.url, token: res.token };
+        return { url: await toPreviewProxyUrl(res.url), token: res.token };
       } catch (err) {
         if (!isNotFoundError(err)) throw err;
-        // Fallback: standard preview URL (will show warning page in iframe).
         try {
-          const res = await api<{ url: string; token: string }>(
-            `/sandbox/${id}/ports/${port}/preview-url`,
-          );
-          return { url: res.url, token: res.token };
-        } catch (err2) {
-          if (!isNotFoundError(err2)) throw err2;
           const res = await api<{ url: string; token: string }>(
             `/sandbox/${id}/preview-link/${port}`,
           );
-          return { url: res.url, token: res.token };
+          return { url: await toPreviewProxyUrl(res.url), token: res.token };
+        } catch (err2) {
+          if (!isNotFoundError(err2)) throw err2;
+          const res = await api<{ url: string; token: string }>(
+            `/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
+          );
+          return { url: await toPreviewProxyUrl(res.url), token: res.token };
         }
       }
     },
