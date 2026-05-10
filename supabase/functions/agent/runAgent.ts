@@ -16,7 +16,7 @@ import {
 import { getOrCreateSandbox } from "./sandbox.ts";
 import { buildTools } from "./tools/index.ts";
 import { createPersister, persistUserTurn } from "./persist.ts";
-import { prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
+import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
 const MAX_STEPS = 40;
@@ -88,7 +88,8 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     : null;
 
   const recovery = await recoverInterruptedMessages(supabase, projectId, userId);
-  const agentMessages = prepareMessagesForAgent(messages as any[], recovery) as UIMessage[];
+  const skipAssistantIds = await getNonContextAssistantIds(supabase, projectId, userId);
+  const agentMessages = prepareMessagesForAgent(messages as any[], recovery, skipAssistantIds) as UIMessage[];
   const dynCtx = await buildDynamicContext({ sandbox, supabase, projectId, userId, messages: agentMessages });
   const modelMessages = convertToModelMessages(dynCtx.messages);
 
@@ -189,7 +190,12 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
       persister.setFinalSteps(response.messages as any[]);
       console.log(`[agent] done steps=${totalSteps} usage=`, usage);
       await persister.charge(usage, totalSteps);
-      await persister.save("complete", totalSteps);
+      if (persister.hasOutput()) {
+        await persister.save("complete", totalSteps);
+      } else {
+        persister.setFallbackText("The previous run was interrupted before I could produce output. I cleaned up the stale run state — please send your instruction again and I’ll continue from the current project files.");
+        await persister.save("failed", totalSteps);
+      }
     },
     onError: async (err: any) => {
       streamErrored = true;
