@@ -225,6 +225,9 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
         `${toolboxBaseUrl}/files/download?path=${encodeURIComponent(path)}`,
         { headers: { Authorization: `Bearer ${DAYTONA_API_KEY}` } },
       );
+      if (res.status === 404) {
+        throw new Error(`ENOENT: file not found at ${path}`);
+      }
       if (!res.ok) {
         const body = await res.text().catch(() => "");
         throw new Error(`Daytona API ${res.status} ${res.statusText}: ${body.slice(0, 500)}`);
@@ -233,23 +236,38 @@ export async function wrapSandbox(id: string): Promise<DaytonaSandbox> {
     },
 
     async deleteFile(path) {
-      await toolboxApi(toolboxBaseUrl, `/files?path=${encodeURIComponent(path)}`, {
-        method: "DELETE",
-      });
+      try {
+        await toolboxApi(toolboxBaseUrl, `/files?path=${encodeURIComponent(path)}`, {
+          method: "DELETE",
+        });
+      } catch (err) {
+        // Idempotent delete: missing file is fine.
+        if (isNotFoundError(err)) return;
+        throw err;
+      }
     },
 
     async listDir(path) {
       // BUG FIX: Daytona may return { files: [...] } instead of a bare array.
       // Handle both shapes so listing never silently returns [].
-      const res = await toolboxApi<
-        Array<{ name: string; isDir: boolean }> | { files: Array<{ name: string; isDir: boolean }> }
-      >(toolboxBaseUrl, `/files?path=${encodeURIComponent(path)}`);
+      // BUG FIX: A non-existent path returns 404 — surface this as an empty
+      // listing with `exists:false` instead of throwing, so the agent doesn't
+      // spiral into a "Try to fix" loop on a brand-new sandbox where the path
+      // (e.g. `src/`) just hasn't been created yet.
+      try {
+        const res = await toolboxApi<
+          Array<{ name: string; isDir: boolean }> | { files: Array<{ name: string; isDir: boolean }> }
+        >(toolboxBaseUrl, `/files?path=${encodeURIComponent(path)}`);
 
-      if (Array.isArray(res)) return res;
-      if (res && typeof res === "object" && "files" in res && Array.isArray(res.files)) {
-        return res.files;
+        if (Array.isArray(res)) return res;
+        if (res && typeof res === "object" && "files" in res && Array.isArray(res.files)) {
+          return res.files;
+        }
+        return [];
+      } catch (err) {
+        if (isNotFoundError(err)) return [];
+        throw err;
       }
-      return [];
     },
 
     async getPreviewLink(port) {
