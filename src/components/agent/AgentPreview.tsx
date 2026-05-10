@@ -6,6 +6,7 @@ import { DeviceFrame, DeviceToggle, type DeviceMode } from "./DeviceFrame";
 
 interface Props {
   messages: any[];
+  fallbackUrl?: string | null;
 }
 
 /** Pulls the latest get_preview_url tool result from the message stream. */
@@ -40,8 +41,8 @@ function findPreviewUrl(messages: any[]): string | null {
   return null;
 }
 
-export const AgentPreview = ({ messages }: Props) => {
-  const url = useMemo(() => findPreviewUrl(messages), [messages]);
+export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
+  const url = useMemo(() => findPreviewUrl(messages) ?? fallbackUrl ?? null, [messages, fallbackUrl]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
