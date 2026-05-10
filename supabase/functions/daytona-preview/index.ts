@@ -25,7 +25,12 @@ function isSafePreviewTarget(value: string): boolean {
 }
 
 function isDaytonaPreviewHost(hostname: string): boolean {
-  return /(^|\.)daytona\.work$/i.test(hostname) || /(^|\.)daytonaproxy\d*\.net$/i.test(hostname);
+  return (
+    /(^|\.)daytona\.work$/i.test(hostname) ||
+    /(^|\.)daytonaproxy\d*\.net$/i.test(hostname) ||
+    /(^|\.)daytona\.app$/i.test(hostname) ||
+    /(^|\.)daytonaapp\.io$/i.test(hostname)
+  );
 }
 
 function normalizeTarget(value: string): URL | null {
@@ -37,7 +42,7 @@ function normalizeTarget(value: string): URL | null {
 
 async function getFreshSignedUrl(value: string): Promise<string | null> {
   if (!DAYTONA_API_KEY) return null;
-  const match = value.match(/^https?:\/\/(?<port>\d+)-(?<id>[0-9a-f-]{8,36})(?:\.|$)/i);
+  const match = value.match(/^https?:\/\/(?<port>\d+)-(?<id>[a-z0-9-]{8,64})(?:\.|$)/i);
   const port = match?.groups?.port;
   let id = match?.groups?.id;
   if (!port || !id) return null;
@@ -98,6 +103,7 @@ async function proxyPreview(req: Request, target: URL, requestUrl: URL, encodedT
     const params = new URLSearchParams(requestUrl.search);
     params.forEach((value, key) => target.searchParams.append(key, value));
   }
+  target.protocol = "https:";
 
   const upstream = await fetch(target, {
     method: req.method,
@@ -118,6 +124,10 @@ async function proxyPreview(req: Request, target: URL, requestUrl: URL, encodedT
   headers.set("Access-Control-Allow-Origin", "*");
   headers.delete("content-security-policy");
   headers.delete("x-frame-options");
+  headers.delete("x-content-type-options");
+  headers.delete("cross-origin-opener-policy");
+  headers.delete("cross-origin-embedder-policy");
+  headers.delete("cross-origin-resource-policy");
   const contentType = headers.get("content-type") || "";
   if (isRewritableContent(contentType)) {
     const proxyBase = `${requestUrl.origin}/functions/v1/daytona-preview/${encodedTarget}`;
@@ -146,6 +156,15 @@ function isRewritableContent(contentType: string): boolean {
 function rewritePreviewPaths(source: string, proxyBase: string): string {
   const base = proxyBase.replace(/\/$/, "");
   return source
+    .replace(/https?:\/\/\d+-[a-z0-9-]{8,}[^"'`\s<>]*/gi, (url) => {
+      try {
+        const parsed = new URL(url);
+        if (!isDaytonaPreviewHost(parsed.hostname)) return url;
+        return `${base}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      } catch {
+        return url;
+      }
+    })
     .replace(/\b(src|href|action)=(['"])\/(?!\/)/g, `$1=$2${base}/`)
     .replace(/url\(\/(?!\/)/g, `url(${base}/`)
     .replace(/([\"'`(=:\s])\/(?!\/)((?:@vite|@react-refresh|src|node_modules|assets|vite|favicon|manifest|placeholder)[^\"'`)\s]*)/g, `$1${base}/$2`);
