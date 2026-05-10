@@ -57,8 +57,11 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
             .maybeSingle();
           if (error) throw error;
           if (!data) {
-            toast.error("Project not found");
-            navigate("/projects", { replace: true });
+            // Don't yank the user away mid-build. Surface a toast and stay
+            // on the builder page so any transient lookup error can be
+            // retried/resolved here instead of redirecting to /projects.
+            toast.error("Could not load project — please refresh");
+            if (!cancelled) setState((s) => ({ ...s, loading: false }));
             return;
           }
           name = data.name;
