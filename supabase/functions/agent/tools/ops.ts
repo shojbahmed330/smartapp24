@@ -4,6 +4,7 @@ import { tool } from "npm:ai@5.0.26";
 import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
+import { startDevServer } from "./devServer.ts";
 
 export function makeOpsTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -71,11 +72,7 @@ export function makeOpsTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string)
     restart_dev_server: tool({
       description: "Stop and restart the Vite dev server on port 5173.",
       inputSchema: z.object({}),
-      execute: async () => {
-        await sandbox.exec("pkill -f 'vite' || true", cwd, 10);
-        await sandbox.exec("nohup npm run dev -- --host 0.0.0.0 --port 5173 > /tmp/dev.log 2>&1 &", cwd, 10);
-        return { ok: true };
-      },
+      execute: async () => startDevServer(sandbox, cwd, true),
     }),
 
     // ── Process control ───────────────────────────────────────
