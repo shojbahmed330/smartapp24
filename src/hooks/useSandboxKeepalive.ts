@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 /**
@@ -8,14 +8,21 @@ import { supabase } from "@/integrations/supabase/client";
  *   auto-stop timer keeps resetting.
  */
 export function useSandboxKeepalive(projectId: string | null | undefined) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId) {
+      setPreviewUrl(null);
+      return;
+    }
     let cancelled = false;
 
     const ping = async () => {
       if (cancelled || document.visibilityState !== "visible") return;
       try {
-        await supabase.functions.invoke("wake-sandbox", { body: { project_id: projectId } });
+        const { data } = await supabase.functions.invoke("wake-sandbox", { body: { project_id: projectId } });
+        const url = (data as any)?.url ?? (data as any)?.preview_url ?? (data as any)?.preview?.url;
+        if (!cancelled && typeof url === "string") setPreviewUrl(url);
       } catch {
         /* best-effort — silent */
       }
@@ -32,4 +39,6 @@ export function useSandboxKeepalive(projectId: string | null | undefined) {
       document.removeEventListener("visibilitychange", onVis);
     };
   }, [projectId]);
+
+  return previewUrl;
 }

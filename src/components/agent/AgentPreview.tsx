@@ -6,14 +6,24 @@ import { DeviceFrame, DeviceToggle, type DeviceMode } from "./DeviceFrame";
 
 interface Props {
   messages: any[];
+  fallbackUrl?: string | null;
 }
 
 /** Pulls the latest get_preview_url tool result from the message stream. */
 function findPreviewUrl(messages: any[]): string | null {
+  const extractUrl = (value: unknown): string | null => {
+    if (typeof value !== "string") return null;
+    const match = value.match(/https?:\/\/[^\s)\]"'<>]+/);
+    return match?.[0] ?? null;
+  };
+
   for (let i = messages.length - 1; i >= 0; i--) {
     const parts = messages[i]?.parts ?? [];
     for (let j = parts.length - 1; j >= 0; j--) {
       const p = parts[j];
+      const textUrl = p?.type === "text" ? extractUrl(p.text) : null;
+      if (textUrl) return textUrl;
+
       if (
         (p?.type === "tool-get_preview_url" ||
           p?.type === "tool-start_dev_server" ||
@@ -22,7 +32,7 @@ function findPreviewUrl(messages: any[]): string | null {
         p.state === "output-available"
       ) {
         const out = p.output;
-        if (typeof out === "string") return out;
+        if (typeof out === "string") return extractUrl(out);
         if (out?.url) return out.url as string;
         if (out?.preview?.url) return out.preview.url as string;
       }
@@ -31,8 +41,8 @@ function findPreviewUrl(messages: any[]): string | null {
   return null;
 }
 
-export const AgentPreview = ({ messages }: Props) => {
-  const url = useMemo(() => findPreviewUrl(messages), [messages]);
+export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
+  const url = useMemo(() => findPreviewUrl(messages) ?? fallbackUrl ?? null, [messages, fallbackUrl]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");

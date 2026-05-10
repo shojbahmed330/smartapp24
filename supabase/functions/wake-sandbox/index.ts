@@ -4,11 +4,12 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
-import { getSandboxInfo, startSandbox } from "../_shared/daytona.ts";
+import { getSandboxInfo, startSandbox, wrapSandbox } from "../_shared/daytona.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const DEV_PORT = 5173;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -49,12 +50,17 @@ Deno.serve(async (req) => {
 
     if (state === "stopped" || state === "archived") {
       await startSandbox(id);
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const s = (await getSandboxInfo(id))?.state?.toLowerCase();
+        if (s === "started" || s === "running") break;
+      }
       // Best-effort: bump last_used_at. Daytona's autoStopInterval also resets on activity.
       await admin
         .from("daytona_workspaces")
         .update({ last_used_at: new Date().toISOString() })
         .eq("project_id", project_id);
-      return json({ ok: true, status: "starting", state });
+      return json({ ok: true, status: "starting", state, ...(await getPreviewPayload(admin, project_id, id)) });
     }
 
     // Running — just stamp last_used so any heartbeat-style logic sees activity.
@@ -62,7 +68,7 @@ Deno.serve(async (req) => {
       .from("daytona_workspaces")
       .update({ last_used_at: new Date().toISOString() })
       .eq("project_id", project_id);
-    return json({ ok: true, status: "running", state });
+    return json({ ok: true, status: "running", state, ...(await getPreviewPayload(admin, project_id, id)) });
   } catch (e) {
     console.error("[wake-sandbox]", e);
     return json({ ok: false, error: (e as Error).message ?? String(e) }, 500);
@@ -74,4 +80,46 @@ function json(data: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+async function getPreviewPayload(admin: ReturnType<typeof createClient>, projectId: string, sandboxId: string) {
+  try {
+    const sandbox = await wrapSandbox(sandboxId);
+    const result = await startDevServerLocal(sandbox, "/root/app");
+    if (!result?.url) return {};
+    await admin.from("daytona_workspaces")
+      .update({ preview_url: result.url, last_used_at: new Date().toISOString() })
+      .eq("project_id", projectId);
+    return { url: result.url, preview_url: result.url, preview: result.preview };
+  } catch (e) {
+    console.warn("[wake-sandbox] preview unavailable:", (e as Error).message);
+    return {};
+  }
+}
+
+async function isReady(sandbox: Awaited<ReturnType<typeof wrapSandbox>>, cwd: string) {
+  const r = await sandbox.exec(
+    `curl -fsS -o /dev/null -w '%{http_code}' http://localhost:${DEV_PORT} 2>/dev/null || echo 000`,
+    cwd,
+    5,
+  );
+  return String(r.stdout ?? "").trim() === "200";
+}
+
+async function startDevServerLocal(sandbox: Awaited<ReturnType<typeof wrapSandbox>>, cwd: string) {
+  if (!(await isReady(sandbox, cwd))) {
+    await sandbox.exec(
+      `nohup npm run dev -- --host 0.0.0.0 --port ${DEV_PORT} > /tmp/dev.log 2>&1 < /dev/null &`,
+      cwd,
+      10,
+    );
+  }
+  let ready = false;
+  for (let i = 0; i < 30; i++) {
+    ready = await isReady(sandbox, cwd);
+    if (ready) break;
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  const preview = ready ? await sandbox.getPreviewLink(DEV_PORT) : null;
+  return { ok: ready, port: DEV_PORT, url: preview?.url, preview };
 }
