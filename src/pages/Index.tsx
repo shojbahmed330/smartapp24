@@ -49,7 +49,8 @@ const Index = () => {
   const { user, loading } = useAuth();
 
   if (!loading && user) {
-    return <Navigate to="/dashboard" replace />;
+    const last = getLastProjectId();
+    return <Navigate to={last ? `/dashboard/${last}` : "/projects"} replace />;
   }
 
   // First-time visitor (no auth, no onboarded flag) → splash/onboarding flow.
