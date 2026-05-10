@@ -69,14 +69,17 @@ Deno.serve(async (req) => {
 
   const requestUrl = new URL(req.url);
   const parts = requestUrl.pathname.split("/").filter(Boolean);
-  const encodedTarget = parts.at(-1) || "";
+  const functionIndex = parts.lastIndexOf("daytona-preview");
+  const encodedIndex = functionIndex >= 0 ? functionIndex + 1 : parts.length - 1;
+  const encodedTarget = parts[encodedIndex] || "";
+  const proxiedPath = parts.slice(encodedIndex + 1).join("/");
   const decodedTarget = decodeBase64Url(encodedTarget);
 
   if (decodedTarget) {
     const target = normalizeTarget(decodedTarget);
     const freshUrl = await getFreshSignedUrl(decodedTarget).catch(() => null);
-    if (freshUrl) return proxyPreview(req, new URL(freshUrl), requestUrl.search);
-    if (target) return proxyPreview(req, target, requestUrl.search);
+    if (freshUrl) return proxyPreview(req, new URL(freshUrl), requestUrl, encodedTarget, proxiedPath);
+    if (target) return proxyPreview(req, target, requestUrl, encodedTarget, proxiedPath);
   }
 
   return new Response(
@@ -88,15 +91,18 @@ Deno.serve(async (req) => {
   );
 });
 
-async function proxyPreview(req: Request, target: URL, originalSearch: string): Promise<Response> {
-  if (originalSearch) {
-    const params = new URLSearchParams(originalSearch);
+async function proxyPreview(req: Request, target: URL, requestUrl: URL, encodedTarget: string, proxiedPath: string): Promise<Response> {
+  if (proxiedPath) target.pathname = `/${proxiedPath}`;
+  target.search = "";
+  if (requestUrl.search) {
+    const params = new URLSearchParams(requestUrl.search);
     params.forEach((value, key) => target.searchParams.append(key, value));
   }
 
   const upstream = await fetch(target, {
     method: req.method,
-    headers: { "X-Daytona-Skip-Preview-Warning": "true" },
+    headers: proxyRequestHeaders(req.headers),
+    body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
     redirect: "manual",
   });
 
@@ -104,7 +110,7 @@ async function proxyPreview(req: Request, target: URL, originalSearch: string): 
     const location = upstream.headers.get("location");
     if (location) {
       const next = new URL(location, target);
-      if (isSafePreviewTarget(next.href)) return proxyPreview(req, next, "");
+      if (isSafePreviewTarget(next.href)) return proxyPreview(req, next, requestUrl, encodedTarget, "");
     }
   }
 
@@ -112,5 +118,35 @@ async function proxyPreview(req: Request, target: URL, originalSearch: string): 
   headers.set("Access-Control-Allow-Origin", "*");
   headers.delete("content-security-policy");
   headers.delete("x-frame-options");
+  const contentType = headers.get("content-type") || "";
+  if (isRewritableContent(contentType)) {
+    const proxyBase = `${requestUrl.origin}/functions/v1/daytona-preview/${encodedTarget}`;
+    const body = rewritePreviewPaths(await upstream.text(), proxyBase);
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    return new Response(body, { status: upstream.status, headers });
+  }
   return new Response(upstream.body, { status: upstream.status, headers });
+}
+
+function proxyRequestHeaders(headers: Headers): Headers {
+  const next = new Headers();
+  for (const key of ["accept", "accept-language", "content-type", "user-agent"]) {
+    const value = headers.get(key);
+    if (value) next.set(key, value);
+  }
+  next.set("X-Daytona-Skip-Preview-Warning", "true");
+  return next;
+}
+
+function isRewritableContent(contentType: string): boolean {
+  return /text\/html|text\/css|application\/javascript|text\/javascript/i.test(contentType);
+}
+
+function rewritePreviewPaths(source: string, proxyBase: string): string {
+  const base = proxyBase.replace(/\/$/, "");
+  return source
+    .replace(/\b(src|href|action)=(['"])\/(?!\/)/g, `$1=$2${base}/`)
+    .replace(/url\(\/(?!\/)/g, `url(${base}/`)
+    .replace(/([\"'`(=:\s])\/(?!\/)((?:@vite|@react-refresh|src|node_modules|assets|vite|favicon|manifest|placeholder)[^\"'`)\s]*)/g, `$1${base}/$2`);
 }
