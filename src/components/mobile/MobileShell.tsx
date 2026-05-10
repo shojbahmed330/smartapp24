@@ -11,10 +11,13 @@ import { useSwipeBack } from "@/hooks/useSwipeBack";
  * Mounted once in App.tsx around the <Routes>.
  */
 export function MobileShell({ children }: { children: React.ReactNode }) {
-  useSwipeBack("/");
   const { pathname } = useLocation();
   const HIDE = ["/dashboard", "/builder", "/auth", "/admin", "/onboarding", "/splash"];
   const showNav = !HIDE.some((p) => pathname.startsWith(p));
+  // Edge-swipe-back only on user-facing routes — never on builder/auth/admin
+  // where horizontal touches inside panels would otherwise yank the user back
+  // to /projects mid-build.
+  useSwipeBack("/", showNav);
 
   return (
     <>
