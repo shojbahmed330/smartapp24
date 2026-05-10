@@ -125,22 +125,17 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
           return out.length > 0 ? out : [{ type: "text", text: fallbackText ?? "" }];
         };
 
-        const STALE_MS = 3 * 60 * 1000;
-        const now = Date.now();
-        const initial = (rows ?? []).map((r: any) => {
-          const isStale =
-            r.status === "running" &&
-            r.created_at &&
-            now - new Date(r.created_at).getTime() > STALE_MS;
+        const initial = (rows ?? []).flatMap((r: any) => {
+          if (r.role === "assistant" && ["running", "interrupted", "failed"].includes(r.status)) {
+            return [];
+          }
           const parts = toUIParts(r.parts, r.content ?? "");
-          return {
+          return [{
             id: r.id,
             role: r.role,
             metadata: r.metadata ?? undefined,
-            parts: isStale
-              ? [...parts, { type: "text", text: "\n\n_⏸ Run interrupted — send another message to resume._" }]
-              : parts,
-          };
+            parts,
+          }];
         });
 
         if (!cancelled) {
