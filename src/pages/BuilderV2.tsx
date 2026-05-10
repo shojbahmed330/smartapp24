@@ -83,7 +83,7 @@ const ProjectShell = ({
     projectId,
     initialMessages,
   ) as any;
-  useSandboxKeepalive(projectId);
+  const keepalivePreviewUrl = useSandboxKeepalive(projectId);
 
   const chat = (
     <div className="flex flex-col h-full min-h-0">
@@ -108,7 +108,7 @@ const ProjectShell = ({
     </div>
   );
 
-  const preview = <AgentPreview messages={messages} />;
+  const preview = <AgentPreview messages={messages} fallbackUrl={keepalivePreviewUrl} />;
   const code = <AgentCodeBrowser projectId={projectId} />;
   const knowledge = <KnowledgePanel projectId={projectId} />;
   const [desktopRight, setDesktopRight] = useState<DesktopRight>("preview");
