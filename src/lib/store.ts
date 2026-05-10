@@ -260,8 +260,6 @@ export const loadProject = async (id: string): Promise<Project | null> => {
   ]);
 
   if (!p) return null;
-  // Lazy-import to avoid a circular dep with hooks/useBuilderResume.
-  const { isBuildLogMessage } = await import("@/hooks/useBuilderResume");
   return {
     id: (p as any).id,
     name: (p as any).name,
