@@ -78,6 +78,15 @@ const BuilderRedirect = () => {
   return <Navigate to={id ? `/dashboard/${id}` : "/projects"} replace />;
 };
 
+// /dashboard (no id) → resume last active project if we have one,
+// otherwise fall through to the project list. This prevents accidental
+// `/` or `/dashboard` navigations from yanking the user out of their
+// builder workspace when they reload or auth refreshes.
+const DashboardEntry = () => {
+  const last = getLastProjectId();
+  return <Navigate to={last ? `/dashboard/${last}` : "/projects"} replace />;
+};
+
 // Wraps a lazy element in its own Suspense boundary so siblings don't share a heavy fallback.
 const Lazy = ({ children, heavy = false }: { children: React.ReactNode; heavy?: boolean }) => (
   <Suspense fallback={heavy ? <BuilderLoading /> : <RouteLoading />}>{children}</Suspense>
