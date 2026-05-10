@@ -4,6 +4,7 @@ import { tool } from "npm:ai@5.0.26";
 import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
+import { startDevServer } from "./devServer.ts";
 
 export function makeBuildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -15,7 +16,10 @@ export function makeBuildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: strin
     npm_script: tool({
       description: "Run a script defined in package.json (npm run <name>).",
       inputSchema: z.object({ name: z.string(), timeout_sec: z.number().default(300) }),
-      execute: async ({ name, timeout_sec }) => sandbox.exec(`npm run ${name}`, cwd, timeout_sec),
+      execute: async ({ name, timeout_sec }) => {
+        if (name.trim() === "dev") return startDevServer(sandbox, cwd);
+        return sandbox.exec(`npm run ${name}`, cwd, timeout_sec);
+      },
     }),
     read_package_json: tool({
       description: "Read and parse package.json (scripts + deps).",

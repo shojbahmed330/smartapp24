@@ -4,6 +4,7 @@ import { tool } from "npm:ai@5.0.26";
 import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
+import { startDevServer } from "./devServer.ts";
 
 export function makeSmokeTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -19,13 +20,7 @@ export function makeSmokeTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: strin
         const ps = await sandbox.exec("pgrep -f 'vite' >/dev/null && echo Y || echo N", cwd, 5);
         const running = String((ps as any).stdout ?? (ps as any).result ?? "").trim() === "Y";
         if (!running) {
-          await sandbox.exec("nohup npm run dev -- --host 0.0.0.0 --port 5173 > /tmp/dev.log 2>&1 &", cwd, 10);
-          // wait for readiness
-          for (let i = 0; i < 20; i++) {
-            const r = await sandbox.exec("curl -fsS -o /dev/null -w '%{http_code}' http://localhost:5173 2>/dev/null || echo 000", cwd, 5);
-            if (String((r as any).stdout ?? (r as any).result ?? "").trim() === "200") break;
-            await new Promise((res) => setTimeout(res, 1500));
-          }
+          await startDevServer(sandbox, cwd);
         }
 
         const results: Array<{ path: string; status: number; title?: string; issues: string[] }> = [];
