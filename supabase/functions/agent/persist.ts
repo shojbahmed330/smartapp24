@@ -114,6 +114,20 @@ export async function createPersister({ supabase, projectId, userId, token, rout
     accumulatedSteps.push(...msgs);
   };
 
+  const hasOutput = () => accumulatedSteps.some((s: any) => {
+    const content = Array.isArray(s?.content) ? s.content : [];
+    return content.some((c: any) =>
+      (c?.type === "text" && String(c.text ?? "").trim().length > 0) ||
+      c?.type === "tool-call" ||
+      c?.type === "tool-result"
+    );
+  });
+
+  const setFallbackText = (text: string) => {
+    accumulatedSteps.length = 0;
+    accumulatedSteps.push({ role: "assistant", content: [{ type: "text", text }] });
+  };
+
   const charge = async (usage: any, totalSteps: number) => {
     try {
       const inTok = Number(usage?.inputTokens ?? usage?.promptTokens ?? 0);
@@ -172,7 +186,7 @@ export async function createPersister({ supabase, projectId, userId, token, rout
     }
   };
 
-  return { runId, recordStep, setFinalSteps, charge, save };
+  return { runId, recordStep, setFinalSteps, hasOutput, setFallbackText, charge, save };
 }
 
 // Persist the user's last message immediately at request start.
