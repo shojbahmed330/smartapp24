@@ -130,10 +130,11 @@ async function proxyPreview(req: Request, target: URL, requestUrl: URL, encodedT
   headers.delete("cross-origin-resource-policy");
   const contentType = headers.get("content-type") || "";
   if (isRewritableContent(contentType)) {
-    const proxyBase = `${requestUrl.origin}/functions/v1/daytona-preview/${encodedTarget}`;
+    const proxyBase = `${requestUrl.origin.replace(/^http:/i, "https:")}/functions/v1/daytona-preview/${encodedTarget}`;
     const body = rewritePreviewPaths(await upstream.text(), proxyBase);
     headers.delete("content-length");
     headers.delete("content-encoding");
+    headers.set("content-type", normalizedContentType(contentType));
     return new Response(body, { status: upstream.status, headers });
   }
   return new Response(upstream.body, { status: upstream.status, headers });
@@ -151,6 +152,13 @@ function proxyRequestHeaders(headers: Headers): Headers {
 
 function isRewritableContent(contentType: string): boolean {
   return /text\/html|text\/css|application\/javascript|text\/javascript/i.test(contentType);
+}
+
+function normalizedContentType(contentType: string): string {
+  if (/text\/html/i.test(contentType)) return "text/html; charset=utf-8";
+  if (/text\/css/i.test(contentType)) return "text/css; charset=utf-8";
+  if (/javascript/i.test(contentType)) return "application/javascript; charset=utf-8";
+  return contentType || "text/plain; charset=utf-8";
 }
 
 function rewritePreviewPaths(source: string, proxyBase: string): string {
