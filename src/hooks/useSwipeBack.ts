@@ -35,5 +35,5 @@ export function useSwipeBack(fallback = "/", enabled = true) {
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchend", onEnd);
     };
-  }, [navigate, fallback]);
+  }, [navigate, fallback, enabled]);
 }
