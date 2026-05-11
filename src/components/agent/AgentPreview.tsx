@@ -51,27 +51,6 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
-  const [srcDoc, setSrcDoc] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!url || !url.includes("/functions/v1/daytona-preview/")) {
-      setSrcDoc(null);
-      return;
-    }
-
-    const controller = new AbortController();
-    setSrcDoc(null);
-    fetch(url, { signal: controller.signal })
-      .then((res) => res.text())
-      .then((html) => {
-        if (!controller.signal.aborted) setSrcDoc(html);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSrcDoc(null);
-      });
-
-    return () => controller.abort();
-  }, [url]);
 
   if (!url) {
     return (
@@ -107,8 +86,7 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
       <DeviceFrame mode={device}>
         <iframe
           ref={iframeRef}
-          src={srcDoc ? undefined : url}
-          srcDoc={srcDoc ?? undefined}
+          src={url}
           title="App preview"
           className="w-full h-full border-0 bg-background"
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
