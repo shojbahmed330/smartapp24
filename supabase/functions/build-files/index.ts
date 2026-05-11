@@ -142,6 +142,40 @@ function ensureMobileViewport(files: Array<{ path: string; content: string }>) {
   }
 }
 
+function ensureNativeFullBleed(files: Array<{ path: string; content: string }>) {
+  // The platform's preview shows generated apps inside a 430px phone-mockup
+  // frame. Templates often hard-code `max-w-[430px] mx-auto` + a faux phone
+  // card (`shadow-xl shadow-black/5`, `bg-muted/30 flex justify-center`) into
+  // the mobile layout. Inside an actual APK that wrapper produces a tiny
+  // centered card with huge empty space around it — not native at all.
+  //
+  // Strip those wrappers so the compiled APK renders edge-to-edge. We only
+  // touch className string literals in .tsx files; logic and component
+  // structure stay intact.
+  for (const file of files) {
+    if (!/\.tsx?$/.test(file.path)) continue;
+    let c = file.content;
+    const before = c;
+
+    // 1. Remove the phone-frame width cap. `max-w-[430px]` (and common
+    //    siblings like `max-w-[420px]`, `max-w-sm` *only* when it sits next
+    //    to mobile shell hints) → make the container full-width.
+    c = c.replace(/\bmax-w-\[(?:390|400|412|414|420|430|440|480)px\]\b/g, "w-full");
+
+    // 2. Remove the desktop "phone card" shadow + outer centering wrapper.
+    c = c.replace(/\bshadow-xl\s+shadow-black\/(?:5|10|20)\b/g, "");
+    c = c.replace(/\bbg-muted\/30\s+flex\s+justify-center\b/g, "");
+    c = c.replace(/\bflex\s+justify-center\s+bg-muted\/30\b/g, "");
+
+    // 3. Some templates write `min-h-screen` (100vh) which breaks on iOS
+    //    Safari + Android WebView address bar. Force `100dvh` everywhere.
+    c = c.replace(/\bmin-h-screen\b/g, "min-h-[100dvh]");
+    c = c.replace(/\bh-screen\b/g, "h-[100dvh]");
+
+    if (c !== before) file.content = c;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -202,6 +236,7 @@ Deno.serve(async (req) => {
   ensurePostcssConfig(files);
   ensureMobileViewport(files);
   ensureThemeClassToggle(files);
+  ensureNativeFullBleed(files);
 
   // The GitHub workflow always runs `npx cap ...`, so the project snapshot must
   // include Capacitor packages. Without @capacitor/cli, npx fails with:
