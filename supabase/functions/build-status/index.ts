@@ -42,7 +42,8 @@ Deno.serve(async (req) => {
     if (!build) return json({ error: "Build not found" }, 404);
     if (build.user_id !== userData.user.id) return json({ error: "Forbidden" }, 403);
 
-    if (PAT && REPO && ["queued", "preparing", "building", "uploading"].includes(build.status)) {
+    const needsApkRepair = build.status === "ready" && needsDirectApkRepair(build);
+    if (PAT && REPO && (["queued", "preparing", "building", "uploading"].includes(build.status) || needsApkRepair)) {
       await syncFromGitHub(admin, { PAT, REPO, WORKFLOW, BUILD_REF }, build);
     }
 
@@ -58,6 +59,9 @@ async function syncFromGitHub(admin: any, cfg: any, build: any) {
     ? await gh(cfg, `/actions/runs/${build.github_run_id}`)
     : await findRunForBuild(admin, cfg, build);
   if (!run) return;
+
+  const updatedBuild = await admin.from("app_builds").select("status, error_message").eq("id", build.id).maybeSingle();
+  if (updatedBuild.data?.status === "failed") return;
 
   await admin.from("app_builds").update({
     github_run_id: String(run.id),
@@ -81,6 +85,12 @@ async function syncFromGitHub(admin: any, cfg: any, build: any) {
   if (run.status !== "completed") return;
   if (run.conclusion === "success") {
     const artifact = await findApkArtifact(cfg, run.id);
+    const uploaded = artifact ? await uploadArtifactApkToStorage(admin, cfg, build, artifact).catch((e) => {
+      console.error("artifact-to-apk upload failed", e);
+      return null;
+    }) : null;
+    const afterUpload = await admin.from("app_builds").select("status").eq("id", build.id).maybeSingle();
+    if (afterUpload.data?.status === "failed") return;
     // Mark any still-pending/running steps as done since the run succeeded.
     await admin.from("app_build_steps")
       .update({ status: "done", finished_at: new Date().toISOString() })
@@ -88,7 +98,8 @@ async function syncFromGitHub(admin: any, cfg: any, build: any) {
       .in("status", ["pending", "running"]);
     await admin.from("app_builds").update({
       status: "ready",
-      download_url: artifact?.archive_download_url ?? build.download_url,
+      download_url: uploaded?.url ?? build.download_url ?? artifact?.archive_download_url ?? null,
+      file_size_bytes: uploaded?.size ?? build.file_size_bytes ?? null,
       finished_at: new Date().toISOString(),
     }).eq("id", build.id);
   } else {
@@ -115,6 +126,74 @@ async function findRunForBuild(admin: any, cfg: any, build: any) {
 async function findApkArtifact(cfg: any, runId: string) {
   const artifacts = await gh(cfg, `/actions/runs/${runId}/artifacts`).catch(() => null);
   return (artifacts?.artifacts ?? []).find((a: any) => !a.expired && /apk/i.test(a.name));
+}
+
+async function uploadArtifactApkToStorage(admin: any, cfg: any, build: any, artifact: any) {
+  if (!needsDirectApkRepair(build)) return null;
+  const res = await fetch(artifact.archive_download_url, {
+    headers: { Authorization: `Bearer ${cfg.PAT}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+  });
+  if (!res.ok) throw new Error(`artifact download ${res.status}: ${await res.text()}`);
+  const zip = new Uint8Array(await res.arrayBuffer());
+  const apk = await firstApkFromZip(zip);
+  if (!apk) throw new Error("APK not found inside artifact zip");
+  if (build.signing_mode === "debug" && /unsigned/i.test(apk.name)) {
+    await admin.from("app_builds").update({
+      status: "failed",
+      error_message: "Build repo is still using the old workflow and produced an unsigned APK. Copy the latest .github/workflows/build-apk.yml, then rebuild.",
+      finished_at: new Date().toISOString(),
+    }).eq("id", build.id);
+    return null;
+  }
+  const path = `${build.id}/${apk.name.split("/").pop() || "app-debug.apk"}`;
+  const { error } = await admin.storage.from("apk-builds").upload(path, apk.bytes, {
+    contentType: "application/vnd.android.package-archive",
+    upsert: true,
+  });
+  if (error) throw new Error(error.message);
+  const { data } = admin.storage.from("apk-builds").getPublicUrl(path);
+  return { url: data.publicUrl, size: apk.bytes.byteLength };
+}
+
+function isGitHubArtifactUrl(value: unknown) {
+  return typeof value === "string" && /github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/artifacts\/\d+/i.test(value);
+}
+
+function needsDirectApkRepair(build: any) {
+  const url = String(build.download_url ?? "");
+  return isGitHubArtifactUrl(url) || /unsigned\.apk(?:$|[?#])/i.test(url) || Number(build.file_size_bytes ?? 1) <= 0;
+}
+
+async function firstApkFromZip(zip: Uint8Array): Promise<{ name: string; bytes: Uint8Array } | null> {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let pos = 0;
+  while (pos + 30 <= zip.length && view.getUint32(pos, true) === 0x04034b50) {
+    const method = view.getUint16(pos + 8, true);
+    const compressedSize = view.getUint32(pos + 18, true);
+    const uncompressedSize = view.getUint32(pos + 22, true);
+    const nameLen = view.getUint16(pos + 26, true);
+    const extraLen = view.getUint16(pos + 28, true);
+    const nameStart = pos + 30;
+    const dataStart = nameStart + nameLen + extraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > zip.length) return null;
+    const name = new TextDecoder().decode(zip.slice(nameStart, nameStart + nameLen));
+    const data = zip.slice(dataStart, dataEnd);
+    if (/\.apk$/i.test(name)) {
+      if (method === 0) return { name, bytes: data };
+      if (method === 8) return { name, bytes: await inflateRaw(data, uncompressedSize) };
+      throw new Error(`Unsupported zip compression method ${method}`);
+    }
+    pos = dataEnd;
+  }
+  return null;
+}
+
+async function inflateRaw(data: Uint8Array, expectedSize: number) {
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  if (expectedSize && bytes.byteLength !== expectedSize) throw new Error("Inflated APK size mismatch");
+  return bytes;
 }
 
 async function loadBuildState(admin: any, buildId: string) {
