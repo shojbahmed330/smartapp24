@@ -153,6 +153,9 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
               `- Do NOT change the router structure, palette tokens, or font.`,
               `- Do NOT recreate scaffolded files — they are already pre-tested and lint-clean.`,
               `- Do NOT use localStorage for cart/orders/auth — the scaffold uses real supabase.from(...) queries.`,
+              ``,
+              `## Smoke test coverage`,
+              `When you call e2e_smoke_test, pass these routes (HashRouter): \`["/", "/#/category/all", "/#/cart", "/#/orders", "/#/profile", "/#/auth", "/#/admin"]\`. /admin will redirect to / for non-admins — that is expected and counts as a 200.`,
             ].join("\n");
           } catch (e) {
             console.error("[agent] scaffold apply failed:", e);

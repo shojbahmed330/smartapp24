@@ -16,6 +16,7 @@ import Auth from "./pages/Auth";
 import AdminLayout from "./pages/admin/AdminLayout";
 import AdminProducts from "./pages/admin/AdminProducts";
 import AdminOrders from "./pages/admin/AdminOrders";
+import AdminUsers from "./pages/admin/AdminUsers";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import { CartProvider } from "./lib/cart";
 import "./index.css";
@@ -38,6 +39,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
               <Route index element={<AdminDashboard />} />
               <Route path="products" element={<AdminProducts />} />
               <Route path="orders" element={<AdminOrders />} />
+              <Route path="users" element={<AdminUsers />} />
             </Route>
           </Route>
         </Routes>
@@ -596,7 +598,7 @@ export default function Auth() {
 const adminLayout = `import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { LayoutDashboard, Package, ClipboardList, ArrowLeft } from "lucide-react";
+import { LayoutDashboard, Package, ClipboardList, Users, ArrowLeft } from "lucide-react";
 
 export default function AdminLayout() {
   const { user, isAdmin, loading } = useAuth();
@@ -612,11 +614,12 @@ export default function AdminLayout() {
         <h1 className="text-base font-bold">Admin Panel</h1>
       </header>
       <main className="flex-1 overflow-y-auto pb-20"><Outlet /></main>
-      <nav className="fixed bottom-0 inset-x-0 bg-background border-t border-border grid grid-cols-3 h-16">
+      <nav className="fixed bottom-0 inset-x-0 bg-background border-t border-border grid grid-cols-4 h-16">
         {[
           { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
           { to: "/admin/products", label: "Products", icon: Package },
           { to: "/admin/orders", label: "Orders", icon: ClipboardList },
+          { to: "/admin/users", label: "Users", icon: Users },
         ].map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end as any}
             className={({ isActive }) => \`flex flex-col items-center justify-center gap-1 text-[11px] \${isActive ? "text-primary" : "text-muted-foreground"}\`}>
@@ -666,30 +669,57 @@ export default function AdminDashboard() {
 }
 `;
 
-const adminProducts = `import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+const adminProducts = `import { useEffect, useRef, useState } from "react";
+import { Plus, Trash2, Pencil, Upload } from "lucide-react";
 import { supabase, hasSupabase } from "@/lib/supabase";
 import type { Product } from "@/types";
 import { listProducts } from "@/lib/repo/products";
 import { BRAND } from "@/lib/brand";
 
+type FormState = { id?: string; name: string; price: string; image_url: string; description: string; stock: string };
+const empty: FormState = { name: "", price: "", image_url: "", description: "", stock: "10" };
+
 export default function AdminProducts() {
   const [items, setItems] = useState<Product[]>([]);
-  const [form, setForm] = useState({ name: "", price: "", image_url: "", description: "", stock: "10" });
+  const [form, setForm] = useState<FormState>(empty);
   const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = () => listProducts().then(setItems);
   useEffect(() => { refresh(); }, []);
 
+  const upload = async (file: File) => {
+    if (!supabase) return;
+    setUploading(true);
+    try {
+      const path = \`\${Date.now()}-\${file.name.replace(/[^a-z0-9.-]/gi, "_")}\`;
+      const { error } = await supabase.storage.from("product-images").upload(path, file, { upsert: false });
+      if (error) { alert(error.message); return; }
+      const { data } = supabase.storage.from("product-images").getPublicUrl(path);
+      setForm((f) => ({ ...f, image_url: data.publicUrl }));
+    } finally { setUploading(false); }
+  };
+
   const save = async () => {
     if (!supabase) return;
-    await supabase.from("products").insert({
-      name: form.name, slug: form.name.toLowerCase().replace(/\\s+/g,"-"),
-      price: Number(form.price), image_url: form.image_url, description: form.description,
-      stock: Number(form.stock), gallery: [form.image_url],
-    });
-    setForm({ name: "", price: "", image_url: "", description: "", stock: "10" });
-    setOpen(false); refresh();
+    const payload = {
+      name: form.name,
+      slug: form.name.toLowerCase().replace(/\\s+/g, "-"),
+      price: Number(form.price) || 0,
+      image_url: form.image_url,
+      description: form.description,
+      stock: Number(form.stock) || 0,
+      gallery: form.image_url ? [form.image_url] : [],
+    };
+    if (form.id) await supabase.from("products").update(payload).eq("id", form.id);
+    else await supabase.from("products").insert(payload);
+    setForm(empty); setOpen(false); refresh();
+  };
+
+  const edit = (p: Product) => {
+    setForm({ id: p.id, name: p.name, price: String(p.price), image_url: p.image_url ?? "", description: p.description ?? "", stock: String(p.stock) });
+    setOpen(true);
   };
 
   const del = async (id: string) => {
@@ -702,11 +732,11 @@ export default function AdminProducts() {
     <div className="p-4 space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">Products ({items.length})</h2>
-        <button onClick={() => setOpen(true)} className="h-9 px-3 rounded-full bg-primary text-primary-foreground text-xs flex items-center gap-1 active:scale-95">
+        <button onClick={() => { setForm(empty); setOpen(true); }} className="h-9 px-3 rounded-full bg-primary text-primary-foreground text-xs flex items-center gap-1 active:scale-95">
           <Plus className="h-4 w-4" /> New
         </button>
       </div>
-      {!hasSupabase && <div className="rounded-xl bg-muted text-xs p-3 text-muted-foreground">Connect Supabase to manage real products. Seeded data is read-only.</div>}
+      {!hasSupabase && <div className="rounded-xl bg-muted text-xs p-3 text-muted-foreground">Connect Supabase to manage real products.</div>}
       <ul className="space-y-2">
         {items.map((p) => (
           <li key={p.id} className="flex items-center gap-3 p-2 rounded-xl bg-card border border-border">
@@ -715,26 +745,91 @@ export default function AdminProducts() {
               <div className="text-sm font-medium line-clamp-1">{p.name}</div>
               <div className="text-xs text-muted-foreground">{BRAND.currency}{Number(p.price).toFixed(2)} · stock {p.stock}</div>
             </div>
-            {hasSupabase && <button onClick={() => del(p.id)} className="h-8 w-8 grid place-items-center text-destructive active:scale-90"><Trash2 className="h-4 w-4" /></button>}
+            {hasSupabase && (
+              <>
+                <button onClick={() => edit(p)} className="h-8 w-8 grid place-items-center active:scale-90"><Pencil className="h-4 w-4" /></button>
+                <button onClick={() => del(p.id)} className="h-8 w-8 grid place-items-center text-destructive active:scale-90"><Trash2 className="h-4 w-4" /></button>
+              </>
+            )}
           </li>
         ))}
       </ul>
       {open && (
         <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur grid place-items-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-card border border-border p-4 space-y-3">
-            <h3 className="font-semibold">New product</h3>
-            {[["name","Name"],["price","Price"],["image_url","Image URL"],["stock","Stock"]].map(([k,l]) => (
-              <input key={k} placeholder={l} value={(form as any)[k]} onChange={(e)=>setForm({...form,[k]:e.target.value})}
+            <h3 className="font-semibold">{form.id ? "Edit product" : "New product"}</h3>
+            <div className="flex items-center gap-3">
+              <div className="h-16 w-16 rounded-xl bg-muted overflow-hidden grid place-items-center">
+                {form.image_url ? <img src={form.image_url} alt="" className="h-full w-full object-cover" /> : <Upload className="h-5 w-5 text-muted-foreground" />}
+              </div>
+              <div className="flex-1 space-y-2">
+                <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+                <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="h-9 px-3 rounded-xl bg-muted text-xs active:scale-95 disabled:opacity-50">
+                  {uploading ? "Uploading…" : form.image_url ? "Replace image" : "Upload image"}
+                </button>
+                <input placeholder="…or paste image URL" value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+                  className="h-9 w-full rounded-xl bg-muted px-3 text-xs outline-none" />
+              </div>
+            </div>
+            {[["name","Name"],["price","Price"],["stock","Stock"]].map(([k,l]) => (
+              <input key={k} placeholder={l} value={(form as any)[k]} onChange={(e)=>setForm({...form,[k as keyof FormState]:e.target.value})}
                 className="h-11 w-full rounded-xl bg-muted px-3 text-sm outline-none" />
             ))}
             <textarea placeholder="Description" value={form.description} onChange={(e)=>setForm({...form,description:e.target.value})}
               className="w-full rounded-xl bg-muted px-3 py-2 text-sm outline-none min-h-[80px]" />
             <div className="flex gap-2">
-              <button onClick={() => setOpen(false)} className="flex-1 h-10 rounded-xl bg-muted">Cancel</button>
+              <button onClick={() => { setOpen(false); setForm(empty); }} className="flex-1 h-10 rounded-xl bg-muted">Cancel</button>
               <button onClick={save} className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground font-semibold">Save</button>
             </div>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+`;
+
+const adminUsers = `import { useEffect, useState } from "react";
+import { supabase, hasSupabase } from "@/lib/supabase";
+
+type Row = { user_id: string; display_name: string | null; role: string };
+
+export default function AdminUsers() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      if (!supabase) { setLoading(false); return; }
+      const { data: profiles } = await supabase.from("profiles").select("user_id, display_name");
+      const { data: roles } = await supabase.from("user_roles").select("user_id, role");
+      const byId = new Map<string, string>();
+      (roles ?? []).forEach((r: any) => byId.set(r.user_id, r.role));
+      setRows((profiles ?? []).map((p: any) => ({ user_id: p.user_id, display_name: p.display_name, role: byId.get(p.user_id) || "customer" })));
+      setLoading(false);
+    })();
+  }, []);
+
+  return (
+    <div className="p-4 space-y-3">
+      <h2 className="font-semibold">Users ({rows.length})</h2>
+      {!hasSupabase && <div className="rounded-xl bg-muted text-xs p-3 text-muted-foreground">Connect Supabase to view users.</div>}
+      {loading ? <div className="text-sm text-muted-foreground">Loading…</div> : (
+        <ul className="space-y-2">
+          {rows.map((r) => (
+            <li key={r.user_id} className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border">
+              <div className="h-9 w-9 rounded-full bg-primary text-primary-foreground grid place-items-center text-sm font-bold">
+                {(r.display_name || "U").slice(0,1).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium line-clamp-1">{r.display_name || "Unnamed"}</div>
+                <div className="text-[11px] text-muted-foreground font-mono line-clamp-1">{r.user_id.slice(0,8)}…</div>
+              </div>
+              <span className={\`text-[10px] px-2 py-0.5 rounded-full \${r.role === "admin" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}\`}>{r.role}</span>
+            </li>
+          ))}
+          {rows.length === 0 && <li className="text-center text-sm text-muted-foreground py-8">No users yet.</li>}
+        </ul>
       )}
     </div>
   );
@@ -833,5 +928,6 @@ export const ECOMMERCE_PAGE_FILES: ScaffoldFile[] = [
   { path: "src/pages/admin/AdminDashboard.tsx", content: adminDashboard },
   { path: "src/pages/admin/AdminProducts.tsx", content: adminProducts },
   { path: "src/pages/admin/AdminOrders.tsx", content: adminOrders },
+  { path: "src/pages/admin/AdminUsers.tsx", content: adminUsers },
   { path: "README.md", content: readme },
 ];
