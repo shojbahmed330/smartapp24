@@ -286,6 +286,7 @@ Deno.serve(async (req) => {
   // include Capacitor packages. Without @capacitor/cli, npx fails with:
   // "npm error could not determine executable to run" during Capacitor sync.
   ensurePackageEntry(files, "dependencies", "@capacitor/core", "^6.1.2");
+  ensurePackageEntry(files, "devDependencies", "typescript", "^5.8.3");
   ensurePackageEntry(files, "devDependencies", "@capacitor/cli", "^6.1.2");
   ensurePackageEntry(files, "devDependencies", "@capacitor/android", "^6.1.2");
   ensurePackageEntry(files, "dependencies", "@capacitor/status-bar", "^6.0.2");
