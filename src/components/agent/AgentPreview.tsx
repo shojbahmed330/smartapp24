@@ -52,6 +52,15 @@ function isPreviewProxyUrl(value: string): boolean {
   }
 }
 
+function withPreviewBase(html: string, url: string): string {
+  const safeUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const previewHead = `<base href="${safeUrl}"><script>tailwind={config:{darkMode:'class',theme:{extend:{colors:{border:'hsl(var(--border))',input:'hsl(var(--input))',ring:'hsl(var(--ring))',background:'hsl(var(--background))',foreground:'hsl(var(--foreground))',primary:{DEFAULT:'hsl(var(--primary))',foreground:'hsl(var(--primary-foreground))'},secondary:{DEFAULT:'hsl(var(--secondary))',foreground:'hsl(var(--secondary-foreground))'},destructive:{DEFAULT:'hsl(var(--destructive))',foreground:'hsl(var(--destructive-foreground))'},muted:{DEFAULT:'hsl(var(--muted))',foreground:'hsl(var(--muted-foreground))'},accent:{DEFAULT:'hsl(var(--accent))',foreground:'hsl(var(--accent-foreground))'},popover:{DEFAULT:'hsl(var(--popover))',foreground:'hsl(var(--popover-foreground))'},card:{DEFAULT:'hsl(var(--card))',foreground:'hsl(var(--card-foreground))'}},borderRadius:{lg:'var(--radius)',md:'calc(var(--radius) - 2px)',sm:'calc(var(--radius) - 4px)'}}}}}</script><script src="https://cdn.tailwindcss.com"></script>`;
+  const next = /<base\b/i.test(html) ? html.replace(/<base\b[^>]*>/i, previewHead) : html;
+  if (next !== html) return next;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${previewHead}`);
+  return `${previewHead}${html}`;
+}
+
 export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   // Live keep-alive URL ALWAYS wins over historic tool outputs — older
   // tool results can reference a sandbox that has since been recreated.
@@ -60,6 +69,7 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
   const [srcDoc, setSrcDoc] = useState<string | null>(null);
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const needsSrcDoc = useMemo(() => (url ? isPreviewProxyUrl(url) : false), [url]);
 
@@ -72,13 +82,22 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
 
     let cancelled = false;
     setSrcDoc(null);
+    setBlobUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
     setLoadError(null);
 
     fetch(url, { cache: "no-store" })
       .then(async (res) => {
         const html = await res.text();
         if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
-        if (!cancelled) setSrcDoc(html);
+        if (!cancelled) {
+          const documentHtml = withPreviewBase(html, url);
+          const nextBlobUrl = URL.createObjectURL(new Blob([documentHtml], { type: "text/html" }));
+          setSrcDoc(documentHtml);
+          setBlobUrl(nextBlobUrl);
+        }
       })
       .catch((error) => {
         if (!cancelled) setLoadError(error instanceof Error ? error.message : "Preview failed to load");
@@ -86,6 +105,10 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
 
     return () => {
       cancelled = true;
+      setBlobUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return null;
+      });
     };
   }, [needsSrcDoc, url]);
 
@@ -128,8 +151,7 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
         ) : (
           <iframe
             ref={iframeRef}
-            src={needsSrcDoc ? undefined : url}
-            srcDoc={needsSrcDoc ? srcDoc ?? undefined : undefined}
+            src={needsSrcDoc ? blobUrl ?? undefined : url}
             title="App preview"
             className="w-full h-full border-0 bg-background"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
