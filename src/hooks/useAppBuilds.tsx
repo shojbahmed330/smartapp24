@@ -53,7 +53,11 @@ export function useBuildLive(buildId: string | null) {
     },
     queryFn: async () => {
       const { data } = await supabase.from("app_builds").select("*").eq("id", buildId!).maybeSingle();
-      return (data as AppBuild) ?? null;
+      const localBuild = (data as AppBuild) ?? null;
+      if (!localBuild || !ACTIVE_STATUSES.includes(localBuild.status)) return localBuild;
+      const synced = await supabase.functions.invoke("build-status", { body: { buildId } });
+      if (synced.data?.steps) qc.setQueryData(["app_build_steps", buildId], synced.data.steps as AppBuildStep[]);
+      return (synced.data?.build as AppBuild) ?? localBuild;
     },
   });
 
