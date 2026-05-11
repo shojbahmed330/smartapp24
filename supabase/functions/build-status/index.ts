@@ -1,0 +1,158 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const STEP_MAP: Array<[string, string]> = [
+  ["fetch project files", "checkout"],
+  ["apply custom branding", "inject"],
+  ["install deps", "install"],
+  ["vite build", "web_build"],
+  ["capacitor sync", "cap_sync"],
+  ["build apk", "gradle"],
+  ["upload apk", "upload"],
+];
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  try {
+    const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+    const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const PAT = Deno.env.get("GITHUB_BUILD_PAT");
+    const REPO = normalizeGitHubRepo(Deno.env.get("GITHUB_BUILD_REPO"));
+    const WORKFLOW = Deno.env.get("GITHUB_BUILD_WORKFLOW")?.trim() || "build-apk.yml";
+    const BUILD_REF = Deno.env.get("GITHUB_BUILD_REF")?.trim() || "main";
+
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const userClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: userData } = await userClient.auth.getUser();
+    if (!userData.user) return json({ error: "Unauthorized" }, 401);
+
+    const { buildId } = await req.json().catch(() => ({}));
+    if (!buildId) return json({ error: "buildId required" }, 400);
+
+    const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+    const { data: build } = await admin.from("app_builds").select("*").eq("id", buildId).maybeSingle();
+    if (!build) return json({ error: "Build not found" }, 404);
+    if (build.user_id !== userData.user.id) return json({ error: "Forbidden" }, 403);
+
+    if (PAT && REPO && ["queued", "preparing", "building", "uploading"].includes(build.status)) {
+      await syncFromGitHub(admin, { PAT, REPO, WORKFLOW, BUILD_REF }, build);
+    }
+
+    return json(await loadBuildState(admin, buildId));
+  } catch (e) {
+    console.error("build-status error", e);
+    return json({ error: "Internal error", detail: e instanceof Error ? e.message : String(e) }, 500);
+  }
+});
+
+async function syncFromGitHub(admin: any, cfg: any, build: any) {
+  const run = build.github_run_id
+    ? await gh(cfg, `/actions/runs/${build.github_run_id}`)
+    : await findRunForBuild(admin, cfg, build);
+  if (!run) return;
+
+  await admin.from("app_builds").update({
+    github_run_id: String(run.id),
+    github_run_url: run.html_url,
+    status: run.status === "queued" ? "queued" : run.status === "completed" ? build.status : "building",
+  }).eq("id", build.id);
+
+  const jobs = await gh(cfg, `/actions/runs/${run.id}/jobs?per_page=50`).catch(() => null);
+  const steps = jobs?.jobs?.flatMap((job: any) => job.steps ?? []) ?? [];
+  for (const step of steps) {
+    const key = mapStep(step.name);
+    if (!key) continue;
+    await admin.from("app_build_steps").update({
+      status: mapStatus(step.status, step.conclusion),
+      started_at: step.started_at ?? null,
+      finished_at: step.completed_at ?? null,
+      detail: step.conclusion && step.conclusion !== "success" ? step.conclusion : null,
+    }).eq("build_id", build.id).eq("step_key", key);
+  }
+
+  if (run.status !== "completed") return;
+  if (run.conclusion === "success") {
+    const artifact = await findApkArtifact(cfg, run.id);
+    await admin.from("app_build_steps").update({ status: "done", finished_at: new Date().toISOString() }).eq("build_id", build.id).eq("step_key", "ready");
+    await admin.from("app_builds").update({
+      status: "ready",
+      download_url: artifact?.archive_download_url ?? build.download_url,
+      finished_at: new Date().toISOString(),
+    }).eq("id", build.id);
+  } else {
+    await admin.from("app_builds").update({
+      status: run.conclusion === "cancelled" ? "cancelled" : "failed",
+      error_message: `GitHub Actions ${run.conclusion ?? "failed"}`,
+      finished_at: new Date().toISOString(),
+    }).eq("id", build.id);
+    await admin.from("app_build_steps").update({ status: "failed", finished_at: new Date().toISOString() })
+      .eq("build_id", build.id).in("status", ["pending", "running"]);
+  }
+}
+
+async function findRunForBuild(admin: any, cfg: any, build: any) {
+  const runs = await gh(cfg, `/actions/workflows/${encodeURIComponent(cfg.WORKFLOW)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(cfg.BUILD_REF)}&per_page=20`);
+  const started = new Date(build.started_at ?? build.created_at).getTime() - 120_000;
+  const { data: assigned } = await admin.from("app_builds").select("github_run_id").not("github_run_id", "is", null).neq("id", build.id);
+  const used = new Set((assigned ?? []).map((b: any) => String(b.github_run_id)));
+  return (runs.workflow_runs ?? []).reverse().find((run: any) =>
+    new Date(run.created_at).getTime() >= started && !used.has(String(run.id)),
+  );
+}
+
+async function findApkArtifact(cfg: any, runId: string) {
+  const artifacts = await gh(cfg, `/actions/runs/${runId}/artifacts`).catch(() => null);
+  return (artifacts?.artifacts ?? []).find((a: any) => !a.expired && /apk/i.test(a.name));
+}
+
+async function loadBuildState(admin: any, buildId: string) {
+  const [{ data: build }, { data: steps }] = await Promise.all([
+    admin.from("app_builds").select("*").eq("id", buildId).maybeSingle(),
+    admin.from("app_build_steps").select("*").eq("build_id", buildId).order("step_order", { ascending: true }),
+  ]);
+  return { build, steps: steps ?? [] };
+}
+
+async function gh(cfg: any, path: string) {
+  const res = await fetch(`https://api.github.com/repos/${cfg.REPO}${path}`, {
+    headers: { Authorization: `Bearer ${cfg.PAT}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+  });
+  if (!res.ok) throw new Error(`GitHub API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+function mapStep(name: string) {
+  const n = name.toLowerCase();
+  return STEP_MAP.find(([needle]) => n.includes(needle))?.[1] ?? null;
+}
+
+function mapStatus(status: string, conclusion?: string) {
+  if (status !== "completed") return status === "in_progress" ? "running" : "pending";
+  if (conclusion === "success") return "done";
+  if (conclusion === "skipped") return "skipped";
+  return "failed";
+}
+
+function normalizeGitHubRepo(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim().replace(/\.git$/i, "");
+  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(trimmed)) return trimmed;
+  try {
+    const url = new URL(trimmed);
+    if (!/(^|\.)github\.com$/i.test(url.hostname)) return null;
+    const [owner, repo] = url.pathname.split("/").filter(Boolean);
+    return owner && repo ? `${owner}/${repo.replace(/\.git$/i, "")}` : null;
+  } catch { return null; }
+}
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
