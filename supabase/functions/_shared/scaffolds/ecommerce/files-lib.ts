@@ -195,8 +195,9 @@ export const supabase = url && key ? createClient(url, key) : null;
 export const hasSupabase = !!supabase;
 `;
 
-const cartCtx = `import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+const cartCtx = `import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CartLine, Product } from "@/types";
+import { supabase } from "@/lib/supabase";
 
 type Ctx = {
   lines: CartLine[];
@@ -214,18 +215,51 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>(() => {
     try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; }
   });
+  const userIdRef = useRef<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Persist to localStorage as fallback (works when logged out).
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(lines)); }, [lines]);
+
+  // When user logs in, hydrate from cart_items and keep in sync.
+  useEffect(() => {
+    if (!supabase) { setHydrated(true); return; }
+    const sub = supabase.auth.onAuthStateChange(async (_e, session) => {
+      const uid = session?.user?.id ?? null;
+      userIdRef.current = uid;
+      if (!uid) { setHydrated(true); return; }
+      const { data } = await supabase!.from("cart_items").select("quantity, products(*)").eq("user_id", uid);
+      const remote: CartLine[] = (data ?? []).map((r: any) => ({ product: r.products as Product, qty: r.quantity })).filter((l) => l.product);
+      if (remote.length) setLines(remote);
+      setHydrated(true);
+    });
+    return () => sub.data.subscription.unsubscribe();
+  }, []);
+
+  // Push every change to cart_items (upsert) for logged-in users.
+  const syncLine = async (productId: string, qty: number) => {
+    const uid = userIdRef.current; if (!uid || !supabase) return;
+    if (qty <= 0) await supabase.from("cart_items").delete().eq("user_id", uid).eq("product_id", productId);
+    else await supabase.from("cart_items").upsert({ user_id: uid, product_id: productId, quantity: qty }, { onConflict: "user_id,product_id" });
+  };
 
   const add = (p: Product, qty = 1) => setLines((ls) => {
     const found = ls.find((l) => l.product.id === p.id);
-    if (found) return ls.map((l) => l.product.id === p.id ? { ...l, qty: l.qty + qty } : l);
-    return [...ls, { product: p, qty }];
+    const next = found ? ls.map((l) => l.product.id === p.id ? { ...l, qty: l.qty + qty } : l) : [...ls, { product: p, qty }];
+    const newQty = (found?.qty ?? 0) + qty;
+    void syncLine(p.id, newQty);
+    return next;
   });
-  const remove = (id: string) => setLines((ls) => ls.filter((l) => l.product.id !== id));
-  const setQty = (id: string, qty: number) => setLines((ls) =>
-    qty <= 0 ? ls.filter((l) => l.product.id !== id) : ls.map((l) => l.product.id === id ? { ...l, qty } : l)
-  );
-  const clear = () => setLines([]);
+  const remove = (id: string) => setLines((ls) => { void syncLine(id, 0); return ls.filter((l) => l.product.id !== id); });
+  const setQty = (id: string, qty: number) => setLines((ls) => {
+    void syncLine(id, qty);
+    return qty <= 0 ? ls.filter((l) => l.product.id !== id) : ls.map((l) => l.product.id === id ? { ...l, qty } : l);
+  });
+  const clear = () => {
+    const uid = userIdRef.current;
+    if (uid && supabase) void supabase.from("cart_items").delete().eq("user_id", uid);
+    setLines([]);
+  };
 
   const count = useMemo(() => lines.reduce((s, l) => s + l.qty, 0), [lines]);
   const subtotal = useMemo(() => lines.reduce((s, l) => s + l.qty * l.product.price, 0), [lines]);
