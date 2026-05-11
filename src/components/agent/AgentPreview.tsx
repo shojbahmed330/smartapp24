@@ -52,6 +52,14 @@ function isPreviewProxyUrl(value: string): boolean {
   }
 }
 
+function withPreviewBase(html: string, url: string): string {
+  const safeUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const base = `<base href="${safeUrl}">`;
+  if (/<base\b/i.test(html)) return html.replace(/<base\b[^>]*>/i, base);
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${base}`);
+  return `${base}${html}`;
+}
+
 export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   // Live keep-alive URL ALWAYS wins over historic tool outputs — older
   // tool results can reference a sandbox that has since been recreated.
@@ -78,7 +86,7 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
       .then(async (res) => {
         const html = await res.text();
         if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
-        if (!cancelled) setSrcDoc(html);
+        if (!cancelled) setSrcDoc(withPreviewBase(html, url));
       })
       .catch((error) => {
         if (!cancelled) setLoadError(error instanceof Error ? error.message : "Preview failed to load");
