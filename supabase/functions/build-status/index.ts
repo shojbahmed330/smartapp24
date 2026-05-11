@@ -42,7 +42,8 @@ Deno.serve(async (req) => {
     if (!build) return json({ error: "Build not found" }, 404);
     if (build.user_id !== userData.user.id) return json({ error: "Forbidden" }, 403);
 
-    if (PAT && REPO && ["queued", "preparing", "building", "uploading"].includes(build.status)) {
+    const needsApkRepair = build.status === "ready" && isGitHubArtifactUrl(build.download_url);
+    if (PAT && REPO && (["queued", "preparing", "building", "uploading"].includes(build.status) || needsApkRepair)) {
       await syncFromGitHub(admin, { PAT, REPO, WORKFLOW, BUILD_REF }, build);
     }
 
@@ -81,6 +82,10 @@ async function syncFromGitHub(admin: any, cfg: any, build: any) {
   if (run.status !== "completed") return;
   if (run.conclusion === "success") {
     const artifact = await findApkArtifact(cfg, run.id);
+    const uploaded = artifact ? await uploadArtifactApkToStorage(admin, cfg, build, artifact).catch((e) => {
+      console.error("artifact-to-apk upload failed", e);
+      return null;
+    }) : null;
     // Mark any still-pending/running steps as done since the run succeeded.
     await admin.from("app_build_steps")
       .update({ status: "done", finished_at: new Date().toISOString() })
@@ -88,7 +93,8 @@ async function syncFromGitHub(admin: any, cfg: any, build: any) {
       .in("status", ["pending", "running"]);
     await admin.from("app_builds").update({
       status: "ready",
-      download_url: artifact?.archive_download_url ?? build.download_url,
+      download_url: uploaded?.url ?? build.download_url ?? artifact?.archive_download_url ?? null,
+      file_size_bytes: uploaded?.size ?? build.file_size_bytes ?? null,
       finished_at: new Date().toISOString(),
     }).eq("id", build.id);
   } else {
