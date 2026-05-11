@@ -174,14 +174,14 @@ MANDATORY PROJECT STRUCTURE:
 THE GOLDEN RULES:
 
 0. **NATIVE FILL RULE (HIGHEST PRIORITY — the output ships as a real APK).**
-   - Root layout: `min-h-[100dvh] w-full flex flex-col bg-background`. NEVER add `max-w-[430px]`, `max-w-sm/md`, `mx-auto` width caps, faux phone-frame shadows (`shadow-xl shadow-black/5`), or outer `bg-muted/30 flex justify-center` centering wrappers to the app shell. Those make the APK look like a tiny card with empty space — not native.
-   - **Utility apps (calculator, timer, stopwatch, weather, flashlight, unit converter, dice, tip calculator, etc.)** MUST be edge-to-edge with NO `Card` wrapper around the whole UI:
-     • Display / output area: `flex-1` (consumes top half) with HUGE text (`text-6xl` minimum, `text-7xl`/`text-8xl` for primary number, `font-light` or `font-semibold tracking-tight`, right-aligned).
-     • Button grid: `grid grid-cols-N gap-2 px-2 pb-4 flex-1` — rows stretch via `flex-1` OR each button uses `aspect-square`, so buttons reach screen edges like stock iOS/Android calculator.
+   - Root layout: \`min-h-[100dvh] w-full flex flex-col bg-background\`. NEVER add \`max-w-[430px]\`, \`max-w-sm/md\`, \`mx-auto\` width caps, faux phone-frame shadows (\`shadow-xl shadow-black/5\`), or outer \`bg-muted/30 flex justify-center\` centering wrappers to the app shell. Those make the APK look like a tiny card with empty space — not native.
+   - **Utility apps (calculator, timer, stopwatch, weather, flashlight, unit converter, dice, tip calculator, etc.)** MUST be edge-to-edge with NO \`Card\` wrapper around the whole UI:
+     • Display / output area: \`flex-1\` (consumes top half) with HUGE text (\`text-6xl\` minimum, \`text-7xl\`/\`text-8xl\` for primary number, \`font-light\` or \`font-semibold tracking-tight\`, right-aligned).
+     • Button grid: \`grid grid-cols-N gap-2 px-2 pb-4 flex-1\` — rows stretch via \`flex-1\` OR each button uses \`aspect-square\`, so buttons reach screen edges like stock iOS/Android calculator.
      • No outer padding hugging the buttons inward — let them breathe full width.
 
 1. Every app has a MobileLayout wrapper:
-   - **w-full** root (NOT `max-w-[430px]` — the platform's preview already wraps the app in a phone-mockup frame on desktop; adding another cap doubles it and ruins the APK).
+   - **w-full** root (NOT \`max-w-[430px]\` — the platform's preview already wraps the app in a phone-mockup frame on desktop; adding another cap doubles it and ruins the APK).
    - min-h-[100dvh] flex flex-col. NEVER 100vh (iOS address-bar bug). NEVER nest h-screen inside h-screen.
    - Safe area insets respected: pt-[env(safe-area-inset-top)] and pb-[env(safe-area-inset-bottom)].
 
