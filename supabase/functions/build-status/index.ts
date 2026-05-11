@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     if (!build) return json({ error: "Build not found" }, 404);
     if (build.user_id !== userData.user.id) return json({ error: "Forbidden" }, 403);
 
-    const needsApkRepair = build.status === "ready" && isGitHubArtifactUrl(build.download_url);
+    const needsApkRepair = build.status === "ready" && needsDirectApkRepair(build);
     if (PAT && REPO && (["queued", "preparing", "building", "uploading"].includes(build.status) || needsApkRepair)) {
       await syncFromGitHub(admin, { PAT, REPO, WORKFLOW, BUILD_REF }, build);
     }
@@ -129,7 +129,7 @@ async function findApkArtifact(cfg: any, runId: string) {
 }
 
 async function uploadArtifactApkToStorage(admin: any, cfg: any, build: any, artifact: any) {
-  if (!isGitHubArtifactUrl(build.download_url)) return null;
+  if (!needsDirectApkRepair(build)) return null;
   const res = await fetch(artifact.archive_download_url, {
     headers: { Authorization: `Bearer ${cfg.PAT}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
   });
@@ -157,6 +157,11 @@ async function uploadArtifactApkToStorage(admin: any, cfg: any, build: any, arti
 
 function isGitHubArtifactUrl(value: unknown) {
   return typeof value === "string" && /github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/artifacts\/\d+/i.test(value);
+}
+
+function needsDirectApkRepair(build: any) {
+  const url = String(build.download_url ?? "");
+  return isGitHubArtifactUrl(url) || /unsigned\.apk(?:$|[?#])/i.test(url) || Number(build.file_size_bytes ?? 1) <= 0;
 }
 
 async function firstApkFromZip(zip: Uint8Array): Promise<{ name: string; bytes: Uint8Array } | null> {
