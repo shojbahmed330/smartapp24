@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Github as GithubIcon } from "lucide-react";
+import { Github as GHIcon } from "lucide-react";
 import { Hammer, Loader2, Download, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
