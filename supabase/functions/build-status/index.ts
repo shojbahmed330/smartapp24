@@ -89,6 +89,8 @@ async function syncFromGitHub(admin: any, cfg: any, build: any) {
       console.error("artifact-to-apk upload failed", e);
       return null;
     }) : null;
+    const afterUpload = await admin.from("app_builds").select("status").eq("id", build.id).maybeSingle();
+    if (afterUpload.data?.status === "failed") return;
     // Mark any still-pending/running steps as done since the run succeeded.
     await admin.from("app_build_steps")
       .update({ status: "done", finished_at: new Date().toISOString() })
