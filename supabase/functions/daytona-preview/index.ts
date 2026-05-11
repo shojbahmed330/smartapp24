@@ -402,7 +402,7 @@ try{
         if(u.host===location.host && u.pathname.indexOf("/functions/v1/daytona-preview/")!==0){
           var wsProto = u.protocol==="wss:"?"wss:":"ws:";
           var path = u.pathname==="/"?"":u.pathname;
-          url = wsProto+"//"+location.host+BASE.replace(/^https?:/,"").replace(/^\\/\\//,"//")+path+u.search;
+          url = wsProto+"//"+location.host+BASE_PATH+path+u.search;
         }
       }
     }catch(e){}
