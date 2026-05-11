@@ -82,7 +82,7 @@ function GithubButton({ projectId }: { projectId: string }) {
       className="active:scale-95 gap-1.5"
       title={status?.linked ? `Open ${status.repo}` : "Connect GitHub to push your code"}
     >
-      {loading ? <Loader2 size={14} className="animate-spin" /> : <Github size={14} />}
+      {loading ? <Loader2 size={14} className="animate-spin" /> : <GitBranch size={14} />}
       <span className="hidden sm:inline">{label}</span>
     </Button>
   );
