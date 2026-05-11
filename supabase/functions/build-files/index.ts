@@ -38,6 +38,30 @@ function ensureFile(files: Array<{ path: string; content: string }>, path: strin
   if (!files.some((f) => f.path === path)) files.push({ path, content });
 }
 
+function projectUsesPackage(files: Array<{ path: string; content: string }>, packageName: string): boolean {
+  const importPattern = new RegExp(`(?:from\\s+['\"]${packageName}['\"]|import\\s*\\(['\"]${packageName}['\"]\\)|require\\s*\\(['\"]${packageName}['\"]\\))`);
+  return files.some((file) => /\.[cm]?[jt]sx?$/.test(file.path) && importPattern.test(file.content));
+}
+
+function ensurePackageDependency(files: Array<{ path: string; content: string }>, packageName: string, version: string) {
+  if (!projectUsesPackage(files, packageName)) return;
+
+  const pkgFile = files.find((f) => f.path === "package.json");
+  if (!pkgFile) return;
+
+  try {
+    const pkg = JSON.parse(pkgFile.content);
+    const deps = pkg.dependencies ?? {};
+    const devDeps = pkg.devDependencies ?? {};
+    if (deps[packageName] || devDeps[packageName]) return;
+
+    pkg.dependencies = { ...deps, [packageName]: version };
+    pkgFile.content = `${JSON.stringify(pkg, null, 2)}\n`;
+  } catch {
+    // Leave malformed package.json untouched so the build shows the real error.
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -86,6 +110,11 @@ Deno.serve(async (req) => {
   if (fErr) return json({ error: "Could not load files" }, 500);
 
   const files = (rows ?? []).map((r: any) => ({ path: r.path, content: r.content }));
+
+  // Some generated apps use the standard toast helper but older generated
+  // package.json snapshots may not include the dependency. Patch the snapshot
+  // sent to GitHub so npm install brings it in before Vite builds.
+  ensurePackageDependency(files, "sonner", "^1.7.4");
 
   // Auto-inject Capacitor config + native android string resource so a fresh
   // project without explicit Capacitor scaffolding still produces a working APK.
