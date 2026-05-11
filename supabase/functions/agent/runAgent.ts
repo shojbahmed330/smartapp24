@@ -101,39 +101,62 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
       const lastUserText = extractLastUserText(messages as any[]);
       const match = matchTemplate(lastUserText);
       if (match.templateId === "ecommerce" && match.confidence >= 0.6) {
-        console.log(`[agent] template-first: applying ecommerce scaffold (confidence=${match.confidence.toFixed(2)})`);
-        try {
-          const result = await applyEcommerceScaffold({ sandbox, cwd: "/root/app", projectId, userPrompt: lastUserText });
-          const style = describeStyleForAgent(projectId);
+        // Check Supabase link status — required for real auth + admin + orders.
+        const { data: link } = await supabase
+          .from("project_supabase_links")
+          .select("id, supabase_project_ref")
+          .eq("project_id", projectId)
+          .maybeSingle();
+
+        if (!link) {
+          console.log(`[agent] ecommerce match but no supabase link — emitting connect gate`);
           scaffoldSystemPrompt = [
-            `# ✅ SCAFFOLD ALREADY APPLIED — DO NOT RECREATE BASE FILES`,
+            `# 🛑 BACKEND NOT CONNECTED — DO NOT WRITE ANY FILES`,
             ``,
-            `A complete shopping-app scaffold has just been written to this project (${result.filesWritten} files).`,
-            `App name: "${result.appName}". Style variant: ${style.palette} (${style.layout} layout, ${style.font} font).`,
+            `The user wants an e-commerce / shopping app. This requires a real backend (auth, products, orders, admin).`,
+            `No Supabase project is linked to this Lovable project yet.`,
             ``,
-            `Files now present:`,
-            ...result.paths.map((p) => `- ${p}`),
+            `## Your ENTIRE response this turn MUST be exactly:`,
             ``,
-            `## What you SHOULD do this turn`,
-            `1. Run \`npm install\` (deps: @supabase/supabase-js, lucide-react, react-router-dom, framer-motion if missing).`,
-            `2. ONLY customize these slots based on the user's prompt:`,
-            `   - \`src/lib/brand.ts\` — app name, tagline, currency, support email`,
-            `   - \`src/lib/seed.ts\` — categories/products that match user's niche (e.g. clothing vs electronics)`,
-            `   - \`src/index.css\` — only if user explicitly asks for different colors`,
-            `3. Add ANY user-specific features they asked for (e.g. wishlist, reviews) as NEW files — do NOT modify layouts/router.`,
-            `4. Run build_app, then e2e_smoke_test. If they fail, heal and retry.`,
+            `[[supabase-connect]]`,
+            `Connect a backend to continue — I'll then scaffold the full shop with real auth, an admin panel, products, orders, and image upload. Click the button below.`,
             ``,
-            `## What you MUST NOT do`,
-            `- Do NOT rewrite \`src/main.tsx\`, \`src/App.tsx\`, pages, components, BottomNav, or repo files.`,
-            `- Do NOT change the router structure, palette tokens, or font.`,
-            `- Do NOT recreate scaffolded files — they are already pre-tested and lint-clean.`,
-            ``,
-            `## Backend (Supabase) note`,
-            `The scaffold ships a full SQL migration at \`supabase/migrations/0001_init.sql\` (products, orders, profiles, user_roles, RLS).`,
-            `The app falls back to seeded demo data when \`.env\` is empty; once the user pastes their own VITE_SUPABASE_URL/KEY and runs the migration, auth + orders go live automatically. Mention this once in your final message.`,
+            `Do NOT call any tool. Do NOT write or edit any file. Do NOT modify the preview. Just output that token + one sentence and stop.`,
           ].join("\n");
-        } catch (e) {
-          console.error("[agent] scaffold apply failed:", e);
+        } else {
+          console.log(`[agent] template-first: applying ecommerce scaffold (confidence=${match.confidence.toFixed(2)}, supabase=${link.supabase_project_ref})`);
+          try {
+            const result = await applyEcommerceScaffold({ sandbox, cwd: "/root/app", projectId, userPrompt: lastUserText });
+            const style = describeStyleForAgent(projectId);
+            scaffoldSystemPrompt = [
+              `# ✅ SCAFFOLD ALREADY APPLIED — DO NOT RECREATE BASE FILES`,
+              ``,
+              `A complete shopping-app scaffold has just been written to this project (${result.filesWritten} files).`,
+              `App name: "${result.appName}". Style variant: ${style.palette} (${style.layout} layout, ${style.font} font).`,
+              `Linked Supabase project: ${link.supabase_project_ref}.`,
+              ``,
+              `Files now present:`,
+              ...result.paths.map((p) => `- ${p}`),
+              ``,
+              `## What you SHOULD do this turn`,
+              `1. Run the SQL migration at \`supabase/migrations/0001_init.sql\` against the linked backend (use \`supabase_run_sql\` or \`db_migration\`). This creates products, categories, orders, order_items, cart_items, profiles, user_roles + RLS + the product-images storage bucket. **The first user who signs up automatically becomes admin** — mention this in your final summary.`,
+              `2. Run \`npm install\` if deps are missing (@supabase/supabase-js, lucide-react, react-router-dom, framer-motion).`,
+              `3. ONLY customize these slots based on the user's prompt:`,
+              `   - \`src/lib/brand.ts\` — app name, tagline, currency, support email`,
+              `   - \`src/lib/seed.ts\` — categories/products that match the user's niche (clothing vs electronics, etc.)`,
+              `   - \`src/index.css\` — only if user explicitly asks for different colors`,
+              `4. Add ANY user-specific features they asked for (wishlist, reviews) as NEW files — do NOT modify layouts/router.`,
+              `5. Run build_app, then e2e_smoke_test. If they fail, heal and retry.`,
+              ``,
+              `## What you MUST NOT do`,
+              `- Do NOT rewrite \`src/main.tsx\`, \`src/App.tsx\`, pages, components, BottomNav, or repo files.`,
+              `- Do NOT change the router structure, palette tokens, or font.`,
+              `- Do NOT recreate scaffolded files — they are already pre-tested and lint-clean.`,
+              `- Do NOT use localStorage for cart/orders/auth — the scaffold uses real supabase.from(...) queries.`,
+            ].join("\n");
+          } catch (e) {
+            console.error("[agent] scaffold apply failed:", e);
+          }
         }
       }
     }
