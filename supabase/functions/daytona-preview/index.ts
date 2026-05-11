@@ -319,6 +319,10 @@ function rewriteHtml(source: string, base: string): string {
   // Rewrite inline url(/...) in <style>
   source = source.replace(/url\(\s*(['"]?)\/(?!\/)/g, `url($1${base}/`);
 
+  // Rewrite root-absolute paths inside inline module scripts such as
+  // Vite's injected React refresh import: import ... from "/@react-refresh".
+  source = rewriteJs(source, base);
+
   // Inject runtime patch as very first child of <head>
   const patch = runtimePatchScript(base);
   if (/<head[^>]*>/i.test(source)) {
@@ -360,6 +364,7 @@ function runtimePatchScript(base: string): string {
   return `<script>(function(){
 try{
   var BASE=${JSON.stringify(base)};
+  var PROXY_ORIGIN=(function(){try{return new URL(BASE).origin;}catch(e){return location.origin;}})();
   var ORIGIN=location.origin;
   var BASE_PATH=(function(){try{return new URL(BASE).pathname.replace(/\\/$/,"");}catch(e){return "";}})();
   function rewrite(u){
@@ -399,10 +404,10 @@ try{
         // If host is current origin (after our HTML loads from supabase.co),
         // route the WS to the proxy preview path so the edge function can
         // forward to upstream Vite over wss.
-        if(u.host===location.host && u.pathname.indexOf("/functions/v1/daytona-preview/")!==0){
+        if((u.host===location.host || location.protocol==="about:") && u.pathname.indexOf("/functions/v1/daytona-preview/")!==0){
           var wsProto = u.protocol==="wss:"?"wss:":"ws:";
           var path = u.pathname==="/"?"":u.pathname;
-          url = wsProto+"//"+location.host+BASE_PATH+path+u.search;
+          url = wsProto+"//"+new URL(PROXY_ORIGIN).host+BASE_PATH+path+u.search;
         }
       }
     }catch(e){}

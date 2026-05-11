@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Eye, MousePointerClick, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useElementPicker } from "@/hooks/useElementPicker";
@@ -44,6 +44,14 @@ function findPreviewUrl(messages: any[]): string | null {
   return null;
 }
 
+function isPreviewProxyUrl(value: string): boolean {
+  try {
+    return new URL(value).pathname.includes("/functions/v1/daytona-preview/");
+  } catch {
+    return false;
+  }
+}
+
 export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   // Live keep-alive URL ALWAYS wins over historic tool outputs — older
   // tool results can reference a sandbox that has since been recreated.
@@ -51,6 +59,35 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
+  const [srcDoc, setSrcDoc] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const needsSrcDoc = useMemo(() => (url ? isPreviewProxyUrl(url) : false), [url]);
+
+  useEffect(() => {
+    if (!url || !needsSrcDoc) {
+      setSrcDoc(null);
+      setLoadError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setSrcDoc(null);
+    setLoadError(null);
+
+    fetch(url, { cache: "no-store" })
+      .then(async (res) => {
+        const html = await res.text();
+        if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
+        if (!cancelled) setSrcDoc(html);
+      })
+      .catch((error) => {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : "Preview failed to load");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [needsSrcDoc, url]);
 
   if (!url) {
     return (
@@ -84,13 +121,20 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   return (
     <div className="relative h-full w-full">
       <DeviceFrame mode={device}>
-        <iframe
-          ref={iframeRef}
-          src={url}
-          title="App preview"
-          className="w-full h-full border-0 bg-background"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        />
+        {needsSrcDoc && !srcDoc ? (
+          <div className="flex h-full w-full items-center justify-center bg-background px-6 text-center text-sm text-muted-foreground">
+            {loadError ? "Preview failed to load. Please run the app again." : "Loading preview…"}
+          </div>
+        ) : (
+          <iframe
+            ref={iframeRef}
+            src={needsSrcDoc ? undefined : url}
+            srcDoc={needsSrcDoc ? srcDoc ?? undefined : undefined}
+            title="App preview"
+            className="w-full h-full border-0 bg-background"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          />
+        )}
       </DeviceFrame>
       {/* Top-center: device toggle */}
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
