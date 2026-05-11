@@ -6,6 +6,10 @@ const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY") || "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
+// ============================================================================
+// Helpers
+// ============================================================================
+
 function decodeBase64Url(value: string): string | null {
   try {
     const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (value.length % 4)) % 4);
@@ -13,6 +17,16 @@ function decodeBase64Url(value: string): string | null {
   } catch {
     return null;
   }
+}
+
+function isDaytonaPreviewHost(hostname: string): boolean {
+  return (
+    /(^|\.)daytona\.work$/i.test(hostname) ||
+    /(^|\.)daytonaproxy\d*\.net$/i.test(hostname) ||
+    /(^|\.)daytona\.app$/i.test(hostname) ||
+    /(^|\.)daytonaapp\.io$/i.test(hostname) ||
+    /^\d+-[0-9a-z-]{8,}\./i.test(hostname)
+  );
 }
 
 function isSafePreviewTarget(value: string): boolean {
@@ -24,39 +38,11 @@ function isSafePreviewTarget(value: string): boolean {
   }
 }
 
-function isDaytonaPreviewHost(hostname: string): boolean {
-  return (
-    /(^|\.)daytona\.work$/i.test(hostname) ||
-    /(^|\.)daytonaproxy\d*\.net$/i.test(hostname) ||
-    /(^|\.)daytona\.app$/i.test(hostname) ||
-    /(^|\.)daytonaapp\.io$/i.test(hostname) ||
-    // Dynamic sandbox preview subdomains: PORT-SANDBOXID.somedomain
-    /^\d+-[0-9a-z-]{8,}\./i.test(hostname)
-  );
-}
-
 function normalizeTarget(value: string): URL | null {
   if (!isSafePreviewTarget(value)) return null;
   const url = new URL(value);
   url.protocol = "https:";
   return url;
-}
-
-async function getFreshSignedUrl(value: string): Promise<string | null> {
-  if (!DAYTONA_API_KEY) return null;
-  const match = value.match(/^https?:\/\/(?<port>\d+)-(?<id>[a-z0-9-]{8,64})(?:\.|$)/i);
-  const port = match?.groups?.port;
-  let id = match?.groups?.id;
-  if (!port || !id) return null;
-  if (id.length < 36) id = await resolveSandboxId(id) ?? id;
-
-  const res = await fetch(
-    `${DAYTONA_API_URL}/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
-    { headers: { Authorization: `Bearer ${DAYTONA_API_KEY}` } },
-  );
-  if (!res.ok) return null;
-  const json = await res.json().catch(() => null) as { url?: string } | null;
-  return json?.url ?? null;
 }
 
 async function resolveSandboxId(prefix: string): Promise<string | null> {
@@ -71,6 +57,27 @@ async function resolveSandboxId(prefix: string): Promise<string | null> {
   return (data?.workspace_id as string | undefined) ?? null;
 }
 
+async function getFreshSignedUrl(value: string): Promise<string | null> {
+  if (!DAYTONA_API_KEY) return null;
+  const match = value.match(/^https?:\/\/(?<port>\d+)-(?<id>[a-z0-9-]{8,64})(?:\.|$)/i);
+  const port = match?.groups?.port;
+  let id = match?.groups?.id;
+  if (!port || !id) return null;
+  if (id.length < 36) id = (await resolveSandboxId(id)) ?? id;
+
+  const res = await fetch(
+    `${DAYTONA_API_URL}/sandbox/${id}/ports/${port}/signed-preview-url?expiresInSeconds=86400`,
+    { headers: { Authorization: `Bearer ${DAYTONA_API_KEY}` } },
+  );
+  if (!res.ok) return null;
+  const json = (await res.json().catch(() => null)) as { url?: string } | null;
+  return json?.url ?? null;
+}
+
+// ============================================================================
+// Entry
+// ============================================================================
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -82,13 +89,22 @@ Deno.serve(async (req) => {
   const proxiedPath = parts.slice(encodedIndex + 1).join("/");
   const decodedTarget = decodeBase64Url(encodedTarget);
 
-  if (decodedTarget) {
-    const target = normalizeTarget(decodedTarget);
-    const freshUrl = await getFreshSignedUrl(decodedTarget).catch(() => null);
-    if (freshUrl) return proxyPreview(req, new URL(freshUrl), requestUrl, encodedTarget, proxiedPath);
-    if (target) return proxyPreview(req, target, requestUrl, encodedTarget, proxiedPath);
+  if (!decodedTarget) return expiredResponse();
+
+  const target = normalizeTarget(decodedTarget);
+  const freshUrl = await getFreshSignedUrl(decodedTarget).catch(() => null);
+  const upstreamBase = freshUrl ? new URL(freshUrl) : target;
+  if (!upstreamBase) return expiredResponse();
+
+  // WebSocket upgrade (Vite HMR)
+  if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+    return proxyWebSocket(req, upstreamBase, proxiedPath, requestUrl);
   }
 
+  return proxyHttp(req, upstreamBase, requestUrl, encodedTarget, proxiedPath);
+});
+
+function expiredResponse(): Response {
   return new Response(
     JSON.stringify({
       error: "preview_link_expired",
@@ -96,9 +112,20 @@ Deno.serve(async (req) => {
     }),
     { status: 410, headers: { ...corsHeaders, "Content-Type": "application/json" } },
   );
-});
+}
 
-async function proxyPreview(req: Request, target: URL, requestUrl: URL, encodedTarget: string, proxiedPath: string): Promise<Response> {
+// ============================================================================
+// HTTP proxy
+// ============================================================================
+
+async function proxyHttp(
+  req: Request,
+  upstreamBase: URL,
+  requestUrl: URL,
+  encodedTarget: string,
+  proxiedPath: string,
+): Promise<Response> {
+  const target = new URL(upstreamBase.toString());
   if (proxiedPath) target.pathname = `/${proxiedPath}`;
   target.search = "";
   if (requestUrl.search) {
@@ -118,33 +145,47 @@ async function proxyPreview(req: Request, target: URL, requestUrl: URL, encodedT
     const location = upstream.headers.get("location");
     if (location) {
       const next = new URL(location, target);
-      if (isSafePreviewTarget(next.href)) return proxyPreview(req, next, requestUrl, encodedTarget, "");
+      if (isSafePreviewTarget(next.href)) {
+        return proxyHttp(req, next, requestUrl, encodedTarget, "");
+      }
     }
   }
 
   const headers = new Headers(upstream.headers);
   headers.set("Access-Control-Allow-Origin", "*");
-  headers.delete("content-security-policy");
-  headers.delete("x-frame-options");
-  headers.delete("x-content-type-options");
-  headers.delete("cross-origin-opener-policy");
-  headers.delete("cross-origin-embedder-policy");
-  headers.delete("cross-origin-resource-policy");
+  for (const h of [
+    "content-security-policy",
+    "x-frame-options",
+    "x-content-type-options",
+    "cross-origin-opener-policy",
+    "cross-origin-embedder-policy",
+    "cross-origin-resource-policy",
+  ]) headers.delete(h);
+
   const contentType = headers.get("content-type") || "";
+  const proxyBase = `${requestUrl.origin.replace(/^http:/i, "https:")}/functions/v1/daytona-preview/${encodedTarget}`;
+
   if (isRewritableContent(contentType)) {
-    const proxyBase = `${requestUrl.origin.replace(/^http:/i, "https:")}/functions/v1/daytona-preview/${encodedTarget}`;
-    const body = rewritePreviewPaths(await upstream.text(), proxyBase);
+    let body = await upstream.text();
+    if (/text\/html/i.test(contentType)) {
+      body = rewriteHtml(body, proxyBase);
+    } else if (/css/i.test(contentType)) {
+      body = rewriteCss(body, proxyBase);
+    } else {
+      body = rewriteJs(body, proxyBase);
+    }
     headers.delete("content-length");
     headers.delete("content-encoding");
     headers.set("content-type", normalizedContentType(contentType));
     return new Response(body, { status: upstream.status, headers });
   }
+
   return new Response(upstream.body, { status: upstream.status, headers });
 }
 
 function proxyRequestHeaders(headers: Headers): Headers {
   const next = new Headers();
-  for (const key of ["accept", "accept-language", "content-type", "user-agent"]) {
+  for (const key of ["accept", "accept-language", "content-type", "user-agent", "cookie", "if-none-match", "if-modified-since"]) {
     const value = headers.get(key);
     if (value) next.set(key, value);
   }
@@ -153,20 +194,76 @@ function proxyRequestHeaders(headers: Headers): Headers {
 }
 
 function isRewritableContent(contentType: string): boolean {
-  return /text\/html|text\/css|application\/javascript|text\/javascript/i.test(contentType);
+  return /text\/html|text\/css|application\/javascript|text\/javascript|application\/json/i.test(contentType);
 }
 
 function normalizedContentType(contentType: string): string {
   if (/text\/html/i.test(contentType)) return "text/html; charset=utf-8";
   if (/text\/css/i.test(contentType)) return "text/css; charset=utf-8";
   if (/javascript/i.test(contentType)) return "application/javascript; charset=utf-8";
+  if (/json/i.test(contentType)) return "application/json; charset=utf-8";
   return contentType || "text/plain; charset=utf-8";
 }
 
-function rewritePreviewPaths(source: string, proxyBase: string): string {
-  const base = proxyBase.replace(/\/$/, "");
+// ============================================================================
+// WebSocket proxy (Vite HMR)
+// ============================================================================
 
-  // Rewrite raw Daytona preview origins (e.g. http://5173-abc.daytona.work/...)
+function proxyWebSocket(req: Request, upstreamBase: URL, proxiedPath: string, requestUrl: URL): Response {
+  const targetUrl = new URL(upstreamBase.toString());
+  targetUrl.protocol = "wss:";
+  targetUrl.pathname = proxiedPath ? `/${proxiedPath}` : "/";
+  targetUrl.search = requestUrl.search;
+
+  let clientSocket: WebSocket;
+  let response: Response;
+  try {
+    const upgrade = Deno.upgradeWebSocket(req);
+    clientSocket = upgrade.socket;
+    response = upgrade.response;
+  } catch {
+    return new Response("WebSocket upgrade failed", { status: 400, headers: corsHeaders });
+  }
+
+  const upstreamSocket = new WebSocket(targetUrl.toString(), ["vite-hmr"]);
+
+  const clientQueue: (string | ArrayBufferLike | Blob | ArrayBufferView)[] = [];
+  const upstreamQueue: (string | ArrayBufferLike | Blob | ArrayBufferView)[] = [];
+
+  clientSocket.onmessage = (ev) => {
+    if (upstreamSocket.readyState === WebSocket.OPEN) upstreamSocket.send(ev.data);
+    else upstreamQueue.push(ev.data);
+  };
+  upstreamSocket.onmessage = (ev) => {
+    if (clientSocket.readyState === WebSocket.OPEN) clientSocket.send(ev.data);
+    else clientQueue.push(ev.data);
+  };
+
+  clientSocket.onopen = () => {
+    for (const m of clientQueue.splice(0)) clientSocket.send(m);
+  };
+  upstreamSocket.onopen = () => {
+    for (const m of upstreamQueue.splice(0)) upstreamSocket.send(m);
+  };
+
+  const close = () => {
+    try { clientSocket.close(); } catch { /* ignore */ }
+    try { upstreamSocket.close(); } catch { /* ignore */ }
+  };
+  clientSocket.onclose = close;
+  upstreamSocket.onclose = close;
+  clientSocket.onerror = close;
+  upstreamSocket.onerror = close;
+
+  return response;
+}
+
+// ============================================================================
+// Rewriting
+// ============================================================================
+
+function rewriteCommon(source: string, base: string): string {
+  // 1. Raw Daytona origins
   source = source.replace(/https?:\/\/\d+-[a-z0-9-]{8,}[^"'`\s<>]*/gi, (url) => {
     try {
       const parsed = new URL(url);
@@ -179,13 +276,13 @@ function rewritePreviewPaths(source: string, proxyBase: string): string {
     }
   });
 
-  // Rewrite already-proxied Supabase function URLs (force https + re-root)
+  // 2. Already-proxied Supabase URLs (any encoded segment) → re-root onto current base
   source = source.replace(
     /https?:\/\/[^"'`\s<>]*\/functions\/v1\/daytona-preview\/[^"'`\s<>]*/gi,
     (url) => {
       try {
         const parsed = new URL(url);
-        const match = parsed.pathname.match(/\/functions\/v1\/daytona-preview\/[^/]+(\/.*)$/);
+        const match = parsed.pathname.match(/\/functions\/v1\/daytona-preview\/[^/]+(\/.*)?$/);
         const subPath = match?.[1] ?? "/";
         return `${base}${subPath}${parsed.search}${parsed.hash}`;
       } catch {
@@ -194,11 +291,126 @@ function rewritePreviewPaths(source: string, proxyBase: string): string {
     },
   );
 
-  return source
-    .replace(/\b(src|href|action)=(['"])\/(?!\/)/g, `$1=$2${base}/`)
-    .replace(/url\(\/(?!\/)/g, `url(${base}/`)
-    .replace(
-      /([\"'`(=:\s])\/(?!\/)((?:@vite|@react-refresh|src|node_modules|assets|vite|favicon|manifest|placeholder)[^\"'`)\s]*)/g,
-      `$1${base}/$2`,
-    );
+  return source;
+}
+
+function rewriteHtml(source: string, base: string): string {
+  source = rewriteCommon(source, base);
+
+  // Rewrite root-absolute attribute paths
+  source = source.replace(/\b(src|href|action|poster|data-src)=(['"])\/(?!\/)/g, `$1=$2${base}/`);
+
+  // Rewrite srcset entries
+  source = source.replace(/\bsrcset=(['"])([^'"]+)\1/gi, (_m, q, val) => {
+    const rewritten = val
+      .split(",")
+      .map((part: string) => {
+        const trimmed = part.trim();
+        const space = trimmed.indexOf(" ");
+        const url = space === -1 ? trimmed : trimmed.slice(0, space);
+        const desc = space === -1 ? "" : trimmed.slice(space);
+        if (url.startsWith("/") && !url.startsWith("//")) return `${base}${url}${desc}`;
+        return part;
+      })
+      .join(",");
+    return `srcset=${q}${rewritten}${q}`;
+  });
+
+  // Rewrite inline url(/...) in <style>
+  source = source.replace(/url\(\s*(['"]?)\/(?!\/)/g, `url($1${base}/`);
+
+  // Inject runtime patch as very first child of <head>
+  const patch = runtimePatchScript(base);
+  if (/<head[^>]*>/i.test(source)) {
+    source = source.replace(/<head([^>]*)>/i, `<head$1>${patch}`);
+  } else {
+    source = patch + source;
+  }
+
+  return source;
+}
+
+function rewriteCss(source: string, base: string): string {
+  source = rewriteCommon(source, base);
+  source = source.replace(/url\(\s*(['"]?)\/(?!\/)/g, `url($1${base}/`);
+  source = source.replace(/@import\s+(['"])\/(?!\/)/g, `@import $1${base}/`);
+  return source;
+}
+
+function rewriteJs(source: string, base: string): string {
+  source = rewriteCommon(source, base);
+
+  // Bare string literals that look like root-absolute Vite paths.
+  // We're intentionally narrow to avoid corrupting unrelated string content.
+  source = source.replace(
+    /(['"`])\/((?:@vite|@react-refresh|@fs|@id|src|node_modules|assets|vite|favicon|manifest|placeholder|public)[^'"`\s)]*)\1/g,
+    (_m, q, path) => `${q}${base}/${path}${q}`,
+  );
+
+  return source;
+}
+
+// ============================================================================
+// Runtime patch script — injected into every served HTML document.
+// Rewrites root-absolute URLs at runtime for fetch, XHR, WebSocket, and
+// pre-resolves Image/script/link.href setters. This catches code paths the
+// server-side regex misses (e.g., Vite-generated dynamic imports / HMR WS).
+// ============================================================================
+function runtimePatchScript(base: string): string {
+  return `<script>(function(){
+try{
+  var BASE=${JSON.stringify(base)};
+  var ORIGIN=location.origin;
+  var BASE_PATH=(function(){try{return new URL(BASE).pathname.replace(/\\/$/,"");}catch(e){return "";}})();
+  function rewrite(u){
+    if(typeof u!=="string") return u;
+    if(u.indexOf("/")===0 && u.indexOf("//")!==0){
+      if(u.indexOf("/functions/v1/daytona-preview/")===0) return u;
+      return BASE+u;
+    }
+    if(u.indexOf(ORIGIN+"/")===0){
+      var rest=u.slice(ORIGIN.length);
+      if(rest.indexOf("/functions/v1/daytona-preview/")===0) return u;
+      return BASE+rest;
+    }
+    return u;
+  }
+  // fetch
+  var _fetch=window.fetch;
+  window.fetch=function(input,init){
+    try{
+      if(typeof input==="string") input=rewrite(input);
+      else if(input && input.url) input=new Request(rewrite(input.url),input);
+    }catch(e){}
+    return _fetch.call(this,input,init);
+  };
+  // XHR
+  var _open=XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open=function(m,u){
+    try{ u=rewrite(u); }catch(e){}
+    return _open.apply(this,[m,u].concat([].slice.call(arguments,2)));
+  };
+  // WebSocket — Vite HMR opens ws://host/?token=... ; rewrite to proxy host
+  var _WS=window.WebSocket;
+  function PatchedWS(url,protocols){
+    try{
+      if(typeof url==="string"){
+        var u=new URL(url, location.href);
+        // If host is current origin (after our HTML loads from supabase.co),
+        // route the WS to the proxy preview path so the edge function can
+        // forward to upstream Vite over wss.
+        if(u.host===location.host && u.pathname.indexOf("/functions/v1/daytona-preview/")!==0){
+          var wsProto = u.protocol==="wss:"?"wss:":"ws:";
+          var path = u.pathname==="/"?"":u.pathname;
+          url = wsProto+"//"+location.host+BASE_PATH+path+u.search;
+        }
+      }
+    }catch(e){}
+    return protocols?new _WS(url,protocols):new _WS(url);
+  }
+  PatchedWS.prototype=_WS.prototype;
+  PatchedWS.CONNECTING=_WS.CONNECTING;PatchedWS.OPEN=_WS.OPEN;PatchedWS.CLOSING=_WS.CLOSING;PatchedWS.CLOSED=_WS.CLOSED;
+  window.WebSocket=PatchedWS;
+}catch(e){ console.error("[preview-proxy patch]",e); }
+})();</script>`;
 }
