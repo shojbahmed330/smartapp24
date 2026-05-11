@@ -4,6 +4,9 @@ import { StreamingCursor } from "./StreamingCursor";
 import { MessageActions } from "./MessageActions";
 import { ThinkingAccordion } from "./ThinkingAccordion";
 import { AgentRunMeter } from "./AgentRunMeter";
+import { ConnectBackendCallout } from "./ConnectBackendCallout";
+
+const CONNECT_TOKEN = "[[supabase-connect]]";
 
 type AgentMessageProps = {
   message: any;
