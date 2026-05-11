@@ -62,6 +62,28 @@ function ensurePackageDependency(files: Array<{ path: string; content: string }>
   }
 }
 
+function ensurePackageEntry(
+  files: Array<{ path: string; content: string }>,
+  section: "dependencies" | "devDependencies",
+  packageName: string,
+  version: string,
+) {
+  const pkgFile = files.find((f) => f.path === "package.json");
+  if (!pkgFile) return;
+
+  try {
+    const pkg = JSON.parse(pkgFile.content);
+    const deps = pkg.dependencies ?? {};
+    const devDeps = pkg.devDependencies ?? {};
+    if (deps[packageName] || devDeps[packageName]) return;
+
+    pkg[section] = { ...(pkg[section] ?? {}), [packageName]: version };
+    pkgFile.content = `${JSON.stringify(pkg, null, 2)}\n`;
+  } catch {
+    // Leave malformed package.json untouched so npm install shows the real error.
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -115,6 +137,13 @@ Deno.serve(async (req) => {
   // package.json snapshots may not include the dependency. Patch the snapshot
   // sent to GitHub so npm install brings it in before Vite builds.
   ensurePackageDependency(files, "sonner", "^1.7.4");
+
+  // The GitHub workflow always runs `npx cap ...`, so the project snapshot must
+  // include Capacitor packages. Without @capacitor/cli, npx fails with:
+  // "npm error could not determine executable to run" during Capacitor sync.
+  ensurePackageEntry(files, "dependencies", "@capacitor/core", "^6.1.2");
+  ensurePackageEntry(files, "devDependencies", "@capacitor/cli", "^6.1.2");
+  ensurePackageEntry(files, "devDependencies", "@capacitor/android", "^6.1.2");
 
   // Auto-inject Capacitor config + native android string resource so a fresh
   // project without explicit Capacitor scaffolding still produces a working APK.
