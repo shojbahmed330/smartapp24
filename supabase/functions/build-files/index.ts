@@ -84,6 +84,35 @@ function ensurePackageEntry(
   }
 }
 
+function usesTailwind(files: Array<{ path: string; content: string }>) {
+  return files.some((file) =>
+    /^tailwind\.config\.[cm]?[jt]s$/.test(file.path) ||
+    /@tailwind\s+(base|components|utilities)/.test(file.content),
+  );
+}
+
+function ensurePostcssConfig(files: Array<{ path: string; content: string }>) {
+  if (!usesTailwind(files)) return;
+  const hasConfig = files.some((file) => /^postcss\.config\.[cm]?js$/.test(file.path));
+  if (!hasConfig) {
+    ensureFile(files, "postcss.config.js", "export default { plugins: { tailwindcss: {}, autoprefixer: {} } };\n");
+  }
+  ensurePackageEntry(files, "devDependencies", "tailwindcss", "^3.4.17");
+  ensurePackageEntry(files, "devDependencies", "postcss", "^8.4.49");
+  ensurePackageEntry(files, "devDependencies", "autoprefixer", "^10.4.20");
+}
+
+function ensureMobileViewport(files: Array<{ path: string; content: string }>) {
+  const index = files.find((file) => file.path === "index.html");
+  if (!index) return;
+  const viewport = '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />';
+  if (/<meta\s+name=["']viewport["'][^>]*>/i.test(index.content)) {
+    index.content = index.content.replace(/<meta\s+name=["']viewport["'][^>]*>/i, viewport);
+  } else {
+    index.content = index.content.replace(/<head[^>]*>/i, (match) => `${match}\n    ${viewport}`);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -137,6 +166,12 @@ Deno.serve(async (req) => {
   // package.json snapshots may not include the dependency. Patch the snapshot
   // sent to GitHub so npm install brings it in before Vite builds.
   ensurePackageDependency(files, "sonner", "^1.7.4");
+
+  // APKs must compile the exact Tailwind utilities used by the preview. Older
+  // snapshots sometimes missed postcss.config.js, which made Android WebView
+  // render unstyled desktop/default HTML even though the live preview looked OK.
+  ensurePostcssConfig(files);
+  ensureMobileViewport(files);
 
   // The GitHub workflow always runs `npx cap ...`, so the project snapshot must
   // include Capacitor packages. Without @capacitor/cli, npx fails with:
