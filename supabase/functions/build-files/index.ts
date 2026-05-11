@@ -236,6 +236,7 @@ Deno.serve(async (req) => {
   ensurePostcssConfig(files);
   ensureMobileViewport(files);
   ensureThemeClassToggle(files);
+  ensureNativeFullBleed(files);
 
   // The GitHub workflow always runs `npx cap ...`, so the project snapshot must
   // include Capacitor packages. Without @capacitor/cli, npx fails with:
