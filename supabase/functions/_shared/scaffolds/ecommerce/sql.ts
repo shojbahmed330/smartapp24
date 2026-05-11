@@ -148,14 +148,18 @@ create policy "users view own roles" on public.user_roles for select using (auth
 drop policy if exists "admins manage roles" on public.user_roles;
 create policy "admins manage roles" on public.user_roles for all using (public.has_role(auth.uid(), 'admin')) with check (public.has_role(auth.uid(), 'admin'));
 
--- Auto-create profile + default customer role on signup
+-- Auto-create profile + role on signup. First user becomes admin, rest are customers.
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  is_first boolean;
 begin
   insert into public.profiles (user_id, display_name)
   values (new.id, coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)))
   on conflict (user_id) do nothing;
-  insert into public.user_roles (user_id, role) values (new.id, 'customer')
+  select not exists (select 1 from public.user_roles) into is_first;
+  insert into public.user_roles (user_id, role)
+  values (new.id, case when is_first then 'admin'::public.app_role else 'customer'::public.app_role end)
   on conflict (user_id, role) do nothing;
   return new;
 end; $$;
@@ -163,4 +167,22 @@ end; $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- Storage bucket for product images (public read, admin write)
+insert into storage.buckets (id, name, public)
+  values ('product-images', 'product-images', true)
+  on conflict (id) do nothing;
+
+drop policy if exists "public read product images" on storage.objects;
+create policy "public read product images" on storage.objects for select
+  using (bucket_id = 'product-images');
+drop policy if exists "admins upload product images" on storage.objects;
+create policy "admins upload product images" on storage.objects for insert
+  with check (bucket_id = 'product-images' and public.has_role(auth.uid(), 'admin'));
+drop policy if exists "admins update product images" on storage.objects;
+create policy "admins update product images" on storage.objects for update
+  using (bucket_id = 'product-images' and public.has_role(auth.uid(), 'admin'));
+drop policy if exists "admins delete product images" on storage.objects;
+create policy "admins delete product images" on storage.objects for delete
+  using (bucket_id = 'product-images' and public.has_role(auth.uid(), 'admin'));
 `;
