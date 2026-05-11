@@ -102,6 +102,35 @@ function ensurePostcssConfig(files: Array<{ path: string; content: string }>) {
   ensurePackageEntry(files, "devDependencies", "autoprefixer", "^10.4.20");
 }
 
+function ensureThemeClassToggle(files: Array<{ path: string; content: string }>) {
+  // Generated apps often have a ThemeProvider that only sets `data-theme` on
+  // <html> and writes to localStorage. Our Tailwind config (and most shadcn
+  // tokens) trigger dark mode via the `.dark` class, so without the class the
+  // CSS variables never switch. Patch any theme-provider files to also toggle
+  // the `dark` class on documentElement.
+  for (const file of files) {
+    if (!/theme-?provider|use-?theme|ThemeContext/i.test(file.path)) continue;
+    if (!/\.tsx?$/.test(file.path)) continue;
+    if (file.content.includes("classList") && file.content.includes("dark")) continue;
+    // Inject class toggle wherever data-theme is set.
+    let patched = file.content.replace(
+      /(document\.documentElement\.setAttribute\(\s*["']data-theme["']\s*,\s*([A-Za-z0-9_$.]+)\s*\)\s*;?)/g,
+      `$1
+    try {
+      const _root = document.documentElement;
+      const _isDark = String($2) === "dark" || (String($2) === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      _root.classList.toggle("dark", _isDark);
+      _root.classList.toggle("light", !_isDark);
+    } catch {}`,
+    );
+    if (patched === file.content) {
+      // Fallback: append a small effect that mirrors localStorage theme to class.
+      patched += `\n\n// [auto-injected] ensure dark class follows theme\nif (typeof window !== "undefined") {\n  const _sync = () => {\n    try {\n      const t = localStorage.getItem("theme") || localStorage.getItem("vite-ui-theme") || "system";\n      const isDark = t === "dark" || (t === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);\n      document.documentElement.classList.toggle("dark", isDark);\n      document.documentElement.classList.toggle("light", !isDark);\n    } catch {}\n  };\n  _sync();\n  window.addEventListener("storage", _sync);\n}\n`;
+    }
+    file.content = patched;
+  }
+}
+
 function ensureMobileViewport(files: Array<{ path: string; content: string }>) {
   const index = files.find((file) => file.path === "index.html");
   if (!index) return;
@@ -172,6 +201,7 @@ Deno.serve(async (req) => {
   // render unstyled desktop/default HTML even though the live preview looked OK.
   ensurePostcssConfig(files);
   ensureMobileViewport(files);
+  ensureThemeClassToggle(files);
 
   // The GitHub workflow always runs `npx cap ...`, so the project snapshot must
   // include Capacitor packages. Without @capacitor/cli, npx fails with:
