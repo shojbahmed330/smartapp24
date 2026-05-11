@@ -152,12 +152,48 @@ if (import.meta.main) {
     if (projErr || !project) return json({ error: "Project not found" }, 404);
     if (project.user_id !== user.id) return json({ error: "Not your project" }, 403);
 
-    const { data: files, error: filesErr } = await admin
+    let { data: files, error: filesErr } = await admin
       .from("project_files")
       .select("path, content")
       .eq("project_id", projectId);
     if (filesErr) return json({ error: "Could not load project files" }, 500);
-    if (!files || files.length === 0) return json({ error: "Project has no files to build" }, 400);
+
+    // The agent writes generated code directly into the Daytona sandbox, not
+    // into the project_files table. If the DB snapshot is empty, sync from the
+    // sandbox once before failing.
+    if (!files || files.length === 0) {
+      const { data: ws } = await admin
+        .from("daytona_workspaces")
+        .select("workspace_id")
+        .eq("project_id", projectId)
+        .maybeSingle();
+      if (!ws?.workspace_id) {
+        return json({
+          error: "Project has no files to build",
+          detail: "No code has been generated yet. Open the Builder and create your app first.",
+        }, 400);
+      }
+      try {
+        const synced = await syncSandboxFilesToDb(admin, ws.workspace_id as string, projectId, user.id);
+        if (synced === 0) {
+          return json({
+            error: "Project has no files to build",
+            detail: "Sandbox at /root/app is empty. Generate your app in the Builder first.",
+          }, 400);
+        }
+      } catch (e) {
+        return json({
+          error: "Could not sync project files from sandbox",
+          detail: e instanceof Error ? e.message : String(e),
+        }, 500);
+      }
+      const refetch = await admin
+        .from("project_files")
+        .select("path, content")
+        .eq("project_id", projectId);
+      files = refetch.data ?? [];
+      if (!files.length) return json({ error: "Project has no files to build" }, 400);
+    }
 
     // ── Concurrent build guard ─────────────────────────────────────────
     // GitHub Actions queues parallel workflow_dispatch calls, so a user
