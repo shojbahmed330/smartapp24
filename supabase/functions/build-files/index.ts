@@ -288,6 +288,8 @@ Deno.serve(async (req) => {
   ensurePackageEntry(files, "dependencies", "@capacitor/core", "^6.1.2");
   ensurePackageEntry(files, "devDependencies", "@capacitor/cli", "^6.1.2");
   ensurePackageEntry(files, "devDependencies", "@capacitor/android", "^6.1.2");
+  ensurePackageEntry(files, "dependencies", "@capacitor/status-bar", "^6.0.2");
+  ensureStatusBarBootstrap(files);
 
   // Auto-inject Capacitor config so a fresh project without explicit
   // Capacitor scaffolding still produces a working APK. Do not inject files
