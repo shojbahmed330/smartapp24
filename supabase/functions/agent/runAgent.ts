@@ -19,8 +19,9 @@ import { createPersister, persistUserTurn } from "./persist.ts";
 import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
-const MAX_STEPS = 40;
+const MAX_STEPS = 80;
 const MAX_CONSECUTIVE_FAILURES = 6;
+const MAX_AUTOFIX_ITERATIONS = 3;
 
 interface AgentBody {
   projectId: string;
