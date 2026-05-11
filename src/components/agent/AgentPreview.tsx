@@ -150,8 +150,7 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
         ) : (
           <iframe
             ref={iframeRef}
-            src={needsSrcDoc ? undefined : url}
-            srcDoc={needsSrcDoc ? srcDoc ?? undefined : undefined}
+            src={needsSrcDoc ? blobUrl ?? undefined : url}
             title="App preview"
             className="w-full h-full border-0 bg-background"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
