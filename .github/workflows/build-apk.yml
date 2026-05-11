@@ -266,6 +266,9 @@ jobs:
           fi
           /tmp/build_notify.sh step_done gradle "APK compiled"
 
+      - name: Notify — uploading APK
+        run: /tmp/build_notify.sh step_start upload "Uploading APK artifact"
+
       - name: Upload APK
         id: apk
         uses: actions/upload-artifact@v4
