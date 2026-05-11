@@ -123,6 +123,29 @@ async function findApkArtifact(cfg: any, runId: string) {
   return (artifacts?.artifacts ?? []).find((a: any) => !a.expired && /apk/i.test(a.name));
 }
 
+async function uploadArtifactApkToStorage(admin: any, cfg: any, build: any, artifact: any) {
+  if (!isGitHubArtifactUrl(build.download_url)) return null;
+  const res = await fetch(artifact.archive_download_url, {
+    headers: { Authorization: `Bearer ${cfg.PAT}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+  });
+  if (!res.ok) throw new Error(`artifact download ${res.status}: ${await res.text()}`);
+  const zip = new Uint8Array(await res.arrayBuffer());
+  const apk = await firstApkFromZip(zip);
+  if (!apk) throw new Error("APK not found inside artifact zip");
+  const path = `${build.id}/${apk.name.split("/").pop() || "app-debug.apk"}`;
+  const { error } = await admin.storage.from("apk-builds").upload(path, apk.bytes, {
+    contentType: "application/vnd.android.package-archive",
+    upsert: true,
+  });
+  if (error) throw new Error(error.message);
+  const { data } = admin.storage.from("apk-builds").getPublicUrl(path);
+  return { url: data.publicUrl, size: apk.bytes.byteLength };
+}
+
+function isGitHubArtifactUrl(value: unknown) {
+  return typeof value === "string" && /github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/artifacts\/\d+/i.test(value);
+}
+
 async function loadBuildState(admin: any, buildId: string) {
   const [{ data: build }, { data: steps }] = await Promise.all([
     admin.from("app_builds").select("*").eq("id", buildId).maybeSingle(),
