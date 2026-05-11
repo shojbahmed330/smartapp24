@@ -159,6 +159,30 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
 
   let consecutiveFailures = 0;
   let totalSteps = 0;
+  let buildPassed = false;
+  let smokePassed = false;
+  let lastBuildErrors: any[] = [];
+
+  // Inspect tool results from a finished step to update build/smoke gate flags.
+  const updateGatesFromStep = (step: any) => {
+    const results = (step?.toolResults ?? []) as any[];
+    for (const r of results) {
+      const name = r?.toolName ?? r?.name;
+      const out = r?.output ?? r?.result;
+      if (!out || typeof out !== "object") continue;
+      if (name === "build_app") {
+        buildPassed = !!out.ok;
+        lastBuildErrors = Array.isArray(out.errors) ? out.errors : [];
+        if (!buildPassed) smokePassed = false; // build broke → smoke invalidated
+      } else if (name === "e2e_smoke_test") {
+        smokePassed = !!out.ok;
+      } else if (name === "edit_file" || name === "write_file" || name === "multi_edit") {
+        // Any code mutation invalidates prior green gates.
+        buildPassed = false;
+        smokePassed = false;
+      }
+    }
+  };
 
   let streamErrored = false;
   const result = streamText({
@@ -179,17 +203,22 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
         console.warn(`[agent] stop: ${consecutiveFailures} consecutive tool failures`);
         return true;
       }
+      // Note: when the model emits a final assistant text with no tool calls,
+      // the AI SDK ends the loop regardless of this return value. The
+      // post-stream auto-fix loop below is what actually enforces the
+      // build+smoke completion contract.
       return false;
     },
     onStepFinish: async (step: any) => {
       totalSteps++;
+      updateGatesFromStep(step);
       const r = persister.recordStep(step);
       consecutiveFailures = r.allFailed ? consecutiveFailures + r.failureCount : 0;
       await persister.save("running", totalSteps);
     },
     onFinish: async ({ response, usage }: any) => {
       persister.setFinalSteps(response.messages as any[]);
-      console.log(`[agent] done steps=${totalSteps} usage=`, usage);
+      console.log(`[agent] done steps=${totalSteps} usage=`, usage, `buildPassed=${buildPassed} smokePassed=${smokePassed}`);
       await persister.charge(usage, totalSteps);
       if (persister.hasOutput()) {
         await persister.save("complete", totalSteps);
