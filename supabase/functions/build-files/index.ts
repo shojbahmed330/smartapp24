@@ -28,11 +28,55 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  plugins: {
+    StatusBar: {
+      // Let the WebView draw under the status bar so the app feels edge-to-edge.
+      // Style is set dynamically at runtime from main.tsx based on theme.
+      overlaysWebView: false,
+      style: 'DEFAULT',
+      backgroundColor: '#00000000',
+    },
+    SplashScreen: {
+      launchShowDuration: 500,
+      backgroundColor: '#000000',
+      androidSplashResourceName: 'splash',
+      showSpinner: false,
+    },
+  },
 };
 
 export default config;
 `;
 }
+
+const STATUS_BAR_BOOTSTRAP = `
+// [auto-injected] Capacitor StatusBar — blend with theme on native APK
+if (typeof window !== "undefined") {
+  (async () => {
+    try {
+      const cap = (window as any).Capacitor;
+      if (!cap?.isNativePlatform?.()) return;
+      const { StatusBar, Style } = await import("@capacitor/status-bar");
+      const apply = () => {
+        const isDark = document.documentElement.classList.contains("dark");
+        StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
+        StatusBar.setBackgroundColor?.({ color: isDark ? "#000000" : "#ffffff" }).catch(() => {});
+      };
+      apply();
+      const obs = new MutationObserver(apply);
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    } catch {}
+  })();
+}
+`;
+
+function ensureStatusBarBootstrap(files: Array<{ path: string; content: string }>) {
+  const main = files.find((f) => f.path === "src/main.tsx" || f.path === "src/main.ts");
+  if (!main) return;
+  if (main.content.includes("@capacitor/status-bar")) return;
+  main.content = main.content + "\n" + STATUS_BAR_BOOTSTRAP;
+}
+
 
 function ensureFile(files: Array<{ path: string; content: string }>, path: string, content: string) {
   if (!files.some((f) => f.path === path)) files.push({ path, content });
