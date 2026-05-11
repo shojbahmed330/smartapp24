@@ -81,35 +81,92 @@ export const AgentRunMeter = ({ message, isStreaming }: Props) => {
   const fmt = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 
   return (
-    <div className="my-2 rounded-2xl border border-border bg-card/60 backdrop-blur-sm px-3 py-2 text-xs flex flex-wrap items-center gap-2">
-      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-        Step {steps || 1}
-      </span>
+    <div className="my-2 rounded-2xl border border-border bg-card/60 backdrop-blur-sm px-3 py-2 text-xs flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+          Step {steps || 1}
+        </span>
 
-      <span className="inline-flex items-center gap-1 text-muted-foreground">
-        <span className="text-foreground font-medium">{fmt(tokensIn)}</span>
-        <span>in</span>
-        <span className="text-foreground font-medium">·{fmt(tokensOut)}</span>
-        <span>out</span>
-      </span>
+        <span className="inline-flex items-center gap-1 text-muted-foreground">
+          <span className="text-foreground font-medium">{fmt(tokensIn)}</span>
+          <span>in</span>
+          <span className="text-foreground font-medium">·{fmt(tokensOut)}</span>
+          <span>out</span>
+        </span>
 
-      <span
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20"
-        title="Live estimate — final cost may differ slightly."
-      >
-        <Coins className="h-3 w-3" />
-        ~{estimated} credits
-      </span>
+        <span
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20"
+          title="Live estimate — final cost may differ slightly."
+        >
+          <Coins className="h-3 w-3" />
+          ~{estimated} credits
+        </span>
 
-      {recent.length > 0 && (
-        <div className="flex items-center gap-1 ml-auto overflow-x-auto max-w-full">
-          {recent.map((ev, i) => (
-            <ToolPill key={`${ev.name}-${ev.t}-${i}`} ev={ev} />
-          ))}
-        </div>
-      )}
+        {recent.length > 0 && (
+          <div className="flex items-center gap-1 ml-auto overflow-x-auto max-w-full">
+            {recent.map((ev, i) => (
+              <ToolPill key={`${ev.name}-${ev.t}-${i}`} ev={ev} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ─── Progress visibility row ─── */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
+        <StatusBadge
+          icon={<FileEdit className="h-3 w-3" />}
+          label="Files"
+          value={`${filesWritten}/~${filesEstimate}`}
+          tone={filesWritten > 0 ? "active" : "pending"}
+        />
+        <StatusBadge
+          icon={<Hammer className="h-3 w-3" />}
+          label="Build"
+          value={
+            buildStatus === "ok" ? "passed"
+            : buildStatus === "fail" ? "failed"
+            : buildStatus === "running" ? "running…"
+            : "pending"
+          }
+          tone={buildStatus}
+        />
+        <StatusBadge
+          icon={<Eye className="h-3 w-3" />}
+          label="Preview"
+          value={
+            previewStatus === "ok" ? "ready"
+            : previewStatus === "fail" ? "broken"
+            : previewStatus === "running" ? "checking…"
+            : "not yet"
+          }
+          tone={previewStatus}
+        />
+      </div>
     </div>
+  );
+};
+
+const StatusBadge = ({
+  icon, label, value, tone,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  tone: GateStatus | "active";
+}) => {
+  const cls =
+    tone === "ok" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+    : tone === "fail" ? "bg-destructive/10 text-destructive border-destructive/20"
+    : tone === "running" ? "bg-primary/10 text-primary border-primary/20"
+    : tone === "active" ? "bg-primary/10 text-primary border-primary/20"
+    : "bg-muted text-muted-foreground border-border";
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border whitespace-nowrap ${cls}`}>
+      {icon}
+      <span className="font-medium">{label}:</span>
+      <span className="opacity-90">{value}</span>
+    </span>
   );
 };
 
