@@ -201,6 +201,7 @@ Deno.serve(async (req) => {
   // render unstyled desktop/default HTML even though the live preview looked OK.
   ensurePostcssConfig(files);
   ensureMobileViewport(files);
+  ensureThemeClassToggle(files);
 
   // The GitHub workflow always runs `npx cap ...`, so the project snapshot must
   // include Capacitor packages. Without @capacitor/cli, npx fails with:
