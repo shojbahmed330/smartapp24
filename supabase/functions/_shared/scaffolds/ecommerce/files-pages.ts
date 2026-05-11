@@ -598,7 +598,7 @@ export default function Auth() {
 const adminLayout = `import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { LayoutDashboard, Package, ClipboardList, ArrowLeft } from "lucide-react";
+import { LayoutDashboard, Package, ClipboardList, Users, ArrowLeft } from "lucide-react";
 
 export default function AdminLayout() {
   const { user, isAdmin, loading } = useAuth();
