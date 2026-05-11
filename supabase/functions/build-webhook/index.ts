@@ -104,9 +104,9 @@ Deno.serve(async (req) => {
     }
 
     return json({ ok: true });
-  } catch (e) {
+  } catch (e: unknown) {
     console.error("build-webhook error", e);
-    return json({ error: "Internal error", detail: String(e?.message ?? e) }, 500);
+    return json({ error: "Internal error", detail: e instanceof Error ? e.message : String(e) }, 500);
   }
 });
 

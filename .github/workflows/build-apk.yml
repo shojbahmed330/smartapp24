@@ -38,32 +38,48 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Notify — fetching files
+      - name: Prepare progress reporter
         run: |
-          curl -sS -X POST "${{ inputs.callback_url }}" \
-            -H "x-build-secret: ${{ inputs.webhook_secret }}" -H "Content-Type: application/json" \
-            -d '{"build_id":"${{ inputs.build_id }}","event":"step_start","step_key":"checkout","github_run_url":"https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}","github_run_id":"${{ github.run_id }}"}'
+          cat >/tmp/build_notify.sh <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          EVENT="$1"; STEP="${2:-}"; DETAIL="${3:-}"
+          PAYLOAD=$(node -e 'const [build_id,event,step_key,detail]=process.argv.slice(1); const body={build_id,event}; if(step_key) body.step_key=step_key; if(detail) body.detail=detail; if(event==="step_start"){body.github_run_url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"; body.github_run_id="${{ github.run_id }}"} console.log(JSON.stringify(body));' "${{ inputs.build_id }}" "$EVENT" "$STEP" "$DETAIL")
+          curl -sS -X POST "${{ inputs.callback_url }}" -H "x-build-secret: ${{ inputs.webhook_secret }}" -H "Content-Type: application/json" -d "$PAYLOAD"
+          SH
+          chmod +x /tmp/build_notify.sh
+          /tmp/build_notify.sh step_done queued "GitHub workflow started"
 
       - name: Fetch project files
         run: |
+          /tmp/build_notify.sh step_start checkout "Fetching project files"
           mkdir -p workspace && cd workspace
           curl -fsS "${{ inputs.files_url }}" \
             -H "x-build-secret: ${{ inputs.webhook_secret }}" -o files.json
           node -e "const fs=require('fs'),p=require('path');const j=JSON.parse(fs.readFileSync('files.json','utf8'));for(const f of j.files){fs.mkdirSync(p.dirname(f.path),{recursive:true});fs.writeFileSync(f.path,f.content)}"
+          /tmp/build_notify.sh step_done checkout "Project files loaded"
 
       - name: Install deps
         working-directory: workspace
-        run: npm install --no-audit --no-fund
+        run: |
+          /tmp/build_notify.sh step_start install "Installing npm dependencies"
+          npm install --no-audit --no-fund
+          /tmp/build_notify.sh step_done install "Dependencies installed"
 
       - name: Vite build
         working-directory: workspace
-        run: npm run build
+        run: |
+          /tmp/build_notify.sh step_start web_build "Building Vite bundle"
+          npm run build
+          /tmp/build_notify.sh step_done web_build "Web bundle built"
 
       - name: Capacitor sync
         working-directory: workspace
         run: |
+          /tmp/build_notify.sh step_start cap_sync "Syncing Android project"
           npx cap add android || true
           npx cap sync android
+          /tmp/build_notify.sh step_done cap_sync "Android project synced"
 
       # ── Custom branding (logo + name + package id + version) ────────
       # files.json carries logo_url / splash_url / colors. We rewrite
@@ -73,6 +89,7 @@ jobs:
         working-directory: workspace
         run: |
           set -e
+          /tmp/build_notify.sh step_start inject "Applying app branding"
           sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null
           node -e "
             const fs=require('fs');const j=JSON.parse(fs.readFileSync('files.json','utf8'));
@@ -160,6 +177,7 @@ jobs:
               convert /tmp/splash.png "$RES/$d/splash.png"
             done
           fi
+          /tmp/build_notify.sh step_done inject "Branding applied"
         shell: bash
 
 
@@ -234,6 +252,7 @@ jobs:
           KS_ALIAS: ${{ steps.keystore.outputs.alias }}
         run: |
           set -e
+          /tmp/build_notify.sh step_start gradle "Compiling APK with Gradle"
           ./gradlew assembleRelease
           if [ "${{ inputs.signing_mode }}" = "release" ]; then
             # AAB step is allowed to fail — we'll still ship the signed APK so
@@ -245,6 +264,10 @@ jobs:
               echo "aab_ok=0" >> $GITHUB_ENV
             fi
           fi
+          /tmp/build_notify.sh step_done gradle "APK compiled"
+
+      - name: Notify — uploading APK
+        run: /tmp/build_notify.sh step_start upload "Uploading APK artifact"
 
       - name: Upload APK
         id: apk
@@ -253,6 +276,9 @@ jobs:
           name: app-release-apk
           path: workspace/android/app/build/outputs/apk/release/*.apk
           retention-days: 30
+
+      - name: Notify — uploaded APK
+        run: /tmp/build_notify.sh step_done upload "APK artifact uploaded"
 
       - name: Upload AAB
         if: ${{ inputs.signing_mode == 'release' && env.aab_ok == '1' }}
