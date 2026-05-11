@@ -74,6 +74,17 @@ Deno.serve(async (req) => {
         break;
 
       case "build_done":
+        if (isBadApkUrl(download_url, file_size_bytes)) {
+          await admin.from("app_builds")
+            .update({
+              ...runPatch,
+              status: "failed",
+              error_message: "Build repo used the old workflow and returned a GitHub/unsigned APK instead of a signed direct APK. Copy the latest .github/workflows/build-apk.yml, then rebuild.",
+              finished_at: new Date().toISOString(),
+            })
+            .eq("id", build_id);
+          return json({ ok: true, rejected: "bad_apk_url" });
+        }
         await admin.from("app_build_steps")
           .update({ status: "done", finished_at: new Date().toISOString() })
           .eq("build_id", build_id).eq("step_key", "ready");
@@ -115,4 +126,9 @@ function json(data: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+function isBadApkUrl(url: unknown, size: unknown) {
+  const value = String(url ?? "");
+  return !value || /github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/artifacts\/\d+/i.test(value) || /unsigned\.apk(?:$|[?#])/i.test(value) || Number(size ?? 0) <= 0;
 }
