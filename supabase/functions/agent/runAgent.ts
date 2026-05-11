@@ -250,6 +250,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
       systemMsg,
       ...(recovery.resumeSystemPrompt ? [{ role: "system" as const, content: recovery.resumeSystemPrompt } as any] : []),
       ...(dynCtx.contextSystem ? [{ role: "system" as const, content: dynCtx.contextSystem } as any] : []),
+      ...(scaffoldSystemPrompt ? [{ role: "system" as const, content: scaffoldSystemPrompt } as any] : []),
       ...modelMessages,
     ],
     tools,
