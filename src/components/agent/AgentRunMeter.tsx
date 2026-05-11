@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Loader2, Wrench, Check, X, Coins } from "lucide-react";
+import { Loader2, Wrench, Check, X, Coins, FileEdit, Hammer, Eye } from "lucide-react";
 
 interface ToolEvent {
   name: string;
@@ -16,6 +16,21 @@ interface Props {
   isStreaming: boolean;
 }
 
+const FILE_WRITE_TOOLS = new Set(["edit_file", "write_file", "multi_edit", "scaffold_auth", "scaffold_edge_function"]);
+
+type GateStatus = "pending" | "running" | "ok" | "fail";
+
+function deriveGateStatus(timeline: ToolEvent[], toolName: string): GateStatus {
+  let status: GateStatus = "pending";
+  for (const ev of timeline) {
+    if (ev.name !== toolName) continue;
+    if (ev.status === "started") status = "running";
+    else if (ev.status === "ok") status = "ok";
+    else if (ev.status === "fail") status = "fail";
+  }
+  return status;
+}
+
 /**
  * Live progress + token/credit meter for the in-flight agent turn.
  * Reads from the assistant message's `metadata` which the backend
@@ -28,6 +43,21 @@ export const AgentRunMeter = ({ message, isStreaming }: Props) => {
   const steps = Number(meta.steps ?? 0);
   const estimated = Number(meta.estimated_credits ?? 0);
   const timeline = (meta.tool_timeline as ToolEvent[] | undefined) ?? [];
+
+  // ─── F. Progress visibility derivations ───
+  const filesWritten = useMemo(
+    () => timeline.filter((ev) => FILE_WRITE_TOOLS.has(ev.name) && ev.status === "ok").length,
+    [timeline],
+  );
+  // Rough estimate from current step count; the agent typically writes ~1 file
+  // every 2 steps once implementation phase starts. Capped at a sensible upper.
+  const filesEstimate = useMemo(() => {
+    if (filesWritten === 0) return 20;
+    return Math.max(filesWritten + 3, Math.min(40, Math.ceil(filesWritten * 1.5)));
+  }, [filesWritten]);
+
+  const buildStatus = useMemo(() => deriveGateStatus(timeline, "build_app"), [timeline]);
+  const previewStatus = useMemo(() => deriveGateStatus(timeline, "e2e_smoke_test"), [timeline]);
 
   // Show only while actively streaming and we have at least 1 data point.
   const hasData = tokensIn > 0 || tokensOut > 0 || steps > 0 || timeline.length > 0;
@@ -51,35 +81,92 @@ export const AgentRunMeter = ({ message, isStreaming }: Props) => {
   const fmt = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 
   return (
-    <div className="my-2 rounded-2xl border border-border bg-card/60 backdrop-blur-sm px-3 py-2 text-xs flex flex-wrap items-center gap-2">
-      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-        Step {steps || 1}
-      </span>
+    <div className="my-2 rounded-2xl border border-border bg-card/60 backdrop-blur-sm px-3 py-2 text-xs flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+          Step {steps || 1}
+        </span>
 
-      <span className="inline-flex items-center gap-1 text-muted-foreground">
-        <span className="text-foreground font-medium">{fmt(tokensIn)}</span>
-        <span>in</span>
-        <span className="text-foreground font-medium">·{fmt(tokensOut)}</span>
-        <span>out</span>
-      </span>
+        <span className="inline-flex items-center gap-1 text-muted-foreground">
+          <span className="text-foreground font-medium">{fmt(tokensIn)}</span>
+          <span>in</span>
+          <span className="text-foreground font-medium">·{fmt(tokensOut)}</span>
+          <span>out</span>
+        </span>
 
-      <span
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20"
-        title="Live estimate — final cost may differ slightly."
-      >
-        <Coins className="h-3 w-3" />
-        ~{estimated} credits
-      </span>
+        <span
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20"
+          title="Live estimate — final cost may differ slightly."
+        >
+          <Coins className="h-3 w-3" />
+          ~{estimated} credits
+        </span>
 
-      {recent.length > 0 && (
-        <div className="flex items-center gap-1 ml-auto overflow-x-auto max-w-full">
-          {recent.map((ev, i) => (
-            <ToolPill key={`${ev.name}-${ev.t}-${i}`} ev={ev} />
-          ))}
-        </div>
-      )}
+        {recent.length > 0 && (
+          <div className="flex items-center gap-1 ml-auto overflow-x-auto max-w-full">
+            {recent.map((ev, i) => (
+              <ToolPill key={`${ev.name}-${ev.t}-${i}`} ev={ev} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ─── Progress visibility row ─── */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
+        <StatusBadge
+          icon={<FileEdit className="h-3 w-3" />}
+          label="Files"
+          value={`${filesWritten}/~${filesEstimate}`}
+          tone={filesWritten > 0 ? "active" : "pending"}
+        />
+        <StatusBadge
+          icon={<Hammer className="h-3 w-3" />}
+          label="Build"
+          value={
+            buildStatus === "ok" ? "passed"
+            : buildStatus === "fail" ? "failed"
+            : buildStatus === "running" ? "running…"
+            : "pending"
+          }
+          tone={buildStatus}
+        />
+        <StatusBadge
+          icon={<Eye className="h-3 w-3" />}
+          label="Preview"
+          value={
+            previewStatus === "ok" ? "ready"
+            : previewStatus === "fail" ? "broken"
+            : previewStatus === "running" ? "checking…"
+            : "not yet"
+          }
+          tone={previewStatus}
+        />
+      </div>
     </div>
+  );
+};
+
+const StatusBadge = ({
+  icon, label, value, tone,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  tone: GateStatus | "active";
+}) => {
+  const cls =
+    tone === "ok" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+    : tone === "fail" ? "bg-destructive/10 text-destructive border-destructive/20"
+    : tone === "running" ? "bg-primary/10 text-primary border-primary/20"
+    : tone === "active" ? "bg-primary/10 text-primary border-primary/20"
+    : "bg-muted text-muted-foreground border-border";
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border whitespace-nowrap ${cls}`}>
+      {icon}
+      <span className="font-medium">{label}:</span>
+      <span className="opacity-90">{value}</span>
+    </span>
   );
 };
 
