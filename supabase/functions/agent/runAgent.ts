@@ -215,33 +215,52 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   }) as ReadableStream<any>;
   const encoder = new TextEncoder();
 
+  let sseReader: ReadableStreamDefaultReader<any> | null = null;
+  let sseCancelled = false;
+
   const sseStream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const reader = uiStream.getReader();
+      sseReader = reader;
       try {
-        while (true) {
+        while (!sseCancelled) {
           const { done, value } = await reader.read();
           if (done) break;
+          if (sseCancelled) break;
           if (value !== undefined) {
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`));
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`));
+            } catch {
+              // Controller already closed (client disconnected). Stop reading.
+              sseCancelled = true;
+              break;
+            }
           }
         }
-        controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
+        if (!sseCancelled) {
+          try { controller.enqueue(encoder.encode(`data: [DONE]\n\n`)); } catch { /* ignore */ }
+        }
       } catch (err) {
-        console.error("[agent] sse encode error:", err);
-        const msg = String((err as Error)?.message || err || "stream interrupted");
-        const payload = `data: ${JSON.stringify({ type: "error", errorText: msg })}\n\n`;
-        try { controller.enqueue(encoder.encode(payload)); } catch { /* ignore */ }
-        if (!streamErrored) {
-          try { await persister.save("failed", totalSteps); } catch { /* ignore */ }
+        if (!sseCancelled) {
+          console.error("[agent] sse encode error:", err);
+          const msg = String((err as Error)?.message || err || "stream interrupted");
+          const payload = `data: ${JSON.stringify({ type: "error", errorText: msg })}\n\n`;
+          try { controller.enqueue(encoder.encode(payload)); } catch { /* ignore */ }
+          if (!streamErrored) {
+            try { await persister.save("failed", totalSteps); } catch { /* ignore */ }
+          }
         }
       } finally {
         try { controller.close(); } catch { /* ignore */ }
         try { reader.releaseLock(); } catch { /* ignore */ }
+        sseReader = null;
       }
     },
-    cancel(reason) {
-      try { (uiStream as any).cancel?.(reason); } catch { /* ignore */ }
+    async cancel(_reason) {
+      // Client disconnected. Mark cancelled and cancel via the locked reader
+      // (cancelling uiStream directly throws because it has an active reader).
+      sseCancelled = true;
+      try { await sseReader?.cancel(_reason); } catch { /* ignore */ }
     },
   });
 
