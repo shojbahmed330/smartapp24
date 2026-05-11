@@ -17,6 +17,8 @@ import { getOrCreateSandbox } from "./sandbox.ts";
 import { buildTools } from "./tools/index.ts";
 import { createPersister, persistUserTurn } from "./persist.ts";
 import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
+import { matchTemplate } from "../_shared/templateMatcher.ts";
+import { applyEcommerceScaffold, describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
 const MAX_STEPS = 80;
@@ -82,6 +84,63 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
 
   const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
   const tools = buildTools(sandbox, { supabase, projectId, userId, userToken: token });
+
+  // ─── Template-first scaffold (first turn only) ───
+  // If the project has no prior assistant messages, this is the user's first
+  // prompt. Match against known templates; on high confidence, lay down a
+  // deterministic scaffold + tell the agent to customize rather than recreate.
+  let scaffoldSystemPrompt: string | null = null;
+  try {
+    const { count: priorMsgCount } = await supabase
+      .from("chat_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("project_id", projectId)
+      .eq("role", "assistant");
+    const isFirstTurn = (priorMsgCount ?? 0) === 0;
+    if (isFirstTurn) {
+      const lastUserText = extractLastUserText(messages as any[]);
+      const match = matchTemplate(lastUserText);
+      if (match.templateId === "ecommerce" && match.confidence >= 0.6) {
+        console.log(`[agent] template-first: applying ecommerce scaffold (confidence=${match.confidence.toFixed(2)})`);
+        try {
+          const result = await applyEcommerceScaffold({ sandbox, cwd: "/root/app", projectId, userPrompt: lastUserText });
+          const style = describeStyleForAgent(projectId);
+          scaffoldSystemPrompt = [
+            `# ✅ SCAFFOLD ALREADY APPLIED — DO NOT RECREATE BASE FILES`,
+            ``,
+            `A complete shopping-app scaffold has just been written to this project (${result.filesWritten} files).`,
+            `App name: "${result.appName}". Style variant: ${style.palette} (${style.layout} layout, ${style.font} font).`,
+            ``,
+            `Files now present:`,
+            ...result.paths.map((p) => `- ${p}`),
+            ``,
+            `## What you SHOULD do this turn`,
+            `1. Run \`npm install\` (deps: @supabase/supabase-js, lucide-react, react-router-dom, framer-motion if missing).`,
+            `2. ONLY customize these slots based on the user's prompt:`,
+            `   - \`src/lib/brand.ts\` — app name, tagline, currency, support email`,
+            `   - \`src/lib/seed.ts\` — categories/products that match user's niche (e.g. clothing vs electronics)`,
+            `   - \`src/index.css\` — only if user explicitly asks for different colors`,
+            `3. Add ANY user-specific features they asked for (e.g. wishlist, reviews) as NEW files — do NOT modify layouts/router.`,
+            `4. Run build_app, then e2e_smoke_test. If they fail, heal and retry.`,
+            ``,
+            `## What you MUST NOT do`,
+            `- Do NOT rewrite \`src/main.tsx\`, \`src/App.tsx\`, pages, components, BottomNav, or repo files.`,
+            `- Do NOT change the router structure, palette tokens, or font.`,
+            `- Do NOT recreate scaffolded files — they are already pre-tested and lint-clean.`,
+            ``,
+            `## Backend (Supabase) note`,
+            `The scaffold ships a full SQL migration at \`supabase/migrations/0001_init.sql\` (products, orders, profiles, user_roles, RLS).`,
+            `The app falls back to seeded demo data when \`.env\` is empty; once the user pastes their own VITE_SUPABASE_URL/KEY and runs the migration, auth + orders go live automatically. Mention this once in your final message.`,
+          ].join("\n");
+        } catch (e) {
+          console.error("[agent] scaffold apply failed:", e);
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[agent] template-first detect failed:", e);
+  }
+
 
   const anthropicProvider = ANTHROPIC_API_KEY ? createAnthropic({ apiKey: ANTHROPIC_API_KEY }) : null;
   const openrouterProvider = OPENROUTER_API_KEY
@@ -191,6 +250,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
       systemMsg,
       ...(recovery.resumeSystemPrompt ? [{ role: "system" as const, content: recovery.resumeSystemPrompt } as any] : []),
       ...(dynCtx.contextSystem ? [{ role: "system" as const, content: dynCtx.contextSystem } as any] : []),
+      ...(scaffoldSystemPrompt ? [{ role: "system" as const, content: scaffoldSystemPrompt } as any] : []),
       ...modelMessages,
     ],
     tools,
