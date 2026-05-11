@@ -928,5 +928,6 @@ export const ECOMMERCE_PAGE_FILES: ScaffoldFile[] = [
   { path: "src/pages/admin/AdminDashboard.tsx", content: adminDashboard },
   { path: "src/pages/admin/AdminProducts.tsx", content: adminProducts },
   { path: "src/pages/admin/AdminOrders.tsx", content: adminOrders },
+  { path: "src/pages/admin/AdminUsers.tsx", content: adminUsers },
   { path: "README.md", content: readme },
 ];
