@@ -5,6 +5,7 @@
 export const baseRules = (appName: string) =>
   `Build a COMPLETE, fully working mobile-first ${appName}. Requirements:
 - Use react-router-dom with proper routes for every screen and a fixed bottom navigation bar (icons + labels) that highlights the active tab.
+- Use \`HashRouter\` (not \`BrowserRouter\`) for generated preview apps, because the app runs inside an iframe/srcDoc proxy where \`about:srcdoc\` makes BrowserRouter/NavLink crash with \`Failed to construct 'URL': Invalid URL\`.
 - Every button, link, tab, filter chip, and card MUST be wired up — no dead UI. State is shared via React context or zustand so navigation between screens preserves data.
 - Use a custom design system in index.css and tailwind.config.ts (HSL semantic tokens, gradient brand color, rounded-2xl cards, soft shadows, smooth framer-motion page transitions).
 - Seed all screens with rich, realistic mock data (names, images via picsum / unsplash style placeholders, prices, dates).
@@ -14,6 +15,7 @@ export const baseRules = (appName: string) =>
 
 📱 **MOBILE LAYOUT & INTERACTION RULES (STRICT — must hold on EVERY screen, no exceptions):**
 - **Scroll containers MUST scroll.** Root layout: \`min-h-[100dvh] flex flex-col\`. Main content: \`flex-1 overflow-y-auto overscroll-contain\`. NEVER nest \`h-screen\` inside another \`h-screen\` — it kills scrolling. Use \`100dvh\` not \`100vh\` (iOS Safari address-bar bug).
+- **Router layout must render content.** If a layout component is used as \`<MobileLayout>...</MobileLayout>\`, it MUST accept \`children\` and render \`{children}\` in \`<main>\`. Use \`<Outlet />\` ONLY when the layout is mounted as a React Router parent route. Never mix these patterns — it creates a blank white preview even though scripts load successfully.
 - **Bottom nav must NEVER overlap content.** Bottom nav has a fixed height (e.g. 64px). The scrollable content area MUST end with \`pb-[calc(64px+env(safe-area-inset-bottom)+16px)]\` (or a spacer div of equal height). The last list item, heading, or button must be fully visible above the nav — never half-hidden, never visually merged with the nav text.
 - **Bottom nav itself respects the home indicator:** \`pb-[env(safe-area-inset-bottom)]\`, has a SOLID-ish background (\`bg-background/90 backdrop-blur-xl border-t border-border\`) so content scrolling underneath is NOT visible through it.
 - **Sticky headers** use \`sticky top-0 z-40 backdrop-blur-xl bg-background/85 border-b border-border\` — NEVER fully transparent over scrolling content. Two stacked text lines must never visually merge with content scrolling behind.
