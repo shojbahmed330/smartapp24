@@ -319,6 +319,10 @@ function rewriteHtml(source: string, base: string): string {
   // Rewrite inline url(/...) in <style>
   source = source.replace(/url\(\s*(['"]?)\/(?!\/)/g, `url($1${base}/`);
 
+  // Rewrite root-absolute paths inside inline module scripts such as
+  // Vite's injected React refresh import: import ... from "/@react-refresh".
+  source = rewriteJs(source, base);
+
   // Inject runtime patch as very first child of <head>
   const patch = runtimePatchScript(base);
   if (/<head[^>]*>/i.test(source)) {
