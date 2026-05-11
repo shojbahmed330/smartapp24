@@ -614,11 +614,12 @@ export default function AdminLayout() {
         <h1 className="text-base font-bold">Admin Panel</h1>
       </header>
       <main className="flex-1 overflow-y-auto pb-20"><Outlet /></main>
-      <nav className="fixed bottom-0 inset-x-0 bg-background border-t border-border grid grid-cols-3 h-16">
+      <nav className="fixed bottom-0 inset-x-0 bg-background border-t border-border grid grid-cols-4 h-16">
         {[
           { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
           { to: "/admin/products", label: "Products", icon: Package },
           { to: "/admin/orders", label: "Orders", icon: ClipboardList },
+          { to: "/admin/users", label: "Users", icon: Users },
         ].map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end as any}
             className={({ isActive }) => \`flex flex-col items-center justify-center gap-1 text-[11px] \${isActive ? "text-primary" : "text-muted-foreground"}\`}>
