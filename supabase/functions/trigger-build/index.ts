@@ -4,6 +4,84 @@
 // to report progress.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { wrapSandbox, getSandboxInfo, startSandbox } from "../_shared/daytona.ts";
+
+// Pulls every text file from the Daytona sandbox at /root/app and upserts it
+// into project_files so build-files can serve them to the GitHub Action.
+// Skips heavy / generated directories and binary files.
+async function syncSandboxFilesToDb(
+  admin: any,
+  workspaceId: string,
+  projectId: string,
+  userId: string,
+): Promise<number> {
+  // Make sure the sandbox is awake before we try to read.
+  const info = await getSandboxInfo(workspaceId);
+  if (info) {
+    const state = (info.state || "").toLowerCase();
+    if (state === "stopped" || state === "archived") {
+      await startSandbox(workspaceId);
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const s = (await getSandboxInfo(workspaceId))?.state?.toLowerCase();
+        if (s === "started" || s === "running") break;
+      }
+    }
+  }
+  const sb = await wrapSandbox(workspaceId);
+  const cwd = "/root/app";
+  // Enumerate text-ish project files. Exclude lockfiles + generated dirs.
+  const findCmd =
+    `cd ${cwd} && find . -type f ` +
+    `-not -path './node_modules/*' ` +
+    `-not -path './.git/*' ` +
+    `-not -path './dist/*' ` +
+    `-not -path './build/*' ` +
+    `-not -path './.next/*' ` +
+    `-not -path './.cache/*' ` +
+    `-not -path './.turbo/*' ` +
+    `-not -path './android/build/*' ` +
+    `-not -path './android/app/build/*' ` +
+    `-not -path './ios/build/*' ` +
+    `-size -300k ` +
+    `| sed 's|^\\./||' | head -2000`;
+  const res = await sb.exec(`bash -lc ${JSON.stringify(findCmd)}`, undefined, 60);
+  const paths = res.stdout.split("\n").map((p) => p.trim()).filter(Boolean);
+  if (paths.length === 0) return 0;
+
+  // Read files in small parallel batches.
+  const BATCH = 10;
+  const rows: Array<{ project_id: string; user_id: string; path: string; content: string }> = [];
+  for (let i = 0; i < paths.length; i += BATCH) {
+    const slice = paths.slice(i, i + BATCH);
+    const results = await Promise.all(
+      slice.map(async (p) => {
+        try {
+          const content = await sb.readFile(`${cwd}/${p}`);
+          return { p, content };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const r of results) {
+      if (!r) continue;
+      // Skip obviously-binary blobs that snuck through.
+      if (/\u0000/.test(r.content.slice(0, 2048))) continue;
+      rows.push({ project_id: projectId, user_id: userId, path: r.p, content: r.content });
+    }
+  }
+  if (rows.length === 0) return 0;
+
+  // Replace the snapshot atomically: clear then insert in chunks.
+  await admin.from("project_files").delete().eq("project_id", projectId);
+  const INSERT_CHUNK = 200;
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+    const { error } = await admin.from("project_files").insert(rows.slice(i, i + INSERT_CHUNK));
+    if (error) throw new Error(`project_files insert failed: ${error.message}`);
+  }
+  return rows.length;
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -74,12 +152,48 @@ if (import.meta.main) {
     if (projErr || !project) return json({ error: "Project not found" }, 404);
     if (project.user_id !== user.id) return json({ error: "Not your project" }, 403);
 
-    const { data: files, error: filesErr } = await admin
+    let { data: files, error: filesErr } = await admin
       .from("project_files")
       .select("path, content")
       .eq("project_id", projectId);
     if (filesErr) return json({ error: "Could not load project files" }, 500);
-    if (!files || files.length === 0) return json({ error: "Project has no files to build" }, 400);
+
+    // The agent writes generated code directly into the Daytona sandbox, not
+    // into the project_files table. If the DB snapshot is empty, sync from the
+    // sandbox once before failing.
+    if (!files || files.length === 0) {
+      const { data: ws } = await admin
+        .from("daytona_workspaces")
+        .select("workspace_id")
+        .eq("project_id", projectId)
+        .maybeSingle();
+      if (!ws?.workspace_id) {
+        return json({
+          error: "Project has no files to build",
+          detail: "No code has been generated yet. Open the Builder and create your app first.",
+        }, 400);
+      }
+      try {
+        const synced = await syncSandboxFilesToDb(admin, ws.workspace_id as string, projectId, user.id);
+        if (synced === 0) {
+          return json({
+            error: "Project has no files to build",
+            detail: "Sandbox at /root/app is empty. Generate your app in the Builder first.",
+          }, 400);
+        }
+      } catch (e) {
+        return json({
+          error: "Could not sync project files from sandbox",
+          detail: e instanceof Error ? e.message : String(e),
+        }, 500);
+      }
+      const refetch = await admin
+        .from("project_files")
+        .select("path, content")
+        .eq("project_id", projectId);
+      files = refetch.data ?? [];
+      if (!files.length) return json({ error: "Project has no files to build" }, 400);
+    }
 
     // ── Concurrent build guard ─────────────────────────────────────────
     // GitHub Actions queues parallel workflow_dispatch calls, so a user
