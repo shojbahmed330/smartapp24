@@ -89,6 +89,7 @@ jobs:
         working-directory: workspace
         run: |
           set -e
+          /tmp/build_notify.sh step_start inject "Applying app branding"
           sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null
           node -e "
             const fs=require('fs');const j=JSON.parse(fs.readFileSync('files.json','utf8'));
@@ -176,6 +177,7 @@ jobs:
               convert /tmp/splash.png "$RES/$d/splash.png"
             done
           fi
+          /tmp/build_notify.sh step_done inject "Branding applied"
         shell: bash
 
 
@@ -250,6 +252,7 @@ jobs:
           KS_ALIAS: ${{ steps.keystore.outputs.alias }}
         run: |
           set -e
+          /tmp/build_notify.sh step_start gradle "Compiling APK with Gradle"
           ./gradlew assembleRelease
           if [ "${{ inputs.signing_mode }}" = "release" ]; then
             # AAB step is allowed to fail — we'll still ship the signed APK so
@@ -261,6 +264,7 @@ jobs:
               echo "aab_ok=0" >> $GITHUB_ENV
             fi
           fi
+          /tmp/build_notify.sh step_done gradle "APK compiled"
 
       - name: Upload APK
         id: apk
@@ -269,6 +273,9 @@ jobs:
           name: app-release-apk
           path: workspace/android/app/build/outputs/apk/release/*.apk
           retention-days: 30
+
+      - name: Notify — uploaded APK
+        run: /tmp/build_notify.sh step_done upload "APK artifact uploaded"
 
       - name: Upload AAB
         if: ${{ inputs.signing_mode == 'release' && env.aab_ok == '1' }}
