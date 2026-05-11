@@ -17,6 +17,8 @@ import { getOrCreateSandbox } from "./sandbox.ts";
 import { buildTools } from "./tools/index.ts";
 import { createPersister, persistUserTurn } from "./persist.ts";
 import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
+import { matchTemplate } from "../_shared/templateMatcher.ts";
+import { applyEcommerceScaffold, describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
 const MAX_STEPS = 80;
