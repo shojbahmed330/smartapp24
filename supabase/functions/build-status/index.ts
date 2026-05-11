@@ -60,6 +60,9 @@ async function syncFromGitHub(admin: any, cfg: any, build: any) {
     : await findRunForBuild(admin, cfg, build);
   if (!run) return;
 
+  const updatedBuild = await admin.from("app_builds").select("status, error_message").eq("id", build.id).maybeSingle();
+  if (updatedBuild.data?.status === "failed") return;
+
   await admin.from("app_builds").update({
     github_run_id: String(run.id),
     github_run_url: run.html_url,
