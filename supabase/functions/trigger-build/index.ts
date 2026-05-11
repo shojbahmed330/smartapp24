@@ -10,7 +10,7 @@ import { wrapSandbox, getSandboxInfo, startSandbox } from "../_shared/daytona.ts
 // into project_files so build-files can serve them to the GitHub Action.
 // Skips heavy / generated directories and binary files.
 async function syncSandboxFilesToDb(
-  admin: ReturnType<typeof createClient>,
+  admin: any,
   workspaceId: string,
   projectId: string,
   userId: string,
