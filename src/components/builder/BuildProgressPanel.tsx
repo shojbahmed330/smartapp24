@@ -21,7 +21,11 @@ const RUNNING_COPY: Record<AppBuild["status"], string> = {
 
 export function BuildProgressPanel({ build, steps }: Props) {
   const progress = getProgress(build, steps);
-  const currentStep = steps.find((s) => s.status === "running") ?? steps.find((s) => s.status === "pending");
+  const isReady = build.status === "ready";
+  const displaySteps = isReady
+    ? steps.map((s) => (s.status === "done" ? s : { ...s, status: "done" as const }))
+    : steps;
+  const currentStep = displaySteps.find((s) => s.status === "running") ?? displaySteps.find((s) => s.status === "pending");
 
   return (
     <div className="space-y-4">
@@ -44,7 +48,7 @@ export function BuildProgressPanel({ build, steps }: Props) {
       </div>
 
       <ul className="space-y-2 text-sm">
-        {steps.map((step) => (
+        {displaySteps.map((step) => (
           <li key={step.id} className="flex items-start gap-2 rounded-md border border-border/60 p-2">
             <StepIcon status={step.status} />
             <div className="min-w-0 flex-1">
@@ -60,12 +64,29 @@ export function BuildProgressPanel({ build, steps }: Props) {
         ))}
       </ul>
 
-      {build.status === "ready" && build.download_url && (
-        <Button asChild className="w-full active:scale-95">
-          <a href={build.download_url} target="_blank" rel="noreferrer">
-            <Download size={14} className="mr-2" /> Download APK
-          </a>
-        </Button>
+      {isReady && build.download_url && (
+        <div className="flex items-stretch gap-3 rounded-lg border border-border/60 p-3">
+          <div className="flex-shrink-0 rounded-md bg-white p-1.5">
+            <img
+              src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=0&data=${encodeURIComponent(build.download_url)}`}
+              alt="Scan to download APK"
+              width={96}
+              height={96}
+              className="block"
+            />
+          </div>
+          <div className="flex min-w-0 flex-col justify-between">
+            <div>
+              <p className="text-sm font-medium text-foreground">Scan to install</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Phone diye QR scan korle APK direct download hobe.</p>
+            </div>
+            <Button asChild size="sm" className="mt-2 active:scale-95">
+              <a href={build.download_url} target="_blank" rel="noreferrer">
+                <Download size={14} className="mr-2" /> Download APK
+              </a>
+            </Button>
+          </div>
+        </div>
       )}
 
       {build.status === "failed" && (
