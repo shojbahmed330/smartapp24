@@ -91,13 +91,14 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   // deterministic scaffold + tell the agent to customize rather than recreate.
   let scaffoldSystemPrompt: string | null = null;
   try {
-    const { count: priorMsgCount } = await supabase
-      .from("chat_messages")
-      .select("id", { count: "exact", head: true })
-      .eq("project_id", projectId)
-      .eq("role", "assistant");
-    const isFirstTurn = (priorMsgCount ?? 0) === 0;
-    if (isFirstTurn) {
+    // Scaffold gate: apply once per project, gated by a marker file (not message count).
+    // The previous `isFirstTurn` (priorMsgCount === 0) check broke the post-connect-gate
+    // flow — after we emit the "[[supabase-connect]]" message on turn 1, priorMsgCount
+    // becomes 1, so turn 2 (after the user connects the backend) skipped the scaffold
+    // and the LLM fell through to writing every file by hand.
+    const brandMarker = await sandbox.readFile("/root/app/src/lib/brand.ts").catch(() => "");
+    const scaffoldAlreadyApplied = brandMarker.length > 0;
+    if (!scaffoldAlreadyApplied) {
       const lastUserText = extractLastUserText(messages as any[]);
       const match = matchTemplate(lastUserText);
       if (match.templateId === "ecommerce" && match.confidence >= 0.6) {
