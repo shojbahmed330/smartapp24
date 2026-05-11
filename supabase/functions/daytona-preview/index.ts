@@ -126,7 +126,10 @@ async function proxyHttp(
   proxiedPath: string,
 ): Promise<Response> {
   const target = new URL(upstreamBase.toString());
-  if (proxiedPath) target.pathname = `/${proxiedPath}`;
+  // Daytona's signed preview host can return 404 for `/` while the Vite app is
+  // available at `/index.html`. The builder preview always requests the proxy
+  // root first, so serve the SPA entry explicitly for that root request.
+  target.pathname = proxiedPath ? `/${proxiedPath}` : "/index.html";
   target.search = "";
   if (requestUrl.search) {
     const params = new URLSearchParams(requestUrl.search);
