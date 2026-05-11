@@ -54,10 +54,11 @@ function isPreviewProxyUrl(value: string): boolean {
 
 function withPreviewBase(html: string, url: string): string {
   const safeUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-  const base = `<base href="${safeUrl}">`;
-  if (/<base\b/i.test(html)) return html.replace(/<base\b[^>]*>/i, base);
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${base}`);
-  return `${base}${html}`;
+  const previewHead = `<base href="${safeUrl}"><script>tailwind={config:{darkMode:'class',theme:{extend:{colors:{border:'hsl(var(--border))',input:'hsl(var(--input))',ring:'hsl(var(--ring))',background:'hsl(var(--background))',foreground:'hsl(var(--foreground))',primary:{DEFAULT:'hsl(var(--primary))',foreground:'hsl(var(--primary-foreground))'},secondary:{DEFAULT:'hsl(var(--secondary))',foreground:'hsl(var(--secondary-foreground))'},destructive:{DEFAULT:'hsl(var(--destructive))',foreground:'hsl(var(--destructive-foreground))'},muted:{DEFAULT:'hsl(var(--muted))',foreground:'hsl(var(--muted-foreground))'},accent:{DEFAULT:'hsl(var(--accent))',foreground:'hsl(var(--accent-foreground))'},popover:{DEFAULT:'hsl(var(--popover))',foreground:'hsl(var(--popover-foreground))'},card:{DEFAULT:'hsl(var(--card))',foreground:'hsl(var(--card-foreground))'}},borderRadius:{lg:'var(--radius)',md:'calc(var(--radius) - 2px)',sm:'calc(var(--radius) - 4px)'}}}}}</script><script src="https://cdn.tailwindcss.com"></script>`;
+  const next = /<base\b/i.test(html) ? html.replace(/<base\b[^>]*>/i, previewHead) : html;
+  if (next !== html) return next;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${previewHead}`);
+  return `${previewHead}${html}`;
 }
 
 export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
