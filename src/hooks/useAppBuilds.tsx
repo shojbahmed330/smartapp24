@@ -47,6 +47,10 @@ export function useBuildLive(buildId: string | null) {
   const buildQ = useQuery({
     queryKey: ["app_build", buildId],
     enabled: !!buildId,
+    refetchInterval: (query) => {
+      const status = (query.state.data as AppBuild | null | undefined)?.status;
+      return status && ACTIVE_STATUSES.includes(status) ? 3000 : false;
+    },
     queryFn: async () => {
       const { data } = await supabase.from("app_builds").select("*").eq("id", buildId!).maybeSingle();
       return (data as AppBuild) ?? null;
@@ -56,6 +60,7 @@ export function useBuildLive(buildId: string | null) {
   const stepsQ = useQuery({
     queryKey: ["app_build_steps", buildId],
     enabled: !!buildId,
+    refetchInterval: buildQ.data && ACTIVE_STATUSES.includes(buildQ.data.status) ? 3000 : false,
     queryFn: async () => {
       const { data } = await supabase
         .from("app_build_steps")
@@ -100,6 +105,7 @@ export function useActiveBuild(projectId: string | null) {
   const q = useQuery({
     queryKey: ["active_build", projectId],
     enabled: !!projectId,
+    refetchInterval: (query) => (query.state.data ? 3000 : false),
     queryFn: async () => {
       const { data } = await supabase
         .from("app_builds")
