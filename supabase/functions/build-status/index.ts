@@ -146,6 +146,38 @@ function isGitHubArtifactUrl(value: unknown) {
   return typeof value === "string" && /github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/artifacts\/\d+/i.test(value);
 }
 
+async function firstApkFromZip(zip: Uint8Array): Promise<{ name: string; bytes: Uint8Array } | null> {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let pos = 0;
+  while (pos + 30 <= zip.length && view.getUint32(pos, true) === 0x04034b50) {
+    const method = view.getUint16(pos + 8, true);
+    const compressedSize = view.getUint32(pos + 18, true);
+    const uncompressedSize = view.getUint32(pos + 22, true);
+    const nameLen = view.getUint16(pos + 26, true);
+    const extraLen = view.getUint16(pos + 28, true);
+    const nameStart = pos + 30;
+    const dataStart = nameStart + nameLen + extraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > zip.length) return null;
+    const name = new TextDecoder().decode(zip.slice(nameStart, nameStart + nameLen));
+    const data = zip.slice(dataStart, dataEnd);
+    if (/\.apk$/i.test(name)) {
+      if (method === 0) return { name, bytes: data };
+      if (method === 8) return { name, bytes: await inflateRaw(data, uncompressedSize) };
+      throw new Error(`Unsupported zip compression method ${method}`);
+    }
+    pos = dataEnd;
+  }
+  return null;
+}
+
+async function inflateRaw(data: Uint8Array, expectedSize: number) {
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  if (expectedSize && bytes.byteLength !== expectedSize) throw new Error("Inflated APK size mismatch");
+  return bytes;
+}
+
 async function loadBuildState(admin: any, buildId: string) {
   const [{ data: build }, { data: steps }] = await Promise.all([
     admin.from("app_builds").select("*").eq("id", buildId).maybeSingle(),
