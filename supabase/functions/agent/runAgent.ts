@@ -267,6 +267,67 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
             }
           }
         }
+
+        // ─── Post-stream auto-verify loop (Completion Contract enforcement) ───
+        // If the model ended without passing build + smoke gates, run the
+        // heal → build_app → e2e_smoke_test cycle ourselves, up to N times.
+        // Emit status text-deltas to the client so the user sees progress.
+        if (!sseCancelled && !streamErrored && persister.hasOutput() && (!buildPassed || !smokePassed)) {
+          const emit = (obj: any) => {
+            try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); } catch { /* ignore */ }
+          };
+          const statusId = `autofix-${Date.now()}`;
+          emit({ type: "text-start", id: statusId });
+          const log = (line: string) => {
+            console.log(`[agent:autofix] ${line}`);
+            emit({ type: "text-delta", id: statusId, delta: `\n_${line}_` });
+          };
+
+          log(`Completion contract not met (build=${buildPassed}, smoke=${smokePassed}). Running auto-fix loop…`);
+
+          for (let iter = 1; iter <= MAX_AUTOFIX_ITERATIONS && !sseCancelled; iter++) {
+            try {
+              log(`Iteration ${iter}/${MAX_AUTOFIX_ITERATIONS}: heal`);
+              const healTool: any = (tools as any).heal;
+              if (healTool?.execute) {
+                await healTool.execute({}, { toolCallId: `autofix-heal-${iter}`, messages: [] } as any);
+              }
+
+              log(`Iteration ${iter}: build_app`);
+              const buildTool: any = (tools as any).build_app;
+              const bRes = buildTool?.execute
+                ? await buildTool.execute({}, { toolCallId: `autofix-build-${iter}`, messages: [] } as any)
+                : { ok: false };
+              buildPassed = !!bRes?.ok;
+              if (!buildPassed) {
+                lastBuildErrors = Array.isArray(bRes?.errors) ? bRes.errors : [];
+                log(`Build failed (${lastBuildErrors.length} error(s)). Retrying after heal…`);
+                continue;
+              }
+
+              log(`Iteration ${iter}: e2e_smoke_test`);
+              const smokeTool: any = (tools as any).e2e_smoke_test;
+              const sRes = smokeTool?.execute
+                ? await smokeTool.execute({}, { toolCallId: `autofix-smoke-${iter}`, messages: [] } as any)
+                : { ok: false };
+              smokePassed = !!sRes?.ok;
+              if (smokePassed) {
+                log(`✅ Auto-fix succeeded: build + smoke both pass.`);
+                break;
+              } else {
+                log(`Smoke failed. Retrying…`);
+              }
+            } catch (e) {
+              log(`Auto-fix iteration ${iter} threw: ${String((e as Error)?.message || e)}`);
+            }
+          }
+
+          if (!buildPassed || !smokePassed) {
+            log(`⚠️ Auto-fix exhausted after ${MAX_AUTOFIX_ITERATIONS} iterations (build=${buildPassed}, smoke=${smokePassed}). Manual review needed.`);
+          }
+          emit({ type: "text-end", id: statusId });
+        }
+
         if (!sseCancelled) {
           try { controller.enqueue(encoder.encode(`data: [DONE]\n\n`)); } catch { /* ignore */ }
         }
