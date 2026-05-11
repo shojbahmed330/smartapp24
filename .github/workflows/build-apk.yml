@@ -78,6 +78,10 @@ jobs:
         run: |
           set -e
           /tmp/build_notify.sh step_start cap_sync "Syncing Android project"
+          # Capacitor needs TypeScript to parse capacitor.config.ts
+          if [ ! -d node_modules/typescript ]; then
+            npm install --no-audit --no-fund --save-dev typescript@^5.4.0
+          fi
           if [ ! -f android/gradlew ]; then
             rm -rf android
             npx cap add android
