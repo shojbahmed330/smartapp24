@@ -81,7 +81,11 @@ async function syncFromGitHub(admin: any, cfg: any, build: any) {
   if (run.status !== "completed") return;
   if (run.conclusion === "success") {
     const artifact = await findApkArtifact(cfg, run.id);
-    await admin.from("app_build_steps").update({ status: "done", finished_at: new Date().toISOString() }).eq("build_id", build.id).eq("step_key", "ready");
+    // Mark any still-pending/running steps as done since the run succeeded.
+    await admin.from("app_build_steps")
+      .update({ status: "done", finished_at: new Date().toISOString() })
+      .eq("build_id", build.id)
+      .in("status", ["pending", "running"]);
     await admin.from("app_builds").update({
       status: "ready",
       download_url: artifact?.archive_download_url ?? build.download_url,
