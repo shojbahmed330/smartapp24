@@ -172,6 +172,7 @@ const ProjectShell = ({
           </div>
         )}
         <div className="flex items-center gap-1 ml-1">
+          <BackendStatusButton projectId={projectId} />
           <ShipActions projectId={projectId} />
           <ModelSettingsMenu />
           <ThemeSwitcher />
