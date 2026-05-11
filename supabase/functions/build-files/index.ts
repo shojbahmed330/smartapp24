@@ -2,8 +2,8 @@
 // Called by the GitHub Action with the shared webhook secret.
 // Response: { files: [{ path, content }], app_name, package_id, version_name, version_code }
 //
-// Auto-injects a default capacitor.config.ts and android resource shims so APK
-// builds succeed even when the agent forgot to scaffold them.
+// Auto-injects a default capacitor.config.ts so APK builds succeed even when
+// the agent forgot to scaffold Capacitor config.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -145,21 +145,11 @@ Deno.serve(async (req) => {
   ensurePackageEntry(files, "devDependencies", "@capacitor/cli", "^6.1.2");
   ensurePackageEntry(files, "devDependencies", "@capacitor/android", "^6.1.2");
 
-  // Auto-inject Capacitor config + native android string resource so a fresh
-  // project without explicit Capacitor scaffolding still produces a working APK.
+  // Auto-inject Capacitor config so a fresh project without explicit
+  // Capacitor scaffolding still produces a working APK. Do not inject files
+  // under android/ before `cap add android`; a partial android folder makes
+  // Capacitor skip platform creation and leaves android/gradlew missing.
   ensureFile(files, "capacitor.config.ts", defaultCapacitorConfig(build.app_name, build.package_id));
-  ensureFile(
-    files,
-    "android/app/src/main/res/values/strings.xml",
-    `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">${escapeXml(build.app_name)}</string>
-    <string name="title_activity_main">${escapeXml(build.app_name)}</string>
-    <string name="package_name">${escapeXml(build.package_id)}</string>
-    <string name="custom_url_scheme">${escapeXml(build.package_id)}</string>
-</resources>
-`,
-  );
 
   return json({
     app_name: build.app_name,
@@ -173,10 +163,6 @@ Deno.serve(async (req) => {
     files,
   });
 });
-
-function escapeXml(s: string): string {
-  return s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]!));
-}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
