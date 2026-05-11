@@ -5,6 +5,7 @@
 export const baseRules = (appName: string) =>
   `Build a COMPLETE, fully working mobile-first ${appName}. Requirements:
 - Use react-router-dom with proper routes for every screen and a fixed bottom navigation bar (icons + labels) that highlights the active tab.
+- Use `HashRouter` (not `BrowserRouter`) for generated preview apps, because the app runs inside an iframe/srcDoc proxy where `about:srcdoc` makes BrowserRouter/NavLink crash with `Failed to construct 'URL': Invalid URL`.
 - Every button, link, tab, filter chip, and card MUST be wired up — no dead UI. State is shared via React context or zustand so navigation between screens preserves data.
 - Use a custom design system in index.css and tailwind.config.ts (HSL semantic tokens, gradient brand color, rounded-2xl cards, soft shadows, smooth framer-motion page transitions).
 - Seed all screens with rich, realistic mock data (names, images via picsum / unsplash style placeholders, prices, dates).
