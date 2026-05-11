@@ -41,11 +41,11 @@ jobs:
       - name: Prepare progress reporter
         run: |
           cat >/tmp/build_notify.sh <<'SH'
-#!/usr/bin/env bash
-set -euo pipefail
-EVENT="$1"; STEP="${2:-}"; DETAIL="${3:-}"
-PAYLOAD=$(node -e 'const [build_id,event,step_key,detail]=process.argv.slice(1); const body={build_id,event}; if(step_key) body.step_key=step_key; if(detail) body.detail=detail; if(event==="step_start"){body.github_run_url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"; body.github_run_id="${{ github.run_id }}"} console.log(JSON.stringify(body));' "${{ inputs.build_id }}" "$EVENT" "$STEP" "$DETAIL")
-curl -sS -X POST "${{ inputs.callback_url }}" -H "x-build-secret: ${{ inputs.webhook_secret }}" -H "Content-Type: application/json" -d "$PAYLOAD"
+          #!/usr/bin/env bash
+          set -euo pipefail
+          EVENT="$1"; STEP="${2:-}"; DETAIL="${3:-}"
+          PAYLOAD=$(node -e 'const [build_id,event,step_key,detail]=process.argv.slice(1); const body={build_id,event}; if(step_key) body.step_key=step_key; if(detail) body.detail=detail; if(event==="step_start"){body.github_run_url="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"; body.github_run_id="${{ github.run_id }}"} console.log(JSON.stringify(body));' "${{ inputs.build_id }}" "$EVENT" "$STEP" "$DETAIL")
+          curl -sS -X POST "${{ inputs.callback_url }}" -H "x-build-secret: ${{ inputs.webhook_secret }}" -H "Content-Type: application/json" -d "$PAYLOAD"
           SH
           chmod +x /tmp/build_notify.sh
           /tmp/build_notify.sh step_done queued "GitHub workflow started"
