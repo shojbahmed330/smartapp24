@@ -361,6 +361,7 @@ function runtimePatchScript(base: string): string {
 try{
   var BASE=${JSON.stringify(base)};
   var ORIGIN=location.origin;
+  var BASE_PATH=(function(){try{return new URL(BASE).pathname.replace(/\\/$/,"");}catch(e){return "";}})();
   function rewrite(u){
     if(typeof u!=="string") return u;
     if(u.indexOf("/")===0 && u.indexOf("//")!==0){
