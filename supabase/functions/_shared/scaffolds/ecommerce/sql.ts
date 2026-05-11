@@ -94,6 +94,21 @@ create table if not exists public.order_items (
 );
 alter table public.order_items enable row level security;
 
+-- Cart items (persisted per user, replaces localStorage cart)
+create table if not exists public.cart_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete cascade,
+  quantity int not null default 1,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, product_id)
+);
+alter table public.cart_items enable row level security;
+drop policy if exists "users manage own cart" on public.cart_items;
+create policy "users manage own cart" on public.cart_items for all
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
 -- ===== RLS =====
 drop policy if exists "anyone reads categories" on public.categories;
 create policy "anyone reads categories" on public.categories for select using (true);
