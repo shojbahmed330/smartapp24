@@ -45,9 +45,12 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
               const isLastTextPart =
                 i === (message.parts?.length ?? 0) - 1 ||
                 !message.parts?.slice(i + 1).some((p: any) => p?.type === "text");
+              const hasConnectToken = isAssistant && typeof part.text === "string" && part.text.includes(CONNECT_TOKEN);
+              const cleanText = hasConnectToken ? part.text.replace(CONNECT_TOKEN, "").trim() : part.text;
               return isAssistant ? (
                 <span key={i} className="inline">
-                  <MessageResponse>{part.text}</MessageResponse>
+                  {hasConnectToken && <ConnectBackendCallout />}
+                  <MessageResponse>{cleanText}</MessageResponse>
                   {isStreaming && isLastTextPart && <StreamingCursor />}
                 </span>
               ) : (
