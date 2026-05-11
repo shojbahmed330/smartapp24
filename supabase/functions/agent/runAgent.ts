@@ -19,8 +19,9 @@ import { createPersister, persistUserTurn } from "./persist.ts";
 import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
-const MAX_STEPS = 40;
+const MAX_STEPS = 80;
 const MAX_CONSECUTIVE_FAILURES = 6;
+const MAX_AUTOFIX_ITERATIONS = 3;
 
 interface AgentBody {
   projectId: string;
@@ -158,6 +159,30 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
 
   let consecutiveFailures = 0;
   let totalSteps = 0;
+  let buildPassed = false;
+  let smokePassed = false;
+  let lastBuildErrors: any[] = [];
+
+  // Inspect tool results from a finished step to update build/smoke gate flags.
+  const updateGatesFromStep = (step: any) => {
+    const results = (step?.toolResults ?? []) as any[];
+    for (const r of results) {
+      const name = r?.toolName ?? r?.name;
+      const out = r?.output ?? r?.result;
+      if (!out || typeof out !== "object") continue;
+      if (name === "build_app") {
+        buildPassed = !!out.ok;
+        lastBuildErrors = Array.isArray(out.errors) ? out.errors : [];
+        if (!buildPassed) smokePassed = false; // build broke → smoke invalidated
+      } else if (name === "e2e_smoke_test") {
+        smokePassed = !!out.ok;
+      } else if (name === "edit_file" || name === "write_file" || name === "multi_edit") {
+        // Any code mutation invalidates prior green gates.
+        buildPassed = false;
+        smokePassed = false;
+      }
+    }
+  };
 
   let streamErrored = false;
   const result = streamText({
@@ -178,17 +203,22 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
         console.warn(`[agent] stop: ${consecutiveFailures} consecutive tool failures`);
         return true;
       }
+      // Note: when the model emits a final assistant text with no tool calls,
+      // the AI SDK ends the loop regardless of this return value. The
+      // post-stream auto-fix loop below is what actually enforces the
+      // build+smoke completion contract.
       return false;
     },
     onStepFinish: async (step: any) => {
       totalSteps++;
+      updateGatesFromStep(step);
       const r = persister.recordStep(step);
       consecutiveFailures = r.allFailed ? consecutiveFailures + r.failureCount : 0;
       await persister.save("running", totalSteps);
     },
     onFinish: async ({ response, usage }: any) => {
       persister.setFinalSteps(response.messages as any[]);
-      console.log(`[agent] done steps=${totalSteps} usage=`, usage);
+      console.log(`[agent] done steps=${totalSteps} usage=`, usage, `buildPassed=${buildPassed} smokePassed=${smokePassed}`);
       await persister.charge(usage, totalSteps);
       if (persister.hasOutput()) {
         await persister.save("complete", totalSteps);
@@ -237,6 +267,67 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
             }
           }
         }
+
+        // ─── Post-stream auto-verify loop (Completion Contract enforcement) ───
+        // If the model ended without passing build + smoke gates, run the
+        // heal → build_app → e2e_smoke_test cycle ourselves, up to N times.
+        // Emit status text-deltas to the client so the user sees progress.
+        if (!sseCancelled && !streamErrored && persister.hasOutput() && (!buildPassed || !smokePassed)) {
+          const emit = (obj: any) => {
+            try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); } catch { /* ignore */ }
+          };
+          const statusId = `autofix-${Date.now()}`;
+          emit({ type: "text-start", id: statusId });
+          const log = (line: string) => {
+            console.log(`[agent:autofix] ${line}`);
+            emit({ type: "text-delta", id: statusId, delta: `\n_${line}_` });
+          };
+
+          log(`Completion contract not met (build=${buildPassed}, smoke=${smokePassed}). Running auto-fix loop…`);
+
+          for (let iter = 1; iter <= MAX_AUTOFIX_ITERATIONS && !sseCancelled; iter++) {
+            try {
+              log(`Iteration ${iter}/${MAX_AUTOFIX_ITERATIONS}: heal`);
+              const healTool: any = (tools as any).heal;
+              if (healTool?.execute) {
+                await healTool.execute({}, { toolCallId: `autofix-heal-${iter}`, messages: [] } as any);
+              }
+
+              log(`Iteration ${iter}: build_app`);
+              const buildTool: any = (tools as any).build_app;
+              const bRes = buildTool?.execute
+                ? await buildTool.execute({}, { toolCallId: `autofix-build-${iter}`, messages: [] } as any)
+                : { ok: false };
+              buildPassed = !!bRes?.ok;
+              if (!buildPassed) {
+                lastBuildErrors = Array.isArray(bRes?.errors) ? bRes.errors : [];
+                log(`Build failed (${lastBuildErrors.length} error(s)). Retrying after heal…`);
+                continue;
+              }
+
+              log(`Iteration ${iter}: e2e_smoke_test`);
+              const smokeTool: any = (tools as any).e2e_smoke_test;
+              const sRes = smokeTool?.execute
+                ? await smokeTool.execute({}, { toolCallId: `autofix-smoke-${iter}`, messages: [] } as any)
+                : { ok: false };
+              smokePassed = !!sRes?.ok;
+              if (smokePassed) {
+                log(`✅ Auto-fix succeeded: build + smoke both pass.`);
+                break;
+              } else {
+                log(`Smoke failed. Retrying…`);
+              }
+            } catch (e) {
+              log(`Auto-fix iteration ${iter} threw: ${String((e as Error)?.message || e)}`);
+            }
+          }
+
+          if (!buildPassed || !smokePassed) {
+            log(`⚠️ Auto-fix exhausted after ${MAX_AUTOFIX_ITERATIONS} iterations (build=${buildPassed}, smoke=${smokePassed}). Manual review needed.`);
+          }
+          emit({ type: "text-end", id: statusId });
+        }
+
         if (!sseCancelled) {
           try { controller.enqueue(encoder.encode(`data: [DONE]\n\n`)); } catch { /* ignore */ }
         }
