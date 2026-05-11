@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GitBranch, Hammer, Loader2, Download, CheckCircle2, XCircle } from "lucide-react";
+import { GitBranch, Hammer, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,7 +11,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { useActiveBuild, useBuildLive } from "@/hooks/useAppBuilds";
-import { cn } from "@/lib/utils";
+import { BuildProgressPanel } from "./BuildProgressPanel";
 
 interface Props {
   projectId: string;
@@ -90,7 +90,7 @@ function GithubButton({ projectId }: { projectId: string }) {
 
 /* ───────────────────────── Build APK ───────────────────────── */
 function BuildApkButton({ projectId }: { projectId: string }) {
-  const { activeBuild } = useActiveBuild(projectId);
+  const { activeBuild, refresh: refreshActiveBuild } = useActiveBuild(projectId);
   const [open, setOpen] = useState(false);
   const [trigBuildId, setTrigBuildId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -105,7 +105,10 @@ function BuildApkButton({ projectId }: { projectId: string }) {
         body: { projectId, platform: "android", signingMode: "debug" },
       });
       if (error || data?.error) throw new Error(error?.message || data?.error);
-      setTrigBuildId(data.buildId);
+      const buildId = data?.build_id ?? data?.buildId;
+      if (!buildId) throw new Error("Build started, but no build ID returned");
+      setTrigBuildId(buildId);
+      refreshActiveBuild();
       toast({ title: "Build started", description: "Compiling your Android APK…" });
     } catch (e: any) {
       toast({ title: "Build failed to start", description: e.message, variant: "destructive" });
@@ -149,40 +152,10 @@ function BuildApkButton({ projectId }: { projectId: string }) {
             </div>
           )}
 
-          {build && (
-            <div className="space-y-2">
-              <ul className="space-y-1.5 text-sm">
-                {steps.map((s) => (
-                  <li key={s.id} className="flex items-center gap-2">
-                    {s.status === "done" ? <CheckCircle2 size={14} className="text-primary" />
-                      : s.status === "running" ? <Loader2 size={14} className="animate-spin text-primary" />
-                      : s.status === "failed" ? <XCircle size={14} className="text-destructive" />
-                      : <span className="size-3.5 rounded-full border border-border" />}
-                    <span className={cn(
-                      s.status === "done" && "text-foreground",
-                      s.status === "running" && "font-medium",
-                      s.status === "pending" && "text-muted-foreground",
-                      s.status === "failed" && "text-destructive",
-                    )}>{s.label}</span>
-                  </li>
-                ))}
-              </ul>
-              {build.status === "ready" && build.download_url && (
-                <Button asChild className="w-full mt-3 active:scale-95">
-                  <a href={build.download_url} target="_blank" rel="noreferrer">
-                    <Download size={14} className="mr-2" /> Download APK
-                  </a>
-                </Button>
-              )}
-              {build.status === "failed" && (
-                <div className="text-xs text-destructive border border-destructive/30 bg-destructive/5 rounded p-2">
-                  {build.error_message ?? "Build failed. Check logs."}
-                </div>
-              )}
-              {isBuilding && (
-                <p className="text-xs text-muted-foreground">You can close this dialog — the build keeps running.</p>
-              )}
-            </div>
+          {build && <BuildProgressPanel build={build} steps={steps} />}
+
+          {isBuilding && (
+            <p className="text-xs text-muted-foreground">Dialog close korleo build background e cholbe.</p>
           )}
         </DialogContent>
       </Dialog>
