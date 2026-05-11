@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Loader2, Wrench, Check, X, Coins } from "lucide-react";
+import { Loader2, Wrench, Check, X, Coins, FileEdit, Hammer, Eye } from "lucide-react";
 
 interface ToolEvent {
   name: string;
@@ -16,6 +16,21 @@ interface Props {
   isStreaming: boolean;
 }
 
+const FILE_WRITE_TOOLS = new Set(["edit_file", "write_file", "multi_edit", "scaffold_auth", "scaffold_edge_function"]);
+
+type GateStatus = "pending" | "running" | "ok" | "fail";
+
+function deriveGateStatus(timeline: ToolEvent[], toolName: string): GateStatus {
+  let status: GateStatus = "pending";
+  for (const ev of timeline) {
+    if (ev.name !== toolName) continue;
+    if (ev.status === "started") status = "running";
+    else if (ev.status === "ok") status = "ok";
+    else if (ev.status === "fail") status = "fail";
+  }
+  return status;
+}
+
 /**
  * Live progress + token/credit meter for the in-flight agent turn.
  * Reads from the assistant message's `metadata` which the backend
@@ -28,6 +43,21 @@ export const AgentRunMeter = ({ message, isStreaming }: Props) => {
   const steps = Number(meta.steps ?? 0);
   const estimated = Number(meta.estimated_credits ?? 0);
   const timeline = (meta.tool_timeline as ToolEvent[] | undefined) ?? [];
+
+  // ─── F. Progress visibility derivations ───
+  const filesWritten = useMemo(
+    () => timeline.filter((ev) => FILE_WRITE_TOOLS.has(ev.name) && ev.status === "ok").length,
+    [timeline],
+  );
+  // Rough estimate from current step count; the agent typically writes ~1 file
+  // every 2 steps once implementation phase starts. Capped at a sensible upper.
+  const filesEstimate = useMemo(() => {
+    if (filesWritten === 0) return 20;
+    return Math.max(filesWritten + 3, Math.min(40, Math.ceil(filesWritten * 1.5)));
+  }, [filesWritten]);
+
+  const buildStatus = useMemo(() => deriveGateStatus(timeline, "build_app"), [timeline]);
+  const previewStatus = useMemo(() => deriveGateStatus(timeline, "e2e_smoke_test"), [timeline]);
 
   // Show only while actively streaming and we have at least 1 data point.
   const hasData = tokensIn > 0 || tokensOut > 0 || steps > 0 || timeline.length > 0;
