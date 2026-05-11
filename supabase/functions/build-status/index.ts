@@ -132,6 +132,14 @@ async function uploadArtifactApkToStorage(admin: any, cfg: any, build: any, arti
   const zip = new Uint8Array(await res.arrayBuffer());
   const apk = await firstApkFromZip(zip);
   if (!apk) throw new Error("APK not found inside artifact zip");
+  if (build.signing_mode === "debug" && /unsigned/i.test(apk.name)) {
+    await admin.from("app_builds").update({
+      status: "failed",
+      error_message: "Build repo is still using the old workflow and produced an unsigned APK. Copy the latest .github/workflows/build-apk.yml, then rebuild.",
+      finished_at: new Date().toISOString(),
+    }).eq("id", build.id);
+    return null;
+  }
   const path = `${build.id}/${apk.name.split("/").pop() || "app-debug.apk"}`;
   const { error } = await admin.storage.from("apk-builds").upload(path, apk.bytes, {
     contentType: "application/vnd.android.package-archive",
