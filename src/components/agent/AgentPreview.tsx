@@ -68,6 +68,7 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
   const [srcDoc, setSrcDoc] = useState<string | null>(null);
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const needsSrcDoc = useMemo(() => (url ? isPreviewProxyUrl(url) : false), [url]);
 
@@ -80,13 +81,22 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
 
     let cancelled = false;
     setSrcDoc(null);
+    setBlobUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
     setLoadError(null);
 
     fetch(url, { cache: "no-store" })
       .then(async (res) => {
         const html = await res.text();
         if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
-        if (!cancelled) setSrcDoc(withPreviewBase(html, url));
+        if (!cancelled) {
+          const documentHtml = withPreviewBase(html, url);
+          const nextBlobUrl = URL.createObjectURL(new Blob([documentHtml], { type: "text/html" }));
+          setSrcDoc(documentHtml);
+          setBlobUrl(nextBlobUrl);
+        }
       })
       .catch((error) => {
         if (!cancelled) setLoadError(error instanceof Error ? error.message : "Preview failed to load");
@@ -94,6 +104,10 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
 
     return () => {
       cancelled = true;
+      setBlobUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return null;
+      });
     };
   }, [needsSrcDoc, url]);
 
