@@ -59,6 +59,7 @@ export function buildTools(
     ...makeSpecializedTools(sandbox, ctx, cwd),
     ...makeVersioningTools(sandbox, ctx, cwd),
     ...makeReliabilityTools(sandbox, ctx, cwd),
+    ...makeAgenticTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;
