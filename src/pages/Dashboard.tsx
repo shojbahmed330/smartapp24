@@ -413,7 +413,9 @@ const Dashboard = () => {
 
           {/* Right rail — recent activity timeline (desktop only) */}
           <div className="hidden lg:block">
-            <RecentActivityTimeline projects={projects} onCreate={() => openWithTemplate(null)} />
+            <LazyInView minHeight={320} rootMargin="200px">
+              <RecentActivityTimeline projects={projects} onCreate={() => openWithTemplate(null)} />
+            </LazyInView>
           </div>
         </div>
       </main>
@@ -467,7 +469,9 @@ const Dashboard = () => {
             <DialogTitle>Templates</DialogTitle>
           </DialogHeader>
           <div className="mt-2">
-            <TemplateGallery onPick={openWithTemplate} />
+            <Suspense fallback={<div className="py-12 text-center text-xs text-muted-foreground">Loading templates…</div>}>
+              <TemplateGallery onPick={openWithTemplate} />
+            </Suspense>
           </div>
         </DialogContent>
       </Dialog>
