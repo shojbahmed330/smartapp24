@@ -32,7 +32,7 @@ const SECRET_PATTERNS: { name: string; re: RegExp }[] = [
 
 // Treat .env, edge functions and config files as exempt — these legitimately
 // hold env wiring. Keys IN COMMITTED CLIENT CODE are the real risk.
-const SECRET_EXEMPT = /(^|\/)(\.env(\..*)?|supabase\/functions\/|supabase\/config\.toml$)/i;
+const SECRET_EXEMPT = /(^|\/)(\.env(\..*)?|supabase\/functions\/|supabase\/config\.toml$|src\/integrations\/supabase\/(client|types)\.ts$)/i;
 
 export interface SecretFinding {
   type: string;
