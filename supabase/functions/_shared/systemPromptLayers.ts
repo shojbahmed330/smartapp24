@@ -354,6 +354,7 @@ export const LAYER_QA = `══════════════════�
 
 🩹 INLINE AUTO-VALIDATION (already runs after every write/edit):
 Every write_file / edit_file / multi_edit response may contain a \`validation\` object:
+  • \`riskyEdit\` — 🕸 you edited a SHARED file (ui/hooks/lib/types/store) that has importers. \`importers[]\` lists the files NOT yet edited this turn. If you changed an exported signature/name/prop, IMMEDIATELY use multi_edit to update those importers in the same batch. Internal-only change → ignore.
   • \`lintErrors[]\` — 🔧 ESLint flagged real errors (missing imports, undefined vars, hook-order, unused). FIX THESE IN THE SAME TURN before any other action. Each entry has line/col/rule/message — go straight to that line.
   • \`hmrErrors[]\` — fix these IMMEDIATELY (don't proceed with more edits).
   • \`testHint\` — sibling spec exists; call \`run_tests\` with that pattern.

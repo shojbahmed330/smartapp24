@@ -7,6 +7,7 @@ import type { ToolCtx } from "../shared.ts";
 import { capDiffText, diffStats } from "../diff.ts";
 import { getRunState } from "./_runState.ts";
 import { autoValidateAfterEdit } from "./_autoValidate.ts";
+import { checkRiskyEdit } from "./_riskyEditGuard.ts";
 
 export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -38,6 +39,7 @@ export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: s
         getRunState(ctx).editedFiles.add(path);
         const d = diffStats(original, content);
         const validation = await autoValidateAfterEdit(sandbox, cwd, path, ctx);
+        const riskyEdit = await checkRiskyEdit(sandbox, cwd, path, ctx, { isNewFile: false });
         return {
           ok: true,
           path,
@@ -48,6 +50,7 @@ export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: s
           before: capDiffText(original),
           after: capDiffText(content),
           ...(validation ? { validation } : {}),
+          ...(riskyEdit ? { riskyEdit } : {}),
         };
       },
     }),

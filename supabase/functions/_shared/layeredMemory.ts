@@ -136,22 +136,39 @@ export async function loadLayeredMemory(opts: {
 
 interface AutoSaveHit {
   content: string;
-  category: "preference" | "constraint" | "design";
+  category: "preference" | "constraint" | "design" | "feature";
   scope: "core" | "topical" | "user";
   weight: number;
 }
 
-const TRIGGERS: { rx: RegExp; category: AutoSaveHit["category"]; scope: AutoSaveHit["scope"]; weight: number }[] = [
-  // English
+const TRIGGERS: { rx: RegExp; category: AutoSaveHit["category"]; scope: AutoSaveHit["scope"]; weight: number; tag?: string }[] = [
+  // ─── Strict constraints (English) ───
   { rx: /\bnever\s+([^.!?\n,]{4,160})/gi, category: "constraint", scope: "core", weight: 7 },
-  { rx: /\b(don'?t|do not)\s+([^.!?\n,]{4,160})/gi, category: "constraint", scope: "core", weight: 6 },
+  { rx: /\b(?:don'?t|do not)\s+([^.!?\n,]{4,160})/gi, category: "constraint", scope: "core", weight: 6 },
+  { rx: /\b(?:stop|avoid)\s+(?:using\s+)?([^.!?\n,]{4,160})/gi, category: "constraint", scope: "core", weight: 6 },
+
+  // ─── Strict preferences (English) ───
   { rx: /\balways\s+([^.!?\n,]{4,160})/gi, category: "preference", scope: "core", weight: 6 },
+  { rx: /\b(?:prefer(?:ably)?|preferred)\s+([^.!?\n,]{4,160})/gi, category: "preference", scope: "core", weight: 5 },
   { rx: /\bI (?:want|prefer|like)\s+([^.!?\n,]{4,160})/gi, category: "preference", scope: "topical", weight: 3 },
-  // Banglish
+
+  // ─── Coding style / naming conventions (cross-session) ───
+  { rx: /\buse\s+(camelCase|PascalCase|snake_case|kebab-case|SCREAMING_SNAKE_CASE)[^.!?\n]{0,120}/gi, category: "preference", scope: "core", weight: 7, tag: "naming" },
+  { rx: /\b(?:name|rename)\s+([^.!?\n,]{4,120})\s+(?:to|as)\s+([^.!?\n,]{2,80})/gi, category: "preference", scope: "topical", weight: 4, tag: "naming" },
+  { rx: /\b(?:always\s+use|use)\s+(arrow functions?|function declarations?|named exports?|default exports?|const\b[^.!?\n]{0,80})/gi, category: "preference", scope: "core", weight: 6, tag: "style" },
+  { rx: /\bfile names?\s+(?:should be|must be|in)\s+([^.!?\n,]{4,120})/gi, category: "preference", scope: "core", weight: 6, tag: "naming" },
+  { rx: /\bcomponents?\s+(?:should be|must be|in)\s+([^.!?\n,]{4,120})/gi, category: "preference", scope: "core", weight: 5, tag: "style" },
+
+  // ─── Banglish ───
   { rx: /\b(?:korbe|korba|korben|korte)\s+na\b\s*([^.!?\n,]{0,160})/gi, category: "constraint", scope: "core", weight: 7 },
   { rx: /\bei\s*vabe\s*na\b\s*([^.!?\n,]{0,160})/gi, category: "constraint", scope: "core", weight: 6 },
+  { rx: /\bkokhono\s+na\b\s*([^.!?\n,]{0,160})/gi, category: "constraint", scope: "core", weight: 7 },
   { rx: /\bami\s+chai\b\s*([^.!?\n,]{4,160})/gi, category: "preference", scope: "topical", weight: 3 },
-  { rx: /\b(?:sob\s*somoy|always)\s+([^.!?\n,]{4,160})/gi, category: "preference", scope: "core", weight: 6 },
+  { rx: /\b(?:sob\s*somoy|sob\s*shomoy|always)\s+([^.!?\n,]{4,160})/gi, category: "preference", scope: "core", weight: 6 },
+  { rx: /\b(?:emon|aibhabe)\s+(?:kore|koro)\b[^.!?\n]{0,160}/gi, category: "preference", scope: "topical", weight: 3 },
+
+  // ─── Corrections / direct overrides ("not X, use Y") ───
+  { rx: /\bnot\s+([^,.!?\n]{3,80})[,]\s*(?:use|prefer|do)\s+([^.!?\n,]{3,120})/gi, category: "preference", scope: "core", weight: 7, tag: "correction" },
 ];
 
 function extractTriggers(text: string): AutoSaveHit[] {

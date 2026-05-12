@@ -263,8 +263,9 @@ export async function buildDynamicContext(opts: {
         sandbox: opts.sandbox, cwd,
         query: lastUserText, route: sigHint.route, errorText: sigHint.errorText,
         excludePaths: mentionedPaths, historyHaystack,
-      }).catch(() => ({ files: [], hash: "00000000", deduped: 0 }))
-    : { files: [], hash: "00000000", deduped: 0 };
+        recentlyEdited: editedPaths,
+      }).catch(() => ({ files: [], hash: "00000000", deduped: 0, importExpanded: 0 }))
+    : { files: [], hash: "00000000", deduped: 0, importExpanded: 0 };
 
   console.log(
     `[ctx] tree=${treeRes.hash}(${treeRes.count}) ` +
