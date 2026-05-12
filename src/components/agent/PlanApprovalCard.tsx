@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { CheckCircle2, Sparkles, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
