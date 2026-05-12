@@ -5,16 +5,37 @@
 import { tool } from "npm:ai@5.0.26";
 import { z } from "npm:zod@3.23.8";
 
-// Always loaded — every turn needs these.
+// Always loaded — every turn needs these. Be generous: an "unavailable
+// tool" error from the AI SDK is much more expensive (failed turn + retry)
+// than the ~50 tokens of an extra tool schema. Only truly rare tools stay
+// deferred (github push, scaffold-edge, supabase ddl, screenshots, etc.).
 const EAGER = new Set<string>([
+  // file ops
   "list_dir",
   "read_file",
   "write_file",
   "edit_file",
   "multi_edit",
+  "delete_file",
+  // shell + deps (used in nearly every turn)
+  "run_command",
+  "install_dep",
+  "uninstall_dep",
+  "npm_script",
+  "read_package_json",
+  // build + heal loop
   "heal",
   "build_app",
+  "typecheck",
+  // dev server
+  "start_dev_server",
+  "restart_dev_server",
+  "get_preview_url",
+  // misc
   "think",
+  "glob_files",
+  "search_code",
+  "read_dev_log",
 ]);
 
 // Convert a zod schema to a tiny JSON-schema-ish description so the model
