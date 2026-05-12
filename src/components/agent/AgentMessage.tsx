@@ -126,19 +126,7 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
                 if (typeof p?.type === "string" && p.type.startsWith("tool-")) group.push(p);
                 else break;
               }
-              if (group.length === 1) {
-                return <AgentToolPart key={i} part={part} />;
-              }
-              return (
-                <div key={i} className="my-2 rounded-lg border border-border/50 bg-muted/10 p-1.5">
-                  <div className="px-2 pb-1 pt-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                    {group.length} actions
-                  </div>
-                  <div className="space-y-0">
-                    {group.map((g, k) => <AgentToolPart key={k} part={g} />)}
-                  </div>
-                </div>
-              );
+              return <ToolGroup key={i} parts={group} />;
             }
 
             if (part.type === "text") {
@@ -147,11 +135,21 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
                 !message.parts?.slice(i + 1).some((p: any) => p?.type === "text");
               const hasConnectToken = isAssistant && typeof part.text === "string" && part.text.includes(CONNECT_TOKEN);
               const cleanText = hasConnectToken ? part.text.replace(CONNECT_TOKEN, "").trim() : part.text;
+              const pending = isAssistant && isLastTextPart && !isStreaming ? findPendingApproval(message.parts ?? []) : null;
               return isAssistant ? (
                 <span key={i} className="inline">
                   {hasConnectToken && <ConnectBackendCallout />}
                   <MessageResponse>{cleanText}</MessageResponse>
                   {isStreaming && isLastTextPart && <StreamingCursor />}
+                  {pending && (
+                    <PlanApprovalCard
+                      appName={pending.input?.app_name}
+                      description={pending.input?.description}
+                      features={pending.input?.features ?? []}
+                      screensCount={(pending.input?.screens ?? []).length}
+                      modelsCount={(pending.input?.data_models ?? []).length}
+                    />
+                  )}
                 </span>
               ) : (
                 <span key={i}>{part.text}</span>
