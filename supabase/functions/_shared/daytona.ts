@@ -17,25 +17,19 @@ const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 
 function toPreviewProxyUrl(url: string): string {
-  // Wrap the Daytona preview URL through our `daytona-preview` edge function.
+  // Return Daytona's signed preview URL as-is.
   //
-  // Why: Daytona shows a "Preview URL Warning" interstitial on the first
-  // visit from any browser (it gates on `Sec-Fetch-Site: cross-site` with no
-  // auth cookie). Browser iframes cannot send the `X-Daytona-Skip-Preview-Warning`
-  // header, so we proxy the request server-side where we CAN add it.
+  // Why not the Supabase `daytona-preview` proxy here:
+  // The Supabase edge gateway force-downgrades function HTML responses to
+  // `Content-Type: text/plain` + `nosniff`. That breaks "open in new tab"
+  // and any direct copy-paste of the URL — the browser shows raw HTML source.
   //
-  // The Supabase edge gateway force-downgrades HTML responses to
-  // `content-type: text/plain` + `nosniff` + CSP sandbox. AgentPreview works
-  // around that by detecting the proxy URL, fetching the HTML itself, and
-  // re-serving it through a `blob:` URL with the correct `text/html` type.
-  if (!SUPABASE_URL) return url;
-  try {
-    // base64url encode (no padding) — matches `daytona-preview` decoder.
-    const b64 = btoa(url).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    return `${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/daytona-preview/${b64}`;
-  } catch {
-    return url;
-  }
+  // The iframe in AgentPreview wraps this URL into the proxy on the client
+  // side and uses a `blob:` document with the correct `text/html` type, which
+  // bypasses both the Daytona warning page and the gateway content-type
+  // override — but only for the iframe path. Direct browser navigation must
+  // hit Daytona straight, even if it shows the one-time warning page.
+  return url;
 }
 
 export interface ExecResult {
