@@ -100,57 +100,23 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
     setRawUrl((prev) => (prev === rawCandidate ? prev : rawCandidate));
   }, [rawCandidate]);
 
-  // Always proxy via daytona-preview so the Daytona "preview warning"
-  // interstitial is bypassed AND so HMR/asset rewrites work consistently.
+  // Use the DIRECT Daytona signed-preview URL — same origin as the chat-visible
+  // "open in new tab" link. This guarantees:
+  //  1. Identical UI to the link version (same render, same CSS, same JS).
+  //  2. Shared localStorage / sessionStorage with the link, so user-entered
+  //     data appears in both views.
+  //  3. No blob: opaque origin → no fresh-storage blanking, no per-URL reload
+  //     churn from blob lifecycle.
+  // The proxy/blob workaround is intentionally bypassed; signed preview URLs
+  // do not trigger Daytona's warning interstitial when loaded directly.
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    const next = rawUrl ? toIframeProxyUrl(rawUrl) : null;
-    setUrl((prev) => (prev === next ? prev : next));
+    setUrl((prev) => (prev === rawUrl ? prev : rawUrl));
   }, [rawUrl]);
 
-  // Supabase edge gateway force-downgrades function HTML responses to
-  // `text/plain`, which makes iframes render the proxied page as raw source.
-  // Workaround: fetch the proxied HTML ourselves and hand the iframe a blob
-  // URL with the correct `text/html` MIME. We do NOT inject Tailwind CDN or
-  // a <base> tag — the edge function (`daytona-preview`) already rewrites all
-  // root-absolute paths and injects a runtime patch.
-  const needsBlob = url ? isPreviewProxyUrl(url) : false;
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!url || !needsBlob) {
-      setBlobUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return null;
-      });
-      setLoadError(null);
-      return;
-    }
-    let cancelled = false;
-    let createdUrl: string | null = null;
-    setLoadError(null);
-    fetch(url, { cache: "no-store" })
-      .then(async (res) => {
-        const html = await res.text();
-        if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
-        if (cancelled) return;
-        createdUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-        setBlobUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return createdUrl;
-        });
-      })
-      .catch((err) => {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Preview failed to load");
-      });
-    return () => {
-      cancelled = true;
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
-    };
-  }, [url, needsBlob]);
-
   void withPreviewBase;
+  void toIframeProxyUrl;
+  void isPreviewProxyUrl;
 
   if (!url) {
     return (
