@@ -52,7 +52,7 @@ export function makeBuildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: strin
       description: "Run ESLint over the project.",
       inputSchema: z.object({ path: z.string().default("src") }),
       execute: async ({ path }) =>
-        sandbox.exec(`npx -y eslint '${path}' --no-error-on-unmatched-pattern 2>&1 | head -n 200`, cwd, 180),
+        sandbox.exec(`npx -y eslint '${path}' --no-error-on-unmatched-pattern 2>&1 | head -n 60`, cwd, 180),
     }),
     format: tool({
       description: "Format files with Prettier (writes in place).",
