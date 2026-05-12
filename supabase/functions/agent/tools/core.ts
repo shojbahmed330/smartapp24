@@ -7,6 +7,7 @@ import type { ToolCtx } from "../shared.ts";
 import { capDiffText, diffStats } from "../diff.ts";
 import { getRunState } from "./_runState.ts";
 import { isDevServerCommand, startDevServer } from "./devServer.ts";
+import { validateWriteContent } from "./_validateContent.ts";
 
 export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -32,6 +33,16 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
       inputSchema: z.object({ path: z.string(), content: z.string() }),
       execute: async ({ path, content }) => {
         const full = `${cwd}/${path}`;
+        // Refuse to persist obviously truncated code (token-cap mid-stream).
+        const v = validateWriteContent(path, content);
+        if (!v.ok) {
+          return {
+            ok: false,
+            path,
+            error: `write_file rejected: ${v.reason}. The file was NOT saved. Re-emit the COMPLETE file content in a single write_file call, or use edit_file for a small change.`,
+            skipped: true,
+          };
+        }
         let before = "";
         try { before = await sandbox.readFile(full); } catch { before = ""; }
         await sandbox.writeFile(full, content);
