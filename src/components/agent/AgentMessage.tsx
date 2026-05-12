@@ -111,15 +111,6 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
           {reasoningText && (
             <ThinkingAccordion text={reasoningText} streaming={isStreaming} />
           )}
-          {(() => {
-            const allTools = (message.parts ?? []).filter(
-              (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
-            );
-            const firstToolIdx = (message.parts ?? []).findIndex(
-              (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
-            );
-            return { allTools, firstToolIdx };
-          })() && null}
           {message.parts?.map((part: any, i: number) => {
             const isToolPart = typeof part?.type === "string" && part.type.startsWith("tool-");
             if (isToolPart) {
