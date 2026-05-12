@@ -12,39 +12,17 @@ import { registerServiceWorker } from "./lib/registerSW";
 // Track which chunk URLs we've already tried to recover, so a single bad
 // chunk can't loop, but a *different* stale chunk later still triggers reload.
 const RELOADED_CHUNKS_KEY = "__chunk_reload_urls__";
-const isEditorPreviewContext = (): boolean => {
-  if (import.meta.env.DEV) return true;
-  try {
-    if (window.self !== window.top) return true;
-  } catch {
-    return true;
-  }
-  const host = window.location.hostname;
-  return (
-    host.includes("id-preview--") ||
-    host.includes("preview--") ||
-    host.includes("lovable.app") ||
-    host.includes("lovableproject.com") ||
-    host === "localhost" ||
-    host === "127.0.0.1"
-  );
-};
-
 const isChunkLoadError = (msg: string): boolean =>
   /Loading chunk \d+ failed|error loading dynamically imported module|Failed to fetch dynamically imported module|Importing a module script failed|disallowed MIME type/i.test(
     msg,
   );
 
 const extractChunkUrl = (msg: string): string => {
-  const m = msg.match(/https?:\/\/[^\s"')]+\.js/);
+  const m = msg.match(/https?:\/\/[^\s"')]+\.(?:js|mjs|jsx|ts|tsx)/i);
   return m ? m[0] : "__generic__";
 };
 
 const tryHardReload = (reason: string) => {
-  if (isEditorPreviewContext()) {
-    console.warn("[chunk-recovery] Ignored stale chunk in preview/dev context.", reason);
-    return;
-  }
   const url = extractChunkUrl(reason);
   let tried: string[] = [];
   try { tried = JSON.parse(sessionStorage.getItem(RELOADED_CHUNKS_KEY) || "[]"); } catch {}
