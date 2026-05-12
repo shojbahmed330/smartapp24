@@ -5,6 +5,7 @@ import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { capDiffText, diffStats } from "../diff.ts";
+import { getRunState } from "./_runState.ts";
 
 export function makeEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -35,6 +36,7 @@ export function makeEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         }
         const next = replace_all ? content.split(search).join(replace) : content.replace(search, replace);
         await sandbox.writeFile(full, next);
+        getRunState(ctx).editedFiles.add(path);
         const d = diffStats(content, next);
         return {
           ok: true,

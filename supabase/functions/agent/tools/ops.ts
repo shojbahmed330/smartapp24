@@ -5,21 +5,24 @@ import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { startDevServer } from "./devServer.ts";
+import { fingerprint, getRunState, topErrors, type ParsedError } from "./_runState.ts";
 
 export function makeOpsTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
     build_app: tool({
       description:
-        "Run a production build (vite build) and return STRUCTURED diagnostics: { ok, errors:[{file,line,col,message,kind}], output_tail }. " +
-        "MANDATORY before declaring a non-trivial change done. If errors[] is non-empty, fix them with edit_file/write_file then call build_app again. " +
-        "Hard cap: 3 build retries per turn — after that, summarize and ask the user.",
+        "Run a production build (vite build) and return STRUCTURED diagnostics: { ok, errors:[{file,line,col,message,kind}], iteration, repeated, hiddenCount, hint }. " +
+        "MANDATORY before declaring a non-trivial change done. If errors[] is non-empty, fix the relevant files then call build_app again. " +
+        "Hard cap: 3 retries per turn. If the SAME errors come back twice, this tool refuses and asks you to change strategy.",
       inputSchema: z.object({}),
       execute: async () => {
-        const r = await sandbox.exec("npm run build 2>&1 | tail -n 300", cwd, 600);
-        const out = String((r as any).stdout ?? (r as any).result ?? "");
-        const errors: Array<{ file?: string; line?: number; col?: number; message: string; kind: string; raw: string }> = [];
+        const state = getRunState(ctx);
+        state.buildIter += 1;
 
-        // Vite/Rollup: "src/foo.tsx (12:5): Cannot find name 'Foo'"
+        const r = await sandbox.exec("npm run build 2>&1 | tail -n 120", cwd, 600);
+        const out = String((r as any).stdout ?? (r as any).result ?? "");
+        const errors: ParsedError[] = [];
+
         const viteRe = /(?:^|\n)(?:\[vite[^\]]*\]\s*)?([^\s:()]+\.[tj]sx?)[\s:()]*(?:\((\d+)[,:](\d+)\))?[^\n]*?:\s*(.+)/gi;
         for (const m of out.matchAll(viteRe)) {
           const msg = (m[4] ?? "").trim();
@@ -27,22 +30,18 @@ export function makeOpsTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string)
           if (/^node_modules\//.test(m[1])) continue;
           errors.push({ file: m[1], line: m[2] ? +m[2] : undefined, col: m[3] ? +m[3] : undefined, message: msg.slice(0, 300), kind: "build", raw: m[0].slice(0, 400) });
         }
-        // Rollup "Could not resolve" / "is not exported by"
         const resolveRe = /(?:Could not resolve|is not exported by|Module not found)[^\n]+/g;
         for (const m of out.matchAll(resolveRe)) {
           errors.push({ message: m[0].trim().slice(0, 300), kind: "resolve", raw: m[0].slice(0, 400) });
         }
-        // TypeScript errors (when build pipes tsc)
         const tscRe = /^(.+?)\((\d+),(\d+)\):\s+error\s+TS\d+:\s+(.+)$/gm;
         for (const m of out.matchAll(tscRe)) {
           errors.push({ file: m[1], line: +m[2], col: +m[3], message: m[4], kind: "ts", raw: m[0] });
         }
 
-        // Detect overall failure even if no parsed line matched
         const failed = /(?:error during build|build failed|✘|exit\s+(?:code\s+)?[1-9])/i.test(out)
           || errors.length > 0;
 
-        // Dedupe
         const seen = new Set<string>();
         const unique = errors.filter((e) => {
           const k = `${e.kind}|${e.file ?? ""}|${e.line ?? ""}|${e.message.slice(0, 80)}`;
@@ -50,15 +49,43 @@ export function makeOpsTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string)
           seen.add(k); return true;
         });
 
+        // Cross-iteration dedupe
+        const fp = fingerprint(unique);
+        const repeated = state.buildIter > 1 && fp === state.lastBuildFingerprint && unique.length > 0;
+        state.lastBuildFingerprint = fp;
+
+        if (repeated) {
+          return {
+            ok: false,
+            iteration: state.buildIter,
+            repeated: true,
+            errorCount: unique.length,
+            errors: [],
+            hint: `[build #${state.buildIter}: same ${unique.length} error(s) as previous build]. STOP retrying — read the actual file, change approach, or ask the user.`,
+          };
+        }
+
+        // Top 10, prefer errors in files edited this turn (hide unrelated pre-existing)
+        const { shown, hiddenCount, relatedTotal, unrelatedTotal } = topErrors(unique, state.editedFiles, 10);
+
         return {
           ok: !failed && unique.length === 0,
-          errors: unique,
-          output_tail: out.slice(-2000),
+          iteration: state.buildIter,
+          repeated: false,
+          errors: shown,
+          errorCount: unique.length,
+          hiddenCount,
+          relatedTotal,
+          unrelatedTotal,
+          // Compact tail (was 2000 → ~500 tokens; now ~200) — only when failed.
+          output_tail: !failed ? undefined : out.slice(-800),
           hint: !failed
             ? "Build succeeded. Safe to declare done."
             : unique.length > 0
-              ? `Build failed with ${unique.length} parsed error(s). Fix the files above, then call build_app again.`
-              : "Build failed but no errors could be parsed — read output_tail manually and diagnose.",
+              ? `Build failed. Showing ${shown.length} of ${unique.length} error(s)` +
+                (hiddenCount ? ` (${hiddenCount} hidden${unrelatedTotal ? `, ${unrelatedTotal} unrelated to this turn's edits` : ""}).` : ".") +
+                ` Iteration ${state.buildIter}/3.`
+              : "Build failed but no errors parsed — read output_tail.",
         };
       },
     }),

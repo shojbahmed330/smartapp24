@@ -5,62 +5,59 @@ import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { computeDepImpact } from "../../_shared/depGraph.ts";
+import { fingerprint, getRunState, topErrors, type ParsedError } from "./_runState.ts";
 
 export function makeHealTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
     heal: tool({
       description:
-        "Read the dev-server log + run typecheck and return a STRUCTURED list of errors with parsed { file, line, col, message, kind }. " +
-        "Call this AFTER any meaningful edit. If errors are returned, fix them with edit_file/write_file then call heal again. " +
-        "MAX 5 heal-iterations per turn — if errors persist after 5 attempts, stop and tell the user what's stuck. " +
-        "Returns { ok, errors:[], warnings:[], iteration_hint }.",
+        "Read the dev-server log + run typecheck and return STRUCTURED errors with parsed { file, line, col, message, kind }. " +
+        "Call AFTER any meaningful edit. If errors are returned, fix them with edit_file/write_file then call heal again. " +
+        "MAX 5 iterations per turn — and if the SAME errors come back twice, this tool will refuse and ask you to stop. " +
+        "Returns { ok, errors:[], warnings:[], iteration, repeated, hiddenCount, hint }.",
       inputSchema: z.object({
         include_warnings: z.boolean().default(false),
       }),
       execute: async ({ include_warnings }) => {
-        // 1. Tail dev log
+        const state = getRunState(ctx);
+        state.healIter += 1;
+
+        // 1. Tail dev log (60 lines is plenty — most errors are at the bottom)
         let logTail = "";
         try {
-          const r = await sandbox.exec("tail -n 200 /tmp/dev.log 2>/dev/null || true", cwd, 10);
+          const r = await sandbox.exec("tail -n 60 /tmp/dev.log 2>/dev/null || true", cwd, 10);
           logTail = String((r as any).stdout ?? (r as any).result ?? "");
         } catch { /* ignore */ }
 
-        // 2. Run typecheck (fast — tsc --noEmit)
+        // 2. Run typecheck — head -n 60 (was 200 → ~3000 tokens; now ~900)
         let tscOut = "";
         try {
-          const r = await sandbox.exec("npx --no-install tsc --noEmit 2>&1 | head -n 200", cwd, 90);
+          const r = await sandbox.exec("npx --no-install tsc --noEmit 2>&1 | head -n 60", cwd, 90);
           tscOut = String((r as any).stdout ?? (r as any).result ?? "");
         } catch (e) { tscOut = String((e as Error).message ?? e); }
 
-        const errors: Array<{ file?: string; line?: number; col?: number; message: string; kind: string; raw: string }> = [];
+        const errors: ParsedError[] = [];
         const warnings: Array<{ message: string; raw: string }> = [];
 
-        // TS error: src/foo.tsx(12,5): error TS2304: Cannot find name 'Foo'.
         const tscRe = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+TS\d+:\s+(.+)$/gm;
         for (const m of tscOut.matchAll(tscRe)) {
           const entry = { file: m[1], line: +m[2], col: +m[3], message: m[5], kind: "ts", raw: m[0] };
           if (m[4] === "error") errors.push(entry); else warnings.push({ message: m[5], raw: m[0] });
         }
-
-        // Vite: "[plugin:vite:react-babel] /path/file.tsx: Unexpected token ..."
         const viteRe = /\[(?:plugin|vite)[^\]]*\][^\n]*?([^\s:]+\.[tj]sx?)(?::(\d+))?(?::(\d+))?[^\n]*?\n([^\n]+)/g;
         for (const m of logTail.matchAll(viteRe)) {
           errors.push({ file: m[1], line: m[2] ? +m[2] : undefined, col: m[3] ? +m[3] : undefined, message: m[4]?.trim() ?? "Vite error", kind: "vite", raw: m[0].slice(0, 400) });
         }
-
-        // Generic: "Failed to compile" / "does not provide an export named X"
         const failRe = /^(?:.*?(?:Failed to compile|Module not found|does not provide an export named|Cannot find module)[^\n]*)$/gm;
         for (const m of logTail.matchAll(failRe)) {
           errors.push({ message: m[0].trim().slice(0, 240), kind: "build", raw: m[0].slice(0, 400) });
         }
-
-        // Runtime in dev: "Uncaught ReferenceError: foo is not defined"
         const runtimeRe = /^(?:.*Uncaught\s+(?:Reference|Type|Syntax)Error[^\n]+)$/gm;
         for (const m of logTail.matchAll(runtimeRe)) {
           errors.push({ message: m[0].trim().slice(0, 240), kind: "runtime", raw: m[0].slice(0, 400) });
         }
 
-        // Dedupe
+        // Dedupe within this run
         const seen = new Set<string>();
         const unique = errors.filter((e) => {
           const k = `${e.kind}|${e.file ?? ""}|${e.line ?? ""}|${e.message.slice(0, 80)}`;
@@ -69,16 +66,44 @@ export function makeHealTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
           return true;
         });
 
+        // Cross-iteration dedupe: same fingerprint as last call?
+        const fp = fingerprint(unique);
+        const repeated = state.healIter > 1 && fp === state.lastHealFingerprint && unique.length > 0;
+        state.lastHealFingerprint = fp;
+
+        if (repeated) {
+          return {
+            ok: false,
+            iteration: state.healIter,
+            repeated: true,
+            errors: [],
+            errorCount: unique.length,
+            hint: `[heal #${state.healIter}: same ${unique.length} error(s) as previous iteration]. STOP retrying — change strategy (read the relevant file, ask the user, or pivot).`,
+          };
+        }
+
+        // Top-N (10), prioritising files edited this turn
+        const { shown, hiddenCount, relatedTotal, unrelatedTotal } = topErrors(unique, state.editedFiles, 10);
+
         return {
           ok: unique.length === 0,
-          errors: unique,
+          iteration: state.healIter,
+          repeated: false,
+          errors: shown,
+          errorCount: unique.length,
+          hiddenCount,
+          relatedTotal,
+          unrelatedTotal,
           warnings: include_warnings ? warnings : [],
-          iteration_hint: unique.length === 0
+          hint: unique.length === 0
             ? "All clean. Move on."
-            : `Fix the ${unique.length} error(s) above with edit_file, then call heal again. After 5 attempts, stop.`,
+            : `Iteration ${state.healIter}/5. Showing ${shown.length} of ${unique.length} error(s)` +
+              (hiddenCount ? ` (${hiddenCount} hidden — fix top first, rerun heal).` : ".") +
+              (state.healIter >= 5 ? " HARD CAP REACHED — stop and tell the user." : ""),
         };
       },
     }),
+
     dep_graph_impact: tool({
       description:
         "Per-file dependency-aware planner. Given a list of files you intend to edit/rename/delete, returns the importer files that will likely break. " +
