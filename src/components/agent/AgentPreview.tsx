@@ -92,7 +92,10 @@ function withPreviewBase(html: string, url: string): string {
 export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   // Live keep-alive URL ALWAYS wins over historic tool outputs — older
   // tool results can reference a sandbox that has since been recreated.
-  const url = useMemo(() => fallbackUrl ?? findPreviewUrl(messages) ?? null, [messages, fallbackUrl]);
+  const rawUrl = useMemo(() => fallbackUrl ?? findPreviewUrl(messages) ?? null, [messages, fallbackUrl]);
+  // Always proxy through `daytona-preview` for the iframe so we bypass the
+  // Daytona warning interstitial (Sec-Fetch-Site cross-site gate).
+  const url = useMemo(() => (rawUrl ? toIframeProxyUrl(rawUrl) : null), [rawUrl]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
