@@ -13,9 +13,10 @@ export function makeSmokeTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: strin
         "Run a quick HTTP smoke test against the running dev server: fetches each route, reports HTTP status + first H1 text + presence of any console.error in the HTML. " +
         "Use AFTER build_app passes for any non-trivial change. Returns { ok, results:[{path,status,title,issues}] }.",
       inputSchema: z.object({
-        paths: z.array(z.string()).default(["/"]).describe("Routes to probe, e.g. ['/', '/login', '/dashboard']"),
+        paths: z.union([z.array(z.string()), z.string()]).default(["/"]).describe("Routes to probe, e.g. ['/', '/login', '/dashboard']"),
       }),
       execute: async ({ paths }) => {
+        const routePaths = typeof paths === "string" ? JSON.parse(paths) : paths;
         // Ensure dev server running
         const ps = await sandbox.exec("pgrep -f 'vite' >/dev/null && echo Y || echo N", cwd, 5);
         const running = String((ps as any).stdout ?? (ps as any).result ?? "").trim() === "Y";
@@ -24,7 +25,7 @@ export function makeSmokeTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: strin
         }
 
         const results: Array<{ path: string; status: number; title?: string; issues: string[] }> = [];
-        for (const p of paths) {
+        for (const p of routePaths) {
           const safe = p.replace(/'/g, "");
           const r = await sandbox.exec(`curl -fsS -o /tmp/__page.html -w '%{http_code}' 'http://localhost:5173${safe}' 2>/dev/null || echo 000`, cwd, 30);
           const status = parseInt(String((r as any).stdout ?? (r as any).result ?? "000").trim(), 10) || 0;
