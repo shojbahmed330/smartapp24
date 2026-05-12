@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eye, MousePointerClick, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useElementPicker } from "@/hooks/useElementPicker";
@@ -80,68 +80,38 @@ function toIframeProxyUrl(rawUrl: string): string {
   }
 }
 
-function withPreviewBase(html: string, url: string): string {
-  const safeUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-  const previewHead = `<base href="${safeUrl}"><script>tailwind={config:{darkMode:'class',theme:{extend:{colors:{border:'hsl(var(--border))',input:'hsl(var(--input))',ring:'hsl(var(--ring))',background:'hsl(var(--background))',foreground:'hsl(var(--foreground))',primary:{DEFAULT:'hsl(var(--primary))',foreground:'hsl(var(--primary-foreground))'},secondary:{DEFAULT:'hsl(var(--secondary))',foreground:'hsl(var(--secondary-foreground))'},destructive:{DEFAULT:'hsl(var(--destructive))',foreground:'hsl(var(--destructive-foreground))'},muted:{DEFAULT:'hsl(var(--muted))',foreground:'hsl(var(--muted-foreground))'},accent:{DEFAULT:'hsl(var(--accent))',foreground:'hsl(var(--accent-foreground))'},popover:{DEFAULT:'hsl(var(--popover))',foreground:'hsl(var(--popover-foreground))'},card:{DEFAULT:'hsl(var(--card))',foreground:'hsl(var(--card-foreground))'}},borderRadius:{lg:'var(--radius)',md:'calc(var(--radius) - 2px)',sm:'calc(var(--radius) - 4px)'}}}}}</script><script src="https://cdn.tailwindcss.com"></script>`;
-  const next = /<base\b/i.test(html) ? html.replace(/<base\b[^>]*>/i, previewHead) : html;
-  if (next !== html) return next;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${previewHead}`);
-  return `${previewHead}${html}`;
+function withPreviewBase(_html: string, _url: string): string {
+  // Deprecated: edge function `daytona-preview` already handles all rewrites
+  // and injects a runtime patch. Kept as a no-op for backwards compatibility.
+  return _html;
 }
 
 export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
-  // Live keep-alive URL ALWAYS wins over historic tool outputs — older
-  // tool results can reference a sandbox that has since been recreated.
-  const rawUrl = useMemo(() => fallbackUrl ?? findPreviewUrl(messages) ?? null, [messages, fallbackUrl]);
-  // Always proxy through `daytona-preview` for the iframe so we bypass the
-  // Daytona warning interstitial (Sec-Fetch-Site cross-site gate).
-  const url = useMemo(() => (rawUrl ? toIframeProxyUrl(rawUrl) : null), [rawUrl]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
-  const [srcDoc, setSrcDoc] = useState<string | null>(null);
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const needsSrcDoc = useMemo(() => (url ? isPreviewProxyUrl(url) : false), [url]);
 
+  // Resolve raw URL once per render but only commit it to state when its
+  // VALUE actually changes — prevents iframe reload on every streaming
+  // tool-output update.
+  const rawCandidate = fallbackUrl ?? findPreviewUrl(messages) ?? null;
+  const [rawUrl, setRawUrl] = useState<string | null>(rawCandidate);
   useEffect(() => {
-    if (!url || !needsSrcDoc) {
-      setSrcDoc(null);
-      setLoadError(null);
-      return;
-    }
+    setRawUrl((prev) => (prev === rawCandidate ? prev : rawCandidate));
+  }, [rawCandidate]);
 
-    let cancelled = false;
-    setSrcDoc(null);
-    setBlobUrl((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return null;
-    });
-    setLoadError(null);
+  // Always proxy via daytona-preview so the Daytona "preview warning"
+  // interstitial is bypassed AND so HMR/asset rewrites work consistently.
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const next = rawUrl ? toIframeProxyUrl(rawUrl) : null;
+    setUrl((prev) => (prev === next ? prev : next));
+  }, [rawUrl]);
 
-    fetch(url, { cache: "no-store" })
-      .then(async (res) => {
-        const html = await res.text();
-        if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
-        if (!cancelled) {
-          const documentHtml = withPreviewBase(html, url);
-          const nextBlobUrl = URL.createObjectURL(new Blob([documentHtml], { type: "text/html" }));
-          setSrcDoc(documentHtml);
-          setBlobUrl(nextBlobUrl);
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) setLoadError(error instanceof Error ? error.message : "Preview failed to load");
-      });
+  // Suppress unused-var warnings — kept exports stable for future use.
+  void withPreviewBase;
+  void isPreviewProxyUrl;
 
-    return () => {
-      cancelled = true;
-      setBlobUrl((current) => {
-        if (current) URL.revokeObjectURL(current);
-        return null;
-      });
-    };
-  }, [needsSrcDoc, url]);
 
   if (!url) {
     return (
@@ -175,19 +145,13 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   return (
     <div className="relative h-full w-full">
       <DeviceFrame mode={device}>
-        {needsSrcDoc && !srcDoc ? (
-          <div className="flex h-full w-full items-center justify-center bg-background px-6 text-center text-sm text-muted-foreground">
-            {loadError ? "Preview failed to load. Please run the app again." : "Loading preview…"}
-          </div>
-        ) : (
-          <iframe
-            ref={iframeRef}
-            src={needsSrcDoc ? blobUrl ?? undefined : url}
-            title="App preview"
-            className="w-full h-full border-0 bg-background"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-          />
-        )}
+        <iframe
+          ref={iframeRef}
+          src={url ?? undefined}
+          title="App preview"
+          className="w-full h-full border-0 bg-background"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        />
       </DeviceFrame>
       {/* Top-center: device toggle */}
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
