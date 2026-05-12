@@ -6,6 +6,7 @@ import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { computeDepImpact } from "../../_shared/depGraph.ts";
 import { fingerprint, getRunState, topErrors, type ParsedError } from "./_runState.ts";
+import { enrichErrors } from "./_errorContext.ts";
 
 export function makeHealTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -85,19 +86,23 @@ export function makeHealTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         // Top-N (10), prioritising files edited this turn
         const { shown, hiddenCount, relatedTotal, unrelatedTotal } = topErrors(unique, state.editedFiles, 10);
 
+        // Enrich shown errors with file snippets + category + hint (saves a read_file round-trip).
+        const { enriched, hasRuntime } = await enrichErrors(sandbox, cwd, shown);
+
         return {
           ok: unique.length === 0,
           iteration: state.healIter,
           repeated: false,
-          errors: shown,
+          errors: enriched,
           errorCount: unique.length,
           hiddenCount,
           relatedTotal,
           unrelatedTotal,
           warnings: include_warnings ? warnings : [],
+          ...(hasRuntime ? { runtime_advice: "Runtime errors detected — call read_console_logs (browser tool) for the JS stack and read_network for failed requests, then fix at the reported file/line." } : {}),
           hint: unique.length === 0
             ? "All clean. Move on."
-            : `Iteration ${state.healIter}/5. Showing ${shown.length} of ${unique.length} error(s)` +
+            : `Iteration ${state.healIter}/5. Showing ${enriched.length} of ${unique.length} error(s) with file snippets + category + hint` +
               (hiddenCount ? ` (${hiddenCount} hidden — fix top first, rerun heal).` : ".") +
               (state.healIter >= 5 ? " HARD CAP REACHED — stop and tell the user." : ""),
         };

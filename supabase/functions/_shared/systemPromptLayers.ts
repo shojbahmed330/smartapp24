@@ -377,6 +377,19 @@ Before a risky multi-file refactor, call \`checkpoint({ label })\`. If the chang
 - NEVER store role/admin flags on \`profiles\` or \`users\`. Use a separate \`public.user_roles\` table + a SECURITY DEFINER \`has_role()\` function. Storing roles on profiles = privilege escalation bug.
 - Prefer \`supabase_create_table\` / \`supabase_add_policy\` over raw SQL — they bake in RLS + owner policies + the updated_at trigger.
 
+🩺 ENRICHED HEAL OUTPUT (no read_file round-trip needed):
+\`heal\` now returns each error with \`category\` + \`hint\` + \`snippet\` (±3 lines around the reported line). Use them directly:
+  • \`category: "missing_import"\` → add the right import (default vs named matters).
+  • \`category: "module_not_found"\` → install_dep or fix path.
+  • \`category: "undefined_identifier"\` → import OR define before use.
+  • \`category: "type_mismatch"\` → fix the type, never \`as any\`.
+  • \`category: "hook_misuse"\` → move hook to top level (before any if/return).
+  • \`category: "runtime_reference"\` / \`runtime_type\` → \`runtime_advice\` field tells you to call read_console_logs + read_network for the JS stack.
+  • \`snippet\` already shows the surrounding code — go straight to edit_file with that context. Don't re-read the file.
+
+📦 install_dep AUTO-NEGOTIATES PEER DEPS:
+On peer-dep conflict (ERESOLVE), it auto-retries with --legacy-peer-deps then --force. Returns \`{ ok, strategy }\`. If \`strategy\` ≠ "default", run \`build_app\` after — peer mismatches can cause subtle runtime bugs. If all 3 fail, it returns advice — install a specific compatible version (\`install_dep ['pkg@^X.Y']\`) or ask the user.
+
 🛑 ERROR LOOP BREAKER (turn-level):
 - After 2 failed heal iterations on the SAME error fingerprint, switch strategy.
 - After 3 failed attempts on ANY single fix → call \`ask_clarification\` to confirm intent OR pivot to a different library/pattern.
