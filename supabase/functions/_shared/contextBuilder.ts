@@ -267,7 +267,8 @@ export async function buildDynamicContext(opts: {
   console.log(
     `[ctx] tree=${treeRes.hash}${wantTree ? `(${treeRes.count})` : ""} ` +
     `mentions=${mentionRes.hash} rules=${rules.length} ` +
-    `recent=${recent.length} older=${older.length}${summary ? " summary=on" : ""}`,
+    `recent=${recent.length} older=${older.length} compressedTools=${compressedCount}` +
+    `${summary ? " summary=on" : ""}`,
   );
 
   if (rules.length) {
