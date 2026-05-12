@@ -243,6 +243,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     messageCount: agentMessages.length + (recovery.shouldResume ? 10 : 0),
     override: cleanModelOverride,
     mode: body.mode,
+    hasImages: hasImagesEarly,
   });
 
   const openRouterModelMap: Record<string, string> = {
