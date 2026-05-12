@@ -9,6 +9,7 @@ import { getRunState } from "./_runState.ts";
 import { isDevServerCommand, startDevServer } from "./devServer.ts";
 import { validateWriteContent } from "./_validateContent.ts";
 import { autoValidateAfterEdit } from "./_autoValidate.ts";
+import { checkRiskyEdit } from "./_riskyEditGuard.ts";
 
 export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
