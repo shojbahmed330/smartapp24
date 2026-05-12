@@ -79,10 +79,50 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
       },
     }),
     install_dep: tool({
-      description: "Install one or more npm packages.",
+      description:
+        "Install one or more npm packages. Auto-resolves peer-dependency conflicts: " +
+        "if the default install fails with ERESOLVE / peer dep error, retries with " +
+        "--legacy-peer-deps, then --force. Returns { ok, strategy, output, advice? }.",
       inputSchema: z.object({ packages: z.array(z.string()).min(1), dev: z.boolean().default(false) }),
-      execute: async ({ packages, dev }) =>
-        sandbox.exec(`npm install ${dev ? "-D " : ""}${packages.join(" ")}`, cwd, 300),
+      execute: async ({ packages, dev }) => {
+        const flag = dev ? "-D " : "";
+        const pkgs = packages.join(" ");
+        const strategies: Array<{ name: string; cmd: string }> = [
+          { name: "default",          cmd: `npm install ${flag}${pkgs}` },
+          { name: "legacy-peer-deps", cmd: `npm install --legacy-peer-deps ${flag}${pkgs}` },
+          { name: "force",            cmd: `npm install --force ${flag}${pkgs}` },
+        ];
+        const attempts: Array<{ strategy: string; ok: boolean; tail: string }> = [];
+        for (const s of strategies) {
+          const r: any = await sandbox.exec(`${s.cmd} 2>&1 | tail -n 40`, cwd, 300);
+          const out = String(r.stdout ?? r.result ?? "");
+          const exitCode = Number(r.exitCode ?? r.exit_code ?? 0);
+          // npm prints "ERESOLVE" or "peer dep" on conflict; non-zero exit = real failure.
+          const conflict = /ERESOLVE|peer dep|peerDependencies|conflicting peer/i.test(out);
+          const ok = exitCode === 0 && !/npm error|npm ERR!/i.test(out);
+          attempts.push({ strategy: s.name, ok, tail: out.slice(-800) });
+          if (ok) {
+            return {
+              ok: true,
+              strategy: s.name,
+              output: out,
+              ...(s.name !== "default" ? { advice: `Resolved peer-dep conflict using --${s.name}. Verify the app still builds (run heal/build_app) — peer-dep mismatches can cause subtle runtime bugs.` } : {}),
+            };
+          }
+          // Only escalate to next strategy if this looks like a peer-dep conflict.
+          if (!conflict) break;
+        }
+        return {
+          ok: false,
+          strategy: attempts[attempts.length - 1].strategy,
+          attempts,
+          advice:
+            "All install strategies failed. Read the last attempt's output for the conflict, then either " +
+            "(a) install a compatible version explicitly (e.g. install_dep ['pkg@^X.Y']), " +
+            "(b) bump/downgrade the conflicting peer, or " +
+            "(c) ask the user how to proceed if framework-level conflict.",
+        };
+      },
     }),
     start_dev_server: tool({
       description: "Start `npm run dev` in the background on port 5173.",
