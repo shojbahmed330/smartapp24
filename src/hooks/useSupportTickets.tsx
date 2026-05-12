@@ -35,11 +35,12 @@ export type SupportMessage = {
 /** Hook for the signed-in user's own tickets list. */
 export const useMyTickets = () => {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(false);
 
   const refresh = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       setTickets([]);
       return;
     }
@@ -47,27 +48,27 @@ export const useMyTickets = () => {
     const { data } = await supabase
       .from("support_tickets")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .order("last_message_at", { ascending: false });
     setTickets((data ?? []) as SupportTicket[]);
     setLoading(false);
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     refresh();
-    if (!user) return;
+    if (!userId) return;
     const ch = supabase
-      .channel(`my-tickets-${user.id}`)
+      .channel(`my-tickets-${userId}-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "support_tickets", filter: `user_id=eq.${user.id}` },
+        { event: "*", schema: "public", table: "support_tickets", filter: `user_id=eq.${userId}` },
         () => refresh(),
       )
       .subscribe();
     return () => {
-      supabase.removeChannel(ch);
+      void supabase.removeChannel(ch);
     };
-  }, [user, refresh]);
+  }, [userId, refresh]);
 
   const totalUnread = tickets.reduce((acc, t) => acc + (t.user_unread_count || 0), 0);
   return { tickets, loading, totalUnread, refresh };
@@ -97,7 +98,7 @@ export const useTicketMessages = (ticketId: string | null) => {
     refresh();
     if (!ticketId) return;
     const ch = supabase
-      .channel(`ticket-${ticketId}`)
+      .channel(`ticket-${ticketId}-${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "support_messages", filter: `ticket_id=eq.${ticketId}` },
@@ -105,7 +106,7 @@ export const useTicketMessages = (ticketId: string | null) => {
       )
       .subscribe();
     return () => {
-      supabase.removeChannel(ch);
+      void supabase.removeChannel(ch);
     };
   }, [ticketId, refresh]);
 
