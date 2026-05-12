@@ -21,7 +21,7 @@ import { matchTemplate } from "../_shared/templateMatcher.ts";
 import { applyEcommerceScaffold, describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
-const MAX_STEPS = 80;
+const MAX_STEPS = 120;
 const MAX_CONSECUTIVE_FAILURES = 6;
 const MAX_AUTOFIX_ITERATIONS = 3;
 
