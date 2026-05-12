@@ -13,6 +13,7 @@ import { compressOldToolResults } from "./contextCompression.ts";
 import { predictRelevantFiles, renderPredictedFiles } from "./smartRetrieval.ts";
 import { renderLiveSignals, signalsToQueryHint, type LiveSignals } from "./liveSignals.ts";
 import { computeDepImpact } from "./depGraph.ts";
+import { loadLayeredMemory, renderLayeredMemory } from "./layeredMemory.ts";
 
 const RECENT_KEEP = 6;          // keep a short local window; older is summarized
 const KEEP_VERBATIM_TAIL = 1;   // only the current/latest user msg stays verbatim
@@ -238,12 +239,12 @@ export async function buildDynamicContext(opts: {
   const editedPaths = recentlyEditedPaths(opts.messages);
   const sigHint = signalsToQueryHint(opts.liveSignals);
 
-  const [treeRes, mentionRes, rules, summary, depRes] = await Promise.all([
+  const [treeRes, mentionRes, mem, summary, depRes] = await Promise.all([
     projectTree(opts.sandbox, cwd),
     lastUserText
       ? fileMentions(opts.sandbox, cwd, lastUserText, opts.messages.slice(0, -1))
       : Promise.resolve({ blobs: [], hash: "00000000", deduped: 0 }),
-    memoryRules(opts.supabase, opts.projectId, opts.userId),
+    loadLayeredMemory({ supabase: opts.supabase, userId: opts.userId, projectId: opts.projectId, query: lastUserText }),
     older.length ? summarizeOlder(older) : Promise.resolve(null),
     editedPaths.length
       ? computeDepImpact(opts.sandbox, cwd, editedPaths, { maxResults: 8, transitiveDepth: 1 }).catch(() => null)
@@ -269,15 +270,15 @@ export async function buildDynamicContext(opts: {
     `[ctx] tree=${treeRes.hash}(${treeRes.count}) ` +
     `mentions=${mentionRes.hash}${mentionRes.deduped ? `(deduped:${mentionRes.deduped})` : ""} ` +
     `predicted=${predicted.files.length}${predicted.deduped ? `(deduped:${predicted.deduped})` : ""} ` +
-    `rules=${rules.length} recent=${recent.length} older=${older.length} ` +
+    `mem=core${mem.core.length}/user${mem.user.length}/topical${mem.topical.length} ` +
+    `recent=${recent.length} older=${older.length} ` +
     `compressedTools=${compressedCount}${summary ? " summary=on" : ""}` +
     `${depRes ? ` dep=${depRes.direct_importers.length}+${depRes.transitive.length}` : ""}` +
     `${opts.liveSignals ? " signals=on" : ""}`,
   );
 
-  if (rules.length) {
-    sections.push(`## Project memory — rules the user has set, follow them:\n${rules.join("\n")}`);
-  }
+  const memRendered = renderLayeredMemory(mem);
+  if (memRendered) sections.push(memRendered);
 
   // Tree section: if hash already appeared in history, send 1-line ref only.
   const treeAlreadyShown = treeRes.hash !== "00000000" && historyHaystack.includes(`fingerprint:${treeRes.hash}`);

@@ -1188,33 +1188,42 @@ export type Database = {
       }
       project_memory: {
         Row: {
+          archived: boolean
           category: string
           content: string
           created_at: string
           id: string
-          project_id: string
+          last_used_at: string
+          project_id: string | null
+          scope: string
           source: string
           updated_at: string
           user_id: string
           weight: number
         }
         Insert: {
+          archived?: boolean
           category?: string
           content: string
           created_at?: string
           id?: string
-          project_id: string
+          last_used_at?: string
+          project_id?: string | null
+          scope?: string
           source?: string
           updated_at?: string
           user_id: string
           weight?: number
         }
         Update: {
+          archived?: boolean
           category?: string
           content?: string
           created_at?: string
           id?: string
-          project_id?: string
+          last_used_at?: string
+          project_id?: string | null
+          scope?: string
           source?: string
           updated_at?: string
           user_id?: string

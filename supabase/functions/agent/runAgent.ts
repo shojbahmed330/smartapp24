@@ -5,6 +5,7 @@ import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
 import { createOpenAI } from "npm:@ai-sdk/openai@2.0.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
+import { autoSaveFromUserMessage, decayOldMemories } from "../_shared/layeredMemory.ts";
 import { buildLayeredSystemPrompt } from "../_shared/systemPromptLayers.ts";
 import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
 import {
@@ -91,6 +92,17 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
 
   const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
   const tools = buildTools(sandbox, { supabase, projectId, userId, userToken: token });
+
+  // Layered memory: auto-save trigger phrases from the user's latest message
+  // and decay old unused topical rules. Both fire-and-forget — zero token cost.
+  const lastUserMsg = [...(messages as any[])].reverse().find((m: any) => m?.role === "user");
+  const lastUserPlain = lastUserMsg
+    ? (Array.isArray(lastUserMsg.parts)
+        ? lastUserMsg.parts.filter((p: any) => p?.type === "text").map((p: any) => p.text).join(" ")
+        : (typeof lastUserMsg.content === "string" ? lastUserMsg.content : ""))
+    : "";
+  if (lastUserPlain) void autoSaveFromUserMessage({ supabase, userId, projectId, text: lastUserPlain });
+  void decayOldMemories(supabase, userId);
 
   // ─── Template-first scaffold (first turn only) ───
   // If the project has no prior assistant messages, this is the user's first

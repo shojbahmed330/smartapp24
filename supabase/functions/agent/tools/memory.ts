@@ -9,90 +9,103 @@ export function makeMemoryTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: stri
   return {
     recall: tool({
       description:
-        "Load all saved memories for THIS project (user preferences, design decisions, business rules). " +
-        "Call at the start of every turn before planning. Returns array of { category, content, updated_at }.",
-      inputSchema: z.object({}).optional(),
-      execute: async () => {
-        const { data, error } = await ctx.supabase
+        "Load saved memories for THIS project. Core + user-level rules are ALREADY auto-injected into your context every turn — only call this when you need topical/archived rules or to search by keyword. Returns array of { scope, category, content }.",
+      inputSchema: z.object({
+        keyword: z.string().optional().describe("Optional substring to filter content (case-insensitive)."),
+        include_archived: z.boolean().default(false),
+        limit: z.number().int().min(1).max(50).default(20),
+      }).optional(),
+      execute: async (args: any = {}) => {
+        let q = ctx.supabase
           .from("project_memory")
-          .select("category, content, weight, updated_at")
-          .eq("project_id", ctx.projectId)
+          .select("scope, category, content, weight, updated_at, archived")
           .eq("user_id", ctx.userId)
+          .or(`project_id.eq.${ctx.projectId},project_id.is.null`)
           .order("weight", { ascending: false })
-          .order("updated_at", { ascending: false })
-          .limit(50);
+          .order("last_used_at", { ascending: false })
+          .limit(args.limit ?? 20);
+        if (!args.include_archived) q = q.eq("archived", false);
+        if (args.keyword) q = q.ilike("content", `%${args.keyword}%`);
+        const { data, error } = await q;
         if (error) return { ok: false, error: error.message, memories: [] };
         return { ok: true, memories: data ?? [] };
       },
     }),
     remember: tool({
       description:
-        "Save a DURABLE fact about this project so future turns/rebuilds remember it. " +
-        "Use for: stated user preferences ('always serif'), design decisions ('primary = #FF3366'), business rules ('discount=15%'), " +
-        "things the user corrected you on, hard constraints ('never use Tailwind purple'). " +
-        "DO NOT save: file paths, what you just did, session-only notes. " +
-        "Keep content ONE specific line. Skip if a similar memory already exists (call recall first).",
+        "Save a DURABLE rule. Pick scope carefully:\n" +
+        "  • core    — applies to EVERY turn of THIS project (design tokens, forbidden patterns, stack choices). Always-on.\n" +
+        "  • user    — cross-project user preference (communication style, language, expertise). Project_id is NULL.\n" +
+        "  • topical — feature/business rule that should only surface when relevant. Default.\n" +
+        "Skip if a similar memory already exists (call recall first). Auto-trigger phrases ('never X', 'always X', 'korbe na') are ALREADY auto-saved as core — don't duplicate.",
       inputSchema: z.object({
-        content: z.string().min(3).max(500),
+        content: z.string().min(3).max(200),
+        scope: z.enum(["core", "topical", "user"]).default("topical"),
         category: z.enum(["preference", "design", "feature", "constraint", "lesson", "bug"]).default("preference"),
-        weight: z.number().int().min(1).max(10).default(1).describe("Higher = more important. Corrections = 5+, lessons from bugs = 3+."),
+        weight: z.number().int().min(1).max(10).default(3),
       }),
-      execute: async ({ content, category, weight }) => {
-        // Dedupe: skip if exact same content already exists
-        const { data: existing } = await ctx.supabase
-          .from("project_memory")
-          .select("id")
-          .eq("project_id", ctx.projectId)
-          .eq("user_id", ctx.userId)
-          .eq("content", content)
-          .maybeSingle();
-        if (existing) return { ok: true, deduped: true };
-        const { error } = await ctx.supabase.from("project_memory").insert({
-          project_id: ctx.projectId,
+      execute: async ({ content, scope, category, weight }) => {
+        const projectId = scope === "user" ? null : ctx.projectId;
+        // Use upsert via insert with ignore-duplicate (unique partial index).
+        const { data, error } = await ctx.supabase.from("project_memory").insert({
+          project_id: projectId,
           user_id: ctx.userId,
           content,
           category,
-          weight: weight ?? 1,
+          scope,
+          weight,
           source: "agent",
-        });
+        }).select().maybeSingle();
+        if (error) {
+          if (String(error.code) === "23505" || /duplicate/i.test(error.message ?? "")) {
+            return { ok: true, deduped: true };
+          }
+          return { ok: false, error: error.message };
+        }
+        return { ok: true, saved: { content, scope, category, weight, id: data?.id } };
+      },
+    }),
+    forget: tool({
+      description:
+        "Archive a memory the user no longer wants applied. Use when the user says 'forget that', 'cancel that rule', 'don't apply X anymore'. Pass either id (preferred) or a unique substring.",
+      inputSchema: z.object({
+        id: z.string().uuid().optional(),
+        match: z.string().min(3).max(200).optional(),
+      }),
+      execute: async ({ id, match }) => {
+        if (!id && !match) return { ok: false, error: "id or match required" };
+        let q = ctx.supabase.from("project_memory").update({ archived: true }).eq("user_id", ctx.userId);
+        if (id) q = q.eq("id", id);
+        else if (match) q = q.ilike("content", `%${match}%`);
+        const { data, error } = await q.select("id");
         if (error) return { ok: false, error: error.message };
-        return { ok: true, saved: { content, category, weight } };
+        return { ok: true, archived: data?.length ?? 0 };
       },
     }),
     record_lesson: tool({
       description:
-        "Project Knowledge Base — save a one-line LESSON after fixing a non-trivial bug, build error or runtime crash so future turns avoid the same mistake. " +
+        "Project Knowledge Base — save a one-line LESSON after fixing a non-trivial bug. " +
         "Use AFTER heal/build_app finally goes ok:true following ≥2 failed iterations on the same root cause. " +
-        "Format: 'When X, do Y because Z' or 'Avoid X — causes Y. Use Y instead.' One specific actionable rule. " +
-        "DO NOT use for: trivial typos, one-shot fixes, things already in the system prompt. " +
-        "Lessons are auto-injected into every future turn for this project.",
+        "Format: 'When X, do Y because Z'. Auto-saved as scope='core' so it applies every future turn.",
       inputSchema: z.object({
-        lesson: z.string().min(10).max(400).describe("One-line actionable rule. Specific to this project's stack/patterns."),
-        kind: z.enum(["bug", "lesson"]).default("lesson"),
-        weight: z.number().int().min(1).max(10).default(3),
+        lesson: z.string().min(10).max(200),
+        weight: z.number().int().min(1).max(10).default(5),
       }),
-      execute: async ({ lesson, kind, weight }) => {
-        // Dedupe near-identical lessons (case-insensitive prefix match)
-        const probe = lesson.slice(0, 60).toLowerCase();
-        const { data: existing } = await ctx.supabase
-          .from("project_memory")
-          .select("id, content")
-          .eq("project_id", ctx.projectId)
-          .eq("user_id", ctx.userId)
-          .in("category", ["lesson", "bug"])
-          .limit(50);
-        const dup = (existing ?? []).find((m: any) => String(m.content).toLowerCase().startsWith(probe));
-        if (dup) return { ok: true, deduped: true, existing_id: dup.id };
+      execute: async ({ lesson, weight }) => {
         const { error } = await ctx.supabase.from("project_memory").insert({
           project_id: ctx.projectId,
           user_id: ctx.userId,
           content: lesson,
-          category: kind,
+          category: "lesson",
+          scope: "core",
           weight,
           source: "agent_lesson",
         });
-        if (error) return { ok: false, error: error.message };
-        return { ok: true, saved: { lesson, kind, weight } };
+        if (error) {
+          if (String(error.code) === "23505") return { ok: true, deduped: true };
+          return { ok: false, error: error.message };
+        }
+        return { ok: true, saved: { lesson, weight } };
       },
     }),
   };
