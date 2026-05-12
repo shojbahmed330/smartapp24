@@ -5,6 +5,7 @@ import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { SUPABASE_URL } from "../shared.ts";
+import { rlsHintFor } from "../../_shared/safetyGuards.ts";
 
 export function makeSupabaseDdlTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -63,7 +64,13 @@ export function makeSupabaseDdlTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd:
           body: JSON.stringify({ project_id: ctx.projectId, sql }),
         });
         const text = await r.text();
-        try { return JSON.parse(text); } catch { return { ok: false, error: text.slice(0, 500) }; }
+        const rls_hint = rlsHintFor(sql);
+        try {
+          const j = JSON.parse(text);
+          return rls_hint ? { ...j, rls_hint } : j;
+        } catch {
+          return { ok: false, error: text.slice(0, 500), ...(rls_hint ? { rls_hint } : {}) };
+        }
       },
     }),
 

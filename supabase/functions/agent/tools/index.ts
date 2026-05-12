@@ -21,6 +21,7 @@ import { makeScaffoldEdgeTools } from "./scaffold-edge.ts";
 import { makeSmokeTools } from "./smoke.ts";
 import { makeDecisionTools } from "./decision.ts";
 import { makeSpecializedTools } from "./specialized.ts";
+import { makeVersioningTools } from "./versioning.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
@@ -54,6 +55,7 @@ export function buildTools(
     ...makeSmokeTools(sandbox, ctx, cwd),
     ...makeDecisionTools(sandbox, ctx, cwd),
     ...makeSpecializedTools(sandbox, ctx, cwd),
+    ...makeVersioningTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;
