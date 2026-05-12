@@ -199,6 +199,7 @@ export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
           </div>
         ) : (
           <iframe
+            key={reloadKey}
             ref={iframeRef}
             src={iframeSrc}
             title="App preview"
@@ -212,8 +213,9 @@ export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
         <DeviceToggle mode={device} onChange={setDevice} />
       </div>
-      {/* Floating toolbar — picker + inline edit toggles. */}
+      {/* Floating toolbar — picker + inline edit + checkpoints. */}
       <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
+        {projectId && <CheckpointPanel projectId={projectId} />}
         <button
           type="button"
           onClick={picker.toggleEdit}
