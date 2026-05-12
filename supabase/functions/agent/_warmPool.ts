@@ -20,8 +20,9 @@ import type { createClient } from "npm:@supabase/supabase-js@2";
 import { createSandbox, getSandboxInfo, type DaytonaSandbox, wrapSandbox } from "../_shared/daytona.ts";
 import { DAYTONA_SNAPSHOT } from "./shared.ts";
 
-const TARGET_POOL_SIZE = Number(Deno.env.get("DAYTONA_WARM_POOL_SIZE") || "2");
-const MAX_REFILL_PER_CALL = 1; // refill 1 at a time to avoid burst-creating
+const TARGET_POOL_SIZE = Number(Deno.env.get("DAYTONA_WARM_POOL_SIZE") || "5");
+const MAX_REFILL_PER_CALL = 2; // refill in parallel so the pool recovers fast after a burst
+const SANDBOX_AUTOSTOP_MIN = Number(Deno.env.get("DAYTONA_AUTOSTOP_MIN") || "240");
 
 type SupaClient = ReturnType<typeof createClient>;
 
@@ -75,27 +76,33 @@ export async function refillPool(supabase: SupaClient): Promise<void> {
     const need = Math.min(MAX_REFILL_PER_CALL, TARGET_POOL_SIZE - (count ?? 0));
     if (need <= 0) return;
 
-    for (let i = 0; i < need; i++) {
-      const sandbox = await createSandbox({
-        ...(DAYTONA_SNAPSHOT ? { snapshot: DAYTONA_SNAPSHOT } : { language: "typescript" }),
-        isPublic: true,
-        label: "warm-pool",
-        envVars: { NODE_ENV: "development" },
-        autoStopInterval: 60,
-        autoArchiveInterval: 10080,
-      });
-
-      if (!DAYTONA_SNAPSHOT) {
-        // Pre-scaffold a generic vite-react-ts app so claim is truly instant.
-        await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
-        await sandbox.exec("cd app && npm install", "/root", 300);
-      }
-
-      await supabase.from("daytona_warm_pool").insert({
-        workspace_id: sandbox.id,
-        status: "ready",
-      });
-    }
+    // Refill in parallel — sequential 60-180s creates would mean the pool
+    // stays empty for minutes after a burst of claims.
+    await Promise.all(
+      Array.from({ length: need }, async () => {
+        try {
+          const sandbox = await createSandbox({
+            ...(DAYTONA_SNAPSHOT ? { snapshot: DAYTONA_SNAPSHOT } : { language: "typescript" }),
+            isPublic: true,
+            label: "warm-pool",
+            envVars: { NODE_ENV: "development" },
+            autoStopInterval: SANDBOX_AUTOSTOP_MIN,
+            autoArchiveInterval: 10080,
+          });
+          if (!DAYTONA_SNAPSHOT) {
+            // Pre-scaffold a generic vite-react-ts app so claim is truly instant.
+            await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
+            await sandbox.exec("cd app && npm install", "/root", 300);
+          }
+          await supabase.from("daytona_warm_pool").insert({
+            workspace_id: sandbox.id,
+            status: "ready",
+          });
+        } catch (e) {
+          console.warn("[warm-pool] single refill failed:", (e as Error).message);
+        }
+      }),
+    );
   } catch (e) {
     console.warn("[warm-pool] refill failed:", (e as Error).message);
   }

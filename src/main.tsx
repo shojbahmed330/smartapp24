@@ -38,12 +38,30 @@ const tryHardReload = (reason: string) => {
   window.location.replace(next.toString());
 };
 
+// Distinguish transient network hiccups (offline blip, CDN edge timeout) from
+// truly stale chunks. For the URL-bearing case we ping the chunk first; if it
+// 200s we just surface the error to React (which will retry the import on
+// the next render). Only a real 404 / wrong-MIME triggers the hard reload.
+const handleChunkError = async (reason: string) => {
+  const url = extractChunkUrl(reason);
+  if (url !== "__generic__" && navigator.onLine) {
+    try {
+      const r = await fetch(url, { method: "HEAD", cache: "no-store" });
+      if (r.ok) {
+        console.warn("[chunk-recovery] Transient fetch failure, chunk is healthy — skipping reload.", reason);
+        return;
+      }
+    } catch { /* fall through to hard reload */ }
+  }
+  tryHardReload(reason);
+};
+
 window.addEventListener("error", (e) => {
-  if (isChunkLoadError(e.message || "")) tryHardReload(e.message);
+  if (isChunkLoadError(e.message || "")) void handleChunkError(e.message);
 });
 window.addEventListener("unhandledrejection", (e) => {
   const msg = String(e.reason?.message ?? e.reason ?? "");
-  if (isChunkLoadError(msg)) tryHardReload(msg);
+  if (isChunkLoadError(msg)) void handleChunkError(msg);
 });
 
 createRoot(document.getElementById("root")!).render(<App />);
