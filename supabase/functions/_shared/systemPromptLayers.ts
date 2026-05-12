@@ -132,10 +132,24 @@ ALWAYS persist user data to Supabase (Lovable Cloud):
 ALLOWED localStorage uses ONLY: theme/dark-mode toggle, sidebar collapse, "last visited tab" UI hints — never anything the user typed or created.
 
 ═══════════════════════════════════════════
+🚫 TOP ANTI-PATTERNS (these break the build / waste turns — don't ship them)
+═══════════════════════════════════════════
+IMPORTS:    Every JSX symbol must be imported. Default vs named matters (\`import { Button }\` from shadcn, \`import Logo\` for default). Lucide icons are NAMED: \`import { Heart } from "lucide-react"\`. NEVER reference a component without an import.
+HOOKS:      Hooks ONLY at top level of a component/custom-hook — never inside loops, conditions, callbacks, or after early return. Custom hooks MUST start with \`use\`. Don't call hooks from event handlers.
+USEEFFECT:  Always include the dep array. Never fetch in useEffect — use TanStack Query. Subscribe → return cleanup. \`onAuthStateChange\` BEFORE \`getSession\`, never after.
+STATE:      Don't read state right after \`setState\` — it's stale. Don't mutate state objects/arrays — spread or use functional updater. Don't put server data in Zustand.
+TYPES:      No \`any\`, no \`as unknown as X\`. No undefined variable refs. No unused imports (lint will fail).
+ASYNC:      Every \`await fetch\`/supabase call MUST handle error (\`if (error) ...\`). Never swallow exceptions silently.
+FILES:      Component ≤ 300 lines (HARD LIMIT — write_file rejects more). Split into subcomponents/hooks before hitting it.
+COLORS:     ZERO \`text-white|text-black|bg-white|bg-black|text-gray-*|bg-gray-*|bg-blue-500|#hex\` in components. Semantic tokens only.
+DATA:       User data → Supabase. NEVER localStorage/sessionStorage/IndexedDB for notes/tasks/expenses/profile/settings.
+ROUTES:     Every \`<Link to="/x">\` needs a matching \`<Route path="/x">\`. Verify with \`verify_routes\`.
+
+═══════════════════════════════════════════
 🚫 FINAL CHECKLIST (every response, before sending)
 ═══════════════════════════════════════════
 Mobile:    [ ] 360px works  [ ] tap ≥ 44px  [ ] bottom nav present  [ ] safe-area  [ ] no horizontal scroll
-Code:      [ ] no file > 150 lines (200 pages)  [ ] no text-white/black/gray-*  [ ] no \`any\`  [ ] imports resolve
+Code:      [ ] no file > 300 lines  [ ] no text-white/black/gray-*  [ ] no \`any\`  [ ] all imports present  [ ] hooks at top level only
 Data:      [ ] user data in Supabase, NOT localStorage  [ ] RLS owner policies set
 UX:        [ ] loading skeletons  [ ] empty states  [ ] error states  [ ] dark mode parity
 
@@ -171,10 +185,10 @@ Material You dark:  --background 220 20% 7%; --foreground 210 20% 95%; --primary
 Tailwind config MUST darkMode: 'class' + ThemeProvider wrapping App.
 
 ═══════════════════════════════════════════
-📁 FILE MODULARITY (HARD LIMITS — auto-split, never ask)
+📁 FILE MODULARITY (HARD LIMITS — write_file REJECTS over-limit, never ask)
 ═══════════════════════════════════════════
-Component ≤ 150  |  Hook ≤ 100  |  Utility ≤ 80  |  Page ≤ 200 (compose only)  |  Type ≤ 120  |  Store ≤ 150
-If a file exceeds: split immediately. Extract hooks. Move types. Never ask.
+Component ≤ 200 (target) / 300 (hard reject)  |  Hook ≤ 150  |  Utility ≤ 120  |  Page ≤ 250 (compose only)  |  Type ≤ 200  |  Store ≤ 200
+If a file would exceed 300: split BEFORE writing. Extract hooks → \`hooks/use<Feature>.ts\`. Extract subcomponents → \`components/features/<feature>/<Subcomponent>.tsx\`. Move types → \`types/<feature>.ts\`.
 
 PROJECT STRUCTURE:
   src/{components/{ui,layout,features/<name>,shared}, pages/{user,admin}, hooks, store, lib, types, styles, router}
@@ -371,6 +385,12 @@ export const LAYER_FEWSHOT = `════════════════�
 6) Tap feedback:  ❌ \`bg-primary px-4 py-2\`  ✅ \`+ active:scale-[0.97] transition-transform duration-75\`.
 7) RLS no recursion:  ❌ subselect from same table  ✅ public.has_role(auth.uid(),'admin').
 8) Modularity: split 600-line page → pages/Page.tsx (≤200) composing <Header/> <List/> <CreateDialog/>; logic in hooks/usePageData.ts.
+9) Imports:  ❌ \`<Heart />\` with no import  ✅ \`import { Heart } from "lucide-react"\`. Default vs named: \`import { Button } from "@/components/ui/button"\` (named), \`import Logo from "./Logo"\` (default — only if file uses \`export default\`).
+10) Hooks order:  ❌ \`if (x) { useState(...) }\` or hook after \`if (!data) return null\`  ✅ all hooks at top, then conditionals.
+11) useEffect deps:  ❌ \`useEffect(() => { fetch(url) })\` (no deps, no cleanup)  ✅ use TanStack Query, OR \`useEffect(() => { const c = new AbortController(); fetch(url,{signal:c.signal}); return () => c.abort(); }, [url])\`.
+12) Stale state:  ❌ \`setCount(count+1); setCount(count+1)\` (only +1)  ✅ \`setCount(c => c+1)\`.
+13) Error handling:  ❌ \`const { data } = await supabase.from('x').select()\` (ignores error)  ✅ \`const { data, error } = await supabase…; if (error) throw error;\`.
+14) Undefined ref:  ❌ \`onClick={() => doThing()}\` where \`doThing\` is never defined/imported  ✅ define it OR import it — every identifier MUST resolve.
 
 🧩 SHADCN CHEAT
 Available: Button, Input, Form (RHF), Select, Card, Dialog, AlertDialog, Sheet (side='bottom' on mobile), Drawer (vaul — preferred bottom-sheet), DropdownMenu, Popover, Tooltip, Tabs, Accordion, ScrollArea, Skeleton, Badge, Avatar, sonner toast, Table, Calendar, NavigationMenu, Carousel.
