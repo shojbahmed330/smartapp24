@@ -124,29 +124,42 @@ export function makeGithubTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: stri
           `git rev-parse --is-inside-work-tree >/dev/null 2>&1 || git init -b ${branch}`,
           `git config user.email '${email}'`,
           `git config user.name '${username}'`,
+          `git config pull.rebase true`,
+          `git config rebase.autoStash true`,
           `git remote remove origin 2>/dev/null || true`,
           `git remote add origin https://x-access-token:${token}@github.com/${repo}.git`,
           `printf 'node_modules/\\ndist/\\n.env\\n.env.local\\n' > .gitignore`,
           `git add -A`,
           `git commit -m '${safeMsg}' || echo 'NO_CHANGES'`,
           `git branch -M ${branch}`,
+          // Try fetch+rebase to absorb remote changes; ignore failure for first push.
+          `git fetch origin ${branch} 2>&1 | tail -n 5 || true`,
+          `git rev-parse --verify origin/${branch} >/dev/null 2>&1 && git rebase origin/${branch} 2>&1 | tail -n 20 || echo 'NO_REMOTE_BRANCH_YET'`,
+          // If rebase left conflicts, abort and fall back to merge -X theirs (prefer local edits).
+          `if [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ]; then git rebase --abort 2>/dev/null; git pull --no-rebase -X theirs origin ${branch} --no-edit 2>&1 | tail -n 10 || true; fi`,
           `git push -u origin ${branch} 2>&1`,
           `git rev-parse HEAD`,
         ].join(" && ");
 
         try {
-          const r = await sandbox.exec(`bash -lc "${script.replace(/"/g, '\\"')}"`, cwd, 240);
+          const r = await sandbox.exec(`bash -lc "${script.replace(/"/g, '\\"')}"`, cwd, 300);
           const out = String((r as any).stdout ?? (r as any).result ?? "");
           const sha = (out.trim().split("\n").pop() || "").trim();
           await ctx.supabase.from("project_github_links")
             .update({ last_push_at: new Date().toISOString() })
             .eq("project_id", ctx.projectId);
+          const conflictLeft = /CONFLICT|merge conflict|fix conflicts/i.test(out);
+          const rejected = /\[rejected\]|non-fast-forward/i.test(out);
           return {
-            ok: !out.includes("error:") && !out.includes("rejected"),
+            ok: !conflictLeft && !rejected && !out.includes("error:"),
             repo_full_name: repo,
             branch,
             commit_sha: /^[a-f0-9]{40}$/i.test(sha) ? sha : null,
-            output_tail: out.slice(-800),
+            conflict_resolution: conflictLeft ? "manual_required" : (out.includes("NO_REMOTE_BRANCH_YET") ? "first_push" : "auto_rebased_or_merged"),
+            output_tail: out.slice(-1200),
+            hint: conflictLeft
+              ? "Merge conflict couldn't be auto-resolved. Tell the user to pull locally, resolve conflicts, then push, or run github_push again with a different commit message."
+              : null,
           };
         } catch (e) {
           return { ok: false, error: String((e as Error).message ?? e) };
