@@ -102,7 +102,7 @@ export async function getOrCreateSandbox(
       isPublic: true,
       label: projectId,
       envVars: { NODE_ENV: "development" },
-      autoStopInterval: 60,
+      autoStopInterval: SANDBOX_AUTOSTOP_MIN,
       autoArchiveInterval: 10080,
     });
 
