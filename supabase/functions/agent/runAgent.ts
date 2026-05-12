@@ -8,7 +8,7 @@ import { buildDynamicContext } from "../_shared/contextBuilder.ts";
 import { autoSaveFromUserMessage, decayOldMemories } from "../_shared/layeredMemory.ts";
 import { buildLayeredSystemPrompt } from "../_shared/systemPromptLayers.ts";
 import { classifyScope } from "../_shared/scopeClassifier.ts";
-import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
+import { pickModel, extractLastUserText, clampToBudget, estimateTokens } from "../_shared/modelRouter.ts";
 import {
   SUPABASE_URL,
   SUPABASE_SERVICE_KEY,
