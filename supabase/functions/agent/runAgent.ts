@@ -5,7 +5,7 @@ import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
 import { createOpenAI } from "npm:@ai-sdk/openai@2.0.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
-import { SYSTEM_PROMPT } from "../_shared/systemPrompt.ts";
+import { buildLayeredSystemPrompt } from "../_shared/systemPromptLayers.ts";
 import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
 import {
   SUPABASE_URL,
@@ -238,10 +238,28 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   });
   await persistUserTurn(supabase, projectId, userId, persister.runId, messages as any[]);
 
-  const systemMsg: any = { role: "system", content: SYSTEM_PROMPT };
+  // ─── Build layered system prompt ───
+  // Detect intent from the last user message + first-turn signal, then ship
+  // CORE always + only the task-relevant layers as separate `system` messages.
+  // Anthropic ephemeral cache is applied to CORE only — task layers churn.
+  const lastUserTextForLayers = extractLastUserText(messages as any[]);
+  const messageHasImage = (m: any) =>
+    Array.isArray(m?.parts) && m.parts.some((p: any) =>
+      p?.type === "image" || p?.type === "file" || (p?.type === "image_url" && p?.image_url));
+  const hasImages = (messages as any[]).some(messageHasImage);
+  const layered = buildLayeredSystemPrompt({
+    lastUserText: lastUserTextForLayers,
+    isFirstTurn: (messages as any[]).length <= 1,
+    scaffoldApplied: !!scaffoldSystemPrompt,
+    hasImages,
+  });
+  console.log(`[agent] layered prompt: core + ${layered.layers.length} layers [${layered.reasons.join(", ")}]`);
+
+  const systemMsg: any = { role: "system", content: layered.core };
   if (useProvider === "anthropic") {
     systemMsg.providerOptions = { anthropic: { cacheControl: { type: "ephemeral" } } };
   }
+  const layerMessages = layered.layers.map((content) => ({ role: "system" as const, content } as any));
 
   let consecutiveFailures = 0;
   let totalSteps = 0;
@@ -275,6 +293,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     model: languageModel,
     messages: [
       systemMsg,
+      ...layerMessages,
       ...(recovery.resumeSystemPrompt ? [{ role: "system" as const, content: recovery.resumeSystemPrompt } as any] : []),
       ...(dynCtx.contextSystem ? [{ role: "system" as const, content: dynCtx.contextSystem } as any] : []),
       ...(scaffoldSystemPrompt ? [{ role: "system" as const, content: scaffoldSystemPrompt } as any] : []),
