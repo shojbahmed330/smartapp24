@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock, LayoutGrid } from "lucide-react";
 import { Link } from "react-router-dom";
 import { m } from "framer-motion";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -20,17 +21,26 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCredits } from "@/hooks/useCredits";
 import { useProfile } from "@/hooks/useProfile";
 import { ProjectCard } from "@/components/ProjectCard";
+import { LazyInView } from "@/components/landing/LazyInView";
 import { haptic } from "@/lib/haptics";
 import { supabase } from "@/integrations/supabase/client";
 import { StatCard } from "@/components/dashboard/StatCard";
-import { TemplateGallery } from "@/components/dashboard/TemplateGallery";
 import { EmptyProjectsState } from "@/components/dashboard/EmptyProjectsState";
-import { RecentActivityTimeline } from "@/components/dashboard/RecentActivityTimeline";
 import { celebrate } from "@/lib/celebrate";
 import { generateProjectName } from "@/lib/projectNaming";
 
+// Heavy / below-the-fold widgets — code-split so the Dashboard initial paint
+// doesn't pay for them. TemplateGallery only loads when its dialog opens;
+// RecentActivityTimeline only when its right-rail scrolls into view.
+const TemplateGallery = lazy(() =>
+  import("@/components/dashboard/TemplateGallery").then((m) => ({ default: m.TemplateGallery })),
+);
+const RecentActivityTimeline = lazy(() =>
+  import("@/components/dashboard/RecentActivityTimeline").then((m) => ({ default: m.RecentActivityTimeline })),
+);
+
 const Dashboard = () => {
-  const [projects, setProjects] = useState<Project[]>([]);
+  
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
@@ -40,13 +50,12 @@ const Dashboard = () => {
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editBusy, setEditBusy] = useState(false);
-  const [buildsCount, setBuildsCount] = useState(0);
-  const [buildsTrend, setBuildsTrend] = useState<number[]>([]);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const { balance } = useCredits();
   const { profile } = useProfile();
+  const queryClient = useQueryClient();
   const firstName = (profile?.display_name?.trim().split(/\s+/)[0]
     || user?.email?.split("@")[0]
     || "there");
@@ -55,33 +64,38 @@ const Dashboard = () => {
     if (!loading && !user) navigate("/auth", { replace: true });
   }, [user, loading, navigate]);
 
-  useEffect(() => {
-    if (user) listProjects().then(setProjects).catch((e) => toast.error(e.message));
-  }, [user]);
+  // Projects — cached for 5 min via global QueryClient defaults. Tab-switching
+  // back to /projects no longer triggers a refetch storm.
+  const { data: projects = [] } = useQuery({
+    queryKey: ["projects", user?.id],
+    queryFn: listProjects,
+    enabled: !!user,
+  });
 
-  // Fetch the user's recent builds — used by the "Apps built" stat card and its sparkline.
-  useEffect(() => {
-    if (!user) return;
-    (async () => {
+  // Builds — same caching, runs in parallel with projects (no waterfall).
+  const { data: buildsData } = useQuery({
+    queryKey: ["app-builds-14d", user?.id],
+    queryFn: async () => {
       const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
       const { data, count } = await supabase
         .from("app_builds")
         .select("created_at, status", { count: "exact" })
-        .eq("user_id", user.id)
+        .eq("user_id", user!.id)
         .gte("created_at", since)
         .order("created_at", { ascending: true });
-      setBuildsCount(count ?? 0);
-      // Bucket builds into 14 daily counts for the sparkline.
       const buckets = new Array(14).fill(0);
       const dayMs = 86_400_000;
       const start = Date.now() - 14 * dayMs;
-      (data ?? []).forEach((b) => {
+      (data ?? []).forEach((b: any) => {
         const idx = Math.min(13, Math.max(0, Math.floor((new Date(b.created_at).getTime() - start) / dayMs)));
         buckets[idx]++;
       });
-      setBuildsTrend(buckets);
-    })();
-  }, [user]);
+      return { count: count ?? 0, trend: buckets };
+    },
+    enabled: !!user,
+  });
+  const buildsCount = buildsData?.count ?? 0;
+  const buildsTrend = buildsData?.trend ?? [];
 
   // Derived sparkline for the "Total projects" card — count by day over last 14d.
   const projectsTrend = useMemo(() => {
@@ -149,7 +163,7 @@ const Dashboard = () => {
   const handleDelete = async (id: string) => {
     try {
       await deleteProject(id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
+      queryClient.setQueryData<Project[]>(["projects", user?.id], (prev = []) => prev.filter((p) => p.id !== id));
       toast.success("Project deleted");
     } catch (err: any) {
       toast.error(err.message);
@@ -168,8 +182,8 @@ const Dashboard = () => {
     setEditBusy(true);
     try {
       await updateProject(editing.id, { name: editName.trim(), description: editDesc.trim() });
-      setProjects((prev) =>
-        prev.map((p) => (p.id === editing.id ? { ...p, name: editName.trim(), description: editDesc.trim() } : p))
+      queryClient.setQueryData<Project[]>(["projects", user?.id], (prev = []) =>
+        prev.map((p) => (p.id === editing.id ? { ...p, name: editName.trim(), description: editDesc.trim() } : p)),
       );
       toast.success("Project updated");
       setEditing(null);
@@ -399,7 +413,9 @@ const Dashboard = () => {
 
           {/* Right rail — recent activity timeline (desktop only) */}
           <div className="hidden lg:block">
-            <RecentActivityTimeline projects={projects} onCreate={() => openWithTemplate(null)} />
+            <LazyInView minHeight={320} rootMargin="200px">
+              <RecentActivityTimeline projects={projects} onCreate={() => openWithTemplate(null)} />
+            </LazyInView>
           </div>
         </div>
       </main>
@@ -453,7 +469,9 @@ const Dashboard = () => {
             <DialogTitle>Templates</DialogTitle>
           </DialogHeader>
           <div className="mt-2">
-            <TemplateGallery onPick={openWithTemplate} />
+            <Suspense fallback={<div className="py-12 text-center text-xs text-muted-foreground">Loading templates…</div>}>
+              <TemplateGallery onPick={openWithTemplate} />
+            </Suspense>
           </div>
         </DialogContent>
       </Dialog>
