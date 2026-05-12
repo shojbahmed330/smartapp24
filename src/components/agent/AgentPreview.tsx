@@ -52,6 +52,34 @@ function isPreviewProxyUrl(value: string): boolean {
   }
 }
 
+/**
+ * Wrap a raw Daytona signed-preview URL through our `daytona-preview` edge
+ * function so the iframe can load it without hitting Daytona's cross-site
+ * "Preview URL Warning" interstitial. The proxy adds the server-only
+ * `X-Daytona-Skip-Preview-Warning` header that browsers cannot send.
+ *
+ * Only used for the iframe — the chat-visible "open in new tab" link still
+ * uses the direct Daytona URL, because Supabase's edge gateway force-downgrades
+ * function HTML responses to `text/plain` (which would render as raw source
+ * in a top-level browser tab).
+ */
+function toIframeProxyUrl(rawUrl: string): string {
+  if (isPreviewProxyUrl(rawUrl)) return rawUrl;
+  try {
+    const host = new URL(rawUrl).hostname;
+    const isDaytona =
+      /(\.daytonaproxy\d*\.net|\.daytona\.work|\.daytona\.app|\.daytonaapp\.io)$/i.test(host) ||
+      /^\d+-[0-9a-z-]{8,}\./i.test(host);
+    if (!isDaytona) return rawUrl;
+    const supabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL as string | undefined;
+    if (!supabaseUrl) return rawUrl;
+    const b64 = btoa(rawUrl).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/daytona-preview/${b64}`;
+  } catch {
+    return rawUrl;
+  }
+}
+
 function withPreviewBase(html: string, url: string): string {
   const safeUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
   const previewHead = `<base href="${safeUrl}"><script>tailwind={config:{darkMode:'class',theme:{extend:{colors:{border:'hsl(var(--border))',input:'hsl(var(--input))',ring:'hsl(var(--ring))',background:'hsl(var(--background))',foreground:'hsl(var(--foreground))',primary:{DEFAULT:'hsl(var(--primary))',foreground:'hsl(var(--primary-foreground))'},secondary:{DEFAULT:'hsl(var(--secondary))',foreground:'hsl(var(--secondary-foreground))'},destructive:{DEFAULT:'hsl(var(--destructive))',foreground:'hsl(var(--destructive-foreground))'},muted:{DEFAULT:'hsl(var(--muted))',foreground:'hsl(var(--muted-foreground))'},accent:{DEFAULT:'hsl(var(--accent))',foreground:'hsl(var(--accent-foreground))'},popover:{DEFAULT:'hsl(var(--popover))',foreground:'hsl(var(--popover-foreground))'},card:{DEFAULT:'hsl(var(--card))',foreground:'hsl(var(--card-foreground))'}},borderRadius:{lg:'var(--radius)',md:'calc(var(--radius) - 2px)',sm:'calc(var(--radius) - 4px)'}}}}}</script><script src="https://cdn.tailwindcss.com"></script>`;
