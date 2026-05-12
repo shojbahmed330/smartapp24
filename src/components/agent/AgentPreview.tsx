@@ -3,10 +3,12 @@ import { Eye, MousePointerClick, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useElementPicker } from "@/hooks/useElementPicker";
 import { DeviceFrame, DeviceToggle, type DeviceMode } from "./DeviceFrame";
+import { CheckpointPanel } from "./CheckpointPanel";
 
 interface Props {
   messages: any[];
   fallbackUrl?: string | null;
+  projectId?: string;
 }
 
 /**
@@ -86,10 +88,18 @@ function withPreviewBase(_html: string, _url: string): string {
   return _html;
 }
 
-export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
+export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const picker = useElementPicker(iframeRef);
   const [device, setDevice] = useState<DeviceMode>("desktop");
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Listen for external reload requests (e.g. after a checkpoint restore).
+  useEffect(() => {
+    const onReload = () => setReloadKey((k) => k + 1);
+    window.addEventListener("agent-preview-reload", onReload);
+    return () => window.removeEventListener("agent-preview-reload", onReload);
+  }, []);
 
   // Resolve raw URL once per render but only commit it to state when its
   // VALUE actually changes — prevents iframe reload on every streaming
