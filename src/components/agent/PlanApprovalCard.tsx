@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { CheckCircle2, Sparkles, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -22,7 +23,21 @@ export const PlanApprovalCard = ({
   screensCount = 0,
   modelsCount = 0,
 }: Props) => {
-  const send = (text: string, autoSubmit = true) => {
+  const storageKey = `plan-approval:${appName ?? ""}:${(description ?? "").slice(0, 60)}`;
+  const [decided, setDecided] = useState<null | "approve" | "change">(() => {
+    if (typeof window === "undefined") return null;
+    const v = window.sessionStorage.getItem(storageKey);
+    return v === "approve" || v === "change" ? v : null;
+  });
+  useEffect(() => {
+    if (decided && typeof window !== "undefined") {
+      window.sessionStorage.setItem(storageKey, decided);
+    }
+  }, [decided, storageKey]);
+
+  const send = (text: string, autoSubmit = true, choice: "approve" | "change") => {
+    if (decided) return;
+    setDecided(choice);
     window.dispatchEvent(
       new CustomEvent("agent-composer-append", {
         detail: { text, submit: autoSubmit },
@@ -82,19 +97,21 @@ export const PlanApprovalCard = ({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => send("Please change: ", false)}
-          className="active:scale-95"
+          disabled={!!decided}
+          onClick={() => send("Please change: ", false, "change")}
+          className="active:scale-95 disabled:opacity-50"
         >
           <Pencil className="mr-1.5 size-3.5" />
-          Request changes
+          {decided === "change" ? "Changes requested" : "Request changes"}
         </Button>
         <Button
           size="sm"
-          onClick={() => send("approve")}
-          className="bg-gradient-to-r from-primary to-primary/80 active:scale-95 shadow-md shadow-primary/30"
+          disabled={!!decided}
+          onClick={() => send("approve", true, "approve")}
+          className="bg-gradient-to-r from-primary to-primary/80 active:scale-95 shadow-md shadow-primary/30 disabled:opacity-60"
         >
           <CheckCircle2 className="mr-1.5 size-3.5" />
-          Approve & start
+          {decided === "approve" ? "Approved" : "Approve & start"}
         </Button>
       </div>
     </div>

@@ -112,21 +112,17 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
             <ThinkingAccordion text={reasoningText} streaming={isStreaming} />
           )}
           {message.parts?.map((part: any, i: number) => {
-            // Skip parts that are part of a tool group already rendered as part of an earlier index
-            const prev = message.parts?.[i - 1];
             const isToolPart = typeof part?.type === "string" && part.type.startsWith("tool-");
-            const prevIsTool = typeof prev?.type === "string" && prev.type.startsWith("tool-");
-            if (isToolPart && prevIsTool) return null;
-
             if (isToolPart) {
-              // Collect this run of consecutive tool parts.
-              const group: any[] = [part];
-              for (let j = i + 1; j < (message.parts?.length ?? 0); j++) {
-                const p = message.parts[j];
-                if (typeof p?.type === "string" && p.type.startsWith("tool-")) group.push(p);
-                else break;
-              }
-              return <ToolGroup key={i} parts={group} />;
+              // Render ONE merged ToolGroup at the position of the first tool part; skip the rest.
+              const firstToolIdx = (message.parts ?? []).findIndex(
+                (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
+              );
+              if (i !== firstToolIdx) return null;
+              const allTools = (message.parts ?? []).filter(
+                (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
+              );
+              return <ToolGroup key="tools" parts={allTools} />;
             }
 
             if (part.type === "text") {
