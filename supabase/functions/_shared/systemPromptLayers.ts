@@ -323,7 +323,20 @@ export const LAYER_QA = `══════════════════�
 3. \`verify_routes\` for every plan route (or '/' for tweaks). Fix → re-heal.
 4. \`e2e_smoke_test\` paths:[changed routes] — all 200, zero issues. Fix → re-heal.
 5. \`screenshot_diff\` (preferred) on every changed route — auto-baselines + flags regression/blank/clip. Plus \`read_console_logs\`.
-6. THEN write user reply. NEVER claim "done" without 1+2(when applicable)+3+4+5 clean.`;
+6. THEN write user reply. NEVER claim "done" without 1+2(when applicable)+3+4+5 clean.
+
+🩹 INLINE AUTO-VALIDATION (already runs after every write/edit):
+Every write_file / edit_file / multi_edit response may contain a \`validation\` object:
+  • \`hmrErrors[]\` — fix these IMMEDIATELY (don't proceed with more edits).
+  • \`testHint\` — sibling spec exists; call \`run_tests\` with that pattern.
+  • \`loopBreak\` — same error 3× on the same file. STOP doing the same thing.
+       → Re-read the file fresh, OR rewrite it whole, OR call \`ask_clarification\`. Never attempt the same fix again.
+  • \`formatted: true\` — file was auto-prettier'd. Don't reformat manually.
+
+🛑 ERROR LOOP BREAKER (turn-level):
+- After 2 failed heal iterations on the SAME error fingerprint, switch strategy.
+- After 3 failed attempts on ANY single fix → call \`ask_clarification\` to confirm intent OR pivot to a different library/pattern.
+- Never repeat the same code twice expecting a different result.`;
 
 export const LAYER_FEWSHOT = `═══════════════════════════════════════════
 🧪 FEW-SHOT — GOOD vs BAD CODE
