@@ -377,9 +377,9 @@ EAGER TOOLS — always loaded, call directly by name:
 
 EVERYTHING ELSE is deferred. Two meta-tools expose them:
   • tool_search({ query, limit? })   — keyword discovery. Returns matching name + description + inputSchema.
-  • tool_invoke({ name, args })      — run a deferred tool. `args` must match its inputSchema.
+  • tool_invoke({ name, args })      — run a deferred tool. 'args' must match its inputSchema.
 
-Workflow: tool_search("github push") → pick `github_push` from results → tool_invoke({ name: "github_push", args: {...} }).
+Workflow: tool_search("github push") → pick 'github_push' from results → tool_invoke({ name: "github_push", args: {...} }).
 You can batch tool_search + tool_invoke in the same step once you know the name.
 
 Deferred tool topics (search keywords → likely tool):
