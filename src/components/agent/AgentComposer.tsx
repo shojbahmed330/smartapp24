@@ -51,8 +51,15 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
   // Listen for external prefill events (e.g. visual element picker).
   useEffect(() => {
     const onAppend = (e: Event) => {
-      const detail = (e as CustomEvent<{ text?: string }>).detail;
+      const detail = (e as CustomEvent<{ text?: string; submit?: boolean }>).detail;
       if (!detail?.text) return;
+      // Auto-submit shortcut (e.g. approval card "Approve & start" button)
+      if (detail.submit && status === "ready") {
+        onSend(detail.text, []);
+        setText("");
+        setImages([]);
+        return;
+      }
       setText((prev) => (prev ? prev.replace(/\s*$/, "\n\n") + detail.text : detail.text));
       setTimeout(() => {
         const ta = ref.current;
@@ -64,7 +71,7 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
     };
     window.addEventListener("agent-composer-append", onAppend);
     return () => window.removeEventListener("agent-composer-append", onAppend);
-  }, []);
+  }, [status, onSend]);
 
   const handleSubmit = (e: { preventDefault?: () => void }) => {
     e.preventDefault?.();
