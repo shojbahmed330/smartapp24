@@ -7,6 +7,7 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
 import { autoSaveFromUserMessage, decayOldMemories } from "../_shared/layeredMemory.ts";
 import { buildLayeredSystemPrompt } from "../_shared/systemPromptLayers.ts";
+import { classifyScope } from "../_shared/scopeClassifier.ts";
 import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
 import {
   SUPABASE_URL,
@@ -266,6 +267,8 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   // CORE always + only the task-relevant layers as separate `system` messages.
   // Anthropic ephemeral cache is applied to CORE only — task layers churn.
   const lastUserTextForLayers = extractLastUserText(messages as any[]);
+  const scopeRes = classifyScope(lastUserTextForLayers);
+  console.log(`[agent] scope=${scopeRes.scope} conf=${scopeRes.confidence.toFixed(2)} [${scopeRes.reasons.join(",")}]`);
   const messageHasImage = (m: any) =>
     Array.isArray(m?.parts) && m.parts.some((p: any) =>
       p?.type === "image" || p?.type === "file" || (p?.type === "image_url" && p?.image_url));
@@ -275,6 +278,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     isFirstTurn: (messages as any[]).length <= 1,
     scaffoldApplied: !!scaffoldSystemPrompt,
     hasImages,
+    scope: scopeRes.scope,
   });
   console.log(`[agent] layered prompt: core + ${layered.layers.length} layers [${layered.reasons.join(", ")}]`);
 
