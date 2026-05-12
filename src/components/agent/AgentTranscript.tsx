@@ -2,6 +2,7 @@ import { Conversation, ConversationContent, ConversationScrollButton } from "@/c
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { AgentMessage } from "./AgentMessage";
 import { PlanProgress } from "./PlanProgress";
+import { EmptyTranscript } from "./EmptyTranscript";
 
 interface Props {
   messages: any[];
@@ -18,6 +19,7 @@ export const AgentTranscript = ({ messages, status, onRetry }: Props) => {
     <Conversation className="min-h-0 h-full">
       <ConversationContent className="min-h-full pb-6">
         <PlanProgress messages={messages} />
+        {messages.length === 0 && status === "ready" && <EmptyTranscript />}
         {messages.map((m) => (
           <AgentMessage
             key={m.id}
