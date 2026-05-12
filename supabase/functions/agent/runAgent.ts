@@ -287,6 +287,10 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     systemMsg.providerOptions = { anthropic: { cacheControl: { type: "ephemeral" } } };
   }
   const layerMessages = layered.layers.map((content) => ({ role: "system" as const, content } as any));
+  // 1-line scope hint — tiny but steers tool choice for this turn.
+  const scopeHintMsg = scopeRes.hint
+    ? { role: "system" as const, content: scopeRes.hint } as any
+    : null;
 
   let consecutiveFailures = 0;
   let totalSteps = 0;
@@ -321,6 +325,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     messages: [
       systemMsg,
       ...layerMessages,
+      ...(scopeHintMsg ? [scopeHintMsg] : []),
       ...(recovery.resumeSystemPrompt ? [{ role: "system" as const, content: recovery.resumeSystemPrompt } as any] : []),
       ...(dynCtx.contextSystem ? [{ role: "system" as const, content: dynCtx.contextSystem } as any] : []),
       ...(scaffoldSystemPrompt ? [{ role: "system" as const, content: scaffoldSystemPrompt } as any] : []),
