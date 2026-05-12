@@ -144,6 +144,7 @@ export async function buildDynamicContext(opts: {
   userId: string;
   messages: UIMessage[];
   cwd?: string;
+  isFirstTurn?: boolean;
 }): Promise<DynamicContext> {
   const cwd = opts.cwd ?? "/root/app";
   const sections: string[] = [];
@@ -157,18 +158,22 @@ export async function buildDynamicContext(opts: {
     : [];
   const recent = older.length ? opts.messages.slice(-RECENT_KEEP) : opts.messages;
 
+  // Tree is ONLY fetched on the first turn now. Later turns rely on the
+  // deferred `project_tree` and `list_dir` tools — saves ~1 000 tokens/turn.
+  const wantTree = !!opts.isFirstTurn;
+
   const [treeRes, mentionRes, rules, summary] = await Promise.all([
-    projectTree(opts.sandbox, cwd),
+    wantTree
+      ? projectTree(opts.sandbox, cwd)
+      : Promise.resolve({ tree: "", hash: "skipped", count: 0 }),
     lastUserText ? fileMentions(opts.sandbox, cwd, lastUserText) : Promise.resolve({ blobs: [], hash: "00000000" }),
     memoryRules(opts.supabase, opts.projectId, opts.userId),
     older.length ? summarizeOlder(older) : Promise.resolve(null),
   ]);
 
-  // Per-turn cache fingerprint log. If `tree` or `mentions` hashes change
-  // between turns, we know the cached prompt prefix has been (correctly)
-  // invalidated. Stable hashes across turns ⇒ cache hit path is exercised.
   console.log(
-    `[ctx] tree=${treeRes.hash} mentions=${mentionRes.hash} rules=${rules.length} ` +
+    `[ctx] tree=${treeRes.hash}${wantTree ? `(${treeRes.count})` : ""} ` +
+    `mentions=${mentionRes.hash} rules=${rules.length} ` +
     `recent=${recent.length} older=${older.length}${summary ? " summary=on" : ""}`,
   );
 
@@ -176,9 +181,16 @@ export async function buildDynamicContext(opts: {
     sections.push(`## Project memory — rules the user has set, follow them:\n${rules.join("\n")}`);
   }
   if (treeRes.tree) {
-    // Fingerprint embedded in section header → any tree change forces a
-    // fresh cache key for downstream turns.
-    sections.push(`## Current project files (truncated to ${MAX_FILES_TREE}, fingerprint:${treeRes.hash}):\n\`\`\`\n${treeRes.tree}\n\`\`\``);
+    sections.push(
+      `## Initial project files (${treeRes.count}, fingerprint:${treeRes.hash}) — first-turn snapshot only.\n` +
+      `Future turns: call \`project_tree\` (deferred — find via tool_search) or \`list_dir\` on demand.\n` +
+      "```\n" + treeRes.tree + "\n```",
+    );
+  } else if (!wantTree) {
+    sections.push(
+      "## Project files\n" +
+      "Tree is not auto-injected each turn. Call `list_dir` (eager) or `project_tree` (deferred — `tool_search(\"project tree\")`) when you need to know what exists.",
+    );
   }
   if (mentionRes.blobs.length) {
     sections.push(`## Files referenced by the user with @mention (hash:${mentionRes.hash}):\n${mentionRes.blobs.join("\n\n")}`);
