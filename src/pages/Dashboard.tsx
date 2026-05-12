@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock, LayoutGrid } from "lucide-react";
 import { Link } from "react-router-dom";
 import { m } from "framer-motion";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Logo } from "@/components/Logo";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -20,14 +21,23 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCredits } from "@/hooks/useCredits";
 import { useProfile } from "@/hooks/useProfile";
 import { ProjectCard } from "@/components/ProjectCard";
+import { LazyInView } from "@/components/landing/LazyInView";
 import { haptic } from "@/lib/haptics";
 import { supabase } from "@/integrations/supabase/client";
 import { StatCard } from "@/components/dashboard/StatCard";
-import { TemplateGallery } from "@/components/dashboard/TemplateGallery";
 import { EmptyProjectsState } from "@/components/dashboard/EmptyProjectsState";
-import { RecentActivityTimeline } from "@/components/dashboard/RecentActivityTimeline";
 import { celebrate } from "@/lib/celebrate";
 import { generateProjectName } from "@/lib/projectNaming";
+
+// Heavy / below-the-fold widgets — code-split so the Dashboard initial paint
+// doesn't pay for them. TemplateGallery only loads when its dialog opens;
+// RecentActivityTimeline only when its right-rail scrolls into view.
+const TemplateGallery = lazy(() =>
+  import("@/components/dashboard/TemplateGallery").then((m) => ({ default: m.TemplateGallery })),
+);
+const RecentActivityTimeline = lazy(() =>
+  import("@/components/dashboard/RecentActivityTimeline").then((m) => ({ default: m.RecentActivityTimeline })),
+);
 
 const Dashboard = () => {
   const [projects, setProjects] = useState<Project[]>([]);
