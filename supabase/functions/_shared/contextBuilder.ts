@@ -10,6 +10,9 @@
 import type { DaytonaSandbox } from "./daytona.ts";
 import type { UIMessage } from "npm:ai@5.0.26";
 import { compressOldToolResults } from "./contextCompression.ts";
+import { predictRelevantFiles, renderPredictedFiles } from "./smartRetrieval.ts";
+import { renderLiveSignals, signalsToQueryHint, type LiveSignals } from "./liveSignals.ts";
+import { computeDepImpact } from "./depGraph.ts";
 
 const RECENT_KEEP = 6;          // keep a short local window; older is summarized
 const KEEP_VERBATIM_TAIL = 1;   // only the current/latest user msg stays verbatim
@@ -179,6 +182,25 @@ export interface DynamicContext {
   messages: UIMessage[];
 }
 
+/** Pull paths from prior assistant tool calls (write_file/edit_file/multi_edit) — used for dep-impact hint. */
+function recentlyEditedPaths(messages: UIMessage[], limit = 5): string[] {
+  const out = new Set<string>();
+  for (let i = messages.length - 1; i >= 0 && out.size < limit; i--) {
+    const parts = (messages[i] as any).parts;
+    if (!Array.isArray(parts)) continue;
+    for (const p of parts) {
+      if (typeof p?.type !== "string" || !p.type.startsWith("tool-")) continue;
+      const name = p.type.replace(/^tool-/, "");
+      if (!/^(write_file|edit_file|multi_edit)$/.test(name)) continue;
+      const inp = p.input ?? {};
+      const path = inp.path ?? inp.file ?? inp.target_file;
+      if (typeof path === "string") out.add(path.replace(/^\.?\//, ""));
+      if (Array.isArray(inp.edits)) for (const e of inp.edits) if (typeof e?.path === "string") out.add(e.path.replace(/^\.?\//, ""));
+    }
+  }
+  return [...out];
+}
+
 export async function buildDynamicContext(opts: {
   sandbox: DaytonaSandbox;
   supabase: any;
@@ -187,6 +209,7 @@ export async function buildDynamicContext(opts: {
   messages: UIMessage[];
   cwd?: string;
   isFirstTurn?: boolean;
+  liveSignals?: LiveSignals | null;
 }): Promise<DynamicContext> {
   const cwd = opts.cwd ?? "/root/app";
   const sections: string[] = [];
@@ -202,46 +225,102 @@ export async function buildDynamicContext(opts: {
   // Compress old tool outputs (everything except the tail) — biggest token win.
   const { messages: recent, compressedCount } = compressOldToolResults(recentRaw, KEEP_VERBATIM_TAIL);
 
-  // Tree is ONLY fetched on the first turn now. Later turns rely on the
-  // deferred `project_tree` and `list_dir` tools — saves ~1 000 tokens/turn.
-  const wantTree = !!opts.isFirstTurn;
+  // History haystack — used for tree-hash dedupe and predicted-file dedupe.
+  const historyHaystack = opts.messages
+    .slice(0, -1)
+    .map((m) => extractText(m as any))
+    .filter(Boolean)
+    .join("\n");
 
-  const [treeRes, mentionRes, rules, summary] = await Promise.all([
-    wantTree
-      ? projectTree(opts.sandbox, cwd)
-      : Promise.resolve({ tree: "", hash: "skipped", count: 0 }),
+  // Tree: full body on first turn, then a tiny digest each turn (cached by hash —
+  // if the same fingerprint already appeared earlier we just send a 1-line ref).
+  const wantFullTree = !!opts.isFirstTurn;
+  const editedPaths = recentlyEditedPaths(opts.messages);
+  const sigHint = signalsToQueryHint(opts.liveSignals);
+
+  const [treeRes, mentionRes, rules, summary, depRes] = await Promise.all([
+    projectTree(opts.sandbox, cwd),
     lastUserText
       ? fileMentions(opts.sandbox, cwd, lastUserText, opts.messages.slice(0, -1))
       : Promise.resolve({ blobs: [], hash: "00000000", deduped: 0 }),
     memoryRules(opts.supabase, opts.projectId, opts.userId),
     older.length ? summarizeOlder(older) : Promise.resolve(null),
+    editedPaths.length
+      ? computeDepImpact(opts.sandbox, cwd, editedPaths, { maxResults: 8, transitiveDepth: 1 }).catch(() => null)
+      : Promise.resolve(null),
   ]);
 
+  // Smart retrieval — predict 1-3 relevant files from query+route+errors.
+  // Skip files already covered by @mentions to avoid duplication.
+  const mentionedPaths = new Set<string>();
+  for (const blob of mentionRes.blobs) {
+    const m = blob.match(/^### @([^\s]+)/m);
+    if (m) mentionedPaths.add(m[1]);
+  }
+  const predicted = lastUserText
+    ? await predictRelevantFiles({
+        sandbox: opts.sandbox, cwd,
+        query: lastUserText, route: sigHint.route, errorText: sigHint.errorText,
+        excludePaths: mentionedPaths, historyHaystack,
+      }).catch(() => ({ files: [], hash: "00000000", deduped: 0 }))
+    : { files: [], hash: "00000000", deduped: 0 };
+
   console.log(
-    `[ctx] tree=${treeRes.hash}${wantTree ? `(${treeRes.count})` : ""} ` +
-    `mentions=${mentionRes.hash}${mentionRes.deduped ? `(deduped:${mentionRes.deduped})` : ""} rules=${rules.length} ` +
-    `recent=${recent.length} older=${older.length} compressedTools=${compressedCount}` +
-    `${summary ? " summary=on" : ""}`,
+    `[ctx] tree=${treeRes.hash}(${treeRes.count}) ` +
+    `mentions=${mentionRes.hash}${mentionRes.deduped ? `(deduped:${mentionRes.deduped})` : ""} ` +
+    `predicted=${predicted.files.length}${predicted.deduped ? `(deduped:${predicted.deduped})` : ""} ` +
+    `rules=${rules.length} recent=${recent.length} older=${older.length} ` +
+    `compressedTools=${compressedCount}${summary ? " summary=on" : ""}` +
+    `${depRes ? ` dep=${depRes.direct_importers.length}+${depRes.transitive.length}` : ""}` +
+    `${opts.liveSignals ? " signals=on" : ""}`,
   );
 
   if (rules.length) {
     sections.push(`## Project memory — rules the user has set, follow them:\n${rules.join("\n")}`);
   }
+
+  // Tree section: if hash already appeared in history, send 1-line ref only.
+  const treeAlreadyShown = treeRes.hash !== "00000000" && historyHaystack.includes(`fingerprint:${treeRes.hash}`);
   if (treeRes.tree) {
-    sections.push(
-      `## Initial project files (${treeRes.count}, fingerprint:${treeRes.hash}) — first-turn snapshot only.\n` +
-      `Future turns: call \`project_tree\` (deferred — find via tool_search) or \`list_dir\` on demand.\n` +
-      "```\n" + treeRes.tree + "\n```",
-    );
-  } else if (!wantTree) {
-    sections.push(
-      "## Project files\n" +
-      "Tree is not auto-injected each turn. Call `list_dir` (eager) or `project_tree` (deferred — `tool_search(\"project tree\")`) when you need to know what exists.",
-    );
+    if (treeAlreadyShown) {
+      sections.push(`## Project files (${treeRes.count}, fingerprint:${treeRes.hash}) — unchanged since earlier this conversation. Call \`list_dir\` if you need a refresher.`);
+    } else if (wantFullTree) {
+      sections.push(
+        `## Project files (${treeRes.count}, fingerprint:${treeRes.hash}) — full snapshot.\n` +
+        "```\n" + treeRes.tree + "\n```",
+      );
+    } else {
+      // Mid-conversation: send the tree (it's already capped to MAX_FILES_TREE
+      // grouped per-dir, ~150 tokens). Cheaper than the agent calling list_dir
+      // 3 times to find the right file.
+      sections.push(
+        `## Project files (${treeRes.count}, fingerprint:${treeRes.hash}):\n` +
+        "```\n" + treeRes.tree + "\n```",
+      );
+    }
   }
+
   if (mentionRes.blobs.length) {
     sections.push(`## Files referenced by the user with @mention (hash:${mentionRes.hash}):\n${mentionRes.blobs.join("\n\n")}`);
   }
+
+  const predictedRendered = renderPredictedFiles(predicted.files);
+  if (predictedRendered) sections.push(predictedRendered);
+
+  if (depRes && (depRes.direct_importers.length || depRes.transitive.length)) {
+    const dirs = depRes.direct_importers.slice(0, 6).join(", ");
+    const trans = depRes.transitive.slice(0, 4).join(", ");
+    sections.push(
+      `## Dependency impact (recent edits → ${depRes.changed.slice(0, 3).join(", ")}):\n` +
+      `- direct importers: ${dirs || "none"}\n` +
+      (trans ? `- transitive (depth 1): ${trans}\n` : "") +
+      `- ${depRes.hint}`,
+    );
+  }
+
+  const signalsRendered = renderLiveSignals(opts.liveSignals);
+  if (signalsRendered) sections.push(signalsRendered);
+
   if (summary) {
     sections.push(`## Earlier conversation summary (older messages compressed):\n${summary}`);
   }

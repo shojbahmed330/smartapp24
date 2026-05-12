@@ -1,10 +1,14 @@
 import { DefaultChatTransport } from "ai";
 import { supabase } from "@/integrations/supabase/client";
+import { installLiveSignals, snapshotLiveSignals } from "./liveSignals";
 
 const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/agent`;
 const RECENT_KEEP = 6;
 const KEEP_VERBATIM_TAIL = 1;
 const MAX_PART_CHARS = 320;
+
+// Start collecting console/network signals as soon as transport module loads.
+installLiveSignals();
 
 const compactValue = (value: unknown, max = MAX_PART_CHARS): unknown => {
   if (value == null || typeof value === "number" || typeof value === "boolean") return value;
@@ -61,8 +65,14 @@ export function createAgentTransport(projectId: string) {
         typeof window !== "undefined"
           ? (window.localStorage.getItem("lovable_agent_model") || "").trim()
           : "";
+      const liveSignals = snapshotLiveSignals();
       return {
-        body: { projectId, messages: compactMessagesForAgent(messages as any[]), ...(model ? { model } : {}) },
+        body: {
+          projectId,
+          messages: compactMessagesForAgent(messages as any[]),
+          ...(model ? { model } : {}),
+          ...(liveSignals ? { liveSignals } : {}),
+        },
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

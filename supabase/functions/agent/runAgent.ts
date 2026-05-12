@@ -31,6 +31,13 @@ interface AgentBody {
   model?: string;
   mode?: string;
   provider?: string;
+  liveSignals?: {
+    route?: string;
+    viewport?: { w: number; h: number };
+    consoleErrors?: string[];
+    networkFailures?: string[];
+    buildErrors?: string[];
+  } | null;
 }
 
 const json = (status: number, body: unknown) =>
@@ -180,6 +187,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const dynCtx = await buildDynamicContext({
     sandbox, supabase, projectId, userId, messages: agentMessages,
     isFirstTurn: (messages as any[]).length <= 1,
+    liveSignals: body.liveSignals ?? null,
   });
   const modelMessages = convertToModelMessages(dynCtx.messages);
 
