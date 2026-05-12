@@ -12,8 +12,10 @@ import type { UIMessage } from "npm:ai@5.0.26";
 
 const RECENT_KEEP = 20;
 const MAX_FILES_TREE = 30;
-const MAX_MENTIONS = 8;
-const MAX_FILE_BYTES = 6000;
+const MAX_MENTIONS = 3;        // user usually mentions 2-3; 8 was overkill
+const MAX_HEAD_BYTES = 1500;   // first slice (imports, types, top-level decls)
+const MAX_TAIL_BYTES = 1000;   // last slice (exports, default export, hooks)
+const SMALL_FILE_THRESHOLD = MAX_HEAD_BYTES + MAX_TAIL_BYTES + 400; // send whole file under this
 const MAX_MEMORY = 20;
 
 function extractText(m: any): string {
