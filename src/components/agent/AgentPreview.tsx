@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useElementPicker } from "@/hooks/useElementPicker";
 import { DeviceFrame, DeviceToggle, type DeviceMode } from "./DeviceFrame";
 import { CheckpointPanel } from "./CheckpointPanel";
+import { MobilePreviewQR } from "./MobilePreviewQR";
 
 interface Props {
   messages: any[];
@@ -215,6 +216,7 @@ export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
       </div>
       {/* Floating toolbar — picker + inline edit + checkpoints. */}
       <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
+        <MobilePreviewQR previewUrl={rawUrl} />
         {projectId && <CheckpointPanel projectId={projectId} />}
         <button
           type="button"
