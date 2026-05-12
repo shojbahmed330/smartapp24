@@ -40,7 +40,7 @@ const RecentActivityTimeline = lazy(() =>
 );
 
 const Dashboard = () => {
-  const [projects, setProjects] = useState<Project[]>([]);
+  
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
