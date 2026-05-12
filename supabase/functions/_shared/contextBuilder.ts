@@ -12,8 +12,10 @@ import type { UIMessage } from "npm:ai@5.0.26";
 
 const RECENT_KEEP = 20;
 const MAX_FILES_TREE = 30;
-const MAX_MENTIONS = 8;
-const MAX_FILE_BYTES = 6000;
+const MAX_MENTIONS = 3;        // user usually mentions 2-3; 8 was overkill
+const MAX_HEAD_BYTES = 1500;   // first slice (imports, types, top-level decls)
+const MAX_TAIL_BYTES = 1000;   // last slice (exports, default export, hooks)
+const SMALL_FILE_THRESHOLD = MAX_HEAD_BYTES + MAX_TAIL_BYTES + 400; // send whole file under this
 const MAX_MEMORY = 20;
 
 function extractText(m: any): string {
@@ -67,6 +69,22 @@ async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<{ tree
   } catch { return { tree: "", hash: "00000000", count: 0 }; }
 }
 
+// Smart head+tail truncation: keep imports/types up top + exports/default down
+// bottom; skip the middle. Common case has enough signal here; the agent can
+// always pull the full file via read_file when needed.
+function smartTruncate(content: string): { body: string; truncated: boolean } {
+  const len = content.length;
+  if (len <= SMALL_FILE_THRESHOLD) return { body: content, truncated: false };
+  const head = content.slice(0, MAX_HEAD_BYTES);
+  const tail = content.slice(-MAX_TAIL_BYTES);
+  const skipped = len - MAX_HEAD_BYTES - MAX_TAIL_BYTES;
+  const body =
+    head +
+    `\n\n… [middle ${skipped} bytes truncated — call read_file to fetch the full ${len}-byte source] …\n\n` +
+    tail;
+  return { body, truncated: true };
+}
+
 async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<{ blobs: string[]; hash: string }> {
   const re = /@([a-zA-Z0-9_./\\-]+\.(?:tsx?|jsx?|css|json|md|html|svg))/g;
   const seen = new Set<string>();
@@ -81,12 +99,13 @@ async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string):
       const content = await sandbox.readFile(`${cwd}/${path}`);
       const fileHash = fnv1a(content);
       hashParts.push(`${path}:${fileHash}`);
-      const truncated = content.length > MAX_FILE_BYTES
-        ? content.slice(0, MAX_FILE_BYTES) + "\n… [truncated, full " + content.length + " bytes]"
-        : content;
+      const { body, truncated } = smartTruncate(content);
       // Embed file hash in the blob — guarantees a change in this file invalidates
       // the Anthropic prompt cache for all turns that follow.
-      blobs.push(`### @${path} (sha:${fileHash})\n\`\`\`\n${truncated}\n\`\`\``);
+      const header = truncated
+        ? `### @${path} (sha:${fileHash}, ${content.length} bytes — head+tail)`
+        : `### @${path} (sha:${fileHash})`;
+      blobs.push(`${header}\n\`\`\`\n${body}\n\`\`\``);
     } catch { /* file not found, skip */ }
   }
   return { blobs, hash: fnv1a(hashParts.join("|")) };
