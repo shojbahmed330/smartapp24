@@ -35,6 +35,7 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         let before = "";
         try { before = await sandbox.readFile(full); } catch { before = ""; }
         await sandbox.writeFile(full, content);
+        getRunState(ctx).editedFiles.add(path);
         const d = diffStats(before, content);
         return {
           ok: true,
