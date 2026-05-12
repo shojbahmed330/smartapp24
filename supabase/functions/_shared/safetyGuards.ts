@@ -13,6 +13,21 @@ const SECRET_PATTERNS: { name: string; re: RegExp }[] = [
   { name: "Slack token", re: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/ },
   { name: "Supabase service role JWT", re: /eyJ[A-Za-z0-9_-]+\.eyJ[^"'\s]*service_role[^"'\s]*\.[A-Za-z0-9_-]+/ },
   { name: "Generic private key", re: /-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/ },
+  { name: "Anthropic-style key", re: /\bsk-ant-api03-[A-Za-z0-9_-]{40,}\b/ },
+  { name: "Mistral key", re: /\b[A-Za-z0-9]{32}\b(?=\s*['"]?\s*(mistral|MISTRAL))/ },
+  { name: "Cohere key", re: /\bco_[A-Za-z0-9]{40,}\b/ },
+  { name: "Hugging Face token", re: /\bhf_[A-Za-z0-9]{30,}\b/ },
+  { name: "Replicate token", re: /\br8_[A-Za-z0-9]{30,}\b/ },
+  { name: "GitLab token", re: /\bglpat-[A-Za-z0-9_-]{20,}\b/ },
+  { name: "Slack webhook", re: /https:\/\/hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+/ },
+  { name: "Discord webhook", re: /https:\/\/discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+/ },
+  { name: "Twilio key", re: /\bSK[a-f0-9]{32}\b/ },
+  { name: "SendGrid key", re: /\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{30,}\b/ },
+  { name: "Mailgun key", re: /\bkey-[a-f0-9]{32}\b/ },
+  { name: "Stripe webhook secret", re: /\bwhsec_[A-Za-z0-9]{30,}\b/ },
+  { name: "Stripe publishable live", re: /\bpk_live_[A-Za-z0-9]{20,}\b/ },
+  { name: "JWT (generic)", re: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/ },
+  { name: "Hardcoded password assignment", re: /\b(?:password|passwd|pwd)\s*[:=]\s*["'][^"']{8,}["']/i },
 ];
 
 // Treat .env, edge functions and config files as exempt — these legitimately
