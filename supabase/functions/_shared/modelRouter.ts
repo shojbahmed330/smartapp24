@@ -9,6 +9,11 @@
 
 const HAIKU = "claude-haiku-4-5-20251001";
 const SONNET = "claude-sonnet-4-5-20250929";
+// OpenRouter fallback IDs (used when Anthropic provider fails or as cross-provider backup)
+const OR_HAIKU = "anthropic/claude-3-5-haiku-20241022";
+const OR_SONNET = "anthropic/claude-3-5-sonnet-20241022";
+const OR_GPT5 = "openai/gpt-5";
+const OR_GEMINI_PRO = "google/gemini-2.5-pro";
 
 const COMPLEX_KEYWORDS = [
   "refactor", "architecture", "design", "schema", "migration", "auth",
@@ -24,18 +29,28 @@ const SIMPLE_KEYWORDS = [
   "placeholder", "icon", "button color", "title", "heading",
 ];
 
+// Reasoning-heavy keywords → bias to highest-capability tier
+const REASONING_KEYWORDS = [
+  "algorithm", "optimize", "complexity", "proof", "explain why",
+  "architecture review", "race condition", "deadlock", "concurrency",
+];
+
 export interface RouteContext {
   lastUserText: string;
   messageCount: number;
   override?: string | null;
   mode?: string; // "edit" | "ask" | etc.
+  hasImages?: boolean;
 }
 
 export interface RouteDecision {
   modelId: string;
   reason: string;
-  tier: "haiku" | "sonnet" | "override";
+  tier: "haiku" | "sonnet" | "vision" | "reasoning" | "override";
+  /** Ordered fallback model IDs (cross-provider). First entry = primary alternative. */
+  fallbacks: string[];
 }
+
 
 export function pickModel(ctx: RouteContext): RouteDecision {
   const override = (ctx.override || "").trim();
