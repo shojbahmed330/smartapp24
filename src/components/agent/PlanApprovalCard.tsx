@@ -23,7 +23,21 @@ export const PlanApprovalCard = ({
   screensCount = 0,
   modelsCount = 0,
 }: Props) => {
-  const send = (text: string, autoSubmit = true) => {
+  const storageKey = `plan-approval:${appName ?? ""}:${(description ?? "").slice(0, 60)}`;
+  const [decided, setDecided] = useState<null | "approve" | "change">(() => {
+    if (typeof window === "undefined") return null;
+    const v = window.sessionStorage.getItem(storageKey);
+    return v === "approve" || v === "change" ? v : null;
+  });
+  useEffect(() => {
+    if (decided && typeof window !== "undefined") {
+      window.sessionStorage.setItem(storageKey, decided);
+    }
+  }, [decided, storageKey]);
+
+  const send = (text: string, autoSubmit = true, choice: "approve" | "change") => {
+    if (decided) return;
+    setDecided(choice);
     window.dispatchEvent(
       new CustomEvent("agent-composer-append", {
         detail: { text, submit: autoSubmit },
