@@ -67,6 +67,16 @@ export const MessageActions = ({ text, onRetry, onFeedback, meta, className }: P
       >
         <ThumbsDown className="h-3.5 w-3.5" />
       </button>
+      {meta && (meta.tokens || meta.credits) ? (
+        <span
+          className="ml-1 inline-flex items-center gap-1 px-1.5 h-5 rounded text-[10px] text-muted-foreground bg-muted/50"
+          title={meta.model ? `Model: ${meta.model}` : "Turn usage"}
+        >
+          {meta.tokens ? `${meta.tokens.toLocaleString()} tok` : null}
+          {meta.tokens && meta.credits ? " · " : null}
+          {meta.credits ? `~${meta.credits} cr` : null}
+        </span>
+      ) : null}
     </div>
   );
 };
