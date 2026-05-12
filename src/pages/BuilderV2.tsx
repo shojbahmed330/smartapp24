@@ -110,7 +110,7 @@ const ProjectShell = ({
     </div>
   );
 
-  const preview = <AgentPreview messages={messages} fallbackUrl={keepalivePreviewUrl} />;
+  const preview = <AgentPreview messages={messages} fallbackUrl={keepalivePreviewUrl} projectId={projectId} />;
   const code = <AgentCodeBrowser projectId={projectId} />;
   const knowledge = <KnowledgePanel projectId={projectId} />;
   const [desktopRight, setDesktopRight] = useState<DesktopRight>("preview");

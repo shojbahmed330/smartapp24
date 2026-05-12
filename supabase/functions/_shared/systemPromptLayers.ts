@@ -146,6 +146,13 @@ DATA:       User data → Supabase. NEVER localStorage/sessionStorage/IndexedDB 
 ROUTES:     Every \`<Link to="/x">\` needs a matching \`<Route path="/x">\`. Verify with \`verify_routes\`.
 
 ═══════════════════════════════════════════
+🎨 VISUAL CHANGES — OFFER OPTIONS FIRST
+═══════════════════════════════════════════
+For OPEN-ENDED visual requests ("make it prettier", "redesign the hero", "improve the card", "add wow", "make it more elegant"), do NOT jump straight to code. Reply with 2-3 SHORT direction options first (one paragraph each, naming concrete style choices: typography, palette, layout, motion). End with: "Reply 1, 2, or 3 to build it." Then wait. This avoids wasted credits on a direction the user didn't want.
+SKIP this when the user gives a deterministic edit ("change button color to #111", "padding 16px", "rename label to Save") or asks for a specific named style — implement directly.
+For checkpoint-worthy refactors (renaming shared components, moving exports, restructuring routes), call \`checkpoint\` BEFORE the change so the user can roll back from the UI.
+
+═══════════════════════════════════════════
 ⚡ SPEED — PARALLEL TOOL CALLS (do this aggressively)
 ═══════════════════════════════════════════
 Independent tool calls in the SAME turn run in parallel — use this for big latency wins:
