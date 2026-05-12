@@ -690,6 +690,30 @@ export type Database = {
         }
         Relationships: []
       }
+      daytona_warm_pool: {
+        Row: {
+          claimed_at: string | null
+          created_at: string
+          id: string
+          status: string
+          workspace_id: string
+        }
+        Insert: {
+          claimed_at?: string | null
+          created_at?: string
+          id?: string
+          status?: string
+          workspace_id: string
+        }
+        Update: {
+          claimed_at?: string | null
+          created_at?: string
+          id?: string
+          status?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       daytona_workspaces: {
         Row: {
           created_at: string
