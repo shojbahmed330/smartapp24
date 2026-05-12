@@ -10,9 +10,9 @@
 import type { DaytonaSandbox } from "./daytona.ts";
 import type { UIMessage } from "npm:ai@5.0.26";
 
-const RECENT_KEEP = 8;          // last 6-10 turns is plenty; older is summarized
-const KEEP_VERBATIM_TAIL = 2;   // last N messages: do NOT compress tool results
-const MAX_TOOL_OUTPUT_CHARS = 800; // compress older tool outputs to ~200 tokens
+const RECENT_KEEP = 6;          // keep a short local window; older is summarized
+const KEEP_VERBATIM_TAIL = 1;   // only the current/latest user msg stays verbatim
+const MAX_TOOL_OUTPUT_CHARS = 320; // compress historical tool outputs to ~80 tokens
 const MAX_FILES_TREE = 30;
 const MAX_MENTIONS = 3;        // user usually mentions 2-3; 8 was overkill
 const MAX_HEAD_BYTES = 1500;   // first slice (imports, types, top-level decls)
