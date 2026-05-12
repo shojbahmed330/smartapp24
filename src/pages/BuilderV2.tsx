@@ -1,6 +1,6 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
@@ -13,9 +13,6 @@ import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
 import { AgentTranscript } from "@/components/agent/AgentTranscript";
 import { AgentErrorBoundary } from "@/components/agent/AgentErrorBoundary";
 import { AgentComposer } from "@/components/agent/AgentComposer";
-import { AgentPreview } from "@/components/agent/AgentPreview";
-import { AgentCodeBrowser } from "@/components/agent/AgentCodeBrowser";
-import { KnowledgePanel } from "@/components/agent/KnowledgePanel";
 import { SqlConfirmationGate } from "@/components/agent/SqlConfirmationGate";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
@@ -25,6 +22,28 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
+
+// Side panels are lazy-loaded so the Builder shell paints with just chat.
+// Switching tabs / resizing the right pane downloads the corresponding chunk
+// on demand — KnowledgePanel especially is rarely opened in a session.
+const AgentPreview = lazy(() =>
+  import("@/components/agent/AgentPreview").then((m) => ({ default: m.AgentPreview })),
+);
+const AgentCodeBrowser = lazy(() =>
+  import("@/components/agent/AgentCodeBrowser").then((m) => ({ default: m.AgentCodeBrowser })),
+);
+const KnowledgePanel = lazy(() =>
+  import("@/components/agent/KnowledgePanel").then((m) => ({ default: m.KnowledgePanel })),
+);
+
+const PanelFallback = () => (
+  <div className="h-full grid place-items-center text-xs text-muted-foreground">
+    <div className="flex items-center gap-2">
+      <div className="size-1.5 rounded-full bg-primary animate-pulse" />
+      Loading panel…
+    </div>
+  </div>
+);
 
 type MobileTab = "chat" | "code" | "preview" | "knowledge";
 type DesktopRight = "preview" | "code" | "knowledge";
