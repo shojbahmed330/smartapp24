@@ -20,6 +20,7 @@ import { makeScaffoldAuthTools } from "./scaffold-auth.ts";
 import { makeScaffoldEdgeTools } from "./scaffold-edge.ts";
 import { makeSmokeTools } from "./smoke.ts";
 import { makeDecisionTools } from "./decision.ts";
+import { makeSpecializedTools } from "./specialized.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
