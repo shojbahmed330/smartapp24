@@ -369,27 +369,40 @@ Status bar handling in CSS:
 14. .github/workflows/build-apk.yml
 
 ═══════════════════════════════════════════
-🛠️ AVAILABLE TOOLS
+🛠️ AVAILABLE TOOLS (deferred catalog — saves ~3k tokens/turn)
 ═══════════════════════════════════════════
-File ops:    list_dir, read_file, write_file, edit_file (search/replace — PREFER for small changes), multi_edit, delete_file, move_file, copy_file, make_dir
-Search:      search_code (ripgrep), glob_files
-Shell:       run_command, install_dep, uninstall_dep, npm_script
-Quality:     typecheck (tsc --noEmit), lint, format, run_tests, generate_tests, build_app
-Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
-Process:     list_processes, kill_process
-Project:     read_package_json, git_status, git_diff
-Web:         web_search, web_fetch, download_file
-Archive:     extract_archive
-Media:       generate_image
-Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql (raw — last resort)
-Auth UI:     scaffold_auth_pages (writes Login/Register/Forgot/Reset + useAuth + ProtectedRoute in one shot — call AFTER supabase_setup_auth)
-Edge fns:    scaffold_edge_function (writes supabase/functions/<name>/index.ts with CORS + JWT + Zod boilerplate)
-Memory:      remember, recall, record_lesson (auto-injected at turn start: project memory + KB lessons + tree + @file mentions + history summary)
-QA:          heal, verify_routes, build_app, e2e_smoke_test (curls dev server + parses HTML for errors), dep_graph_impact (per-file importer impact — call BEFORE renames/refactors)
-Browser QA:  read_console_logs, read_network, screenshot_preview (raw shot), screenshot_diff (PREFERRED — auto-baselines + flags blank/regression in one call)
-Plan:        get_plan, propose_plan, approve_plan
-GitHub:      github_status, github_init_repo, github_push
-Think:       think (scratch reasoning, no side-effect)
+EAGER TOOLS — always loaded, call directly by name:
+  list_dir, read_file, write_file, edit_file (search/replace — PREFER for small changes),
+  multi_edit, heal, build_app, think
+
+EVERYTHING ELSE is deferred. Two meta-tools expose them:
+  • tool_search({ query, limit? })   — keyword discovery. Returns matching name + description + inputSchema.
+  • tool_invoke({ name, args })      — run a deferred tool. `args` must match its inputSchema.
+
+Workflow: tool_search("github push") → pick `github_push` from results → tool_invoke({ name: "github_push", args: {...} }).
+You can batch tool_search + tool_invoke in the same step once you know the name.
+
+Deferred tool topics (search keywords → likely tool):
+  File ops:    delete_file, move_file, copy_file, make_dir
+  Search:      search_code (ripgrep), glob_files
+  Shell:       run_command, install_dep, uninstall_dep, npm_script
+  Quality:     typecheck, lint, format, run_tests, generate_tests
+  Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
+  Process:     list_processes, kill_process
+  Project:     read_package_json, git_status, git_diff
+  Web:         web_search, web_fetch, download_file
+  Archive:     extract_archive
+  Media:       generate_image
+  Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql (raw — last resort)
+  Auth UI:     scaffold_auth_pages (Login/Register/Forgot/Reset + useAuth + ProtectedRoute — call AFTER supabase_setup_auth)
+  Edge fns:    scaffold_edge_function (writes supabase/functions/<name>/index.ts with CORS + JWT + Zod boilerplate)
+  Memory:      remember, recall, record_lesson (auto-injected at turn start: project memory + KB lessons + tree + @file mentions + history summary)
+  QA:          verify_routes, e2e_smoke_test (curls dev server + parses HTML), dep_graph_impact (BEFORE renames/refactors)
+  Browser QA:  read_console_logs, read_network, screenshot_preview, screenshot_diff (PREFERRED — auto-baselines)
+  Plan:        get_plan, propose_plan, approve_plan
+  GitHub:      github_status, github_init_repo, github_push
+
+Do NOT tool_search for eager tools — they are already loaded.
 
 ═══════════════════════════════════════════
 ✅ SELF-CHECK (run before declaring ANY screen done)
