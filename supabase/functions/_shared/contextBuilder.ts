@@ -247,7 +247,9 @@ export async function buildDynamicContext(opts: {
   const older = opts.messages.length > RECENT_KEEP
     ? opts.messages.slice(0, opts.messages.length - RECENT_KEEP)
     : [];
-  const recent = older.length ? opts.messages.slice(-RECENT_KEEP) : opts.messages;
+  const recentRaw = older.length ? opts.messages.slice(-RECENT_KEEP) : opts.messages;
+  // Compress old tool outputs (everything except the tail) — biggest token win.
+  const { messages: recent, compressedCount } = compressOldToolResults(recentRaw);
 
   // Tree is ONLY fetched on the first turn now. Later turns rely on the
   // deferred `project_tree` and `list_dir` tools — saves ~1 000 tokens/turn.
