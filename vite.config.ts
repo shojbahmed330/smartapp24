@@ -97,18 +97,27 @@ export default defineConfig(({ mode }) => ({
     dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@tanstack/react-query", "@tanstack/query-core"],
   },
   optimizeDeps: {
+    // Keep this list TIGHT — every entry costs cold-start time on `vite dev`
+    // and adds to the prebundled vendor chunk on prod. Only include deps
+    // that are eagerly imported on the FIRST page (landing / dashboard).
+    // Heavy single-feature libs (streamdown/*, sandpack, monaco, ai-sdk) are
+    // pulled in lazily by Builder/AgentMessage, so let Vite discover them
+    // on demand instead of frontloading the parse cost.
     include: [
-      "ai",
-      "@ai-sdk/react",
       "lucide-react",
       "motion/react",
-      "use-stick-to-bottom",
-      "streamdown",
-      "@streamdown/cjk",
-      "@streamdown/code",
-      "@streamdown/math",
-      "@streamdown/mermaid",
       "nanoid",
+    ],
+    // Belt-and-braces: explicitly EXCLUDE the heaviest deps so they never
+    // sneak back into the prebundle even if something transitively imports them.
+    exclude: [
+      "@monaco-editor/react",
+      "monaco-editor",
+      "@codesandbox/sandpack-react",
+      "jspdf",
+      "html2canvas",
+      "pdfjs-dist",
+      "mammoth",
     ],
   },
   build: {
