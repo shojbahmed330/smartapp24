@@ -14,14 +14,19 @@ import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
 import { DAYTONA_SNAPSHOT } from "./shared.ts";
 import { claimWarmSandbox, scheduleRefill } from "./_warmPool.ts";
 
+const SANDBOX_AUTOSTOP_MIN = Number(Deno.env.get("DAYTONA_AUTOSTOP_MIN") || "240");
+
 async function ensureRunning(id: string): Promise<void> {
   const info = await getSandboxInfo(id);
   if (!info) return;
   const state = (info.state || "").toLowerCase();
+  if (state === "started" || state === "running") return;
   if (state === "stopped" || state === "archived") {
     await startSandbox(id);
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
+    // 1s polling × 60 attempts — sandboxes typically resume in 5-15s,
+    // so this returns much faster than the old 2s × 30 loop.
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
       const s = (await getSandboxInfo(id))?.state?.toLowerCase();
       if (s === "started" || s === "running") return;
     }
