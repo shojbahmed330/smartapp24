@@ -91,8 +91,8 @@ export const ChatInlineDiff = ({ before, after, path, additions, deletions }: Pr
         <span className="text-muted-foreground truncate flex-1">
           {path ? `📄 ${path}` : "Diff"}
         </span>
-        {adds > 0 && <span className="text-emerald-400">+{adds}</span>}
-        {dels > 0 && <span className="text-rose-400">−{dels}</span>}
+        {adds > 0 && <span className="text-emerald-600 dark:text-emerald-400 font-medium">+{adds}</span>}
+        {dels > 0 && <span className="text-rose-600 dark:text-rose-400 font-medium">−{dels}</span>}
       </div>
       <div className="max-h-[360px] overflow-auto">
         {visible.map((op, idx) => {
@@ -108,8 +108,8 @@ export const ChatInlineDiff = ({ before, after, path, additions, deletions }: Pr
               key={idx}
               className={cn(
                 "px-2.5 whitespace-pre-wrap break-words",
-                op.kind === "add" && "bg-emerald-500/10 text-emerald-300",
-                op.kind === "del" && "bg-rose-500/10 text-rose-300",
+                op.kind === "add" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+                op.kind === "del" && "bg-rose-500/10 text-rose-700 dark:text-rose-300",
                 op.kind === "eq" && "text-muted-foreground/80",
               )}
             >
