@@ -13,7 +13,7 @@ type Props = {
   className?: string;
 };
 
-export const MessageActions = ({ text, onRetry, onFeedback, className }: Props) => {
+export const MessageActions = ({ text, onRetry, onFeedback, meta, className }: Props) => {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
 
