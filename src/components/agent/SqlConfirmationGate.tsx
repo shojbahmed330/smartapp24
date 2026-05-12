@@ -70,37 +70,53 @@ export const SqlConfirmationGate = ({ messages, projectId }: Props) => {
       {pending.map((item) => (
         <div
           key={item.toolCallId}
-          className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 space-y-2"
+          className="relative overflow-hidden rounded-2xl border border-destructive/40 bg-gradient-to-br from-destructive/[0.08] via-background to-background shadow-sm"
         >
-          <div className="flex items-center gap-2 text-sm font-semibold text-destructive">
-            <ShieldAlert size={15} />
-            Destructive SQL — confirmation required
-          </div>
-          <div className="flex items-start gap-2 text-xs text-muted-foreground">
-            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
-            <span>{item.reason}</span>
-          </div>
-          <pre className="text-[11px] font-mono bg-background/60 border border-border rounded-md p-2 max-h-40 overflow-auto whitespace-pre-wrap break-all">
-            {item.sql}
-          </pre>
-          <div className="flex gap-2 justify-end">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => handleCancel(item)}
-              disabled={running === item.toolCallId}
-            >
-              <X size={13} className="mr-1" /> Cancel
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => handleConfirm(item)}
-              disabled={running === item.toolCallId}
-            >
-              <Check size={13} className="mr-1" />
-              {running === item.toolCallId ? "Running…" : "Confirm & run"}
-            </Button>
+          <div className="pointer-events-none absolute -top-12 -right-12 h-32 w-32 rounded-full bg-destructive/20 blur-3xl" />
+          <div className="relative p-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <div className="grid place-items-center h-9 w-9 rounded-xl bg-destructive/15 text-destructive shrink-0 ring-1 ring-destructive/25">
+                <ShieldAlert size={16} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-destructive">
+                  Permission needed
+                </div>
+                <div className="mt-0.5 text-sm font-semibold leading-tight">
+                  Approve destructive database change
+                </div>
+                <div className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
+                  <AlertTriangle size={11} className="mt-0.5 shrink-0" />
+                  <span>{item.reason}</span>
+                </div>
+              </div>
+            </div>
+
+            <pre className="text-[11px] font-mono bg-muted/40 border border-border/60 rounded-lg p-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-all">
+              {item.sql}
+            </pre>
+
+            <div className="flex gap-2 justify-end pt-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleCancel(item)}
+                disabled={running === item.toolCallId}
+                className="active:scale-95"
+              >
+                <X size={13} className="mr-1" /> Cancel
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => handleConfirm(item)}
+                disabled={running === item.toolCallId}
+                className="active:scale-95 shadow-sm"
+              >
+                <Check size={13} className="mr-1" />
+                {running === item.toolCallId ? "Running…" : "Approve & run"}
+              </Button>
+            </div>
           </div>
         </div>
       ))}
