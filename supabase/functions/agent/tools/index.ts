@@ -53,6 +53,7 @@ export function buildTools(
     ...makeScaffoldEdgeTools(sandbox, ctx, cwd),
     ...makeSmokeTools(sandbox, ctx, cwd),
     ...makeDecisionTools(sandbox, ctx, cwd),
+    ...makeSpecializedTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;
