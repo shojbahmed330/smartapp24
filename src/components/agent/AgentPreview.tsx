@@ -152,7 +152,43 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
 
   void withPreviewBase;
 
-      {/* Top-center: device toggle */}
+  if (!url) {
+    return (
+      <div className="h-full flex items-center justify-center bg-gradient-to-br from-muted/20 via-background to-primary/5 px-6 relative overflow-hidden">
+        <div className="relative max-w-sm text-center space-y-4">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/60 shadow-xl shadow-primary/30 ring-1 ring-primary/20">
+            <Eye size={26} className="text-primary-foreground" />
+          </div>
+          <h3 className="text-base font-semibold text-foreground">Preview will appear here</h3>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Describe an app in chat — the agent boots a sandbox and shares the live URL when the dev server is up.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const iframeSrc = needsBlob ? blobUrl ?? undefined : url;
+  const showLoader = needsBlob && !blobUrl;
+
+  return (
+    <div className="relative h-full w-full">
+      <DeviceFrame mode={device}>
+        {showLoader ? (
+          <div className="flex h-full w-full items-center justify-center bg-background px-6 text-center text-sm text-muted-foreground">
+            {loadError ? "Preview failed to load. Please run the app again." : "Loading preview…"}
+          </div>
+        ) : (
+          <iframe
+            ref={iframeRef}
+            src={iframeSrc}
+            title="App preview"
+            className="w-full h-full border-0 bg-background"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          />
+        )}
+      </DeviceFrame>
+
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
         <DeviceToggle mode={device} onChange={setDevice} />
       </div>
