@@ -50,13 +50,12 @@ const Dashboard = () => {
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editBusy, setEditBusy] = useState(false);
-  const [buildsCount, setBuildsCount] = useState(0);
-  const [buildsTrend, setBuildsTrend] = useState<number[]>([]);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const { balance } = useCredits();
   const { profile } = useProfile();
+  const queryClient = useQueryClient();
   const firstName = (profile?.display_name?.trim().split(/\s+/)[0]
     || user?.email?.split("@")[0]
     || "there");
@@ -65,33 +64,38 @@ const Dashboard = () => {
     if (!loading && !user) navigate("/auth", { replace: true });
   }, [user, loading, navigate]);
 
-  useEffect(() => {
-    if (user) listProjects().then(setProjects).catch((e) => toast.error(e.message));
-  }, [user]);
+  // Projects — cached for 5 min via global QueryClient defaults. Tab-switching
+  // back to /projects no longer triggers a refetch storm.
+  const { data: projects = [] } = useQuery({
+    queryKey: ["projects", user?.id],
+    queryFn: listProjects,
+    enabled: !!user,
+  });
 
-  // Fetch the user's recent builds — used by the "Apps built" stat card and its sparkline.
-  useEffect(() => {
-    if (!user) return;
-    (async () => {
+  // Builds — same caching, runs in parallel with projects (no waterfall).
+  const { data: buildsData } = useQuery({
+    queryKey: ["app-builds-14d", user?.id],
+    queryFn: async () => {
       const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
       const { data, count } = await supabase
         .from("app_builds")
         .select("created_at, status", { count: "exact" })
-        .eq("user_id", user.id)
+        .eq("user_id", user!.id)
         .gte("created_at", since)
         .order("created_at", { ascending: true });
-      setBuildsCount(count ?? 0);
-      // Bucket builds into 14 daily counts for the sparkline.
       const buckets = new Array(14).fill(0);
       const dayMs = 86_400_000;
       const start = Date.now() - 14 * dayMs;
-      (data ?? []).forEach((b) => {
+      (data ?? []).forEach((b: any) => {
         const idx = Math.min(13, Math.max(0, Math.floor((new Date(b.created_at).getTime() - start) / dayMs)));
         buckets[idx]++;
       });
-      setBuildsTrend(buckets);
-    })();
-  }, [user]);
+      return { count: count ?? 0, trend: buckets };
+    },
+    enabled: !!user,
+  });
+  const buildsCount = buildsData?.count ?? 0;
+  const buildsTrend = buildsData?.trend ?? [];
 
   // Derived sparkline for the "Total projects" card — count by day over last 14d.
   const projectsTrend = useMemo(() => {
