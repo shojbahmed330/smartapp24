@@ -1,5 +1,6 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
 
 const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY") || "";
@@ -326,12 +327,16 @@ function rewriteHtml(source: string, base: string): string {
   // Vite's injected React refresh import: import ... from "/@react-refresh".
   source = rewriteJs(source, base);
 
-  // Inject runtime patch as very first child of <head>
+  // Inject runtime patch + picker runtime as the very first children of <head>.
+  // Inlining the picker runtime guarantees it loads regardless of whether the
+  // generated app's index.html has the <script src="/lovable-picker.js"> tag
+  // (older sandboxes / user-deleted index.html / path-rewrite races).
   const patch = runtimePatchScript(base);
+  const picker = `<script>${PICKER_RUNTIME_JS}</script>`;
   if (/<head[^>]*>/i.test(source)) {
-    source = source.replace(/<head([^>]*)>/i, `<head$1>${patch}`);
+    source = source.replace(/<head([^>]*)>/i, `<head$1>${patch}${picker}`);
   } else {
-    source = patch + source;
+    source = patch + picker + source;
   }
 
   return source;
