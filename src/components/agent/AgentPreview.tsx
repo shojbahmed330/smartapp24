@@ -100,20 +100,66 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
     setRawUrl((prev) => (prev === rawCandidate ? prev : rawCandidate));
   }, [rawCandidate]);
 
-  // Always proxy via daytona-preview so:
-  //  1. Daytona's "Preview URL Warning" interstitial is bypassed (the proxy
-  //     adds the server-only `X-Daytona-Skip-Preview-Warning` header).
-  //  2. The chat-visible "open in new tab" link and the iframe both load from
-  //     the SAME supabase.co origin → identical localStorage / sessionStorage,
-  //     so user-entered data appears in both views.
+  // Always proxy via daytona-preview to bypass Daytona's "Preview URL Warning"
+  // interstitial (the proxy injects the server-only `X-Daytona-Skip-Preview-Warning`
+  // header that browsers cannot send cross-site).
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     const next = rawUrl ? toIframeProxyUrl(rawUrl) : null;
     setUrl((prev) => (prev === next ? prev : next));
   }, [rawUrl]);
 
+  // Supabase's edge gateway force-downgrades function HTML responses to
+  // `text/plain`, which makes a direct iframe render the proxied page as
+  // raw source. Workaround: fetch the HTML once and hand the iframe a blob
+  // URL with the correct `text/html` MIME. We do NOT inject a <base> tag or
+  // Tailwind CDN — the edge function already rewrites all asset paths and
+  // injects a runtime patch.
+  //
+  // NOTE: blob URLs created here have origin `lovableproject.com` (not
+  // daytona). The chat-visible "open in new tab" link goes directly to
+  // daytona, so the two views have separate localStorage. This is browser
+  // origin-isolation — data added in one view will not appear in the other.
+  const needsBlob = url ? isPreviewProxyUrl(url) : false;
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!url || !needsBlob) {
+      setBlobUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setLoadError(null);
+      return;
+    }
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setLoadError(null);
+    fetch(url, { cache: "no-store" })
+      .then(async (res) => {
+        const html = await res.text();
+        if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+        setBlobUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return createdUrl;
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Preview failed to load");
+      });
+    return () => {
+      cancelled = true;
+      // Note: we intentionally do NOT revoke `createdUrl` here — the iframe
+      // is still using it. The next blob assignment in the success path will
+      // revoke the previous one. This prevents flicker / reload churn caused
+      // by revoking-then-recreating on every re-render.
+    };
+  }, [url, needsBlob]);
+
   void withPreviewBase;
-  void isPreviewProxyUrl;
 
   if (!url) {
     return (
@@ -131,17 +177,27 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
     );
   }
 
+  const iframeSrc = needsBlob ? blobUrl ?? undefined : url;
+  const showLoader = needsBlob && !blobUrl;
+
   return (
     <div className="relative h-full w-full">
       <DeviceFrame mode={device}>
-        <iframe
-          ref={iframeRef}
-          src={url ?? undefined}
-          title="App preview"
-          className="w-full h-full border-0 bg-background"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        />
+        {showLoader ? (
+          <div className="flex h-full w-full items-center justify-center bg-background px-6 text-center text-sm text-muted-foreground">
+            {loadError ? "Preview failed to load. Please run the app again." : "Loading preview…"}
+          </div>
+        ) : (
+          <iframe
+            ref={iframeRef}
+            src={iframeSrc}
+            title="App preview"
+            className="w-full h-full border-0 bg-background"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          />
+        )}
       </DeviceFrame>
+
 
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
         <DeviceToggle mode={device} onChange={setDevice} />
