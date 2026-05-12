@@ -22,6 +22,7 @@ import { makeSmokeTools } from "./smoke.ts";
 import { makeDecisionTools } from "./decision.ts";
 import { makeSpecializedTools } from "./specialized.ts";
 import { makeVersioningTools } from "./versioning.ts";
+import { makeReliabilityTools } from "./reliability.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
