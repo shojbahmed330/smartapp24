@@ -7,6 +7,7 @@ import {
   PromptInputSubmit,
 } from "@/components/ai-elements/prompt-input";
 import { SlashCommandMenu, type SlashCommand } from "./SlashCommandMenu";
+import { VoiceInputButton } from "./VoiceInputButton";
 import { cn } from "@/lib/utils";
 
 export interface AttachedImage {
