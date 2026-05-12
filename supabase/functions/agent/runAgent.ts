@@ -5,6 +5,7 @@ import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
 import { createOpenAI } from "npm:@ai-sdk/openai@2.0.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
+import { autoSaveFromUserMessage, decayOldMemories } from "../_shared/layeredMemory.ts";
 import { buildLayeredSystemPrompt } from "../_shared/systemPromptLayers.ts";
 import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
 import {
