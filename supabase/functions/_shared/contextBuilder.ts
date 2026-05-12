@@ -127,6 +127,76 @@ async function memoryRules(supabase: any, projectId: string, userId: string): Pr
   } catch { return []; }
 }
 
+// Compress a long tool output to its first chunk + meta. Keeps enough signal
+// for the agent to remember what happened without re-paying full token cost
+// every turn (build_app errors, file dumps, smoke logs, etc.).
+function compressToolOutput(output: any): { value: any; compressed: boolean } {
+  if (output == null) return { value: output, compressed: false };
+  if (typeof output === "string") {
+    if (output.length <= MAX_TOOL_OUTPUT_CHARS) return { value: output, compressed: false };
+    const lines = output.split("\n");
+    const headLines = lines.slice(0, 12).join("\n");
+    return {
+      value: `${headLines.slice(0, MAX_TOOL_OUTPUT_CHARS)}\n… [truncated — original ${output.length} chars / ${lines.length} lines; call the tool again or read_file for full output]`,
+      compressed: true,
+    };
+  }
+  try {
+    const json = JSON.stringify(output);
+    if (json.length <= MAX_TOOL_OUTPUT_CHARS) return { value: output, compressed: false };
+    // Preserve top-level status/ok/error keys if present, drop heavy bodies.
+    const meta: Record<string, any> = {};
+    if (typeof output === "object") {
+      for (const k of ["ok", "status", "success", "error", "errorCount", "exitCode", "path", "count"]) {
+        if (k in output) meta[k] = (output as any)[k];
+      }
+    }
+    return {
+      value: {
+        ...meta,
+        _truncated: true,
+        _originalChars: json.length,
+        _preview: json.slice(0, MAX_TOOL_OUTPUT_CHARS) + "…",
+      },
+      compressed: true,
+    };
+  } catch {
+    return { value: output, compressed: false };
+  }
+}
+
+// Walk recent messages and compress tool-call outputs in all but the last
+// KEEP_VERBATIM_TAIL messages. Big saver on tool-heavy turns (build_app
+// errors, smoke test logs, file reads): ~2000 → ~200 tokens per old result.
+function compressOldToolResults(messages: UIMessage[]): { messages: UIMessage[]; compressedCount: number } {
+  if (messages.length <= KEEP_VERBATIM_TAIL) return { messages, compressedCount: 0 };
+  const cutoff = messages.length - KEEP_VERBATIM_TAIL;
+  let compressedCount = 0;
+  const out = messages.map((msg, idx) => {
+    if (idx >= cutoff) return msg;
+    const parts = (msg as any).parts;
+    if (!Array.isArray(parts)) return msg;
+    let touched = false;
+    const newParts = parts.map((p: any) => {
+      if (!p || typeof p !== "object") return p;
+      const isToolPart = typeof p.type === "string" && p.type.startsWith("tool-");
+      if (!isToolPart) return p;
+      // ai sdk v5: tool parts carry { state, input, output, ... }
+      if (p.output !== undefined) {
+        const { value, compressed } = compressToolOutput(p.output);
+        if (compressed) {
+          touched = true;
+          compressedCount++;
+          return { ...p, output: value };
+        }
+      }
+      return p;
+    });
+    return touched ? { ...(msg as any), parts: newParts } : msg;
+  });
+  return { messages: out, compressedCount };
+}
+
 async function summarizeOlder(older: UIMessage[]): Promise<string | null> {
   const key = Deno.env.get("LOVABLE_API_KEY");
   if (!key || older.length === 0) return null;
