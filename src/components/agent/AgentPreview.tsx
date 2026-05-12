@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useElementPicker } from "@/hooks/useElementPicker";
 import { DeviceFrame, DeviceToggle, type DeviceMode } from "./DeviceFrame";
 import { CheckpointPanel } from "./CheckpointPanel";
+import { MobilePreviewQR } from "./MobilePreviewQR";
 
 interface Props {
   messages: any[];
