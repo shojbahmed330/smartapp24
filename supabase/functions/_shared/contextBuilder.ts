@@ -280,7 +280,9 @@ export async function buildDynamicContext(opts: {
     wantTree
       ? projectTree(opts.sandbox, cwd)
       : Promise.resolve({ tree: "", hash: "skipped", count: 0 }),
-    lastUserText ? fileMentions(opts.sandbox, cwd, lastUserText) : Promise.resolve({ blobs: [], hash: "00000000" }),
+    lastUserText
+      ? fileMentions(opts.sandbox, cwd, lastUserText, opts.messages.slice(0, -1))
+      : Promise.resolve({ blobs: [], hash: "00000000", deduped: 0 }),
     memoryRules(opts.supabase, opts.projectId, opts.userId),
     older.length ? summarizeOlder(older) : Promise.resolve(null),
   ]);
