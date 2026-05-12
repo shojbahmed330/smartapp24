@@ -17,9 +17,12 @@ const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 
 function toPreviewProxyUrl(url: string): string {
-  if (!SUPABASE_URL) return url;
-  const encoded = btoa(url).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `${SUPABASE_URL}/functions/v1/daytona-preview/${encoded}/`;
+  // Supabase's edge gateway now force-downgrades HTML/JS responses from
+  // functions to `Content-Type: text/plain` with `nosniff` + CSP sandbox
+  // (anti-phishing). That makes our daytona-preview proxy unusable as a
+  // browser iframe source. Daytona's signed preview URLs already bypass
+  // the first-visit warning page on their own, so we serve them directly.
+  return url;
 }
 
 export interface ExecResult {
