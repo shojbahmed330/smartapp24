@@ -29,6 +29,16 @@ function balanced(content: string): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
+// Per-extension hard line limits — write_file rejects content above these.
+// Component/page authoring rule: split into subcomponents/hooks before hitting.
+const LINE_LIMITS: Array<{ test: RegExp; max: number; kind: string }> = [
+  { test: /\.(tsx|jsx)$/i, max: 300, kind: "component/page" },
+  { test: /\.(ts|js|mjs|cjs)$/i, max: 350, kind: "module" },
+  { test: /\.(css|scss)$/i, max: 600, kind: "stylesheet" },
+  { test: /\.json$/i, max: 1000, kind: "json" },
+  { test: /\.html$/i, max: 400, kind: "html" },
+];
+
 export function validateWriteContent(path: string, content: string):
   { ok: true } | { ok: false; reason: string } {
   if (!CODE_EXT.test(path)) return { ok: true };
@@ -38,6 +48,21 @@ export function validateWriteContent(path: string, content: string):
   for (const re of TRUNCATION_TAILS) {
     if (re.test(trimmed.split("\n").slice(-3).join("\n"))) {
       return { ok: false, reason: "file ends with a truncation marker (…) — looks incomplete" };
+    }
+  }
+
+  // Hard line-count gate — forces modular files.
+  const lineCount = content.split("\n").length;
+  for (const { test, max, kind } of LINE_LIMITS) {
+    if (test.test(path) && lineCount > max) {
+      return {
+        ok: false,
+        reason:
+          `file has ${lineCount} lines — HARD LIMIT for ${kind} files is ${max}. ` +
+          `Split before writing: extract subcomponents to components/features/<feature>/, ` +
+          `extract logic to hooks/use<Feature>.ts, move types to types/<feature>.ts. ` +
+          `Then write each split file separately (each ≤ ${max} lines).`,
+      };
     }
   }
 
