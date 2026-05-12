@@ -87,11 +87,25 @@ function smartTruncate(content: string): { body: string; truncated: boolean } {
   return { body, truncated: true };
 }
 
-async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<{ blobs: string[]; hash: string }> {
+async function fileMentions(
+  sandbox: DaytonaSandbox,
+  cwd: string,
+  text: string,
+  history: UIMessage[],
+): Promise<{ blobs: string[]; hash: string; deduped: number }> {
   const re = /@([a-zA-Z0-9_./\\-]+\.(?:tsx?|jsx?|css|json|md|html|svg))/g;
   const seen = new Set<string>();
   const blobs: string[] = [];
   const hashParts: string[] = [];
+  let deduped = 0;
+
+  // Build a haystack of prior conversation text — used to skip re-injecting
+  // the same `@path (sha:HASH)` blob if it already appeared earlier.
+  const historyHaystack = history
+    .map((m) => extractText(m))
+    .filter(Boolean)
+    .join("\n");
+
   for (const m of text.matchAll(re)) {
     const path = m[1].replace(/^\/+/, "");
     if (seen.has(path)) continue;
@@ -101,16 +115,23 @@ async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string):
       const content = await sandbox.readFile(`${cwd}/${path}`);
       const fileHash = fnv1a(content);
       hashParts.push(`${path}:${fileHash}`);
+
+      // Dedupe: same file+hash already shown earlier? Emit a 1-line stub.
+      const marker = `@${path} (sha:${fileHash}`;
+      if (historyHaystack.includes(marker)) {
+        deduped++;
+        blobs.push(`### @${path} (sha:${fileHash}) — unchanged since earlier in this conversation; call read_file if you need the body again.`);
+        continue;
+      }
+
       const { body, truncated } = smartTruncate(content);
-      // Embed file hash in the blob — guarantees a change in this file invalidates
-      // the Anthropic prompt cache for all turns that follow.
       const header = truncated
         ? `### @${path} (sha:${fileHash}, ${content.length} bytes — head+tail)`
         : `### @${path} (sha:${fileHash})`;
       blobs.push(`${header}\n\`\`\`\n${body}\n\`\`\``);
     } catch { /* file not found, skip */ }
   }
-  return { blobs, hash: fnv1a(hashParts.join("|")) };
+  return { blobs, hash: fnv1a(hashParts.join("|")), deduped };
 }
 
 async function memoryRules(supabase: any, projectId: string, userId: string): Promise<string[]> {
