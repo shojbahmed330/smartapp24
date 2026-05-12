@@ -27,6 +27,7 @@ const EAGER = new Set<string>([
   "heal",
   "build_app",
   "typecheck",
+  "e2e_smoke_test",
   // dev server
   "start_dev_server",
   "restart_dev_server",
@@ -169,6 +170,16 @@ export function applyDeferral(allTools: Record<string, any>) {
       }
       // Validate args against the tool's zod schema for clearer errors.
       let parsed: unknown = args ?? {};
+      if (typeof parsed === "string") {
+        try {
+          parsed = parsed.trim() ? JSON.parse(parsed) : {};
+        } catch {
+          return {
+            error: `Invalid args for '${name}': args was a string but not valid JSON`,
+            expected: zodToBrief(target.inputSchema),
+          };
+        }
+      }
       const schema = target.inputSchema;
       if (schema && typeof schema.safeParse === "function") {
         const r = schema.safeParse(parsed);
