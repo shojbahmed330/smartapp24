@@ -202,7 +202,18 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     isFirstTurn: (messages as any[]).length <= 1,
     liveSignals: body.liveSignals ?? null,
   });
-  const modelMessages = convertToModelMessages(dynCtx.messages);
+  // ─── Context window manager: drop oldest msgs if over budget ───
+  const clampRes = clampToBudget(dynCtx.messages as any[]);
+  if (clampRes.dropped > 0) {
+    console.log(`[agent] context-clamp: dropped ${clampRes.dropped} oldest msg(s), now ~${estimateTokens(clampRes.messages)} tok`);
+  }
+  const modelMessages = convertToModelMessages(clampRes.messages as any);
+
+  // Detect image attachments early — needed by router for vision tier
+  const messageHasImageEarly = (m: any) =>
+    Array.isArray(m?.parts) && m.parts.some((p: any) =>
+      p?.type === "image" || p?.type === "file" || (p?.type === "image_url" && p?.image_url));
+  const hasImagesEarly = (messages as any[]).some(messageHasImageEarly);
 
   const explicitProvider = (req.headers.get("x-provider") || body.provider || "").toLowerCase().trim();
   const looksLikeOpenRouterId = !!modelOverride && modelOverride.includes("/");
