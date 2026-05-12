@@ -16,7 +16,7 @@ export function makeSmokeTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: strin
         paths: z.union([z.array(z.string()), z.string()]).default(["/"]).describe("Routes to probe, e.g. ['/', '/login', '/dashboard']"),
       }),
       execute: async ({ paths }) => {
-        const routePaths = typeof paths === "string" ? JSON.parse(paths) : paths;
+        const routePaths = normalizePaths(paths);
         // Ensure dev server running
         const ps = await sandbox.exec("pgrep -f 'vite' >/dev/null && echo Y || echo N", cwd, 5);
         const running = String((ps as any).stdout ?? (ps as any).result ?? "").trim() === "Y";
@@ -49,4 +49,15 @@ export function makeSmokeTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: strin
       execute: async ({ thought }) => ({ ok: true, noted: thought.slice(0, 400) }),
     }),
   };
+}
+
+function normalizePaths(paths: string[] | string): string[] {
+  if (Array.isArray(paths)) return paths;
+  try {
+    const parsed = JSON.parse(paths);
+    if (Array.isArray(parsed)) return parsed.map(String);
+  } catch {
+    // Plain route string, e.g. "/".
+  }
+  return [paths];
 }
