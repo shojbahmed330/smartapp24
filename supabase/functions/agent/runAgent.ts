@@ -281,10 +281,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const lastUserTextForLayers = extractLastUserText(messages as any[]);
   const scopeRes = classifyScope(lastUserTextForLayers);
   console.log(`[agent] scope=${scopeRes.scope} conf=${scopeRes.confidence.toFixed(2)} [${scopeRes.reasons.join(",")}]`);
-  const messageHasImage = (m: any) =>
-    Array.isArray(m?.parts) && m.parts.some((p: any) =>
-      p?.type === "image" || p?.type === "file" || (p?.type === "image_url" && p?.image_url));
-  const hasImages = (messages as any[]).some(messageHasImage);
+  const hasImages = hasImagesEarly;
   const layered = buildLayeredSystemPrompt({
     lastUserText: lastUserTextForLayers,
     isFirstTurn: (messages as any[]).length <= 1,
