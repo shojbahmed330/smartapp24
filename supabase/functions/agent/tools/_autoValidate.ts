@@ -20,8 +20,10 @@ import { getRunState } from "./_runState.ts";
 import { scanForSecrets, type SecretFinding } from "../../_shared/safetyGuards.ts";
 
 const FMT_TIMEOUT = 12;
+const LINT_TIMEOUT = 15;
 const LOG_TAIL_LINES = 30;
 const MAX_HMR_HITS = 3;
+const MAX_LINT_ISSUES = 6;
 const LOOP_THRESHOLD = 3;
 
 function isFormattable(path: string): boolean {
@@ -54,9 +56,20 @@ async function tailLogForFile(sandbox: DaytonaSandbox, path: string): Promise<st
   } catch { return []; }
 }
 
+export interface LintIssue {
+  line?: number;
+  col?: number;
+  rule?: string;
+  severity: "error" | "warning";
+  message: string;
+}
+
 export interface AutoValidation {
   formatted?: boolean;
   hmrErrors?: string[];          // up to MAX_HMR_HITS
+  lintErrors?: LintIssue[];      // per-file ESLint errors (top MAX_LINT_ISSUES)
+  lintErrorCount?: number;       // total errors before truncation
+  lintAdvice?: string;           // surfaced when lintErrors present — "fix this turn"
   testHint?: string;             // 1-line hint about sibling test
   loopBreak?: {                  // emitted when same (path, error) hit ≥ LOOP_THRESHOLD this turn
     attempts: number;
@@ -67,6 +80,34 @@ export interface AutoValidation {
     findings: SecretFinding[];
     advice: string;
   };
+}
+
+async function lintFile(sandbox: DaytonaSandbox, cwd: string, path: string): Promise<{ issues: LintIssue[]; total: number } | null> {
+  if (!isCodeFile(path)) return null;
+  try {
+    // JSON output, only the changed file. `|| true` so non-zero exit (= lint errors found) doesn't blow up.
+    const r = await sandbox.exec(
+      `npx --no-install eslint --no-error-on-unmatched-pattern --format json '${cwd}/${path}' 2>/dev/null || true`,
+      cwd, LINT_TIMEOUT,
+    );
+    const raw = String((r as any).stdout ?? (r as any).result ?? "").trim();
+    if (!raw || !raw.startsWith("[")) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    const messages = (parsed[0]?.messages ?? []) as Array<{ line?: number; column?: number; ruleId?: string | null; severity: number; message: string }>;
+    const errors = messages.filter((m) => m.severity === 2);
+    if (errors.length === 0) return null;
+    const issues: LintIssue[] = errors.slice(0, MAX_LINT_ISSUES).map((m) => ({
+      line: m.line,
+      col: m.column,
+      rule: m.ruleId ?? undefined,
+      severity: "error",
+      message: m.message.slice(0, 160),
+    }));
+    return { issues, total: errors.length };
+  } catch {
+    return null;
+  }
 }
 
 export async function autoValidateAfterEdit(
@@ -92,6 +133,19 @@ export async function autoValidateAfterEdit(
   if (isCodeFile(path)) {
     const hmr = await tailLogForFile(sandbox, path);
     if (hmr.length) out.hmrErrors = hmr.map((l) => l.slice(0, 180));
+  }
+
+  // 2b. Per-file ESLint — only the changed file (~2-3s). Surfaces undefined vars,
+  // missing imports, hook-order violations, unused identifiers BEFORE the model
+  // moves on. Forces same-turn fix instead of needing a separate heal round-trip.
+  const lint = await lintFile(sandbox, cwd, path);
+  if (lint) {
+    out.lintErrors = lint.issues;
+    out.lintErrorCount = lint.total;
+    out.lintAdvice =
+      `🔧 ESLint reported ${lint.total} error(s) in this file. Fix them in THIS turn before moving on — ` +
+      `these are the same errors that would otherwise blow up build_app/heal later. ` +
+      `Common fixes: add missing import, remove unused var, move hook to top level, define undefined identifier.`;
   }
 
   // 3. Loop-break tracking (per turn). Key = path + first error signature.
