@@ -93,6 +93,17 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const sandbox = await getOrCreateSandbox(supabase, projectId, userId);
   const tools = buildTools(sandbox, { supabase, projectId, userId, userToken: token });
 
+  // Layered memory: auto-save trigger phrases from the user's latest message
+  // and decay old unused topical rules. Both fire-and-forget — zero token cost.
+  const lastUserMsg = [...(messages as any[])].reverse().find((m: any) => m?.role === "user");
+  const lastUserPlain = lastUserMsg
+    ? (Array.isArray(lastUserMsg.parts)
+        ? lastUserMsg.parts.filter((p: any) => p?.type === "text").map((p: any) => p.text).join(" ")
+        : (typeof lastUserMsg.content === "string" ? lastUserMsg.content : ""))
+    : "";
+  if (lastUserPlain) void autoSaveFromUserMessage({ supabase, userId, projectId, text: lastUserPlain });
+  void decayOldMemories(supabase, userId);
+
   // ─── Template-first scaffold (first turn only) ───
   // If the project has no prior assistant messages, this is the user's first
   // prompt. Match against known templates; on high confidence, lay down a
