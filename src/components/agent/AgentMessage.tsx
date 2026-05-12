@@ -156,6 +156,8 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
               const hasConnectToken = isAssistant && typeof part.text === "string" && part.text.includes(CONNECT_TOKEN);
               const cleanText = hasConnectToken ? part.text.replace(CONNECT_TOKEN, "").trim() : part.text;
               const pending = isAssistant && isLastTextPart && !isStreaming ? findPendingApproval(message.parts ?? []) : null;
+              const clarify = isAssistant && isLastTextPart && !isStreaming ? findPendingClarification(message.parts ?? []) : null;
+              const directions = isAssistant && isLastTextPart && !isStreaming ? findPendingDirections(message.parts ?? []) : null;
               return isAssistant ? (
                 <span key={i} className="inline">
                   {hasConnectToken && <ConnectBackendCallout />}
@@ -168,6 +170,19 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
                       features={pending.input?.features ?? []}
                       screensCount={(pending.input?.screens ?? []).length}
                       modelsCount={(pending.input?.data_models ?? []).length}
+                    />
+                  )}
+                  {clarify && (
+                    <ClarificationCard
+                      question={clarify.output?.question ?? ""}
+                      options={clarify.output?.options ?? []}
+                      allowOther={clarify.output?.allow_other ?? true}
+                    />
+                  )}
+                  {directions && (
+                    <DesignDirectionsCard
+                      target={directions.output?.target ?? ""}
+                      directions={directions.output?.directions ?? []}
                     />
                   )}
                 </span>
