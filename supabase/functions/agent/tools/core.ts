@@ -8,6 +8,7 @@ import { capDiffText, diffStats } from "../diff.ts";
 import { getRunState } from "./_runState.ts";
 import { isDevServerCommand, startDevServer } from "./devServer.ts";
 import { validateWriteContent } from "./_validateContent.ts";
+import { autoValidateAfterEdit } from "./_autoValidate.ts";
 
 export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -48,6 +49,7 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         await sandbox.writeFile(full, content);
         getRunState(ctx).editedFiles.add(path);
         const d = diffStats(before, content);
+        const validation = await autoValidateAfterEdit(sandbox, cwd, path, ctx);
         return {
           ok: true,
           path,
@@ -56,6 +58,7 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
           deletions: d.deletions,
           before: capDiffText(before),
           after: capDiffText(content),
+          ...(validation ? { validation } : {}),
         };
       },
     }),

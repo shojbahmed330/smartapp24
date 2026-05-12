@@ -5,6 +5,8 @@ import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { capDiffText, diffStats } from "../diff.ts";
+import { getRunState } from "./_runState.ts";
+import { autoValidateAfterEdit } from "./_autoValidate.ts";
 
 export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -33,7 +35,9 @@ export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: s
           applied.push(occ);
         }
         await sandbox.writeFile(full, content);
+        getRunState(ctx).editedFiles.add(path);
         const d = diffStats(original, content);
+        const validation = await autoValidateAfterEdit(sandbox, cwd, path, ctx);
         return {
           ok: true,
           path,
@@ -43,6 +47,7 @@ export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: s
           deletions: d.deletions,
           before: capDiffText(original),
           after: capDiffText(content),
+          ...(validation ? { validation } : {}),
         };
       },
     }),

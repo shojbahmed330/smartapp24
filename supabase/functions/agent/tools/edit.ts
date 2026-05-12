@@ -6,6 +6,7 @@ import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { capDiffText, diffStats } from "../diff.ts";
 import { getRunState } from "./_runState.ts";
+import { autoValidateAfterEdit } from "./_autoValidate.ts";
 
 export function makeEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -38,6 +39,7 @@ export function makeEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         await sandbox.writeFile(full, next);
         getRunState(ctx).editedFiles.add(path);
         const d = diffStats(content, next);
+        const validation = await autoValidateAfterEdit(sandbox, cwd, path, ctx);
         return {
           ok: true,
           path,
@@ -47,6 +49,7 @@ export function makeEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
           deletions: d.deletions,
           before: capDiffText(content),
           after: capDiffText(next),
+          ...(validation ? { validation } : {}),
         };
       },
     }),
