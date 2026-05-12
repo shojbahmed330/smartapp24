@@ -13,6 +13,7 @@ import { compressOldToolResults } from "./contextCompression.ts";
 import { predictRelevantFiles, renderPredictedFiles } from "./smartRetrieval.ts";
 import { renderLiveSignals, signalsToQueryHint, type LiveSignals } from "./liveSignals.ts";
 import { computeDepImpact } from "./depGraph.ts";
+import { loadLayeredMemory, renderLayeredMemory } from "./layeredMemory.ts";
 
 const RECENT_KEEP = 6;          // keep a short local window; older is summarized
 const KEEP_VERBATIM_TAIL = 1;   // only the current/latest user msg stays verbatim
