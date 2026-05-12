@@ -19,9 +19,21 @@ import { makeGithubTools } from "./github.ts";
 import { makeScaffoldAuthTools } from "./scaffold-auth.ts";
 import { makeScaffoldEdgeTools } from "./scaffold-edge.ts";
 import { makeSmokeTools } from "./smoke.ts";
+import { applyDeferral } from "./deferral.ts";
 
-export function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/app") {
-  return {
+/**
+ * Build the per-turn tool map. By default the full catalog is wrapped with
+ * tool deferral — only eager tools (read/write/edit/heal/build/list_dir/think)
+ * + `tool_search` + `tool_invoke` are exposed to the model. Pass
+ * `{ defer: false }` to send the full catalog (legacy behavior).
+ */
+export function buildTools(
+  sandbox: DaytonaSandbox,
+  ctx: ToolCtx,
+  cwd = "/root/app",
+  opts: { defer?: boolean } = {},
+) {
+  const all = {
     ...makeCoreTools(sandbox, ctx, cwd),
     ...makeEditTools(sandbox, ctx, cwd),
     ...makeSearchTools(sandbox, ctx, cwd),
@@ -40,4 +52,6 @@ export function buildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd = "/root/a
     ...makeSmokeTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
+  if (opts.defer === false) return all;
+  return applyDeferral(all);
 }
