@@ -254,7 +254,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     ? (cleanModelOverride || openRouterModelMap[route.modelId] || route.modelId)
     : (cleanModelOverride || route.modelId);
 
-  console.log(`[agent] provider=${useProvider} model=${effectiveModelId} tier=${route.tier} reason=${route.reason}`);
+  console.log(`[agent] provider=${useProvider} model=${effectiveModelId} tier=${route.tier} reason=${route.reason} fallbacks=[${route.fallbacks.join(",")}]`);
 
   const providerInstance = useProvider === "openrouter" ? openrouterProvider : anthropicProvider;
   if (!providerInstance) {
