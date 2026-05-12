@@ -101,14 +101,31 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
           {isAssistant && !isStreaming && fullText && (
             <div className="flex items-center gap-2 flex-wrap">
               <MessageActions text={fullText} onRetry={onRetry} />
-              {typeof message?.metadata?.credit_cost === "number" && message.metadata.credit_cost > 0 && (
-                <span
-                  className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground border border-border"
-                  title={`Charged ${message.metadata.credit_cost} credits${message.metadata.model ? ` · ${message.metadata.model}` : ""}`}
-                >
-                  −{message.metadata.credit_cost} credits
-                </span>
-              )}
+              {(() => {
+                const meta = (message?.metadata ?? {}) as Record<string, any>;
+                const cost = Number(meta.credit_cost ?? 0);
+                const steps = Number(meta.steps ?? 0);
+                const tin = Number(meta.tokens_in ?? 0);
+                const tout = Number(meta.tokens_out ?? 0);
+                const model = typeof meta.model === "string" ? meta.model.split("/").pop() : null;
+                const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+                const bits: string[] = [];
+                if (steps > 0) bits.push(`${steps} step${steps === 1 ? "" : "s"}`);
+                if (tin || tout) bits.push(`${fmt(tin + tout)} tok`);
+                if (model) bits.push(model);
+                if (bits.length === 0 && cost <= 0) return null;
+                return (
+                  <span
+                    className="inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted/60 text-muted-foreground border border-border/60"
+                    title={`Run summary${model ? ` · ${model}` : ""}`}
+                  >
+                    {bits.join(" · ")}
+                    {cost > 0 && (
+                      <span className="text-foreground">· −{cost} credits</span>
+                    )}
+                  </span>
+                );
+              })()}
             </div>
           )}
         </div>
