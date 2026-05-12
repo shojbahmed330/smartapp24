@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ChevronDown, Wrench } from "lucide-react";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { AgentToolPart } from "./AgentToolPart";
 import { StreamingCursor } from "./StreamingCursor";
@@ -5,6 +7,75 @@ import { MessageActions } from "./MessageActions";
 import { ThinkingAccordion } from "./ThinkingAccordion";
 import { AgentRunMeter } from "./AgentRunMeter";
 import { ConnectBackendCallout } from "./ConnectBackendCallout";
+import { PlanApprovalCard } from "./PlanApprovalCard";
+import { cn } from "@/lib/utils";
+
+/** Single collapsible group containing consecutive tool calls — keeps chat clean. */
+const ToolGroup = ({ parts }: { parts: any[] }) => {
+  const [open, setOpen] = useState(false);
+  const errorCount = parts.filter(
+    (p) => p.state === "output-error" || (p.output && (p.output.ok === false || p.output.error)),
+  ).length;
+  const runningCount = parts.filter(
+    (p) => p.state === "input-streaming" || p.state === "input-available",
+  ).length;
+  const lastDoneName = (() => {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      if (parts[i]?.state === "output-available") return String(parts[i].type ?? "").replace(/^tool-/, "");
+    }
+    return null;
+  })();
+  return (
+    <div className="my-2 rounded-xl border border-border/60 bg-muted/20 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-muted/40 transition active:scale-[0.99]"
+      >
+        <Wrench className="size-3.5 text-muted-foreground shrink-0" />
+        <span className="text-xs font-medium">
+          {parts.length} {parts.length === 1 ? "action" : "actions"}
+        </span>
+        {lastDoneName && !runningCount && (
+          <span className="text-[10px] text-muted-foreground truncate">· {lastDoneName}</span>
+        )}
+        {runningCount > 0 && (
+          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/15 text-primary">
+            {runningCount} running
+          </span>
+        )}
+        {errorCount > 0 && (
+          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-destructive/15 text-destructive">
+            {errorCount} error{errorCount === 1 ? "" : "s"}
+          </span>
+        )}
+        <ChevronDown
+          className={cn("ml-auto size-3.5 text-muted-foreground transition-transform shrink-0", open && "rotate-180")}
+        />
+      </button>
+      {open && (
+        <div className="border-t border-border/40 p-1.5 space-y-0">
+          {parts.map((p, i) => <AgentToolPart key={i} part={p} />)}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Find latest propose_plan tool result across this message's parts (for approval card). */
+function findPendingApproval(parts: any[]): { input: any } | null {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p?.type === "tool-propose_plan" && p.state === "output-available") {
+      // If approve_plan ran later in same message, no longer pending
+      for (let j = i + 1; j < parts.length; j++) {
+        if (parts[j]?.type === "tool-approve_plan") return null;
+      }
+      return { input: p.input ?? p.output ?? {} };
+    }
+  }
+  return null;
+}
 
 const CONNECT_TOKEN = "[[supabase-connect]]";
 
@@ -55,19 +126,7 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
                 if (typeof p?.type === "string" && p.type.startsWith("tool-")) group.push(p);
                 else break;
               }
-              if (group.length === 1) {
-                return <AgentToolPart key={i} part={part} />;
-              }
-              return (
-                <div key={i} className="my-2 rounded-lg border border-border/50 bg-muted/10 p-1.5">
-                  <div className="px-2 pb-1 pt-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                    {group.length} actions
-                  </div>
-                  <div className="space-y-0">
-                    {group.map((g, k) => <AgentToolPart key={k} part={g} />)}
-                  </div>
-                </div>
-              );
+              return <ToolGroup key={i} parts={group} />;
             }
 
             if (part.type === "text") {
@@ -76,11 +135,21 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
                 !message.parts?.slice(i + 1).some((p: any) => p?.type === "text");
               const hasConnectToken = isAssistant && typeof part.text === "string" && part.text.includes(CONNECT_TOKEN);
               const cleanText = hasConnectToken ? part.text.replace(CONNECT_TOKEN, "").trim() : part.text;
+              const pending = isAssistant && isLastTextPart && !isStreaming ? findPendingApproval(message.parts ?? []) : null;
               return isAssistant ? (
                 <span key={i} className="inline">
                   {hasConnectToken && <ConnectBackendCallout />}
                   <MessageResponse>{cleanText}</MessageResponse>
                   {isStreaming && isLastTextPart && <StreamingCursor />}
+                  {pending && (
+                    <PlanApprovalCard
+                      appName={pending.input?.app_name}
+                      description={pending.input?.description}
+                      features={pending.input?.features ?? []}
+                      screensCount={(pending.input?.screens ?? []).length}
+                      modelsCount={(pending.input?.data_models ?? []).length}
+                    />
+                  )}
                 </span>
               ) : (
                 <span key={i}>{part.text}</span>

@@ -37,6 +37,11 @@ const EAGER = new Set<string>([
   "glob_files",
   "search_code",
   "read_dev_log",
+  // planning (called every new-app turn — keep eager to avoid 'unavailable tool' errors)
+  "get_plan",
+  "propose_plan",
+  "approve_plan",
+  "verify_routes",
 ]);
 
 // Convert a zod schema to a tiny JSON-schema-ish description so the model
