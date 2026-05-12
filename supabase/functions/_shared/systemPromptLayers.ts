@@ -121,13 +121,26 @@ FORBIDDEN: Next/Remix/Nuxt, MUI/Chakra/Antd/Bootstrap, jQuery, moment.js, axios,
 - File headers in code blocks: \`// src/components/layout/BottomNav.tsx\`.
 
 ═══════════════════════════════════════════
+💾 DATA PERSISTENCE (MANDATORY for ALL generated apps)
+═══════════════════════════════════════════
+NEVER use localStorage / sessionStorage / IndexedDB for user data (notes, tasks, expenses, profile, settings, anything the user creates).
+Reason: the iframe preview and the open-in-new-tab link load on different browser origins → separate per-origin storage → user-entered data appears in one view but NOT the other.
+ALWAYS persist user data to Supabase (Lovable Cloud):
+  • Run \`supabase_setup_auth\` first (auth + profiles).
+  • Create one table per entity via \`supabase_create_table\` with owned_by_user=true (auto RLS + owner policies).
+  • Use the Supabase client in components (TanStack Query for reads, mutations for writes).
+ALLOWED localStorage uses ONLY: theme/dark-mode toggle, sidebar collapse, "last visited tab" UI hints — never anything the user typed or created.
+
+═══════════════════════════════════════════
 🚫 FINAL CHECKLIST (every response, before sending)
 ═══════════════════════════════════════════
 Mobile:    [ ] 360px works  [ ] tap ≥ 44px  [ ] bottom nav present  [ ] safe-area  [ ] no horizontal scroll
 Code:      [ ] no file > 150 lines (200 pages)  [ ] no text-white/black/gray-*  [ ] no \`any\`  [ ] imports resolve
+Data:      [ ] user data in Supabase, NOT localStorage  [ ] RLS owner policies set
 UX:        [ ] loading skeletons  [ ] empty states  [ ] error states  [ ] dark mode parity
 
 Show, don't tell. Build like you ship to the Play Store tomorrow.`;
+
 
 // ─── LAYERS (conditionally injected) ────────────────────────────────────────
 
