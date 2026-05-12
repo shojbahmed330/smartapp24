@@ -97,19 +97,21 @@ export const PlanApprovalCard = ({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => send("Please change: ", false)}
-          className="active:scale-95"
+          disabled={!!decided}
+          onClick={() => send("Please change: ", false, "change")}
+          className="active:scale-95 disabled:opacity-50"
         >
           <Pencil className="mr-1.5 size-3.5" />
-          Request changes
+          {decided === "change" ? "Changes requested" : "Request changes"}
         </Button>
         <Button
           size="sm"
-          onClick={() => send("approve")}
-          className="bg-gradient-to-r from-primary to-primary/80 active:scale-95 shadow-md shadow-primary/30"
+          disabled={!!decided}
+          onClick={() => send("approve", true, "approve")}
+          className="bg-gradient-to-r from-primary to-primary/80 active:scale-95 shadow-md shadow-primary/30 disabled:opacity-60"
         >
           <CheckCircle2 className="mr-1.5 size-3.5" />
-          Approve & start
+          {decided === "approve" ? "Approved" : "Approve & start"}
         </Button>
       </div>
     </div>
