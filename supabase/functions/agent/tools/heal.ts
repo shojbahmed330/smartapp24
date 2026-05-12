@@ -6,6 +6,7 @@ import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import type { ToolCtx } from "../shared.ts";
 import { computeDepImpact } from "../../_shared/depGraph.ts";
 import { fingerprint, getRunState, topErrors, type ParsedError } from "./_runState.ts";
+import { enrichErrors } from "./_errorContext.ts";
 
 export function makeHealTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
