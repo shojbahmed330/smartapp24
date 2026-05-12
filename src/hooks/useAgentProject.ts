@@ -126,14 +126,25 @@ export function useAgentProject(routeId: string | undefined): AgentProjectState 
         };
 
         const initial = (rows ?? []).flatMap((r: any) => {
-          if (r.role === "assistant" && ["running", "interrupted", "failed"].includes(r.status)) {
-            return [];
-          }
           const parts = toUIParts(r.parts, r.content ?? "");
+          // Only drop assistant rows that are TRULY empty (no text, no tool
+          // calls). Interrupted / failed runs that produced partial output
+          // stay visible — that's what the user wants on reload.
+          if (r.role === "assistant") {
+            const hasAnything = parts.some(
+              (p: any) =>
+                (p?.type === "text" && String(p.text ?? "").trim().length > 0) ||
+                (typeof p?.type === "string" && p.type.startsWith("tool-")),
+            );
+            if (!hasAnything) return [];
+          }
           return [{
             id: r.id,
             role: r.role,
-            metadata: r.metadata ?? undefined,
+            metadata: {
+              ...(r.metadata ?? {}),
+              ...(r.status && r.status !== "complete" ? { status: r.status } : {}),
+            },
             parts,
           }];
         });
