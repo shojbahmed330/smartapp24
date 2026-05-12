@@ -100,20 +100,26 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
     setRawUrl((prev) => (prev === rawCandidate ? prev : rawCandidate));
   }, [rawCandidate]);
 
-  // Always proxy via daytona-preview so the Daytona "preview warning"
-  // interstitial is bypassed AND so HMR/asset rewrites work consistently.
+  // Always proxy via daytona-preview to bypass Daytona's "Preview URL Warning"
+  // interstitial (the proxy injects the server-only `X-Daytona-Skip-Preview-Warning`
+  // header that browsers cannot send cross-site).
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     const next = rawUrl ? toIframeProxyUrl(rawUrl) : null;
     setUrl((prev) => (prev === next ? prev : next));
   }, [rawUrl]);
 
-  // Supabase edge gateway force-downgrades function HTML responses to
-  // `text/plain`, which makes iframes render the proxied page as raw source.
-  // Workaround: fetch the proxied HTML ourselves and hand the iframe a blob
-  // URL with the correct `text/html` MIME. We do NOT inject Tailwind CDN or
-  // a <base> tag — the edge function (`daytona-preview`) already rewrites all
-  // root-absolute paths and injects a runtime patch.
+  // Supabase's edge gateway force-downgrades function HTML responses to
+  // `text/plain`, which makes a direct iframe render the proxied page as
+  // raw source. Workaround: fetch the HTML once and hand the iframe a blob
+  // URL with the correct `text/html` MIME. We do NOT inject a <base> tag or
+  // Tailwind CDN — the edge function already rewrites all asset paths and
+  // injects a runtime patch.
+  //
+  // NOTE: blob URLs created here have origin `lovableproject.com` (not
+  // daytona). The chat-visible "open in new tab" link goes directly to
+  // daytona, so the two views have separate localStorage. This is browser
+  // origin-isolation — data added in one view will not appear in the other.
   const needsBlob = url ? isPreviewProxyUrl(url) : false;
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -146,7 +152,10 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
       });
     return () => {
       cancelled = true;
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
+      // Note: we intentionally do NOT revoke `createdUrl` here — the iframe
+      // is still using it. The next blob assignment in the success path will
+      // revoke the previous one. This prevents flicker / reload churn caused
+      // by revoking-then-recreating on every re-render.
     };
   }, [url, needsBlob]);
 
@@ -188,6 +197,7 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
           />
         )}
       </DeviceFrame>
+
 
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
         <DeviceToggle mode={device} onChange={setDevice} />
