@@ -10,6 +10,9 @@
 import type { DaytonaSandbox } from "./daytona.ts";
 import type { UIMessage } from "npm:ai@5.0.26";
 import { compressOldToolResults } from "./contextCompression.ts";
+import { predictRelevantFiles, renderPredictedFiles } from "./smartRetrieval.ts";
+import { renderLiveSignals, signalsToQueryHint, type LiveSignals } from "./liveSignals.ts";
+import { computeDepImpact } from "./depGraph.ts";
 
 const RECENT_KEEP = 6;          // keep a short local window; older is summarized
 const KEEP_VERBATIM_TAIL = 1;   // only the current/latest user msg stays verbatim
@@ -179,6 +182,25 @@ export interface DynamicContext {
   messages: UIMessage[];
 }
 
+/** Pull paths from prior assistant tool calls (write_file/edit_file/multi_edit) — used for dep-impact hint. */
+function recentlyEditedPaths(messages: UIMessage[], limit = 5): string[] {
+  const out = new Set<string>();
+  for (let i = messages.length - 1; i >= 0 && out.size < limit; i--) {
+    const parts = (messages[i] as any).parts;
+    if (!Array.isArray(parts)) continue;
+    for (const p of parts) {
+      if (typeof p?.type !== "string" || !p.type.startsWith("tool-")) continue;
+      const name = p.type.replace(/^tool-/, "");
+      if (!/^(write_file|edit_file|multi_edit)$/.test(name)) continue;
+      const inp = p.input ?? {};
+      const path = inp.path ?? inp.file ?? inp.target_file;
+      if (typeof path === "string") out.add(path.replace(/^\.?\//, ""));
+      if (Array.isArray(inp.edits)) for (const e of inp.edits) if (typeof e?.path === "string") out.add(e.path.replace(/^\.?\//, ""));
+    }
+  }
+  return [...out];
+}
+
 export async function buildDynamicContext(opts: {
   sandbox: DaytonaSandbox;
   supabase: any;
@@ -187,6 +209,7 @@ export async function buildDynamicContext(opts: {
   messages: UIMessage[];
   cwd?: string;
   isFirstTurn?: boolean;
+  liveSignals?: LiveSignals | null;
 }): Promise<DynamicContext> {
   const cwd = opts.cwd ?? "/root/app";
   const sections: string[] = [];
