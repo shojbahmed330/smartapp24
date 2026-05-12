@@ -25,7 +25,7 @@ export type ToolProps = ComponentProps<typeof Collapsible>;
 
 export const Tool = ({ className, ...props }: ToolProps) => (
   <Collapsible
-    className={cn("group not-prose mb-4 w-full rounded-md border", className)}
+    className={cn("group not-prose mb-1.5 w-full rounded-md border border-border/60 bg-muted/20 hover:bg-muted/40 transition-colors", className)}
     {...props}
   />
 );
@@ -85,17 +85,16 @@ export const ToolHeader = ({
   return (
     <CollapsibleTrigger
       className={cn(
-        "flex w-full items-center justify-between gap-4 p-3",
+        "flex w-full items-center justify-between gap-3 px-2.5 py-1.5 text-left",
         className
       )}
       {...props}
     >
-      <div className="flex items-center gap-2">
-        <WrenchIcon className="size-4 text-muted-foreground" />
-        <span className="font-medium text-sm">{title ?? derivedName}</span>
-        {getStatusBadge(state)}
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <span className="font-medium text-xs truncate text-foreground/90">{title ?? derivedName}</span>
+        <span className="shrink-0 [&_.gap-1\\.5]:gap-1 [&_[data-slot=badge]]:py-0 [&_[data-slot=badge]]:px-1.5 [&_[data-slot=badge]]:text-[10px]">{getStatusBadge(state)}</span>
       </div>
-      <ChevronDownIcon className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+      <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
     </CollapsibleTrigger>
   );
 };
