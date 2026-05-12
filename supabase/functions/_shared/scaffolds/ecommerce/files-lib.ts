@@ -190,7 +190,7 @@ export type Order = {
 
 const supabaseClient = `import { createClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
 export const supabase = url && key ? createClient(url, key) : null;
 export const hasSupabase = !!supabase;
 `;
@@ -341,7 +341,7 @@ export async function createOrder(args: {
   userId: string; lines: CartLine[]; shipping_address: any; payment_method: string;
   subtotal: number; shipping: number;
 }): Promise<{ id: string } | { error: string }> {
-  if (!supabase) return { error: "Supabase not connected. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env, then run the SQL migration." };
+  if (!supabase) return { error: "Backend not connected. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env, then run the SQL migration." };
   const total = args.subtotal + args.shipping;
   const { data: order, error } = await supabase.from("orders").insert({
     user_id: args.userId, subtotal: args.subtotal, shipping: args.shipping, total,
@@ -380,5 +380,5 @@ export const ECOMMERCE_LIB_FILES: ScaffoldFile[] = [
   { path: "src/lib/repo/products.ts", content: productsRepo },
   { path: "src/lib/repo/orders.ts", content: ordersRepo },
   { path: "supabase/migrations/0001_init.sql", content: ECOMMERCE_SQL },
-  { path: ".env.example", content: `VITE_SUPABASE_URL=\nVITE_SUPABASE_ANON_KEY=\n` },
+  { path: ".env.example", content: `VITE_SUPABASE_URL=\nVITE_SUPABASE_PUBLISHABLE_KEY=\n` },
 ];
