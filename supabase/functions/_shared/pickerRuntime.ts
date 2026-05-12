@@ -224,5 +224,11 @@ export const PICKER_RUNTIME_JS = `(() => {
   });
 
   // Announce readiness so the parent can flip its toggle state.
-  try { window.parent.postMessage({ type: "lovable:picker:ready" }, "*"); } catch {}
+  // Re-announce a few times in case the parent listener attached late
+  // (race between iframe-load and React mount of useElementPicker).
+  function announce(){ try { window.parent.postMessage({ type: "lovable:picker:ready" }, "*"); } catch {} }
+  announce();
+  setTimeout(announce, 200);
+  setTimeout(announce, 800);
+  setTimeout(announce, 2000);
 })();`;
