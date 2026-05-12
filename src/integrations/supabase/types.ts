@@ -1115,6 +1115,42 @@ export type Database = {
         }
         Relationships: []
       }
+      project_checkpoints: {
+        Row: {
+          created_at: string
+          file_count: number
+          files: Json
+          id: string
+          label: string
+          project_id: string
+          source: string
+          total_bytes: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          file_count?: number
+          files?: Json
+          id?: string
+          label?: string
+          project_id: string
+          source?: string
+          total_bytes?: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          file_count?: number
+          files?: Json
+          id?: string
+          label?: string
+          project_id?: string
+          source?: string
+          total_bytes?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       project_files: {
         Row: {
           content: string

@@ -21,6 +21,8 @@ import { createPersister, persistUserTurn } from "./persist.ts";
 import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
 import { matchTemplate } from "../_shared/templateMatcher.ts";
 import { applyEcommerceScaffold, describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
+import { compressHistory } from "../_shared/historyCompressor.ts";
+import { scanForInjection } from "../_shared/safetyGuards.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
 const MAX_STEPS = 120;
@@ -202,12 +204,40 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     isFirstTurn: (messages as any[]).length <= 1,
     liveSignals: body.liveSignals ?? null,
   });
-  // ─── Context window manager: drop oldest msgs if over budget ───
-  const clampRes = clampToBudget(dynCtx.messages as any[]);
+  // ─── History compressor: fold oldest turns into a 1-msg summary ───
+  const compRes = compressHistory(dynCtx.messages as any[]);
+  if (compRes.summarized > 0) {
+    console.log(`[agent] history-compress: folded ${compRes.summarized} old msg(s) into a summary`);
+  }
+  // ─── Context window manager: drop oldest msgs if still over budget ───
+  const clampRes = clampToBudget(compRes.messages as any[]);
   if (clampRes.dropped > 0) {
     console.log(`[agent] context-clamp: dropped ${clampRes.dropped} oldest msg(s), now ~${estimateTokens(clampRes.messages)} tok`);
   }
-  const modelMessages = convertToModelMessages(clampRes.messages as any);
+  // ─── Prompt-injection guard: scrub assistant/system text from external sources ───
+  let injectionFindings = 0;
+  const sanitized = (clampRes.messages as any[]).map((m) => {
+    if (m?.role !== "user" || !Array.isArray(m.parts)) return m;
+    let touched = false;
+    const parts = m.parts.map((p: any) => {
+      // Only scrub text that looks like it was pasted from external sources
+      // (long blocks, file uploads, tool outputs the user re-quoted).
+      if (p?.type === "text" && typeof p.text === "string" && p.text.length > 600) {
+        const r = scanForInjection(p.text);
+        if (r.findings.length) {
+          touched = true;
+          injectionFindings += r.findings.length;
+          return { ...p, text: r.clean };
+        }
+      }
+      return p;
+    });
+    return touched ? { ...m, parts } : m;
+  });
+  if (injectionFindings > 0) {
+    console.warn(`[agent] injection-guard: redacted ${injectionFindings} suspicious instruction-like pattern(s) from user-pasted content`);
+  }
+  const modelMessages = convertToModelMessages(sanitized as any);
 
   // Detect image attachments early — needed by router for vision tier
   const messageHasImageEarly = (m: any) =>

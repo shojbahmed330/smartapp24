@@ -1,4 +1,6 @@
+import { useCallback } from "react";
 import { useAgent } from "@/hooks/useAgent";
+import { useCrossDeviceSync } from "@/hooks/useCrossDeviceSync";
 import { AgentTranscript } from "./AgentTranscript";
 import { AgentComposer, type AttachedImage } from "./AgentComposer";
 import { SqlConfirmationGate } from "./SqlConfirmationGate";
@@ -21,7 +23,11 @@ function lastTurnIncomplete(messages: any[]): boolean {
 }
 
 export const AgentChat = ({ projectId }: { projectId: string }) => {
-  const { messages, sendMessage, status, stop, regenerate } = useAgent(projectId) as any;
+  const { messages, sendMessage, status, stop, regenerate, refetch } = useAgent(projectId) as any;
+
+  // Cross-device sync: when another device updates this project's chat / files / plan,
+  // refresh local state so both windows stay aligned.
+  useCrossDeviceSync(projectId, useCallback(() => { refetch?.(); }, [refetch]));
 
   const handleSend = (text: string, images: AttachedImage[]) => {
     const parts: any[] = [];

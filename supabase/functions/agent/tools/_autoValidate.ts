@@ -17,6 +17,7 @@
 
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
 import { getRunState } from "./_runState.ts";
+import { scanForSecrets, type SecretFinding } from "../../_shared/safetyGuards.ts";
 
 const FMT_TIMEOUT = 12;
 const LOG_TAIL_LINES = 30;
@@ -60,6 +61,10 @@ export interface AutoValidation {
   loopBreak?: {                  // emitted when same (path, error) hit ≥ LOOP_THRESHOLD this turn
     attempts: number;
     pattern: string;
+    advice: string;
+  };
+  secretLeak?: {                 // hardcoded API key / private key in committed code
+    findings: SecretFinding[];
     advice: string;
   };
 }
@@ -112,6 +117,20 @@ export async function autoValidateAfterEdit(
   // 4. Sibling test hint (no auto-run — saves tokens)
   const sibling = await siblingTestPath(sandbox, cwd, path);
   if (sibling) out.testHint = `Sibling test exists: '${sibling}'. Call run_tests with pattern='${sibling}' to verify.`;
+
+  // 5. Secret leak scan — only on committed code, not env files / edge funcs
+  try {
+    const content = await sandbox.readFile(`${cwd}/${path}`);
+    const findings = scanForSecrets(path, content);
+    if (findings.length) {
+      out.secretLeak = {
+        findings,
+        advice:
+          "🚨 Hardcoded secret detected in client/source code. Move it to a Lovable Cloud secret " +
+          "(use the secrets tool) and read it from an edge function — never commit API keys to the repo.",
+      };
+    }
+  } catch { /* file unreadable — skip */ }
 
   return Object.keys(out).length ? out : null;
 }
