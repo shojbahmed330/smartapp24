@@ -30,6 +30,41 @@ export function makeSearchTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: stri
         sandbox.exec(`find . -path ./node_modules -prune -o -type f -name '${pattern.split("/").pop()}' -print | head -n ${max_results}`, cwd, 30),
     }),
 
+    project_tree: tool({
+      description:
+        "On-demand project file tree. Returns user-source files (src/**, supabase/functions/**, root configs) " +
+        "grouped by directory, skipping node_modules/dist/build/.git, *.test.*, *.d.ts, lockfiles. " +
+        "Call this once at the start of a turn if you need to know what exists — the per-turn context no longer " +
+        "auto-injects the tree to save tokens.",
+      inputSchema: z.object({
+        path: z.string().default(".").describe("Root to walk (project-relative)."),
+        max_files: z.number().int().min(10).max(500).default(120),
+      }),
+      execute: async ({ path, max_files }) => {
+        const r = await sandbox.exec(
+          `find ${path} -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o -path ./build -prune -o -path ./.next -prune -o -path ./android -prune -o -path ./ios -prune -o -type f \\( -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.html' -o -name 'package.json' -o -name 'tailwind.config.*' -o -name 'vite.config.*' -o -name 'tsconfig*.json' -o -name 'capacitor.config.*' -o -name '*.md' \\) ! -name '*.test.*' ! -name '*.spec.*' ! -name '*.d.ts' -print 2>/dev/null | sort | head -n ${max_files}`,
+          cwd, 15,
+        );
+        const raw = String((r as any).stdout ?? (r as any).result ?? "").trim();
+        if (!raw) return { tree: "", count: 0 };
+        const paths = raw.split("\n").map((p) => p.replace(/^\.\//, ""));
+        // Group by directory for compact rendering.
+        const byDir = new Map<string, string[]>();
+        for (const p of paths) {
+          const idx = p.lastIndexOf("/");
+          const dir = idx === -1 ? "." : p.slice(0, idx);
+          const file = idx === -1 ? p : p.slice(idx + 1);
+          if (!byDir.has(dir)) byDir.set(dir, []);
+          byDir.get(dir)!.push(file);
+        }
+        const lines: string[] = [];
+        for (const [dir, files] of [...byDir.entries()].sort()) {
+          lines.push(`${dir}/  ${files.join(", ")}`);
+        }
+        return { tree: lines.join("\n"), count: paths.length };
+      },
+    }),
+
     // ── Dev-server diagnostics ────────────────────────────────
     read_dev_log: tool({
       description: "Read the tail of the Vite dev-server log to debug build/HMR errors.",

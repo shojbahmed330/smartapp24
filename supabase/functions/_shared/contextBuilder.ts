@@ -35,24 +35,36 @@ function fnv1a(s: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-// Returns both the displayable tree and a content fingerprint based on
-// file path + size + mtime. Including this fingerprint as a header line
-// guarantees Anthropic's content-keyed prompt cache is invalidated the
-// moment any tracked file in the tree is created/edited/deleted.
-async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<{ tree: string; hash: string }> {
+// Compact tree — used ONLY on the very first turn so the agent has a sense
+// of what the scaffold contains. Subsequent turns rely on the deferred
+// `project_tree` / `list_dir` tools, saving ~1 000 tokens per turn.
+// Files are grouped by directory and config/test/.d.ts noise is filtered out.
+async function projectTree(sandbox: DaytonaSandbox, cwd: string): Promise<{ tree: string; hash: string; count: number }> {
   try {
-    // List path|size|mtime for each tracked file so the hash captures changes.
     const r = await sandbox.exec(
-      `find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o -path ./build -prune -o -type f \\( -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.json' -o -name '*.html' -o -name '*.md' \\) -printf '%p|%s|%T@\\n' 2>/dev/null | sort | head -n ${MAX_FILES_TREE * 4}`,
+      `find . -path ./node_modules -prune -o -path ./.git -prune -o -path ./dist -prune -o -path ./build -prune -o -path ./.next -prune -o -path ./android -prune -o -path ./ios -prune -o -type f \\( -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.html' -o -name 'package.json' -o -name 'tailwind.config.*' -o -name 'vite.config.*' -o -name 'capacitor.config.*' \\) ! -name '*.test.*' ! -name '*.spec.*' ! -name '*.d.ts' ! -name 'vite-env*' -printf '%p|%s|%T@\\n' 2>/dev/null | sort | head -n ${MAX_FILES_TREE * 4}`,
       cwd, 10,
     );
     const raw = String((r as any).stdout ?? (r as any).result ?? "").trim();
-    if (!raw) return { tree: "", hash: "00000000" };
+    if (!raw) return { tree: "", hash: "00000000", count: 0 };
     const lines = raw.split("\n");
     const hash = fnv1a(lines.join("\n"));
-    const tree = lines.slice(0, MAX_FILES_TREE).map((l) => l.split("|")[0].replace(/^\.\//, "")).join("\n");
-    return { tree, hash };
-  } catch { return { tree: "", hash: "00000000" }; }
+    const paths = lines.slice(0, MAX_FILES_TREE).map((l) => l.split("|")[0].replace(/^\.\//, ""));
+    // Compact: group files by directory.
+    const byDir = new Map<string, string[]>();
+    for (const p of paths) {
+      const idx = p.lastIndexOf("/");
+      const dir = idx === -1 ? "." : p.slice(0, idx);
+      const file = idx === -1 ? p : p.slice(idx + 1);
+      if (!byDir.has(dir)) byDir.set(dir, []);
+      byDir.get(dir)!.push(file);
+    }
+    const out: string[] = [];
+    for (const [dir, files] of [...byDir.entries()].sort()) {
+      out.push(`${dir}/  ${files.join(", ")}`);
+    }
+    return { tree: out.join("\n"), hash, count: paths.length };
+  } catch { return { tree: "", hash: "00000000", count: 0 }; }
 }
 
 async function fileMentions(sandbox: DaytonaSandbox, cwd: string, text: string): Promise<{ blobs: string[]; hash: string }> {
@@ -132,6 +144,7 @@ export async function buildDynamicContext(opts: {
   userId: string;
   messages: UIMessage[];
   cwd?: string;
+  isFirstTurn?: boolean;
 }): Promise<DynamicContext> {
   const cwd = opts.cwd ?? "/root/app";
   const sections: string[] = [];
@@ -145,18 +158,22 @@ export async function buildDynamicContext(opts: {
     : [];
   const recent = older.length ? opts.messages.slice(-RECENT_KEEP) : opts.messages;
 
+  // Tree is ONLY fetched on the first turn now. Later turns rely on the
+  // deferred `project_tree` and `list_dir` tools — saves ~1 000 tokens/turn.
+  const wantTree = !!opts.isFirstTurn;
+
   const [treeRes, mentionRes, rules, summary] = await Promise.all([
-    projectTree(opts.sandbox, cwd),
+    wantTree
+      ? projectTree(opts.sandbox, cwd)
+      : Promise.resolve({ tree: "", hash: "skipped", count: 0 }),
     lastUserText ? fileMentions(opts.sandbox, cwd, lastUserText) : Promise.resolve({ blobs: [], hash: "00000000" }),
     memoryRules(opts.supabase, opts.projectId, opts.userId),
     older.length ? summarizeOlder(older) : Promise.resolve(null),
   ]);
 
-  // Per-turn cache fingerprint log. If `tree` or `mentions` hashes change
-  // between turns, we know the cached prompt prefix has been (correctly)
-  // invalidated. Stable hashes across turns ⇒ cache hit path is exercised.
   console.log(
-    `[ctx] tree=${treeRes.hash} mentions=${mentionRes.hash} rules=${rules.length} ` +
+    `[ctx] tree=${treeRes.hash}${wantTree ? `(${treeRes.count})` : ""} ` +
+    `mentions=${mentionRes.hash} rules=${rules.length} ` +
     `recent=${recent.length} older=${older.length}${summary ? " summary=on" : ""}`,
   );
 
@@ -164,9 +181,16 @@ export async function buildDynamicContext(opts: {
     sections.push(`## Project memory — rules the user has set, follow them:\n${rules.join("\n")}`);
   }
   if (treeRes.tree) {
-    // Fingerprint embedded in section header → any tree change forces a
-    // fresh cache key for downstream turns.
-    sections.push(`## Current project files (truncated to ${MAX_FILES_TREE}, fingerprint:${treeRes.hash}):\n\`\`\`\n${treeRes.tree}\n\`\`\``);
+    sections.push(
+      `## Initial project files (${treeRes.count}, fingerprint:${treeRes.hash}) — first-turn snapshot only.\n` +
+      `Future turns: call \`project_tree\` (deferred — find via tool_search) or \`list_dir\` on demand.\n` +
+      "```\n" + treeRes.tree + "\n```",
+    );
+  } else if (!wantTree) {
+    sections.push(
+      "## Project files\n" +
+      "Tree is not auto-injected each turn. Call `list_dir` (eager) or `project_tree` (deferred — `tool_search(\"project tree\")`) when you need to know what exists.",
+    );
   }
   if (mentionRes.blobs.length) {
     sections.push(`## Files referenced by the user with @mention (hash:${mentionRes.hash}):\n${mentionRes.blobs.join("\n\n")}`);

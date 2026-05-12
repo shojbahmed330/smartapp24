@@ -177,7 +177,10 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const recovery = await recoverInterruptedMessages(supabase, projectId, userId);
   const skipAssistantIds = await getNonContextAssistantIds(supabase, projectId, userId);
   const agentMessages = prepareMessagesForAgent(messages as any[], recovery, skipAssistantIds) as UIMessage[];
-  const dynCtx = await buildDynamicContext({ sandbox, supabase, projectId, userId, messages: agentMessages });
+  const dynCtx = await buildDynamicContext({
+    sandbox, supabase, projectId, userId, messages: agentMessages,
+    isFirstTurn: (messages as any[]).length <= 1,
+  });
   const modelMessages = convertToModelMessages(dynCtx.messages);
 
   const explicitProvider = (req.headers.get("x-provider") || body.provider || "").toLowerCase().trim();
