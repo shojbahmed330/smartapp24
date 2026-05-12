@@ -50,7 +50,21 @@ const RoutePrefetcher = () => {
   return null;
 };
 
-const queryClient = new QueryClient();
+// Global query defaults — keeps Dashboard/Builder snappy across tab switches.
+// staleTime: 5 min → cached results served instantly, no refetch on remount.
+// refetchOnWindowFocus: false → switching browser tabs doesn't fire a request storm.
+// retry: 1 → fail fast on flaky network instead of stalling 3× exponential backoff.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60_000,
+      gcTime: 30 * 60_000,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      retry: 1,
+    },
+  },
+});
 
 const ViewportSetup = ({ children }: { children: React.ReactNode }) => {
   useViewportHeight();
