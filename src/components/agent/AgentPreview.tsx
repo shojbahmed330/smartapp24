@@ -100,22 +100,19 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
     setRawUrl((prev) => (prev === rawCandidate ? prev : rawCandidate));
   }, [rawCandidate]);
 
-  // Use the DIRECT Daytona signed-preview URL — same origin as the chat-visible
-  // "open in new tab" link. This guarantees:
-  //  1. Identical UI to the link version (same render, same CSS, same JS).
-  //  2. Shared localStorage / sessionStorage with the link, so user-entered
-  //     data appears in both views.
-  //  3. No blob: opaque origin → no fresh-storage blanking, no per-URL reload
-  //     churn from blob lifecycle.
-  // The proxy/blob workaround is intentionally bypassed; signed preview URLs
-  // do not trigger Daytona's warning interstitial when loaded directly.
+  // Always proxy via daytona-preview so:
+  //  1. Daytona's "Preview URL Warning" interstitial is bypassed (the proxy
+  //     adds the server-only `X-Daytona-Skip-Preview-Warning` header).
+  //  2. The chat-visible "open in new tab" link and the iframe both load from
+  //     the SAME supabase.co origin → identical localStorage / sessionStorage,
+  //     so user-entered data appears in both views.
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    setUrl((prev) => (prev === rawUrl ? prev : rawUrl));
+    const next = rawUrl ? toIframeProxyUrl(rawUrl) : null;
+    setUrl((prev) => (prev === next ? prev : next));
   }, [rawUrl]);
 
   void withPreviewBase;
-  void toIframeProxyUrl;
   void isPreviewProxyUrl;
 
   if (!url) {
