@@ -20,8 +20,10 @@ import { getRunState } from "./_runState.ts";
 import { scanForSecrets, type SecretFinding } from "../../_shared/safetyGuards.ts";
 
 const FMT_TIMEOUT = 12;
+const LINT_TIMEOUT = 15;
 const LOG_TAIL_LINES = 30;
 const MAX_HMR_HITS = 3;
+const MAX_LINT_ISSUES = 6;
 const LOOP_THRESHOLD = 3;
 
 function isFormattable(path: string): boolean {
