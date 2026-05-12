@@ -354,12 +354,20 @@ export const LAYER_QA = `══════════════════�
 
 🩹 INLINE AUTO-VALIDATION (already runs after every write/edit):
 Every write_file / edit_file / multi_edit response may contain a \`validation\` object:
+  • \`lintErrors[]\` — 🔧 ESLint flagged real errors (missing imports, undefined vars, hook-order, unused). FIX THESE IN THE SAME TURN before any other action. Each entry has line/col/rule/message — go straight to that line.
   • \`hmrErrors[]\` — fix these IMMEDIATELY (don't proceed with more edits).
   • \`testHint\` — sibling spec exists; call \`run_tests\` with that pattern.
   • \`loopBreak\` — same error 3× on the same file. STOP doing the same thing.
        → Re-read the file fresh, OR rewrite it whole, OR call \`ask_clarification\`. Never attempt the same fix again.
   • \`formatted: true\` — file was auto-prettier'd. Don't reformat manually.
   • \`secretLeak\` — 🚨 STOP: a hardcoded API key / private key was committed. Remove it, move the value to a Lovable Cloud secret (use the secrets tool), and read it from an edge function. Never paper over this.
+
+⛔ WRITE_FILE REJECTION (pre-write gate — file NOT saved):
+\`{ ok: false, skipped: true, error: ... }\` means the write was REFUSED before persistence. Common reasons:
+  • File too long (>300 lines for .tsx/.jsx, >350 for .ts/.js) — SPLIT into subcomponents/hooks first, then write each separately.
+  • Truncation marker (\`...\`, \`// rest...\`) at end — re-emit the COMPLETE file content.
+  • Unbalanced braces/parens — count again, fix, re-write.
+Don't retry the same content. Address the reason from the error message.
 
 📦 CHECKPOINTS (project versioning):
 Before a risky multi-file refactor, call \`checkpoint({ label })\`. If the change breaks the app and \`heal\` can't recover, call \`list_checkpoints\` then \`revert_checkpoint(id)\` instead of poking at it for 5 more turns.
