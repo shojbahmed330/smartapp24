@@ -14,8 +14,13 @@ import {
 import { PICKER_RUNTIME_JS } from "./pickerRuntime.ts";
 
 const DAYTONA_SNAPSHOT = Deno.env.get("DAYTONA_SNAPSHOT") || "";
-const TARGET_POOL_SIZE = Number(Deno.env.get("DAYTONA_WARM_POOL_SIZE") || "2");
-const MAX_REFILL_PER_CALL = 1;
+// Larger default pool: 2 was empty whenever 3+ users opened a project at once.
+// Override via DAYTONA_WARM_POOL_SIZE env if cost becomes a concern.
+const TARGET_POOL_SIZE = Number(Deno.env.get("DAYTONA_WARM_POOL_SIZE") || "5");
+const MAX_REFILL_PER_CALL = 2;
+// 4h auto-stop instead of 1h — far fewer cold restarts when a user
+// steps away for lunch and comes back.
+const SANDBOX_AUTOSTOP_MIN = Number(Deno.env.get("DAYTONA_AUTOSTOP_MIN") || "240");
 
 type SupaClient = ReturnType<typeof createClient>;
 
@@ -23,10 +28,13 @@ async function ensureRunning(id: string): Promise<void> {
   const info = await getSandboxInfo(id);
   if (!info) return;
   const state = (info.state || "").toLowerCase();
+  if (state === "started" || state === "running") return;
   if (state === "stopped" || state === "archived") {
     await startSandbox(id);
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
+    // Poll every 1s for up to 60s — twice as responsive as the old 2s/30 loop
+    // and returns the moment the sandbox is up (median ~5-10s).
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
       const s = (await getSandboxInfo(id))?.state?.toLowerCase();
       if (s === "started" || s === "running") return;
     }
@@ -90,24 +98,32 @@ async function refillPool(supabase: SupaClient): Promise<void> {
       .eq("status", "ready");
     const need = Math.min(MAX_REFILL_PER_CALL, TARGET_POOL_SIZE - (count ?? 0));
     if (need <= 0) return;
-    for (let i = 0; i < need; i++) {
-      const sandbox = await createSandbox({
-        ...(DAYTONA_SNAPSHOT ? { snapshot: DAYTONA_SNAPSHOT } : { language: "typescript" }),
-        isPublic: true,
-        label: "warm-pool",
-        envVars: { NODE_ENV: "development" },
-        autoStopInterval: 60,
-        autoArchiveInterval: 10080,
-      });
-      if (!DAYTONA_SNAPSHOT) {
-        await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
-        await sandbox.exec("cd app && npm install", "/root", 300);
-      }
-      await supabase.from("daytona_warm_pool").insert({
-        workspace_id: sandbox.id,
-        status: "ready",
-      });
-    }
+    // Refill in parallel — sequential 60-180s creates would mean the pool
+    // stays empty for minutes after a burst of claims.
+    await Promise.all(
+      Array.from({ length: need }, async () => {
+        try {
+          const sandbox = await createSandbox({
+            ...(DAYTONA_SNAPSHOT ? { snapshot: DAYTONA_SNAPSHOT } : { language: "typescript" }),
+            isPublic: true,
+            label: "warm-pool",
+            envVars: { NODE_ENV: "development" },
+            autoStopInterval: SANDBOX_AUTOSTOP_MIN,
+            autoArchiveInterval: 10080,
+          });
+          if (!DAYTONA_SNAPSHOT) {
+            await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
+            await sandbox.exec("cd app && npm install", "/root", 300);
+          }
+          await supabase.from("daytona_warm_pool").insert({
+            workspace_id: sandbox.id,
+            status: "ready",
+          });
+        } catch (e) {
+          console.warn("[warm-pool] single refill failed:", (e as Error).message);
+        }
+      }),
+    );
   } catch (e) {
     console.warn("[warm-pool] refill failed:", (e as Error).message);
   }
@@ -171,7 +187,7 @@ export async function getOrCreateSandbox(
       isPublic: true,
       label: projectId,
       envVars: { NODE_ENV: "development" },
-      autoStopInterval: 60,
+      autoStopInterval: SANDBOX_AUTOSTOP_MIN,
       autoArchiveInterval: 10080,
     });
     if (!DAYTONA_SNAPSHOT) {
