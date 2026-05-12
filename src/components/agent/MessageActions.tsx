@@ -8,6 +8,8 @@ type Props = {
   text: string;
   onRetry?: () => void;
   onFeedback?: (kind: "up" | "down") => void;
+  /** Optional per-turn meta (tokens / credits) shown as a tiny chip */
+  meta?: { tokens?: number; credits?: number; model?: string };
   className?: string;
 };
 
