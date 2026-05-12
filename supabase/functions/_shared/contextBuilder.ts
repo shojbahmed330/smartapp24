@@ -201,6 +201,26 @@ function compressToolOutput(output: any): { value: any; compressed: boolean } {
   }
 }
 
+function compressToolInput(input: any): { value: any; compressed: boolean } {
+  if (input == null) return { value: input, compressed: false };
+  const raw = typeof input === "string" ? input : JSON.stringify(input);
+  if (raw.length <= MAX_TOOL_OUTPUT_CHARS) return { value: input, compressed: false };
+  if (typeof input !== "object" || Array.isArray(input)) {
+    return { value: compactValue(input), compressed: true };
+  }
+  const meta: Record<string, any> = {};
+  for (const k of ["path", "command", "query", "name", "pattern", "packages", "timeout_sec"]) {
+    if (k in input) meta[k] = compactValue((input as any)[k]);
+  }
+  for (const k of ["content", "old_string", "new_string", "replacement", "spec_content"]) {
+    if (typeof (input as any)[k] === "string") meta[`${k}_preview`] = compactValue((input as any)[k]);
+  }
+  return {
+    value: { ...meta, _truncatedInput: true, _originalChars: raw.length },
+    compressed: true,
+  };
+}
+
 // Walk recent messages and compress tool-call outputs in all but the last
 // KEEP_VERBATIM_TAIL messages. Big saver on tool-heavy turns (build_app
 // errors, smoke test logs, file reads): ~2000 → ~200 tokens per old result.
@@ -218,15 +238,24 @@ function compressOldToolResults(messages: UIMessage[]): { messages: UIMessage[];
       const isToolPart = typeof p.type === "string" && p.type.startsWith("tool-");
       if (!isToolPart) return p;
       // ai sdk v5: tool parts carry { state, input, output, ... }
+      let next = p;
+      if (p.input !== undefined) {
+        const { value, compressed } = compressToolInput(p.input);
+        if (compressed) {
+          touched = true;
+          compressedCount++;
+          next = { ...next, input: value };
+        }
+      }
       if (p.output !== undefined) {
         const { value, compressed } = compressToolOutput(p.output);
         if (compressed) {
           touched = true;
           compressedCount++;
-          return { ...p, output: value };
+          next = { ...next, output: value };
         }
       }
-      return p;
+      return next;
     });
     return touched ? { ...(msg as any), parts: newParts } : msg;
   });
