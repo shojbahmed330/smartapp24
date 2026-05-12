@@ -191,15 +191,21 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
           className={cn(dragOver && "ring-2 ring-primary/40")}
         />
         <PromptInputFooter className="justify-between">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground active:scale-95 transition-transform px-2 py-1"
-            aria-label="Attach image"
-          >
-            <Paperclip className="h-4 w-4" />
-            <span className="hidden sm:inline">Attach</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground active:scale-95 transition-transform px-2 py-1"
+              aria-label="Attach image"
+            >
+              <Paperclip className="h-4 w-4" />
+              <span className="hidden sm:inline">Attach</span>
+            </button>
+            <VoiceInputButton
+              disabled={status !== "ready"}
+              onTranscript={(t) => setText((prev) => (prev ? prev.replace(/\s*$/, " ") + t : t))}
+            />
+          </div>
           <input
             ref={fileRef}
             type="file"
