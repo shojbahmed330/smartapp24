@@ -8,6 +8,8 @@ import { ThinkingAccordion } from "./ThinkingAccordion";
 import { AgentRunMeter } from "./AgentRunMeter";
 import { ConnectBackendCallout } from "./ConnectBackendCallout";
 import { PlanApprovalCard } from "./PlanApprovalCard";
+import { ClarificationCard } from "./ClarificationCard";
+import { DesignDirectionsCard } from "./DesignDirectionsCard";
 import { cn } from "@/lib/utils";
 
 /** Single collapsible group containing consecutive tool calls — keeps chat clean. */
@@ -72,6 +74,28 @@ function findPendingApproval(parts: any[]): { input: any } | null {
         if (parts[j]?.type === "tool-approve_plan") return null;
       }
       return { input: p.input ?? p.output ?? {} };
+    }
+  }
+  return null;
+}
+
+/** Find latest ask_clarification tool result. */
+function findPendingClarification(parts: any[]): { output: any } | null {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p?.type === "tool-ask_clarification" && p.state === "output-available") {
+      return { output: p.output ?? {} };
+    }
+  }
+  return null;
+}
+
+/** Find latest propose_design_directions tool result. */
+function findPendingDirections(parts: any[]): { output: any } | null {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p?.type === "tool-propose_design_directions" && p.state === "output-available") {
+      return { output: p.output ?? {} };
     }
   }
   return null;
