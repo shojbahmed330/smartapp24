@@ -41,6 +41,35 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
             <ThinkingAccordion text={reasoningText} streaming={isStreaming} />
           )}
           {message.parts?.map((part: any, i: number) => {
+            // Skip parts that are part of a tool group already rendered as part of an earlier index
+            const prev = message.parts?.[i - 1];
+            const isToolPart = typeof part?.type === "string" && part.type.startsWith("tool-");
+            const prevIsTool = typeof prev?.type === "string" && prev.type.startsWith("tool-");
+            if (isToolPart && prevIsTool) return null;
+
+            if (isToolPart) {
+              // Collect this run of consecutive tool parts.
+              const group: any[] = [part];
+              for (let j = i + 1; j < (message.parts?.length ?? 0); j++) {
+                const p = message.parts[j];
+                if (typeof p?.type === "string" && p.type.startsWith("tool-")) group.push(p);
+                else break;
+              }
+              if (group.length === 1) {
+                return <AgentToolPart key={i} part={part} />;
+              }
+              return (
+                <div key={i} className="my-2 rounded-lg border border-border/50 bg-muted/10 p-1.5">
+                  <div className="px-2 pb-1 pt-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    {group.length} actions
+                  </div>
+                  <div className="space-y-0">
+                    {group.map((g, k) => <AgentToolPart key={k} part={g} />)}
+                  </div>
+                </div>
+              );
+            }
+
             if (part.type === "text") {
               const isLastTextPart =
                 i === (message.parts?.length ?? 0) - 1 ||
@@ -66,9 +95,6 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
                   className="max-h-64 rounded-md border border-border my-2"
                 />
               );
-            }
-            if (typeof part.type === "string" && part.type.startsWith("tool-")) {
-              return <AgentToolPart key={i} part={part} />;
             }
             return null;
           })}
