@@ -64,5 +64,12 @@ export function makeSearchTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: stri
         return { tree: lines.join("\n"), count: paths.length };
       },
     }),
+
+    // ── Dev-server diagnostics ────────────────────────────────
+    read_dev_log: tool({
+      description: "Read the tail of the Vite dev-server log to debug build/HMR errors.",
+      inputSchema: z.object({ lines: z.number().default(120) }),
+      execute: async ({ lines }) => sandbox.exec(`tail -n ${lines} /tmp/dev.log || true`, cwd, 10),
+    }),
   };
 }
