@@ -19,6 +19,7 @@ import { makeGithubTools } from "./github.ts";
 import { makeScaffoldAuthTools } from "./scaffold-auth.ts";
 import { makeScaffoldEdgeTools } from "./scaffold-edge.ts";
 import { makeSmokeTools } from "./smoke.ts";
+import { makeDecisionTools } from "./decision.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
@@ -50,6 +51,7 @@ export function buildTools(
     ...makeScaffoldAuthTools(sandbox, ctx, cwd),
     ...makeScaffoldEdgeTools(sandbox, ctx, cwd),
     ...makeSmokeTools(sandbox, ctx, cwd),
+    ...makeDecisionTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;

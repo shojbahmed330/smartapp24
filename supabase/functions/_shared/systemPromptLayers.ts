@@ -347,6 +347,27 @@ export const LAYER_VISION = `═════════════════
 ═══════════════════════════════════════════
 Treat attached images as authoritative design context. "Build this UI" → match layout/colors/spacing. Bug screenshot → identify visible issue. Save uploaded logos under src/assets/. Briefly describe what you see, then act. Never ignore an attached image.`;
 
+export const LAYER_DECISION = `═══════════════════════════════════════════
+🧭 PLANNING & DECISION LAYER (read the scope hint in context)
+═══════════════════════════════════════════
+A 1-line "Scope:" hint is injected into the per-turn context. Obey it:
+
+• Scope: NARROW    → implement directly. Skip plan / clarify / directions.
+• Scope: VISUAL    → for non-trivial UI redesign call \`propose_design_directions\` (target + 2-3 directions: id, name, summary). Then STOP — wait for user pick. Skip for exact tweaks ('make button red').
+• Scope: BROAD     → call \`propose_plan\` first, then STOP and wait for approval.
+• Scope: AMBIGUOUS → call \`ask_clarification\` ONCE (question + 2-4 options). Then STOP. Never guess on ambiguous requests.
+
+CLARIFICATION RULES:
+- One question per turn. Multiple-choice (2-4 options). Short labels.
+- Use the user's language (Bengali/English mix is fine).
+- DO NOT call ask_clarification for trivial defaults you can pick yourself (icon, exact spacing, etc.).
+- After ask_clarification or propose_design_directions, your turn IS DONE — output a 1-sentence intro to the card and stop. Do NOT call edit_file / build_app / heal in the same turn.
+
+DESIGN DIRECTIONS RULES:
+- 2-3 directions max. Each: id (kebab-case), name (≤3 words), summary (1-2 lines).
+- Make them genuinely different aesthetics (e.g. minimal vs editorial vs maximalist) — not three shades of the same idea.
+- Skip when user already specified the style ('use a card with shadow').`;
+
 // ─── Intent detection ───────────────────────────────────────────────────────
 
 interface DetectOpts {
@@ -354,6 +375,7 @@ interface DetectOpts {
   isFirstTurn?: boolean;
   hasImages?: boolean;
   scaffoldApplied?: boolean;
+  scope?: "narrow" | "broad" | "visual" | "ambiguous";
 }
 
 const KW = {
@@ -419,6 +441,10 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
   if (hasMemoryIntent) add(LAYER_MEMORY, "memory");
   if (isCodeWork) { add(LAYER_QA, "qa"); add(LAYER_FEWSHOT, "fewshot"); }
   if (opts.hasImages) add(LAYER_VISION, "vision");
+  // Decision layer is cheap (~500 tokens) and steers tool choice on every code turn.
+  if (isCodeWork || opts.scope === "ambiguous" || opts.scope === "broad" || opts.scope === "visual") {
+    add(LAYER_DECISION, "decision");
+  }
 
   return { core: CORE_PROMPT, layers, reasons };
 }

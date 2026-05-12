@@ -42,6 +42,9 @@ const EAGER = new Set<string>([
   "propose_plan",
   "approve_plan",
   "verify_routes",
+  // decision layer — must be eager so model can call them on first impulse
+  "ask_clarification",
+  "propose_design_directions",
 ]);
 
 // Convert a zod schema to a tiny JSON-schema-ish description so the model

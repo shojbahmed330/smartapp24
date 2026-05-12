@@ -8,6 +8,8 @@ import { ThinkingAccordion } from "./ThinkingAccordion";
 import { AgentRunMeter } from "./AgentRunMeter";
 import { ConnectBackendCallout } from "./ConnectBackendCallout";
 import { PlanApprovalCard } from "./PlanApprovalCard";
+import { ClarificationCard } from "./ClarificationCard";
+import { DesignDirectionsCard } from "./DesignDirectionsCard";
 import { cn } from "@/lib/utils";
 
 /** Single collapsible group containing consecutive tool calls — keeps chat clean. */
@@ -77,6 +79,28 @@ function findPendingApproval(parts: any[]): { input: any } | null {
   return null;
 }
 
+/** Find latest ask_clarification tool result. */
+function findPendingClarification(parts: any[]): { output: any } | null {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p?.type === "tool-ask_clarification" && p.state === "output-available") {
+      return { output: p.output ?? {} };
+    }
+  }
+  return null;
+}
+
+/** Find latest propose_design_directions tool result. */
+function findPendingDirections(parts: any[]): { output: any } | null {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p?.type === "tool-propose_design_directions" && p.state === "output-available") {
+      return { output: p.output ?? {} };
+    }
+  }
+  return null;
+}
+
 const CONNECT_TOKEN = "[[supabase-connect]]";
 
 type AgentMessageProps = {
@@ -132,6 +156,8 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
               const hasConnectToken = isAssistant && typeof part.text === "string" && part.text.includes(CONNECT_TOKEN);
               const cleanText = hasConnectToken ? part.text.replace(CONNECT_TOKEN, "").trim() : part.text;
               const pending = isAssistant && isLastTextPart && !isStreaming ? findPendingApproval(message.parts ?? []) : null;
+              const clarify = isAssistant && isLastTextPart && !isStreaming ? findPendingClarification(message.parts ?? []) : null;
+              const directions = isAssistant && isLastTextPart && !isStreaming ? findPendingDirections(message.parts ?? []) : null;
               return isAssistant ? (
                 <span key={i} className="inline">
                   {hasConnectToken && <ConnectBackendCallout />}
@@ -144,6 +170,19 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
                       features={pending.input?.features ?? []}
                       screensCount={(pending.input?.screens ?? []).length}
                       modelsCount={(pending.input?.data_models ?? []).length}
+                    />
+                  )}
+                  {clarify && (
+                    <ClarificationCard
+                      question={clarify.output?.question ?? ""}
+                      options={clarify.output?.options ?? []}
+                      allowOther={clarify.output?.allow_other ?? true}
+                    />
+                  )}
+                  {directions && (
+                    <DesignDirectionsCard
+                      target={directions.output?.target ?? ""}
+                      directions={directions.output?.directions ?? []}
                     />
                   )}
                 </span>
