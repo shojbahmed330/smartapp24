@@ -8,7 +8,7 @@ import { buildDynamicContext } from "../_shared/contextBuilder.ts";
 import { autoSaveFromUserMessage, decayOldMemories } from "../_shared/layeredMemory.ts";
 import { buildLayeredSystemPrompt } from "../_shared/systemPromptLayers.ts";
 import { classifyScope } from "../_shared/scopeClassifier.ts";
-import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
+import { pickModel, extractLastUserText, clampToBudget, estimateTokens } from "../_shared/modelRouter.ts";
 import {
   SUPABASE_URL,
   SUPABASE_SERVICE_KEY,
@@ -202,7 +202,18 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     isFirstTurn: (messages as any[]).length <= 1,
     liveSignals: body.liveSignals ?? null,
   });
-  const modelMessages = convertToModelMessages(dynCtx.messages);
+  // ─── Context window manager: drop oldest msgs if over budget ───
+  const clampRes = clampToBudget(dynCtx.messages as any[]);
+  if (clampRes.dropped > 0) {
+    console.log(`[agent] context-clamp: dropped ${clampRes.dropped} oldest msg(s), now ~${estimateTokens(clampRes.messages)} tok`);
+  }
+  const modelMessages = convertToModelMessages(clampRes.messages as any);
+
+  // Detect image attachments early — needed by router for vision tier
+  const messageHasImageEarly = (m: any) =>
+    Array.isArray(m?.parts) && m.parts.some((p: any) =>
+      p?.type === "image" || p?.type === "file" || (p?.type === "image_url" && p?.image_url));
+  const hasImagesEarly = (messages as any[]).some(messageHasImageEarly);
 
   const explicitProvider = (req.headers.get("x-provider") || body.provider || "").toLowerCase().trim();
   const looksLikeOpenRouterId = !!modelOverride && modelOverride.includes("/");
@@ -232,6 +243,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     messageCount: agentMessages.length + (recovery.shouldResume ? 10 : 0),
     override: cleanModelOverride,
     mode: body.mode,
+    hasImages: hasImagesEarly,
   });
 
   const openRouterModelMap: Record<string, string> = {
@@ -242,7 +254,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     ? (cleanModelOverride || openRouterModelMap[route.modelId] || route.modelId)
     : (cleanModelOverride || route.modelId);
 
-  console.log(`[agent] provider=${useProvider} model=${effectiveModelId} tier=${route.tier} reason=${route.reason}`);
+  console.log(`[agent] provider=${useProvider} model=${effectiveModelId} tier=${route.tier} reason=${route.reason} fallbacks=[${route.fallbacks.join(",")}]`);
 
   const providerInstance = useProvider === "openrouter" ? openrouterProvider : anthropicProvider;
   if (!providerInstance) {
@@ -269,10 +281,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const lastUserTextForLayers = extractLastUserText(messages as any[]);
   const scopeRes = classifyScope(lastUserTextForLayers);
   console.log(`[agent] scope=${scopeRes.scope} conf=${scopeRes.confidence.toFixed(2)} [${scopeRes.reasons.join(",")}]`);
-  const messageHasImage = (m: any) =>
-    Array.isArray(m?.parts) && m.parts.some((p: any) =>
-      p?.type === "image" || p?.type === "file" || (p?.type === "image_url" && p?.image_url));
-  const hasImages = (messages as any[]).some(messageHasImage);
+  const hasImages = hasImagesEarly;
   const layered = buildLayeredSystemPrompt({
     lastUserText: lastUserTextForLayers,
     isFirstTurn: (messages as any[]).length <= 1,

@@ -8,10 +8,12 @@ type Props = {
   text: string;
   onRetry?: () => void;
   onFeedback?: (kind: "up" | "down") => void;
+  /** Optional per-turn meta (tokens / credits) shown as a tiny chip */
+  meta?: { tokens?: number; credits?: number; model?: string };
   className?: string;
 };
 
-export const MessageActions = ({ text, onRetry, onFeedback, className }: Props) => {
+export const MessageActions = ({ text, onRetry, onFeedback, meta, className }: Props) => {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
 
@@ -65,6 +67,16 @@ export const MessageActions = ({ text, onRetry, onFeedback, className }: Props) 
       >
         <ThumbsDown className="h-3.5 w-3.5" />
       </button>
+      {meta && (meta.tokens || meta.credits) ? (
+        <span
+          className="ml-1 inline-flex items-center gap-1 px-1.5 h-5 rounded text-[10px] text-muted-foreground bg-muted/50"
+          title={meta.model ? `Model: ${meta.model}` : "Turn usage"}
+        >
+          {meta.tokens ? `${meta.tokens.toLocaleString()} tok` : null}
+          {meta.tokens && meta.credits ? " · " : null}
+          {meta.credits ? `~${meta.credits} cr` : null}
+        </span>
+      ) : null}
     </div>
   );
 };

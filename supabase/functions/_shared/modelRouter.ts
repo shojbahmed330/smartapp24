@@ -9,6 +9,11 @@
 
 const HAIKU = "claude-haiku-4-5-20251001";
 const SONNET = "claude-sonnet-4-5-20250929";
+// OpenRouter fallback IDs (used when Anthropic provider fails or as cross-provider backup)
+const OR_HAIKU = "anthropic/claude-3-5-haiku-20241022";
+const OR_SONNET = "anthropic/claude-3-5-sonnet-20241022";
+const OR_GPT5 = "openai/gpt-5";
+const OR_GEMINI_PRO = "google/gemini-2.5-pro";
 
 const COMPLEX_KEYWORDS = [
   "refactor", "architecture", "design", "schema", "migration", "auth",
@@ -24,51 +29,75 @@ const SIMPLE_KEYWORDS = [
   "placeholder", "icon", "button color", "title", "heading",
 ];
 
+// Reasoning-heavy keywords → bias to highest-capability tier
+const REASONING_KEYWORDS = [
+  "algorithm", "optimize", "complexity", "proof", "explain why",
+  "architecture review", "race condition", "deadlock", "concurrency",
+];
+
 export interface RouteContext {
   lastUserText: string;
   messageCount: number;
   override?: string | null;
   mode?: string; // "edit" | "ask" | etc.
+  hasImages?: boolean;
 }
 
 export interface RouteDecision {
   modelId: string;
   reason: string;
-  tier: "haiku" | "sonnet" | "override";
+  tier: "haiku" | "sonnet" | "vision" | "reasoning" | "override";
+  /** Ordered fallback model IDs (cross-provider). First entry = primary alternative. */
+  fallbacks: string[];
 }
+
 
 export function pickModel(ctx: RouteContext): RouteDecision {
   const override = (ctx.override || "").trim();
   if (override) {
-    return { modelId: override, reason: "user override", tier: "override" };
+    return { modelId: override, reason: "user override", tier: "override", fallbacks: [OR_SONNET, OR_GPT5] };
   }
 
   const text = (ctx.lastUserText || "").toLowerCase().trim();
   const len = text.length;
 
-  // Empty / no user turn → default to Sonnet.
-  if (!text) return { modelId: SONNET, reason: "no user text", tier: "sonnet" };
-
-  // Long prompts ⇒ usually substantive work.
-  if (len > 280) return { modelId: SONNET, reason: "long prompt", tier: "sonnet" };
-
-  // Many turns deep ⇒ likely accumulated complexity.
-  if (ctx.messageCount > 14) {
-    return { modelId: SONNET, reason: "long conversation", tier: "sonnet" };
+  // Vision tasks (image attached) → prefer multimodal-strong models
+  if (ctx.hasImages) {
+    return {
+      modelId: SONNET,
+      reason: "image attached → multimodal",
+      tier: "vision",
+      fallbacks: [OR_SONNET, OR_GPT5, OR_GEMINI_PRO],
+    };
   }
 
-  const hitsComplex = COMPLEX_KEYWORDS.some((k) => text.includes(k));
-  if (hitsComplex) return { modelId: SONNET, reason: "complex keyword", tier: "sonnet" };
+  // Reasoning-heavy keywords → top tier with reasoning fallbacks
+  if (REASONING_KEYWORDS.some((k) => text.includes(k))) {
+    return {
+      modelId: SONNET,
+      reason: "reasoning keyword",
+      tier: "reasoning",
+      fallbacks: [OR_GPT5, OR_GEMINI_PRO, OR_SONNET],
+    };
+  }
+
+  if (!text) return { modelId: SONNET, reason: "no user text", tier: "sonnet", fallbacks: [OR_SONNET] };
+  if (len > 280) return { modelId: SONNET, reason: "long prompt", tier: "sonnet", fallbacks: [OR_SONNET, OR_GPT5] };
+  if (ctx.messageCount > 14) {
+    return { modelId: SONNET, reason: "long conversation", tier: "sonnet", fallbacks: [OR_SONNET, OR_GPT5] };
+  }
+
+  if (COMPLEX_KEYWORDS.some((k) => text.includes(k))) {
+    return { modelId: SONNET, reason: "complex keyword", tier: "sonnet", fallbacks: [OR_SONNET, OR_GPT5] };
+  }
 
   const hitsSimple = SIMPLE_KEYWORDS.some((k) => text.includes(k));
   if (hitsSimple && len < 160) {
-    return { modelId: HAIKU, reason: "simple cosmetic edit", tier: "haiku" };
+    return { modelId: HAIKU, reason: "simple cosmetic edit", tier: "haiku", fallbacks: [OR_HAIKU, OR_SONNET] };
   }
+  if (len < 80) return { modelId: HAIKU, reason: "very short prompt", tier: "haiku", fallbacks: [OR_HAIKU, OR_SONNET] };
 
-  // Very short prompts that look like cosmetic asks → Haiku.
-  if (len < 80) return { modelId: HAIKU, reason: "very short prompt", tier: "haiku" };
-
-  return { modelId: SONNET, reason: "default", tier: "sonnet" };
+  return { modelId: SONNET, reason: "default", tier: "sonnet", fallbacks: [OR_SONNET, OR_GPT5] };
 }
 
 export function extractLastUserText(messages: any[]): string {
@@ -83,3 +112,36 @@ export function extractLastUserText(messages: any[]): string {
   }
   return "";
 }
+
+// ─── Context window manager ─────────────────────────────────
+// Rough char→token (~4 chars/token). Anthropic 200k, GPT-5 128k.
+// We aim for ≤ 120k tokens of message payload (leaves room for tools+system).
+const TOKEN_BUDGET = 120_000;
+const CHARS_PER_TOKEN = 4;
+const RECENT_KEEP = 10; // never drop the last N turns
+
+export function estimateTokens(messages: any[]): number {
+  let chars = 0;
+  for (const m of messages) {
+    if (typeof m?.content === "string") chars += m.content.length;
+    else if (Array.isArray(m?.parts)) {
+      for (const p of m.parts) chars += String(p?.text ?? "").length;
+    } else if (Array.isArray(m?.content)) {
+      for (const p of m.content) chars += String((p as any)?.text ?? "").length;
+    }
+  }
+  return Math.ceil(chars / CHARS_PER_TOKEN);
+}
+
+/** Drop oldest messages until under TOKEN_BUDGET, preserving last RECENT_KEEP turns. */
+export function clampToBudget<T = any>(messages: T[]): { messages: T[]; dropped: number } {
+  if (messages.length <= RECENT_KEEP) return { messages, dropped: 0 };
+  let arr = [...messages];
+  let dropped = 0;
+  while (estimateTokens(arr) > TOKEN_BUDGET && arr.length > RECENT_KEEP) {
+    arr.shift();
+    dropped++;
+  }
+  return { messages: arr, dropped };
+}
+
