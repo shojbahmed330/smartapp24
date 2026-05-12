@@ -47,10 +47,12 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         }
         let before = "";
         try { before = await sandbox.readFile(full); } catch { before = ""; }
+        const isNewFile = before === "";
         await sandbox.writeFile(full, content);
         getRunState(ctx).editedFiles.add(path);
         const d = diffStats(before, content);
         const validation = await autoValidateAfterEdit(sandbox, cwd, path, ctx);
+        const riskyEdit = await checkRiskyEdit(sandbox, cwd, path, ctx, { isNewFile });
         return {
           ok: true,
           path,
@@ -60,6 +62,7 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
           before: capDiffText(before),
           after: capDiffText(content),
           ...(validation ? { validation } : {}),
+          ...(riskyEdit ? { riskyEdit } : {}),
         };
       },
     }),
