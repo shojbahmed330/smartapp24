@@ -163,7 +163,7 @@ const Dashboard = () => {
   const handleDelete = async (id: string) => {
     try {
       await deleteProject(id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
+      queryClient.setQueryData<Project[]>(["projects", user?.id], (prev = []) => prev.filter((p) => p.id !== id));
       toast.success("Project deleted");
     } catch (err: any) {
       toast.error(err.message);
@@ -182,8 +182,8 @@ const Dashboard = () => {
     setEditBusy(true);
     try {
       await updateProject(editing.id, { name: editName.trim(), description: editDesc.trim() });
-      setProjects((prev) =>
-        prev.map((p) => (p.id === editing.id ? { ...p, name: editName.trim(), description: editDesc.trim() } : p))
+      queryClient.setQueryData<Project[]>(["projects", user?.id], (prev = []) =>
+        prev.map((p) => (p.id === editing.id ? { ...p, name: editName.trim(), description: editDesc.trim() } : p)),
       );
       toast.success("Project updated");
       setEditing(null);
