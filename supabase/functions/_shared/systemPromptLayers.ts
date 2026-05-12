@@ -375,6 +375,7 @@ interface DetectOpts {
   isFirstTurn?: boolean;
   hasImages?: boolean;
   scaffoldApplied?: boolean;
+  scope?: "narrow" | "broad" | "visual" | "ambiguous";
 }
 
 const KW = {
@@ -440,6 +441,10 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
   if (hasMemoryIntent) add(LAYER_MEMORY, "memory");
   if (isCodeWork) { add(LAYER_QA, "qa"); add(LAYER_FEWSHOT, "fewshot"); }
   if (opts.hasImages) add(LAYER_VISION, "vision");
+  // Decision layer is cheap (~500 tokens) and steers tool choice on every code turn.
+  if (isCodeWork || opts.scope === "ambiguous" || opts.scope === "broad" || opts.scope === "visual") {
+    add(LAYER_DECISION, "decision");
+  }
 
   return { core: CORE_PROMPT, layers, reasons };
 }
