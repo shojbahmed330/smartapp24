@@ -5,7 +5,7 @@ import { createAnthropic } from "npm:@ai-sdk/anthropic@2.0.0";
 import { createOpenAI } from "npm:@ai-sdk/openai@2.0.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { buildDynamicContext } from "../_shared/contextBuilder.ts";
-import { SYSTEM_PROMPT } from "../_shared/systemPrompt.ts";
+import { buildLayeredSystemPrompt } from "../_shared/systemPromptLayers.ts";
 import { pickModel, extractLastUserText } from "../_shared/modelRouter.ts";
 import {
   SUPABASE_URL,
