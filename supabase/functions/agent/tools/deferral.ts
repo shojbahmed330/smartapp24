@@ -34,7 +34,8 @@ const EAGER = new Set<string>([
   // misc
   "think",
   "glob_files",
-  "grep_search",
+  "search_code",
+  "read_dev_log",
 ]);
 
 // Convert a zod schema to a tiny JSON-schema-ish description so the model
