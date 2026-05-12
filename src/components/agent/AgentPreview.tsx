@@ -145,19 +145,13 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
   return (
     <div className="relative h-full w-full">
       <DeviceFrame mode={device}>
-        {needsSrcDoc && !srcDoc ? (
-          <div className="flex h-full w-full items-center justify-center bg-background px-6 text-center text-sm text-muted-foreground">
-            {loadError ? "Preview failed to load. Please run the app again." : "Loading preview…"}
-          </div>
-        ) : (
-          <iframe
-            ref={iframeRef}
-            src={needsSrcDoc ? blobUrl ?? undefined : url}
-            title="App preview"
-            className="w-full h-full border-0 bg-background"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-          />
-        )}
+        <iframe
+          ref={iframeRef}
+          src={url ?? undefined}
+          title="App preview"
+          className="w-full h-full border-0 bg-background"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        />
       </DeviceFrame>
       {/* Top-center: device toggle */}
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
