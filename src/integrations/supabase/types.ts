@@ -604,6 +604,48 @@ export type Database = {
         }
         Relationships: []
       }
+      background_tasks: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          finished_at: string | null
+          id: string
+          project_id: string
+          prompt: string
+          result: Json | null
+          scheduled_at: string
+          started_at: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          project_id: string
+          prompt: string
+          result?: Json | null
+          scheduled_at?: string
+          started_at?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          project_id?: string
+          prompt?: string
+          result?: Json | null
+          scheduled_at?: string
+          started_at?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           content: string
