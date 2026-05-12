@@ -129,9 +129,21 @@ const ProjectShell = ({
     </div>
   );
 
-  const preview = <AgentPreview messages={messages} fallbackUrl={keepalivePreviewUrl} projectId={projectId} />;
-  const code = <AgentCodeBrowser projectId={projectId} />;
-  const knowledge = <KnowledgePanel projectId={projectId} />;
+  const preview = (
+    <Suspense fallback={<PanelFallback />}>
+      <AgentPreview messages={messages} fallbackUrl={keepalivePreviewUrl} projectId={projectId} />
+    </Suspense>
+  );
+  const code = (
+    <Suspense fallback={<PanelFallback />}>
+      <AgentCodeBrowser projectId={projectId} />
+    </Suspense>
+  );
+  const knowledge = (
+    <Suspense fallback={<PanelFallback />}>
+      <KnowledgePanel projectId={projectId} />
+    </Suspense>
+  );
   const [desktopRight, setDesktopRight] = useState<DesktopRight>("preview");
 
   const TabBtn = ({
