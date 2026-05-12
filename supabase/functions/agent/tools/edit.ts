@@ -8,6 +8,7 @@ import { capDiffText, diffStats } from "../diff.ts";
 import { getRunState } from "./_runState.ts";
 import { autoValidateAfterEdit } from "./_autoValidate.ts";
 import { checkRiskyEdit } from "./_riskyEditGuard.ts";
+import { cachedReadFile, invalidatePath } from "./_sandboxCache.ts";
 
 export function makeEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -24,7 +25,7 @@ export function makeEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
       }),
       execute: async ({ path, search, replace, replace_all }) => {
         const full = `${cwd}/${path}`;
-        const content = await sandbox.readFile(full);
+        const content = await cachedReadFile(sandbox, ctx, full);
         const occurrences = content.split(search).length - 1;
         if (occurrences === 0) {
           return { ok: false, error: "search string not found", occurrences: 0 };
@@ -38,6 +39,7 @@ export function makeEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         }
         const next = replace_all ? content.split(search).join(replace) : content.replace(search, replace);
         await sandbox.writeFile(full, next);
+        invalidatePath(ctx, full);
         getRunState(ctx).editedFiles.add(path);
         const d = diffStats(content, next);
         const validation = await autoValidateAfterEdit(sandbox, cwd, path, ctx);

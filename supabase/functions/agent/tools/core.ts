@@ -10,6 +10,7 @@ import { isDevServerCommand, startDevServer } from "./devServer.ts";
 import { validateWriteContent } from "./_validateContent.ts";
 import { autoValidateAfterEdit } from "./_autoValidate.ts";
 import { checkRiskyEdit } from "./_riskyEditGuard.ts";
+import { cachedListDir, cachedReadFile, invalidateAll, invalidatePath } from "./_sandboxCache.ts";
 
 export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -21,14 +22,15 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         "write_file, which auto-creates parent dirs).",
       inputSchema: z.object({ path: z.string().default(".") }),
       execute: async ({ path }) => {
-        const entries = await sandbox.listDir(`${cwd}/${path}`.replace(/\/+$/, ""));
+        const full = `${cwd}/${path}`.replace(/\/+$/, "");
+        const entries = await cachedListDir(sandbox, ctx, full);
         return { path, entries, count: entries.length };
       },
     }),
     read_file: tool({
       description: "Read a file from the project.",
       inputSchema: z.object({ path: z.string() }),
-      execute: async ({ path }) => ({ content: await sandbox.readFile(`${cwd}/${path}`) }),
+      execute: async ({ path }) => ({ content: await cachedReadFile(sandbox, ctx, `${cwd}/${path}`) }),
     }),
     write_file: tool({
       description: "Create or overwrite a project file.",
@@ -49,6 +51,7 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         try { before = await sandbox.readFile(full); } catch { before = ""; }
         const isNewFile = before === "";
         await sandbox.writeFile(full, content);
+        invalidatePath(ctx, full);
         getRunState(ctx).editedFiles.add(path);
         const d = diffStats(before, content);
         const validation = await autoValidateAfterEdit(sandbox, cwd, path, ctx);
@@ -70,7 +73,9 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
       description: "Delete a project file.",
       inputSchema: z.object({ path: z.string() }),
       execute: async ({ path }) => {
-        await sandbox.deleteFile(`${cwd}/${path}`);
+        const full = `${cwd}/${path}`;
+        await sandbox.deleteFile(full);
+        invalidatePath(ctx, full);
         return { ok: true };
       },
     }),
@@ -79,6 +84,8 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
       inputSchema: z.object({ command: z.string(), timeout_sec: z.number().default(120) }),
       execute: async ({ command, timeout_sec }) => {
         if (isDevServerCommand(command)) return startDevServer(sandbox, cwd);
+        // run_command can mutate anything → blow the whole read cache.
+        invalidateAll(ctx);
         return sandbox.exec(command, cwd, timeout_sec);
       },
     }),

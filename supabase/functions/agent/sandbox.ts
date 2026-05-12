@@ -12,6 +12,7 @@ import {
 } from "../_shared/daytona.ts";
 import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
 import { DAYTONA_SNAPSHOT } from "./shared.ts";
+import { claimWarmSandbox, scheduleRefill } from "./_warmPool.ts";
 
 async function ensureRunning(id: string): Promise<void> {
   const info = await getSandboxInfo(id);
@@ -86,18 +87,26 @@ export async function getOrCreateSandbox(
     await supabase.from("daytona_workspaces").delete().eq("project_id", projectId);
   }
 
-  const sandbox = await createSandbox({
-    ...(DAYTONA_SNAPSHOT ? { snapshot: DAYTONA_SNAPSHOT } : { language: "typescript" }),
-    isPublic: true,
-    label: projectId,
-    envVars: { NODE_ENV: "development" },
-    autoStopInterval: 60,
-    autoArchiveInterval: 10080,
-  });
+  // Try the warm-pool first — eliminates ~60-180s of cold-create latency.
+  let sandbox = await claimWarmSandbox(supabase);
+  let fromPool = !!sandbox;
 
-  if (!DAYTONA_SNAPSHOT) {
-    await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
-    await sandbox.exec("cd app && npm install", "/root", 300);
+  if (!sandbox) {
+    sandbox = await createSandbox({
+      ...(DAYTONA_SNAPSHOT ? { snapshot: DAYTONA_SNAPSHOT } : { language: "typescript" }),
+      isPublic: true,
+      label: projectId,
+      envVars: { NODE_ENV: "development" },
+      autoStopInterval: 60,
+      autoArchiveInterval: 10080,
+    });
+
+    if (!DAYTONA_SNAPSHOT) {
+      await sandbox.exec("npm create vite@latest app -- --template react-ts -y", "/root", 180);
+      await sandbox.exec("cd app && npm install", "/root", 300);
+    }
+  } else {
+    console.log(`[agent] claimed warm sandbox ${sandbox.id} for project ${projectId}`);
   }
 
   await installPickerRuntime(sandbox);
@@ -108,6 +117,9 @@ export async function getOrCreateSandbox(
     workspace_id: sandbox.id,
     status: "ready",
   });
+
+  // If we drained the pool, top it back up in the background so the next user benefits.
+  if (fromPool) scheduleRefill(supabase);
 
   return sandbox;
 }

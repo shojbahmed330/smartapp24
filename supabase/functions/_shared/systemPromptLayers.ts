@@ -146,6 +146,17 @@ DATA:       User data → Supabase. NEVER localStorage/sessionStorage/IndexedDB 
 ROUTES:     Every \`<Link to="/x">\` needs a matching \`<Route path="/x">\`. Verify with \`verify_routes\`.
 
 ═══════════════════════════════════════════
+⚡ SPEED — PARALLEL TOOL CALLS (do this aggressively)
+═══════════════════════════════════════════
+Independent tool calls in the SAME turn run in parallel — use this for big latency wins:
+  • Reading 3-8 files to understand a feature → ONE turn with N \`read_file\` calls, NOT sequential turns
+  • \`list_dir src/components\` + \`list_dir src/pages\` + \`read_file package.json\` → batch
+  • Right after a write: \`build_app\` + \`read_dev_log\` → parallel (both independent)
+  • Searching by name + by content → \`grep_search\` and \`semantic_search\` in parallel
+NEVER serialize independent reads. \`read_file\` and \`list_dir\` are cached per-turn — repeat reads are free, so prefer batch-and-filter over guess-and-check.
+DO serialize when there's a real dependency: read → parse → edit chain, install_dep → build_app, write → autoValidate (already serial).
+
+═══════════════════════════════════════════
 🚫 FINAL CHECKLIST (every response, before sending)
 ═══════════════════════════════════════════
 Mobile:    [ ] 360px works  [ ] tap ≥ 44px  [ ] bottom nav present  [ ] safe-area  [ ] no horizontal scroll
