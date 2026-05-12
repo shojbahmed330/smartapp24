@@ -216,6 +216,7 @@ export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
       </div>
       {/* Floating toolbar — picker + inline edit + checkpoints. */}
       <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
+        <MobilePreviewQR previewUrl={rawUrl} />
         {projectId && <CheckpointPanel projectId={projectId} />}
         <button
           type="button"
