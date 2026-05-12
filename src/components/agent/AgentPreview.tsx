@@ -108,51 +108,50 @@ export const AgentPreview = ({ messages, fallbackUrl }: Props) => {
     setUrl((prev) => (prev === next ? prev : next));
   }, [rawUrl]);
 
-  // Suppress unused-var warnings — kept exports stable for future use.
+  // Supabase edge gateway force-downgrades function HTML responses to
+  // `text/plain`, which makes iframes render the proxied page as raw source.
+  // Workaround: fetch the proxied HTML ourselves and hand the iframe a blob
+  // URL with the correct `text/html` MIME. We do NOT inject Tailwind CDN or
+  // a <base> tag — the edge function (`daytona-preview`) already rewrites all
+  // root-absolute paths and injects a runtime patch.
+  const needsBlob = url ? isPreviewProxyUrl(url) : false;
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!url || !needsBlob) {
+      setBlobUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setLoadError(null);
+      return;
+    }
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setLoadError(null);
+    fetch(url, { cache: "no-store" })
+      .then(async (res) => {
+        const html = await res.text();
+        if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+        setBlobUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return createdUrl;
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Preview failed to load");
+      });
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [url, needsBlob]);
+
   void withPreviewBase;
-  void isPreviewProxyUrl;
 
-
-  if (!url) {
-    return (
-      <div className="h-full flex items-center justify-center bg-gradient-to-br from-muted/20 via-background to-primary/5 px-6 relative overflow-hidden">
-        <div className="absolute -top-24 -left-24 size-72 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 size-72 rounded-full bg-primary/5 blur-3xl pointer-events-none" />
-        <div className="relative max-w-sm text-center space-y-4">
-          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/60 shadow-xl shadow-primary/30 ring-1 ring-primary/20">
-            <Eye size={26} className="text-primary-foreground" />
-          </div>
-          <div className="space-y-1.5">
-            <h3 className="text-base font-semibold text-foreground">
-              Preview will appear here
-            </h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Describe an app in chat — the agent boots a sandbox and shares the live URL when the dev server is up.
-            </p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-            {["Todo app", "Landing page", "Dashboard", "E-commerce"].map((s) => (
-              <span key={s} className="px-2.5 py-1 text-[10px] font-medium rounded-full bg-background/80 border border-border/60 text-muted-foreground backdrop-blur-sm">
-                {s}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative h-full w-full">
-      <DeviceFrame mode={device}>
-        <iframe
-          ref={iframeRef}
-          src={url ?? undefined}
-          title="App preview"
-          className="w-full h-full border-0 bg-background"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        />
-      </DeviceFrame>
       {/* Top-center: device toggle */}
       <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
         <DeviceToggle mode={device} onChange={setDevice} />
