@@ -46,7 +46,7 @@ export function makeBuildTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: strin
     typecheck: tool({
       description: "Run TypeScript type-check (tsc --noEmit). Returns diagnostics.",
       inputSchema: z.object({}),
-      execute: async () => sandbox.exec("npx -y tsc --noEmit --pretty false 2>&1 | head -n 200", cwd, 240),
+      execute: async () => sandbox.exec("npx -y tsc --noEmit --pretty false 2>&1 | head -n 60", cwd, 240),
     }),
     lint: tool({
       description: "Run ESLint over the project.",
