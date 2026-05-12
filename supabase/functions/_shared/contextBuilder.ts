@@ -151,6 +151,18 @@ async function memoryRules(supabase: any, projectId: string, userId: string): Pr
 // Compress a long tool output to its first chunk + meta. Keeps enough signal
 // for the agent to remember what happened without re-paying full token cost
 // every turn (build_app errors, file dumps, smoke logs, etc.).
+function compactValue(value: any, max = MAX_TOOL_OUTPUT_CHARS): any {
+  if (value == null) return value;
+  if (typeof value === "string") return value.length > max ? `${value.slice(0, max)}…` : value;
+  if (Array.isArray(value)) return value.slice(0, 8).map((v) => compactValue(v, Math.max(80, Math.floor(max / 3))));
+  if (typeof value !== "object") return value;
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(value).slice(0, 12)) {
+    out[k] = compactValue(v, Math.max(80, Math.floor(max / 3)));
+  }
+  return out;
+}
+
 function compressToolOutput(output: any): { value: any; compressed: boolean } {
   if (output == null) return { value: output, compressed: false };
   if (typeof output === "string") {
@@ -168,9 +180,12 @@ function compressToolOutput(output: any): { value: any; compressed: boolean } {
     // Preserve top-level status/ok/error keys if present, drop heavy bodies.
     const meta: Record<string, any> = {};
     if (typeof output === "object") {
-      for (const k of ["ok", "status", "success", "error", "errorCount", "exitCode", "path", "count"]) {
+      for (const k of ["ok", "status", "success", "error", "errorCount", "exitCode", "path", "count", "iteration", "repeated", "hint"]) {
         if (k in output) meta[k] = (output as any)[k];
       }
+      if (Array.isArray((output as any).errors)) meta.errors = compactValue((output as any).errors.slice(0, 3));
+      if (Array.isArray((output as any).entries)) meta.entries = compactValue((output as any).entries.slice(0, 20));
+      if (typeof (output as any).content === "string") meta.content_preview = compactValue((output as any).content);
     }
     return {
       value: {
