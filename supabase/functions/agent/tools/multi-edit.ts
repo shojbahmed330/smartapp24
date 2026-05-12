@@ -8,6 +8,7 @@ import { capDiffText, diffStats } from "../diff.ts";
 import { getRunState } from "./_runState.ts";
 import { autoValidateAfterEdit } from "./_autoValidate.ts";
 import { checkRiskyEdit } from "./_riskyEditGuard.ts";
+import { cachedReadFile, invalidatePath } from "./_sandboxCache.ts";
 
 export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
@@ -24,7 +25,7 @@ export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: s
       }),
       execute: async ({ path, edits }) => {
         const full = `${cwd}/${path}`;
-        const original = await sandbox.readFile(full);
+        const original = await cachedReadFile(sandbox, ctx, full);
         let content = original;
         const applied: number[] = [];
         for (let i = 0; i < edits.length; i++) {
@@ -36,6 +37,7 @@ export function makeMultiEditTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: s
           applied.push(occ);
         }
         await sandbox.writeFile(full, content);
+        invalidatePath(ctx, full);
         getRunState(ctx).editedFiles.add(path);
         const d = diffStats(original, content);
         const validation = await autoValidateAfterEdit(sandbox, cwd, path, ctx);
