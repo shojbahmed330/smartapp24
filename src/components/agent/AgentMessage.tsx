@@ -156,19 +156,43 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
           {reasoningText && (
             <ThinkingAccordion text={reasoningText} streaming={isStreaming} />
           )}
-          {message.parts?.map((part: any, i: number) => {
-            const isToolPart = typeof part?.type === "string" && part.type.startsWith("tool-");
-            if (isToolPart) {
-              // Render ONE merged ToolGroup at the position of the first tool part; skip the rest.
-              const firstToolIdx = (message.parts ?? []).findIndex(
-                (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
-              );
-              if (i !== firstToolIdx) return null;
-              const allTools = (message.parts ?? []).filter(
-                (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
-              );
-              return <ToolGroup key="tools" parts={allTools} />;
+          {(() => {
+            const parts = message.parts ?? [];
+            const firstToolIdx = parts.findIndex(
+              (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
+            );
+            let lastToolIdx = -1;
+            for (let k = parts.length - 1; k >= 0; k--) {
+              if (typeof parts[k]?.type === "string" && parts[k].type.startsWith("tool-")) {
+                lastToolIdx = k;
+                break;
+              }
             }
+            return { firstToolIdx, lastToolIdx };
+          })() && null}
+          {message.parts?.map((part: any, i: number) => {
+            const parts = message.parts ?? [];
+            const firstToolIdx = parts.findIndex(
+              (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
+            );
+            let lastToolIdx = -1;
+            for (let k = parts.length - 1; k >= 0; k--) {
+              if (typeof parts[k]?.type === "string" && parts[k].type.startsWith("tool-")) {
+                lastToolIdx = k;
+                break;
+              }
+            }
+            const isToolPart = typeof part?.type === "string" && part.type.startsWith("tool-");
+            const inToolBlock = firstToolIdx !== -1 && i >= firstToolIdx && i <= lastToolIdx;
+
+            // Render ONE merged ToolGroup at the position of the first tool part;
+            // skip every part inside the block (text + tools).
+            if (inToolBlock) {
+              if (i !== firstToolIdx) return null;
+              const blockItems = parts.slice(firstToolIdx, lastToolIdx + 1);
+              return <ToolGroup key="tools" items={blockItems} />;
+            }
+
 
             if (part.type === "text") {
               const isLastTextPart =
