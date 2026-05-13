@@ -475,6 +475,7 @@ export type Database = {
           aab_download_url: string | null
           adaptive_bg_color: string | null
           app_name: string
+          build_target: string | null
           created_at: string
           download_url: string | null
           error_message: string | null
@@ -502,6 +503,7 @@ export type Database = {
           aab_download_url?: string | null
           adaptive_bg_color?: string | null
           app_name?: string
+          build_target?: string | null
           created_at?: string
           download_url?: string | null
           error_message?: string | null
@@ -529,6 +531,7 @@ export type Database = {
           aab_download_url?: string | null
           adaptive_bg_color?: string | null
           app_name?: string
+          build_target?: string | null
           created_at?: string
           download_url?: string | null
           error_message?: string | null
