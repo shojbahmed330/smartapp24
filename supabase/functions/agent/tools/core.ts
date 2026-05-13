@@ -34,9 +34,28 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
     }),
     write_file: tool({
       description: "Create or overwrite a project file.",
-      inputSchema: z.object({ path: z.string(), content: z.string() }),
+      // `content` is intentionally optional at the schema level — when the
+      // model emits write_file with no `content` (truncated tool-call JSON,
+      // or the model meant edit_file), Zod would otherwise throw
+      // InvalidToolInputError and kill the whole stream ("Error in input
+      // stream" in the UI, no Stop button works). By accepting it and
+      // rejecting inside execute we keep the loop alive and give the model
+      // a readable error to recover from.
+      inputSchema: z.object({ path: z.string(), content: z.string().optional() }),
       execute: async ({ path, content }) => {
         const full = `${cwd}/${path}`;
+        if (typeof content !== "string") {
+          return {
+            ok: false,
+            path,
+            error:
+              `write_file called for "${path}" with NO \`content\` field. ` +
+              `write_file requires the COMPLETE file body as a string. ` +
+              `If you only want to change a small part of an existing file, use edit_file instead. ` +
+              `If you want to overwrite the file, call write_file again with the full content.`,
+            skipped: true,
+          };
+        }
         // Refuse to persist obviously truncated code (token-cap mid-stream).
         const v = validateWriteContent(path, content);
         if (!v.ok) {

@@ -77,7 +77,10 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
   const handleSubmit = (e: { preventDefault?: () => void }) => {
     e.preventDefault?.();
     const trimmed = text.trim();
-    if ((!trimmed && images.length === 0) || status !== "ready") return;
+    // Allow sending in "ready" AND "error" states — error means the previous
+    // stream died (e.g. tool-input validation), and the user must be able to
+    // unstick the chat with a new prompt instead of being permanently locked.
+    if ((!trimmed && images.length === 0) || (status !== "ready" && status !== "error")) return;
     onSend(trimmed, images);
     setText("");
     setImages([]);
@@ -202,7 +205,7 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
               <span className="hidden sm:inline">Attach</span>
             </button>
             <VoiceInputButton
-              disabled={status !== "ready"}
+              disabled={status !== "ready" && status !== "error"}
               onTranscript={(t) => setText((prev) => (prev ? prev.replace(/\s*$/, " ") + t : t))}
             />
           </div>
