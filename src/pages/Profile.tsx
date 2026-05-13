@@ -286,18 +286,18 @@ const Profile = () => {
             on the right pane. "settings" is an alias for the Profile tab
             since that's where appearance + behavior preferences live. */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid grid-cols-4 w-full h-11 bg-[hsl(var(--bg-muted))] border border-border p-1 rounded-xl">
-            <TabsTrigger value="profile" className="text-[12.5px] gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <UserIcon size={13} /><span className="hidden sm:inline">Profile</span>
+          <TabsList className="grid grid-cols-4 w-full h-12 bg-[hsl(var(--bg-muted))] border border-border p-1 rounded-xl gap-0.5">
+            <TabsTrigger value="profile" className="text-[12.5px] gap-1.5 data-[state=active]:bg-gradient-to-br data-[state=active]:from-primary data-[state=active]:to-fuchsia-500 data-[state=active]:text-primary-foreground data-[state=active]:shadow-[0_4px_12px_-4px_hsl(var(--primary)/0.5)] active:scale-95 transition-all">
+              <UserIcon size={15} /><span className="hidden sm:inline">Profile</span>
             </TabsTrigger>
-            <TabsTrigger value="security" className="text-[12.5px] gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <Shield size={13} /><span className="hidden sm:inline">Security</span>
+            <TabsTrigger value="security" className="text-[12.5px] gap-1.5 data-[state=active]:bg-gradient-to-br data-[state=active]:from-primary data-[state=active]:to-fuchsia-500 data-[state=active]:text-primary-foreground data-[state=active]:shadow-[0_4px_12px_-4px_hsl(var(--primary)/0.5)] active:scale-95 transition-all">
+              <Shield size={15} /><span className="hidden sm:inline">Security</span>
             </TabsTrigger>
-            <TabsTrigger value="billing" className="text-[12.5px] gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <CreditCard size={13} /><span className="hidden sm:inline">Billing</span>
+            <TabsTrigger value="billing" className="text-[12.5px] gap-1.5 data-[state=active]:bg-gradient-to-br data-[state=active]:from-primary data-[state=active]:to-fuchsia-500 data-[state=active]:text-primary-foreground data-[state=active]:shadow-[0_4px_12px_-4px_hsl(var(--primary)/0.5)] active:scale-95 transition-all">
+              <CreditCard size={15} /><span className="hidden sm:inline">Billing</span>
             </TabsTrigger>
-            <TabsTrigger value="notifications" className="text-[12.5px] gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <Bell size={13} /><span className="hidden sm:inline">Notifications</span>
+            <TabsTrigger value="notifications" className="text-[12.5px] gap-1.5 data-[state=active]:bg-gradient-to-br data-[state=active]:from-primary data-[state=active]:to-fuchsia-500 data-[state=active]:text-primary-foreground data-[state=active]:shadow-[0_4px_12px_-4px_hsl(var(--primary)/0.5)] active:scale-95 transition-all">
+              <Bell size={15} /><span className="hidden sm:inline">Notifications</span>
             </TabsTrigger>
           </TabsList>
 
