@@ -31,24 +31,40 @@ Deno.serve(async (req) => {
     try { userId = JSON.parse(atob(stateRaw)).uid; } catch { return closingPage(false, "Bad state"); }
     if (!userId) return closingPage(false, "Bad state");
 
-    const clientId = Deno.env.get("GITHUB_OAUTH_CLIENT_ID");
-    const clientSecret = Deno.env.get("GITHUB_OAUTH_CLIENT_SECRET");
-    if (!clientId || !clientSecret) return closingPage(false, "Server not configured");
+    // Trim — secrets pasted via dashboard often pick up trailing whitespace/newline,
+    // which silently breaks the OAuth token exchange (GitHub returns no access_token).
+    const clientId = Deno.env.get("GITHUB_OAUTH_CLIENT_ID")?.trim();
+    const clientSecret = Deno.env.get("GITHUB_OAUTH_CLIENT_SECRET")?.trim();
+    if (!clientId || !clientSecret) return closingPage(false, "Server not configured (missing CLIENT_ID/SECRET)");
 
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+    const redirectUri = `${SUPABASE_URL}/functions/v1/github-oauth-callback`;
+
+    // Use form-urlencoded — most reliable with GitHub's OAuth endpoint.
     const tokenResp = await fetch("https://github.com/login/oauth/access_token", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+        "User-Agent": "lovable-bd",
+      },
+      body: new URLSearchParams({
         client_id: clientId,
         client_secret: clientSecret,
         code,
-        redirect_uri: `${SUPABASE_URL}/functions/v1/github-oauth-callback`,
-      }),
+        redirect_uri: redirectUri,
+      }).toString(),
     });
-    const tokenJson = await tokenResp.json();
+    const rawText = await tokenResp.text();
+    let tokenJson: any = {};
+    try { tokenJson = JSON.parse(rawText); } catch { /* keep raw */ }
     const accessToken = tokenJson?.access_token as string | undefined;
-    if (!accessToken) return closingPage(false, tokenJson?.error_description || "No token");
+    if (!accessToken) {
+      const detail = tokenJson?.error_description
+        || tokenJson?.error
+        || (rawText ? `GitHub said: ${rawText.slice(0, 200)}` : `HTTP ${tokenResp.status}`);
+      return closingPage(false, detail);
+    }
     const scopes = String(tokenJson?.scope || "").split(",").filter(Boolean);
 
     const userResp = await fetch("https://api.github.com/user", {
