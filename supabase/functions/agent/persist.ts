@@ -2,6 +2,7 @@
 // per-step accumulator, the assistant-row upsert, and the live tool timeline.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { SUPABASE_URL, SUPABASE_SERVICE_KEY } from "./shared.ts";
+import { compactModelMessagesForStorage, compactUIParts } from "./compact.ts";
 
 interface PersisterArgs {
   supabase: ReturnType<typeof createClient>;
@@ -164,6 +165,7 @@ export async function createPersister({ supabase, projectId, userId, token, rout
   const save = async (status: "running" | "complete" | "failed", totalSteps: number) => {
     try {
       if (status !== "failed" && await isExternallyFailed()) return;
+      const storageSteps = compactModelMessagesForStorage(accumulatedSteps);
       const textOut = accumulatedSteps
         .flatMap((s: any) => Array.isArray(s.content) ? s.content : [])
         .filter((c: any) => c?.type === "text")
@@ -176,7 +178,7 @@ export async function createPersister({ supabase, projectId, userId, token, rout
         user_id: userId,
         role: "assistant",
         content: textOut,
-        parts: accumulatedSteps,
+        parts: storageSteps,
         run_id: runId,
         status,
         metadata: {
@@ -211,12 +213,24 @@ export async function persistUserTurn(
   try {
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     if (!lastUser) return;
-    const parts = lastUser.parts ?? [];
+    const parts = compactUIParts(lastUser.parts ?? []);
     const textContent = typeof lastUser.content === "string"
       ? lastUser.content
       : (Array.isArray(parts)
           ? parts.filter((p: any) => p.type === "text").map((p: any) => p.text).join("")
           : "");
+    const recentDuplicateWindow = new Date(Date.now() - 20_000).toISOString();
+    const { data: duplicate } = await supabase
+      .from("chat_messages")
+      .select("id")
+      .eq("project_id", projectId)
+      .eq("user_id", userId)
+      .eq("role", "user")
+      .eq("content", textContent)
+      .gte("created_at", recentDuplicateWindow)
+      .maybeSingle();
+    if (duplicate?.id) return;
+
     await supabase.from("chat_messages").insert({
       project_id: projectId,
       user_id: userId,
