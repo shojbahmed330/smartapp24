@@ -138,12 +138,37 @@ async function proxyHttp(
   }
   target.protocol = "https:";
 
-  const upstream = await fetch(target, {
-    method: req.method,
-    headers: proxyRequestHeaders(req.headers),
-    body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
-    redirect: "manual",
-  });
+  // Retry transient upstream failures (502/503/504 + network errors). Daytona's
+  // signed-preview proxy frequently returns 502 in the first few seconds after
+  // a sandbox resumes — before Vite is fully bound to :5173. Backoff: 0.6s/1.5s/3s.
+  const isIdempotent = req.method === "GET" || req.method === "HEAD";
+  const delays = isIdempotent ? [600, 1500, 3000] : [];
+  let upstream: Response | null = null;
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    try {
+      upstream = await fetch(target, {
+        method: req.method,
+        headers: proxyRequestHeaders(req.headers),
+        body: isIdempotent ? undefined : req.body,
+        redirect: "manual",
+      });
+      if (!isIdempotent) break;
+      if (upstream.status !== 502 && upstream.status !== 503 && upstream.status !== 504) break;
+      if (attempt === delays.length) break;
+      try { await upstream.body?.cancel(); } catch { /* ignore */ }
+    } catch (err) {
+      lastErr = err;
+      if (attempt === delays.length) break;
+    }
+    await new Promise((r) => setTimeout(r, delays[attempt]));
+  }
+  if (!upstream) {
+    return new Response(
+      JSON.stringify({ error: "upstream_unreachable", message: String(lastErr ?? "fetch failed") }),
+      { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
 
   if ([301, 302, 303, 307, 308].includes(upstream.status)) {
     const location = upstream.headers.get("location");
