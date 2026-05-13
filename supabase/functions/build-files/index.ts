@@ -295,6 +295,7 @@ Deno.serve(async (req) => {
   // snapshots sometimes missed postcss.config.js, which made Android WebView
   // render unstyled desktop/default HTML even though the live preview looked OK.
   ensurePostcssConfig(files);
+  ensureTailwindDirectives(files);
   ensureMobileViewport(files);
   ensureThemeClassToggle(files);
   ensureNativeFullBleed(files);
