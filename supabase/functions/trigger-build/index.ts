@@ -274,8 +274,10 @@ if (import.meta.main) {
       if (!ks) {
         return json({
           error: "no_keystore",
+          needs_keystore: true,
+          build_target: buildTarget,
           message: "Set up a signing keystore before building for Play Store.",
-        }, 400);
+        }, 200);
       }
     }
 
