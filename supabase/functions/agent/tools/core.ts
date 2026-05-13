@@ -47,6 +47,23 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
             skipped: true,
           };
         }
+        // 🩹 PLATFORM AUTO-FIX: every Vite+Tailwind app needs `@tailwind base/components/utilities`
+        // in its main CSS entry, otherwise NO utility class works (flex/grid/bg-*) and the whole
+        // UI renders as raw HTML. Models routinely forget this when writing index.css from scratch.
+        // Detect the main CSS file and prepend missing directives.
+        if (/(?:^|\/)(?:index|globals?|app|main|styles)\.css$/i.test(path)) {
+          const hasBase = /@tailwind\s+base/i.test(content);
+          const hasComp = /@tailwind\s+components/i.test(content);
+          const hasUtil = /@tailwind\s+utilities/i.test(content);
+          if (!(hasBase && hasComp && hasUtil)) {
+            const directives = [
+              !hasBase && "@tailwind base;",
+              !hasComp && "@tailwind components;",
+              !hasUtil && "@tailwind utilities;",
+            ].filter(Boolean).join("\n");
+            content = `${directives}\n\n${content}`;
+          }
+        }
         let before = "";
         try { before = await sandbox.readFile(full); } catch { before = ""; }
         const isNewFile = before === "";
