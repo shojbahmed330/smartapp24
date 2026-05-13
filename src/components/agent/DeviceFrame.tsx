@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Monitor, Tablet, Smartphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 
