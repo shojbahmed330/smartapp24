@@ -3,19 +3,6 @@ name: Build APK
 # Inputs:
 #   build_id, app_name, package_id, version_name, version_code,
 #   signing_mode (debug|release),
-#   callback_url (build-webhook), files_url, keystore_url, webhook_secret
-
-on:
-  workflow_dispatch:
-    inputs:
-      build_id:        { required: true }
-      app_name:        { required: false }
-      package_id:      { required: false }
-      version_name:    { required: false }
-      version_code:    { required: false }
-# Inputs:
-#   build_id, app_name, package_id, version_name, version_code,
-#   signing_mode (debug|release),
 #   build_target  (apk-debug | apk-release | aab-release)  ← NEW
 #   callback_url (build-webhook), files_url, keystore_url, webhook_secret
 
