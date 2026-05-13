@@ -7,6 +7,7 @@ import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
 import { ShipActions } from "@/components/builder/ShipActions";
 import { BackendStatusButton } from "@/components/builder/BackendStatusButton";
+import { BuilderHeaderOverflow } from "@/components/builder/BuilderHeaderOverflow";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
 import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
@@ -152,15 +153,15 @@ const ProjectShell = ({
     <button
       onClick={onClick}
       className={cn(
-        "relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium active:scale-95 transition-all duration-200",
+        "relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium active:scale-90 transition-all duration-200 min-h-[48px]",
         active ? "text-primary" : "text-muted-foreground hover:text-foreground",
       )}
     >
       {active && (
-        <span className="absolute -top-px left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-full bg-gradient-to-r from-primary to-primary/60 shadow-[0_0_8px_hsl(var(--primary)/0.6)]" />
+        <span className="absolute -top-px left-1/2 -translate-x-1/2 h-[3px] w-10 rounded-full bg-gradient-to-r from-primary via-fuchsia-500 to-primary/60 shadow-[0_0_12px_hsl(var(--primary)/0.7)]" />
       )}
-      <Icon size={18} className={cn("transition-transform", active && "scale-110")} />
-      {label}
+      <Icon size={20} className={cn("transition-transform", active && "scale-110 drop-shadow-[0_0_6px_hsl(var(--primary)/0.6)]")} />
+      <span className="leading-none">{label}</span>
     </button>
   );
 
@@ -183,16 +184,16 @@ const ProjectShell = ({
 
   return (
     <div className="h-[100dvh] flex flex-col bg-background">
-      <header className="h-14 shrink-0 flex items-center gap-2 px-3 border-b border-border/60 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30">
-        <Button variant="ghost" size="sm" onClick={onBack} className="active:scale-95 -ml-1">
+      <header className="h-14 shrink-0 flex items-center gap-2 px-3 border-b border-border/60 bg-background/85 backdrop-blur-xl supports-[backdrop-filter]:bg-background/65 sticky top-0 z-30">
+        <Button variant="ghost" size="sm" onClick={onBack} className="active:scale-95 -ml-1 size-9 p-0">
           <ArrowLeft size={16} />
         </Button>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="size-7 shrink-0 rounded-lg bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center shadow-sm shadow-primary/30">
+          <div className="size-7 shrink-0 rounded-lg bg-gradient-to-br from-primary via-fuchsia-500 to-primary/60 flex items-center justify-center shadow-[0_4px_14px_-2px_hsl(var(--primary)/0.55)]">
             <Sparkles size={14} className="text-primary-foreground" />
           </div>
           <div className="min-w-0">
-            <h1 className="font-display text-[16px] font-normal tracking-[-0.025em] truncate leading-tight italic">{name}</h1>
+            <h1 className="font-display text-[15px] sm:text-[16px] font-normal tracking-[-0.025em] truncate leading-tight italic">{name}</h1>
             <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground leading-tight hidden sm:block font-semibold">AI Workspace</p>
           </div>
         </div>
@@ -204,12 +205,22 @@ const ProjectShell = ({
           </div>
         )}
         <div className="flex items-center gap-1 ml-1">
-          <BackendStatusButton projectId={projectId} />
-          <ShipActions projectId={projectId} />
-          <ModelSettingsMenu />
-          <ThemeSwitcher />
-          <NotificationBell />
-          <UserMenu variant="compact" />
+          {isMobile ? (
+            <>
+              <NotificationBell />
+              <BuilderHeaderOverflow projectId={projectId} />
+              <UserMenu variant="compact" />
+            </>
+          ) : (
+            <>
+              <BackendStatusButton projectId={projectId} />
+              <ShipActions projectId={projectId} />
+              <ModelSettingsMenu />
+              <ThemeSwitcher />
+              <NotificationBell />
+              <UserMenu variant="compact" />
+            </>
+          )}
         </div>
       </header>
 
