@@ -61,7 +61,7 @@ export function MobilePreviewQR({ previewUrl, apkUrl }: Props) {
 
       {open && (
         <div
-          className="absolute bottom-12 right-0 z-30 w-72 rounded-xl border border-border bg-background/95 p-4 shadow-xl backdrop-blur-md"
+          className="fixed sm:absolute bottom-[72px] sm:bottom-12 left-1/2 sm:left-auto sm:right-0 -translate-x-1/2 sm:translate-x-0 z-50 w-[min(18rem,calc(100vw-1.5rem))] rounded-xl border border-border bg-background/95 p-4 shadow-xl backdrop-blur-md"
           role="dialog"
         >
           <div className="mb-3 flex items-center justify-between">
