@@ -387,6 +387,8 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
       } else if (name === "edit_file" || name === "write_file" || name === "multi_edit") {
         if (name === "write_file" && out.ok === false && out.skipped === true && typeof out.path === "string") {
           rejectedWritePaths.add(out.path);
+        } else if (out.ok !== false && typeof out.path === "string") {
+          rejectedWritePaths.delete(out.path);
         }
         // Any code mutation invalidates prior green gates.
         if (out.ok !== false) {
