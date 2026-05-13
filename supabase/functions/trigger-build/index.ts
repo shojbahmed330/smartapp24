@@ -135,9 +135,19 @@ if (import.meta.main) {
     const body = await req.json().catch(() => ({}));
     const projectId: string | undefined = body.projectId;
     const platform: "android" | "ios" = body.platform === "ios" ? "ios" : "android";
-    // 'release' = signed APK + signed AAB for Play Store (requires keystore)
-    // 'debug'   = unsigned APK for sideload / testing
-    const signingMode: "debug" | "release" = body.signingMode === "release" ? "release" : "debug";
+    // New explicit selector. Falls back to legacy signingMode for older clients.
+    //   apk-debug    → unsigned/debug-signed APK (sideload, fastest)
+    //   apk-release  → signed release APK (shareable, no Play Store)
+    //   aab-release  → signed AAB (Google Play upload only)
+    type BuildTarget = "apk-debug" | "apk-release" | "aab-release";
+    const allowedTargets: BuildTarget[] = ["apk-debug", "apk-release", "aab-release"];
+    let buildTarget: BuildTarget;
+    if (allowedTargets.includes(body.buildTarget)) {
+      buildTarget = body.buildTarget as BuildTarget;
+    } else {
+      buildTarget = body.signingMode === "release" ? "apk-release" : "apk-debug";
+    }
+    const signingMode: "debug" | "release" = buildTarget === "apk-debug" ? "debug" : "release";
     if (!projectId) return json({ error: "projectId required" }, 400);
     if (platform === "ios") return json({ error: "iOS build not yet enabled. Android only for now." }, 400);
 
