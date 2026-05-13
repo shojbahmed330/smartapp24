@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
           code: notConnected ? "not_connected" : "token_error",
           hint: notConnected ? "Click 'Connect Supabase' first to link your account." : undefined,
         }),
-        { status: notConnected ? 400 : 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
