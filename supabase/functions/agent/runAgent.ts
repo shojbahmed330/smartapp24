@@ -362,6 +362,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   let totalSteps = 0;
   let buildPassed = false;
   let smokePassed = false;
+  let codeMutated = false; // Did the model actually write/edit code this turn?
   let lastBuildErrors: any[] = [];
 
   // Inspect tool results from a finished step to update build/smoke gate flags.
@@ -385,6 +386,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
         // Any code mutation invalidates prior green gates.
         buildPassed = false;
         smokePassed = false;
+        codeMutated = true;
       }
     }
   };
@@ -480,7 +482,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
         // If the model ended without passing build + smoke gates, run the
         // heal → build_app → e2e_smoke_test cycle ourselves, up to N times.
         // Emit status text-deltas to the client so the user sees progress.
-        if (!sseCancelled && !streamErrored && persister.hasOutput() && (!buildPassed || !smokePassed)) {
+        if (!sseCancelled && !streamErrored && persister.hasOutput() && codeMutated && (!buildPassed || !smokePassed)) {
           const emit = (obj: any) => {
             try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); } catch { /* ignore */ }
           };

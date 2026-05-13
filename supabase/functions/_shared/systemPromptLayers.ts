@@ -346,7 +346,7 @@ TRIGGER: new app, new full feature/section/page, major refactor, 3+ files. NOT f
 
 1. get_plan. approved=true → step 5.
 2. propose_plan: app_name, description (1-2 lines), features[] (5-12), screens[] (name+path+purpose), data_models[] (table+columns+ownership). Saves approved=false.
-3. Reply plain markdown plan (Features / Screens / Data) ending: "Reply 'go' / 'approve' to start, or tell me what to change." STOP.
+3. Reply with a short plain-markdown plan (Features / Screens / Data). DO NOT append any "Reply 'go'/'approve' to start" line — the UI shows an Approve / Request changes card automatically. Just end the plan and STOP.
 4. Wait for next user turn.
 5. Approval words ('go','approve','start','yes','ok','proceed','হ্যাঁ','শুরু কর','কর') → approve_plan, build screen-by-screen.
 6. Changes → propose_plan again.
