@@ -88,10 +88,24 @@ export function AppBrandingDialog({ projectId, open, onOpenChange }: {
   };
 
   const save = async () => {
+    if (!projectId) {
+      toast({ title: "No project selected", variant: "destructive" }); return;
+    }
     setSaving(true);
     try {
-      const { data, error } = await supabase.functions.invoke("branding-config", { body: { projectId, ...form } });
-      if (error || (data as any)?.error) throw new Error(error?.message || (data as any)?.error);
+      const { data: { session } } = await supabase.auth.getSession();
+      const url = `${(import.meta as any).env.VITE_SUPABASE_URL}/functions/v1/branding-config`;
+      const r = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session?.access_token}`,
+          "Content-Type": "application/json",
+          apikey: (import.meta as any).env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        },
+        body: JSON.stringify({ projectId, ...form }),
+      });
+      const j = await r.json();
+      if (!r.ok || j?.error) throw new Error(j?.error || `HTTP ${r.status}`);
       toast({ title: "Branding saved", description: "Next build will use this name, icon & version." });
       onOpenChange(false);
     } catch (e: any) {
