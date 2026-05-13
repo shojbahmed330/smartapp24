@@ -134,6 +134,8 @@ export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
   const needsBlob = url ? isPreviewProxyUrl(url) : false;
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  const [manualRetryKey, setManualRetryKey] = useState(0);
 
   useEffect(() => {
     if (!url || !needsBlob) {
@@ -142,33 +144,47 @@ export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
         return null;
       });
       setLoadError(null);
+      setRetryAttempt(0);
       return;
     }
     let cancelled = false;
     let createdUrl: string | null = null;
     setLoadError(null);
-    fetch(url, { cache: "no-store" })
-      .then(async (res) => {
+
+    // Retry with backoff — handles "sandbox waking up" 502/503/504 gracefully.
+    const delays = [0, 2000, 4000, 8000, 12000];
+    const attempt = async (i: number): Promise<void> => {
+      if (cancelled) return;
+      if (i > 0) setRetryAttempt(i);
+      try {
+        const res = await fetch(url, { cache: "no-store" });
         const html = await res.text();
-        if (!res.ok) throw new Error(html || `Preview request failed (${res.status})`);
         if (cancelled) return;
+        if (!res.ok) {
+          if ((res.status === 502 || res.status === 503 || res.status === 504) && i < delays.length - 1) {
+            await new Promise((r) => setTimeout(r, delays[i + 1]));
+            return attempt(i + 1);
+          }
+          throw new Error(html || `Preview request failed (${res.status})`);
+        }
         createdUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
         setBlobUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return createdUrl;
         });
-      })
-      .catch((err) => {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Preview failed to load");
-      });
-    return () => {
-      cancelled = true;
-      // Note: we intentionally do NOT revoke `createdUrl` here — the iframe
-      // is still using it. The next blob assignment in the success path will
-      // revoke the previous one. This prevents flicker / reload churn caused
-      // by revoking-then-recreating on every re-render.
+        setRetryAttempt(0);
+      } catch (err) {
+        if (cancelled) return;
+        if (i < delays.length - 1) {
+          await new Promise((r) => setTimeout(r, delays[i + 1]));
+          return attempt(i + 1);
+        }
+        setLoadError(err instanceof Error ? err.message : "Preview failed to load");
+      }
     };
-  }, [url, needsBlob]);
+    void attempt(0);
+    return () => { cancelled = true; };
+  }, [url, needsBlob, manualRetryKey]);
 
   void withPreviewBase;
 
@@ -195,8 +211,30 @@ export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
     <div className="relative h-full w-full">
       <DeviceFrame mode={device}>
         {showLoader ? (
-          <div className="flex h-full w-full items-center justify-center bg-background px-6 text-center text-sm text-muted-foreground">
-            {loadError ? "Preview failed to load. Please run the app again." : "Loading preview…"}
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background px-6 text-center text-sm text-muted-foreground">
+            {loadError ? (
+              <>
+                <p className="font-medium text-foreground">Preview unavailable</p>
+                <p className="text-xs max-w-xs">The sandbox may be waking up or the dev server crashed. Try again, or ask the agent to run the app.</p>
+                <button
+                  type="button"
+                  onClick={() => { setLoadError(null); setManualRetryKey((k) => k + 1); }}
+                  className="mt-1 inline-flex items-center rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted active:scale-95 transition-all"
+                >
+                  Retry
+                </button>
+              </>
+            ) : retryAttempt > 0 ? (
+              <>
+                <div className="size-6 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+                <p>Sandbox waking up… (attempt {retryAttempt + 1})</p>
+              </>
+            ) : (
+              <>
+                <div className="size-6 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+                <p>Loading preview…</p>
+              </>
+            )}
           </div>
         ) : (
           <iframe
