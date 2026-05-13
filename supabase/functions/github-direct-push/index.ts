@@ -117,7 +117,7 @@ Deno.serve(async (req) => {
     }
 
     const repo = (link as any).repo_full_name as string;
-    const branch = (link as any).default_branch as string;
+    const branch = sanitizeBranch((link as any).default_branch as string);
 
     // 4) Look up existing sandbox, ensure it's running, push from it.
     //    We don't create a sandbox here — push only makes sense for a project
@@ -149,30 +149,56 @@ Deno.serve(async (req) => {
     await waitUntilToolboxReady(workspaceId, 45);
     const sandbox = await wrapSandbox(workspaceId);
     const cwd = "/root/app";
-    const safeMsg = message.replace(/'/g, "'\\''");
+    const ignoredPaths = ["node_modules", "dist", "build", ".next", "out", "coverage", ".turbo", ".cache", ".env", ".env.local", ".env.production", ".env.development"];
+    const ignoredArgs = ignoredPaths.map(shellQuote).join(" ");
+    const remoteUrl = `https://x-access-token:${token}@github.com/${repo}.git`;
+    const remoteBranch = `origin/${branch}`;
+    const script = `#!/usr/bin/env bash
+set -e
+cd ${shellQuote(cwd)}
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || git init -b ${shellQuote(branch)}
+git config user.email ${shellQuote(email)}
+git config user.name ${shellQuote(username)}
+git remote remove origin >/dev/null 2>&1 || true
+git remote add origin ${shellQuote(remoteUrl)}
+touch .gitignore
+for pattern in 'node_modules/' 'dist/' 'build/' '.next/' 'out/' 'coverage/' '.turbo/' '.cache/' '.env' '.env.*' '*.local' '.DS_Store'; do
+  grep -qxF "$pattern" .gitignore || printf '%s\n' "$pattern" >> .gitignore
+done
+git rm -r --cached --ignore-unmatch ${ignoredArgs} >/dev/null 2>&1 || true
+git fetch origin ${shellQuote(branch)} >/tmp/github-direct-fetch.log 2>&1 || true
+tail -n 10 /tmp/github-direct-fetch.log 2>/dev/null || true
+if git rev-parse --verify ${shellQuote(remoteBranch)} >/dev/null 2>&1; then
+  git branch -M ${shellQuote(branch)}
+  git reset --soft ${shellQuote(remoteBranch)}
+  git add -A
+  git rm -r --cached --ignore-unmatch ${ignoredArgs} >/dev/null 2>&1 || true
+  if git diff --cached --quiet; then
+    echo 'NO_CHANGES'
+  else
+    git commit -m ${shellQuote(message)}
+  fi
+  git push -u origin ${shellQuote(branch)}
+else
+  echo 'NO_REMOTE_BRANCH_YET'
+  git checkout --orphan __oneclickstudio_clean_push__
+  git add -A
+  git rm -r --cached --ignore-unmatch ${ignoredArgs} >/dev/null 2>&1 || true
+  if git diff --cached --quiet; then
+    git commit --allow-empty -m ${shellQuote(message)}
+  else
+    git commit -m ${shellQuote(message)}
+  fi
+  git branch -D ${shellQuote(branch)} >/dev/null 2>&1 || true
+  git branch -m ${shellQuote(branch)}
+  git push -u origin ${shellQuote(branch)}
+fi
+git rev-parse HEAD
+`;
 
-    const script = [
-      `cd ${cwd}`,
-      `git rev-parse --is-inside-work-tree >/dev/null 2>&1 || git init -b ${branch}`,
-      `git config user.email '${email}'`,
-      `git config user.name '${username}'`,
-      `git config pull.rebase true`,
-      `git config rebase.autoStash true`,
-      `git remote remove origin 2>/dev/null || true`,
-      `git remote add origin https://x-access-token:${token}@github.com/${repo}.git`,
-      `printf 'node_modules/\\ndist/\\n.env\\n.env.local\\n' > .gitignore`,
-      `git add -A`,
-      `git commit -m '${safeMsg}' || echo 'NO_CHANGES'`,
-      `git branch -M ${branch}`,
-      `git fetch origin ${branch} 2>&1 | tail -n 5 || true`,
-      `git rev-parse --verify origin/${branch} >/dev/null 2>&1 && git rebase origin/${branch} 2>&1 | tail -n 20 || echo 'NO_REMOTE_BRANCH_YET'`,
-      `if [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ]; then git rebase --abort 2>/dev/null; git pull --no-rebase -X theirs origin ${branch} --no-edit 2>&1 | tail -n 10 || true; fi`,
-      `git push -u origin ${branch} 2>&1`,
-      `git rev-parse HEAD`,
-    ].join(" && ");
-
-    const r = await sandbox.exec(`bash -lc "${script.replace(/"/g, '\\"')}"`, cwd, 300);
-    const out = String((r as any).stdout ?? "");
+    await sandbox.writeFile("/tmp/github-direct-push.sh", script);
+    const r = await sandbox.exec("bash /tmp/github-direct-push.sh", cwd, 300);
+    const out = String((r as any).stdout ?? "").replaceAll(token, "***");
     const sha = (out.trim().split("\n").pop() || "").trim();
 
     await admin.from("project_github_links")
@@ -180,8 +206,8 @@ Deno.serve(async (req) => {
       .eq("project_id", projectId);
 
     const conflictLeft = /CONFLICT|merge conflict|fix conflicts/i.test(out);
-    const rejected = /\[rejected\]|non-fast-forward/i.test(out);
-    const ok = !conflictLeft && !rejected && !out.includes("error:");
+    const rejected = /\[rejected\]|non-fast-forward|pre-receive hook declined/i.test(out);
+    const ok = (r as any).exitCode === 0 && !conflictLeft && !rejected && !out.includes("error:");
 
     return json({
       ok,
@@ -197,6 +223,15 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: String((e as Error).message ?? e) }, 500);
   }
 });
+
+function shellQuote(value: string) {
+  return `'${String(value).replace(/'/g, "'\\''")}'`;
+}
+
+function sanitizeBranch(value: string) {
+  const branch = String(value || "main").replace(/[^A-Za-z0-9._/-]/g, "-").replace(/^[-/.]+|[/.]+$/g, "");
+  return branch || "main";
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
