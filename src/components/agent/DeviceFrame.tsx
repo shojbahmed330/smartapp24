@@ -83,36 +83,42 @@ export const DeviceFrame = ({ mode, children }: FrameProps) => {
   return (
     <div ref={wrapperRef} className="h-full w-full bg-muted/40 grid place-items-center p-2 overflow-hidden">
       <div
-        style={{
-          width: totalW,
-          transform: `scale(${scale})`,
-          transformOrigin: "center center",
-        }}
-        className="flex flex-col items-center gap-2"
+        style={{ width: totalW * scale, height: totalH * scale }}
+        className="relative"
       >
         <div
-          className={cn(
-            "relative bg-foreground/90 dark:bg-foreground/95 shadow-2xl",
-            isPhone ? "rounded-[2.75rem]" : "rounded-[2rem]",
-          )}
-          style={{ padding: padPx }}
+          style={{
+            width: totalW,
+            height: totalH,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+          }}
+          className="absolute top-0 left-0 flex flex-col items-center gap-2"
         >
-          {isPhone && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 h-5 w-24 rounded-b-2xl bg-foreground/95" />
-          )}
           <div
             className={cn(
-              "relative bg-background overflow-hidden",
-              isPhone ? "rounded-[2rem]" : "rounded-[1.25rem]",
+              "relative bg-foreground/90 dark:bg-foreground/95 shadow-2xl",
+              isPhone ? "rounded-[2.75rem]" : "rounded-[2rem]",
             )}
-            style={{ width: w, height: h }}
+            style={{ padding: padPx }}
           >
-            {children}
+            {isPhone && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 h-5 w-24 rounded-b-2xl bg-foreground/95" />
+            )}
+            <div
+              className={cn(
+                "relative bg-background overflow-hidden",
+                isPhone ? "rounded-[2rem]" : "rounded-[1.25rem]",
+              )}
+              style={{ width: w, height: h }}
+            >
+              {children}
+            </div>
           </div>
+          <span className="text-xs text-muted-foreground font-medium">
+            {label} · {w}×{h}
+          </span>
         </div>
-        <span className="text-xs text-muted-foreground font-medium">
-          {label} · {w}×{h}
-        </span>
       </div>
     </div>
   );
