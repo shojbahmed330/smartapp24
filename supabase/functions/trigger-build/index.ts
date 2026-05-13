@@ -342,6 +342,7 @@ if (import.meta.main) {
             version_name: versionName,
             version_code: String(versionCode),
             signing_mode: signingMode,
+            build_target: buildTarget,
             callback_url: callbackUrl,
             files_url: filesUrl,
             keystore_url: keystoreUrl,
