@@ -232,29 +232,7 @@ PROJECT STRUCTURE:
    Utility apps (calculator/timer/weather/etc.) MUST be edge-to-edge with NO Card wrapper:
      • Display: \`flex-1\` huge text (\`text-7xl/8xl font-light tracking-tight\`, right-aligned).
      • Buttons: \`grid grid-cols-N gap-2 px-2 pb-4 flex-1\` rows stretch via flex-1 OR aspect-square — reach screen edges.
-     • ❌ NEVER render button labels as a single inline string ("CCE±%789…"). EACH button = its own \`<button>\` inside the grid. If you find yourself writing \`{"0123456789".split("")}\` or putting all labels in one element — STOP, you're wrong.
-     • MANDATORY skeleton — copy this structure for ANY calculator/keypad app:
-       \`\`\`tsx
-       const KEYS = [
-         ["C","±","%","÷"],
-         ["7","8","9","×"],
-         ["4","5","6","-"],
-         ["1","2","3","+"],
-         ["0",".","="],   // "0" gets col-span-2
-       ];
-       <div className="min-h-[100dvh] w-full flex flex-col bg-background">
-         <div className="flex-1 flex items-end justify-end px-6 pb-6 text-7xl font-light tracking-tight">{display}</div>
-         <div className="grid grid-cols-4 gap-2 px-2 pb-4">
-           {KEYS.flat().map(k => (
-             <button key={k} onClick={() => handle(k)}
-               className={\`aspect-square rounded-2xl text-2xl font-medium active:scale-95 transition \${k==="0"?"col-span-2 aspect-auto":""} \${"+-×÷=".includes(k)?"bg-primary text-primary-foreground":"bg-muted"}\`}>
-               {k}
-             </button>
-           ))}
-         </div>
-       </div>
-       \`\`\`
-     • Calculator/keypad apps don't need a separate Calculator.tsx file IF App.tsx stays ≤200 lines — but it DOES need the grid above. Otherwise extract to \`components/features/calculator/Calculator.tsx\`.
+     • ❌ NEVER render button labels as a single inline string. EACH button/key = its own \`<button>\` element inside a grid. Same rule applies to ANY keypad/dialer/grid-based UI.
 
 1. MobileLayout: w-full + min-h-[100dvh] flex flex-col. NEVER 100vh (iOS bug). Safe-area: pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)].
 
