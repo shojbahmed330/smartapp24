@@ -44,7 +44,12 @@ Deno.serve(async (req) => {
 
     const needsApkRepair = build.status === "ready" && needsDirectApkRepair(build);
     if (PAT && REPO && (["queued", "preparing", "building", "uploading"].includes(build.status) || needsApkRepair)) {
-      await syncFromGitHub(admin, { PAT, REPO, WORKFLOW, BUILD_REF }, build);
+      try {
+        await syncFromGitHub(admin, { PAT, REPO, WORKFLOW, BUILD_REF }, build);
+      } catch (syncErr) {
+        // Transient GitHub API errors (HTTP/2 drops, rate limits) shouldn't 500 the poller.
+        console.warn("build-status sync skipped:", syncErr instanceof Error ? syncErr.message : String(syncErr));
+      }
     }
 
     return json(await loadBuildState(admin, buildId));
