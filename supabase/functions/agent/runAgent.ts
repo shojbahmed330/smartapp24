@@ -223,8 +223,19 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     if (m?.role !== "user" || !Array.isArray(m.parts)) return m;
     let touched = false;
     const parts = m.parts.map((p: any) => {
-      // Only scrub text that looks like it was pasted from external sources
-      // (long blocks, file uploads, tool outputs the user re-quoted).
+      // Normalize image/file parts that carry a `data:` URL → raw base64 `data`.
+      // Anthropic / OpenRouter providers try to fetch() the data: URL via Deno,
+      // and Deno's strict base64 parser throws InvalidBase64(UnexpectedSymbol)
+      // on any stray byte (newline, padding glitch, UTF-8 BOM, etc).
+      // Sending raw base64 bytes bypasses fetch entirely.
+      if ((p?.type === "file" || p?.type === "image") && typeof p?.url === "string" && p.url.startsWith("data:")) {
+        const commaIdx = p.url.indexOf(",");
+        const header = p.url.slice(5, commaIdx); // after "data:"
+        const mediaType = p.mediaType || header.split(";")[0] || "image/png";
+        const b64 = p.url.slice(commaIdx + 1).replace(/\s+/g, "");
+        touched = true;
+        return { type: "file", mediaType, data: b64, filename: p.filename };
+      }
       if (p?.type === "text" && typeof p.text === "string" && p.text.length > 600) {
         const r = scanForInjection(p.text);
         if (r.findings.length) {
