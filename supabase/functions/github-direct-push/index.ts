@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
     let fallbackReason = workspaceId ? "" : "no_sandbox";
 
     if (workspaceId) {
-      const info = await getSandboxInfo(workspaceId).catch(() => null);
+      const info = await getSandboxInfo(wsId).catch(() => null);
       if (!info) {
         useApiFallback = true;
         fallbackReason = "sandbox_missing";
@@ -175,15 +175,15 @@ Deno.serve(async (req) => {
     if (!info) return json({ ok: false, error: "Sandbox not found in Daytona" }, 400);
     const state = (info.state || "").toLowerCase();
     if (state !== "started" && state !== "running") {
-      await startSandbox(workspaceId);
+      await startSandbox(wsId);
       for (let i = 0; i < 60; i++) {
         await new Promise((r) => setTimeout(r, 1000));
-        const s = (await getSandboxInfo(workspaceId))?.state?.toLowerCase();
+        const s = (await getSandboxInfo(wsId))?.state?.toLowerCase();
         if (s === "started" || s === "running") break;
       }
     }
-    await waitUntilToolboxReady(workspaceId, 45);
-    const sandbox = await wrapSandbox(workspaceId);
+    await waitUntilToolboxReady(wsId, 45);
+    const sandbox = await wrapSandbox(wsId);
     const cwd = "/root/app";
     const ignoredPaths = ["node_modules", "dist", "build", ".next", "out", "coverage", ".turbo", ".cache", ".env", ".env.local", ".env.production", ".env.development", ".supabase/env"];
     const ignoredArgs = ignoredPaths.map(shellQuote).join(" ");
