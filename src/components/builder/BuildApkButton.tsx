@@ -67,12 +67,19 @@ export function BuildApkButton({ projectId }: { projectId: string }) {
       const { data, error } = await supabase.functions.invoke("trigger-build", {
         body: { projectId, platform: "android", buildTarget },
       });
-      const errCode = (data as any)?.error;
+      // supabase.functions.invoke throws/returns error on non-2xx; parse body to detect no_keystore
+      let errBody: any = data;
+      if (error && (error as any).context?.json) {
+        try { errBody = await (error as any).context.json(); } catch { /* ignore */ }
+      } else if (error && (error as any).context?.text) {
+        try { errBody = JSON.parse(await (error as any).context.text()); } catch { /* ignore */ }
+      }
+      const errCode = errBody?.error;
       if (errCode === "no_keystore") {
         setNeedsKeystore(buildTarget);
         return;
       }
-      if (error || errCode) throw new Error(error?.message || (data as any)?.message || errCode);
+      if (error || errCode) throw new Error(errBody?.message || errBody?.error || error?.message || "Build failed");
       const buildId = data?.build_id ?? data?.buildId;
       if (!buildId) throw new Error("Build started, but no build ID returned");
       setTrigBuildId(buildId);
