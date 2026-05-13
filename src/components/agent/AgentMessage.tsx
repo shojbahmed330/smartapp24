@@ -12,18 +12,24 @@ import { ClarificationCard } from "./ClarificationCard";
 import { DesignDirectionsCard } from "./DesignDirectionsCard";
 import { cn } from "@/lib/utils";
 
-/** Single collapsible group containing consecutive tool calls — keeps chat clean. */
-const ToolGroup = ({ parts }: { parts: any[] }) => {
+/** Single collapsible group containing consecutive tool calls AND the narration
+ *  text that the model emits between them. Keeps chat clean while preserving
+ *  the "I need to fix X… <tool runs>" rhythm inside the accordion. */
+const ToolGroup = ({ items }: { items: any[] }) => {
   const [open, setOpen] = useState(false);
-  const errorCount = parts.filter(
+  const toolParts = items.filter(
+    (p) => typeof p?.type === "string" && p.type.startsWith("tool-"),
+  );
+  const errorCount = toolParts.filter(
     (p) => p.state === "output-error" || (p.output && (p.output.ok === false || p.output.error)),
   ).length;
-  const runningCount = parts.filter(
+  const runningCount = toolParts.filter(
     (p) => p.state === "input-streaming" || p.state === "input-available",
   ).length;
   const lastDoneName = (() => {
-    for (let i = parts.length - 1; i >= 0; i--) {
-      if (parts[i]?.state === "output-available") return String(parts[i].type ?? "").replace(/^tool-/, "");
+    for (let i = toolParts.length - 1; i >= 0; i--) {
+      if (toolParts[i]?.state === "output-available")
+        return String(toolParts[i].type ?? "").replace(/^tool-/, "");
     }
     return null;
   })();
@@ -36,7 +42,7 @@ const ToolGroup = ({ parts }: { parts: any[] }) => {
       >
         <Wrench className="size-3.5 text-muted-foreground shrink-0" />
         <span className="text-xs font-medium">
-          {parts.length} {parts.length === 1 ? "action" : "actions"}
+          {toolParts.length} {toolParts.length === 1 ? "action" : "actions"}
         </span>
         {lastDoneName && !runningCount && (
           <span className="text-[10px] text-muted-foreground truncate">· {lastDoneName}</span>
@@ -56,8 +62,23 @@ const ToolGroup = ({ parts }: { parts: any[] }) => {
         />
       </button>
       {open && (
-        <div className="border-t border-border/40 p-1.5 space-y-0">
-          {parts.map((p, i) => <AgentToolPart key={i} part={p} />)}
+        <div className="border-t border-border/40 p-2 space-y-1.5">
+          {items.map((p, i) => {
+            if (typeof p?.type === "string" && p.type.startsWith("tool-")) {
+              return <AgentToolPart key={i} part={p} />;
+            }
+            if (p?.type === "text" && typeof p.text === "string" && p.text.trim()) {
+              return (
+                <div
+                  key={i}
+                  className="px-2 py-1 text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap"
+                >
+                  {p.text}
+                </div>
+              );
+            }
+            return null;
+          })}
         </div>
       )}
     </div>
