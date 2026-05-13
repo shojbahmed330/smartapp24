@@ -162,9 +162,15 @@ Deno.serve(async (req) => {
           fallback_reason: fallbackReason,
         });
       }
+      // runApiFallback returned null → no project_files snapshot to push from.
+      return json({
+        ok: false,
+        error: "No sandbox and no saved project files to push.",
+        code: "no_sandbox_no_files",
+      }, 400);
     }
 
-    const info = await getSandboxInfo(workspaceId);
+    const info = await getSandboxInfo(workspaceId!);
     if (!info) return json({ ok: false, error: "Sandbox not found in Daytona" }, 400);
     const state = (info.state || "").toLowerCase();
     if (state !== "started" && state !== "running") {
