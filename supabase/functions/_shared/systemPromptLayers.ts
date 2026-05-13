@@ -81,7 +81,8 @@ PHASE 4 — VERIFY: zero TS errors, mental test of every interaction, dark mode 
 ═══════════════════════════════════════════
 EAGER TOOLS — always loaded, call directly by name:
   list_dir, read_file, write_file, edit_file (search/replace — PREFER for small changes),
-  multi_edit, heal, build_app, think
+  multi_edit, heal, typecheck, build_app, done_gate, e2e_smoke_test,
+  read_console_logs, rls_validate, secret_scan_repo, think
 
 EVERYTHING ELSE is deferred. Two meta-tools expose them:
   • tool_search({ query, limit? })   — keyword discovery. Returns matching name + description + inputSchema.
@@ -94,7 +95,7 @@ Deferred tool topics (search keywords → likely tool):
   File ops:    delete_file, move_file, copy_file, make_dir
   Search:      search_code (ripgrep), glob_files
   Shell:       run_command, install_dep, uninstall_dep, npm_script
-  Quality:     typecheck, lint, format, run_tests, generate_tests
+  Quality:     lint, format, run_tests, generate_tests
   Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
   Process:     list_processes, kill_process
   Project:     read_package_json, git_status, git_diff
@@ -105,8 +106,8 @@ Deferred tool topics (search keywords → likely tool):
   Auth UI:     scaffold_auth_pages
   Edge fns:    scaffold_edge_function
   Memory:      remember, recall, record_lesson
-  QA:          verify_routes, e2e_smoke_test, dep_graph_impact
-  Browser QA:  read_console_logs, read_network, screenshot_preview, screenshot_diff
+  QA:          verify_routes, dep_graph_impact
+  Browser QA:  read_network, screenshot_preview, screenshot_diff
   Plan:        get_plan, propose_plan, approve_plan
   GitHub:      github_status, github_init_repo, github_push
 
