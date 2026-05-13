@@ -465,7 +465,27 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
 
           log(`Completion contract not met (build=${buildPassed}, smoke=${smokePassed}). Running auto-fix loop…`);
 
-          for (let iter = 1; iter <= MAX_AUTOFIX_ITERATIONS && !sseCancelled; iter++) {
+          // Detect Daytona "sandbox not running / no IP" errors so we can wake
+          // the sandbox once and bail out fast instead of burning 3 iterations
+          // (each of which feeds a growing context back into the model).
+          const isSandboxDownError = (msg: string): boolean =>
+            /resolve container IP|Is the Sandbox started|BAD_REQUEST.*sandbox|Daytona API 4\d\d/i.test(msg);
+          let sandboxWakeAttempted = false;
+          const tryWakeSandbox = async (): Promise<boolean> => {
+            if (sandboxWakeAttempted) return false;
+            sandboxWakeAttempted = true;
+            try {
+              log(`Sandbox appears stopped — attempting wake…`);
+              await ensureRunning(sandbox.id);
+              log(`Sandbox wake OK, retrying once.`);
+              return true;
+            } catch (e) {
+              log(`Sandbox wake failed: ${String((e as Error)?.message || e)}. Aborting auto-fix.`);
+              return false;
+            }
+          };
+
+          autofix: for (let iter = 1; iter <= MAX_AUTOFIX_ITERATIONS && !sseCancelled; iter++) {
             try {
               log(`Iteration ${iter}/${MAX_AUTOFIX_ITERATIONS}: heal`);
               const healTool: any = (tools as any).heal;
@@ -480,6 +500,11 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
                 : { ok: false };
               buildPassed = !!bRes?.ok;
               if (!buildPassed) {
+                const errMsg = String(bRes?.error || bRes?.stderr || "");
+                if (isSandboxDownError(errMsg)) {
+                  if (await tryWakeSandbox()) continue;
+                  break autofix;
+                }
                 lastBuildErrors = Array.isArray(bRes?.errors) ? bRes.errors : [];
                 log(`Build failed (${lastBuildErrors.length} error(s)). Retrying after heal…`);
                 continue;
@@ -495,10 +520,21 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
                 log(`✅ Auto-fix succeeded: build + smoke both pass.`);
                 break;
               } else {
+                const sMsg = String(sRes?.error || sRes?.stderr || "");
+                if (isSandboxDownError(sMsg)) {
+                  if (await tryWakeSandbox()) continue;
+                  break autofix;
+                }
                 log(`Smoke failed. Retrying…`);
               }
             } catch (e) {
-              log(`Auto-fix iteration ${iter} threw: ${String((e as Error)?.message || e)}`);
+              const msg = String((e as Error)?.message || e);
+              if (isSandboxDownError(msg)) {
+                if (await tryWakeSandbox()) continue;
+                log(`Auto-fix aborted (sandbox unavailable).`);
+                break;
+              }
+              log(`Auto-fix iteration ${iter} threw: ${msg}`);
             }
           }
 
