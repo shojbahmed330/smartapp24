@@ -51,6 +51,32 @@ const json = (status: number, body: unknown) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+function normalizeModelMessageFiles(messages: any[]): any[] {
+  return messages.map((message) => {
+    if (!Array.isArray(message?.content)) return message;
+
+    const content = message.content.map((part: any) => {
+      if ((part?.type !== "file" && part?.type !== "image") || typeof part?.data !== "string") {
+        return part;
+      }
+      if (!part.data.startsWith("data:")) return part;
+
+      const commaIdx = part.data.indexOf(",");
+      if (commaIdx < 0) return part;
+
+      const header = part.data.slice(5, commaIdx);
+      const mediaType = part.mediaType || header.split(";")[0] || "image/png";
+      return {
+        ...part,
+        mediaType,
+        data: part.data.slice(commaIdx + 1).replace(/\s+/g, ""),
+      };
+    });
+
+    return { ...message, content };
+  });
+}
+
 export async function handleAgentRequest(req: Request): Promise<Response> {
   const auth = req.headers.get("Authorization") || "";
   const token = auth.replace(/^Bearer\s+/i, "");
@@ -223,19 +249,6 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     if (m?.role !== "user" || !Array.isArray(m.parts)) return m;
     let touched = false;
     const parts = m.parts.map((p: any) => {
-      // Normalize image/file parts that carry a `data:` URL → raw base64 `data`.
-      // Anthropic / OpenRouter providers try to fetch() the data: URL via Deno,
-      // and Deno's strict base64 parser throws InvalidBase64(UnexpectedSymbol)
-      // on any stray byte (newline, padding glitch, UTF-8 BOM, etc).
-      // Sending raw base64 bytes bypasses fetch entirely.
-      if ((p?.type === "file" || p?.type === "image") && typeof p?.url === "string" && p.url.startsWith("data:")) {
-        const commaIdx = p.url.indexOf(",");
-        const header = p.url.slice(5, commaIdx); // after "data:"
-        const mediaType = p.mediaType || header.split(";")[0] || "image/png";
-        const b64 = p.url.slice(commaIdx + 1).replace(/\s+/g, "");
-        touched = true;
-        return { type: "file", mediaType, data: b64, filename: p.filename };
-      }
       if (p?.type === "text" && typeof p.text === "string" && p.text.length > 600) {
         const r = scanForInjection(p.text);
         if (r.findings.length) {
@@ -251,7 +264,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   if (injectionFindings > 0) {
     console.warn(`[agent] injection-guard: redacted ${injectionFindings} suspicious instruction-like pattern(s) from user-pasted content`);
   }
-  const modelMessages = convertToModelMessages(sanitized as any);
+  const modelMessages = normalizeModelMessageFiles(convertToModelMessages(sanitized as any));
 
   // Detect image attachments early — needed by router for vision tier
   const messageHasImageEarly = (m: any) =>
