@@ -154,6 +154,17 @@ export const AgentMessage = ({ message, isStreaming, onRetry, onDeleteUser, onEd
     .map((p: any) => p.text)
     .join("\n");
 
+  const startEdit = () => {
+    setDraft(fullText);
+    setEditing(true);
+  };
+  const saveEdit = () => {
+    const next = draft.trim();
+    if (!next || next === fullText.trim()) { setEditing(false); return; }
+    onEditUser?.(next);
+    setEditing(false);
+  };
+
   return (
     <Message from={message.role}>
       <MessageContent>
@@ -164,7 +175,37 @@ export const AgentMessage = ({ message, isStreaming, onRetry, onDeleteUser, onEd
           {reasoningText && (
             <ThinkingAccordion text={reasoningText} streaming={isStreaming} />
           )}
-          {message.parts?.map((part: any, i: number) => {
+          {isUser && editing ? (
+            <div className="flex flex-col gap-2">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                rows={Math.min(10, Math.max(2, draft.split("\n").length))}
+                autoFocus
+                className="w-full resize-y rounded-md border border-border bg-background p-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveEdit(); }
+                  if (e.key === "Escape") { e.preventDefault(); setEditing(false); }
+                }}
+              />
+              <div className="flex items-center gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="h-7 px-3 rounded-md text-xs text-muted-foreground hover:bg-muted active:scale-[0.98] transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={saveEdit}
+                  className="h-7 px-3 rounded-md text-xs bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98] transition"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          ) : message.parts?.map((part: any, i: number) => {
             const parts = message.parts ?? [];
             const firstToolIdx = parts.findIndex(
               (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
