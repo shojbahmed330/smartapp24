@@ -15,7 +15,7 @@ import {
   ANTHROPIC_API_KEY,
   OPENROUTER_API_KEY,
 } from "./shared.ts";
-import { getOrCreateSandbox } from "./sandbox.ts";
+import { getOrCreateSandbox, ensureRunning } from "./sandbox.ts";
 import { buildTools } from "./tools/index.ts";
 import { createPersister, persistUserTurn } from "./persist.ts";
 import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
