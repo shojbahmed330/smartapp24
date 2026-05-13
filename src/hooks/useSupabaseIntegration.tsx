@@ -39,15 +39,24 @@ export type ProjectSupabaseLink = {
   schema_cached_at: string | null;
 };
 
+const getCurrentUserId = async () => {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return null;
+  return data.user.id;
+};
+
 export const useSupabaseIntegration = (projectId?: string) => {
   const qc = useQueryClient();
 
   const connQ = useQuery({
     queryKey: ["user_supabase_connection"],
     queryFn: async () => {
+      const userId = await getCurrentUserId();
+      if (!userId) return null;
       const { data } = await supabase
         .from("user_supabase_connections")
         .select("*")
+        .eq("user_id", userId)
         .maybeSingle();
       return (data as SupabaseConnection | null) ?? null;
     },
@@ -57,10 +66,13 @@ export const useSupabaseIntegration = (projectId?: string) => {
     queryKey: ["project_supabase_link", projectId ?? null],
     enabled: !!projectId,
     queryFn: async () => {
+      const userId = await getCurrentUserId();
+      if (!userId) return null;
       const { data } = await supabase
         .from("project_supabase_links")
         .select("*")
         .eq("project_id", projectId!)
+        .eq("user_id", userId)
         .maybeSingle();
       return (data as ProjectSupabaseLink | null) ?? null;
     },
