@@ -28,6 +28,10 @@ const EAGER = new Set<string>([
   "build_app",
   "typecheck",
   "e2e_smoke_test",
+  "done_gate",
+  "read_console_logs",
+  "rls_validate",
+  "secret_scan_repo",
   // dev server
   "start_dev_server",
   "restart_dev_server",
@@ -124,7 +128,7 @@ export function applyDeferral(allTools: Record<string, any>) {
       "Find deferred tools by keyword. Returns up to `limit` matches with " +
       "name, description, and input schema. Use this to discover the right " +
       "tool, then call it with `tool_invoke`. Eager tools (read_file, " +
-      "write_file, edit_file, multi_edit, heal, build_app, list_dir, think) " +
+      "write_file, edit_file, multi_edit, heal, build_app, done_gate, list_dir, think) " +
       "are always available — don't search for them.",
     inputSchema: z.object({
       query: z.string().describe("Keywords like 'github push', 'supabase ddl', 'screenshot', 'install dep'."),
