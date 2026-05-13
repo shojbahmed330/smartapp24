@@ -305,19 +305,19 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const persister = await createPersister({
     supabase, projectId, userId, token, route,
   });
-  await persistUserTurn(supabase, projectId, userId, persister.runId, messages as any[]);
+  await persistUserTurn(supabase, projectId, userId, persister.runId, agentMessages as any[]);
 
   // ─── Build layered system prompt ───
   // Detect intent from the last user message + first-turn signal, then ship
   // CORE always + only the task-relevant layers as separate `system` messages.
   // Anthropic ephemeral cache is applied to CORE only — task layers churn.
-  const lastUserTextForLayers = extractLastUserText(messages as any[]);
+  const lastUserTextForLayers = extractLastUserText(agentMessages as any[]);
   const scopeRes = classifyScope(lastUserTextForLayers);
   console.log(`[agent] scope=${scopeRes.scope} conf=${scopeRes.confidence.toFixed(2)} [${scopeRes.reasons.join(",")}]`);
   const hasImages = hasImagesEarly;
   const layered = buildLayeredSystemPrompt({
     lastUserText: lastUserTextForLayers,
-    isFirstTurn: (messages as any[]).length <= 1,
+    isFirstTurn: agentMessages.length <= 1,
     scaffoldApplied: !!scaffoldSystemPrompt,
     hasImages,
     scope: scopeRes.scope,
