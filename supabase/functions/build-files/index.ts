@@ -146,6 +146,23 @@ function ensurePostcssConfig(files: Array<{ path: string; content: string }>) {
   ensurePackageEntry(files, "devDependencies", "autoprefixer", "^10.4.20");
 }
 
+function ensureTailwindDirectives(files: Array<{ path: string; content: string }>) {
+  // If tailwind.config exists but no CSS file imports the directives, the build
+  // ships zero utility classes. Find the main CSS entry and prepend missing directives.
+  const hasTailwindConfig = files.some((f) => /^tailwind\.config\.[cm]?[jt]s$/.test(f.path));
+  if (!hasTailwindConfig) return;
+  const someCssHasDirectives = files.some((f) =>
+    /\.css$/i.test(f.path) && /@tailwind\s+(base|components|utilities)/.test(f.content),
+  );
+  if (someCssHasDirectives) return;
+  // Pick main CSS entry (priority: src/index.css > src/globals.css > src/main.css > src/app.css)
+  const candidates = ["src/index.css", "src/globals.css", "src/main.css", "src/app.css", "src/styles.css"];
+  let target = files.find((f) => candidates.includes(f.path));
+  if (!target) target = files.find((f) => /^src\/[^/]+\.css$/i.test(f.path));
+  if (!target) return;
+  target.content = `@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n${target.content}`;
+}
+
 function ensureThemeClassToggle(files: Array<{ path: string; content: string }>) {
   // Generated apps often have a ThemeProvider that only sets `data-theme` on
   // <html> and writes to localStorage. Our Tailwind config (and most shadcn
