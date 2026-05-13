@@ -13,6 +13,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders, decrypt } from "../_shared/sboauth.ts";
 import { wrapSandbox, getSandboxInfo, startSandbox, waitUntilToolboxReady } from "../_shared/daytona.ts";
+import { pushFilesViaGithubApi } from "../_shared/githubApiPush.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
