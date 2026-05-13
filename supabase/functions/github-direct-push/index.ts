@@ -286,6 +286,48 @@ function sanitizeBranch(value: string) {
   return branch || "main";
 }
 
+async function runApiFallback(args: {
+  admin: ReturnType<typeof createClient>;
+  projectId: string;
+  token: string;
+  repo: string;
+  branch: string;
+  username: string;
+  email: string;
+  message: string;
+  rewriteHistory: boolean;
+}): Promise<{ ok: boolean; commit_sha: string | null; output_tail: string; conflict?: boolean; error?: string } | null> {
+  const { data: rows, error } = await args.admin
+    .from("project_files")
+    .select("path, content")
+    .eq("project_id", args.projectId)
+    .limit(5000);
+  if (error || !rows || rows.length === 0) return null;
+  const files = (rows as Array<{ path: string; content: string | null }>)
+    .filter((r) => typeof r.path === "string" && r.path.length > 0)
+    .map((r) => ({ path: r.path, content: String(r.content ?? "") }));
+  if (files.length === 0) return null;
+
+  const res = await pushFilesViaGithubApi({
+    token: args.token,
+    repoFullName: args.repo,
+    branch: args.branch,
+    authorName: args.username,
+    authorEmail: args.email,
+    message: args.message,
+    files,
+    rewriteHistory: args.rewriteHistory,
+  });
+  return {
+    ok: res.ok,
+    commit_sha: res.commit_sha,
+    output_tail: res.log,
+    conflict: res.conflict,
+    error: res.error,
+  };
+}
+
+
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
