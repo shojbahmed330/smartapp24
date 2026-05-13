@@ -170,7 +170,8 @@ Deno.serve(async (req) => {
       }, 400);
     }
 
-    const info = await getSandboxInfo(workspaceId!);
+    const wsId = workspaceId!;
+    const info = await getSandboxInfo(wsId);
     if (!info) return json({ ok: false, error: "Sandbox not found in Daytona" }, 400);
     const state = (info.state || "").toLowerCase();
     if (state !== "started" && state !== "running") {
