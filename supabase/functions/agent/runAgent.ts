@@ -351,6 +351,10 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
         buildPassed = !!out.ok;
         lastBuildErrors = Array.isArray(out.errors) ? out.errors : [];
         if (!buildPassed) smokePassed = false; // build broke → smoke invalidated
+      } else if (name === "done_gate") {
+        buildPassed = !!out.ok;
+        smokePassed = !!out.ok;
+        lastBuildErrors = Array.isArray(out.blockers) ? out.blockers : [];
       } else if (name === "e2e_smoke_test") {
         smokePassed = !!out.ok;
       } else if (name === "edit_file" || name === "write_file" || name === "multi_edit") {
