@@ -36,6 +36,7 @@ Deno.serve(async (req) => {
     const projectId = String(body.projectId ?? "");
     const message = String(body.message ?? "chore: sync from OneClickStudio").slice(0, 300);
     const createIfMissing = body.createIfMissing !== false; // default true
+    const rewriteHistory = body.rewriteHistory === true; // manual recovery for polluted first pushes
     const repoName = body.repoName ? String(body.repoName) : undefined;
     const repoDescription = String(body.repoDescription ?? "");
     const isPrivate = body.private !== false; // default true
@@ -168,6 +169,22 @@ done
 git rm -r --cached --ignore-unmatch ${ignoredArgs} >/dev/null 2>&1 || true
 git fetch origin ${shellQuote(branch)} >/tmp/github-direct-fetch.log 2>&1 || true
 tail -n 10 /tmp/github-direct-fetch.log 2>/dev/null || true
+if ${rewriteHistory ? "true" : "false"}; then
+  echo 'REWRITE_HISTORY'
+  git checkout --orphan __oneclickstudio_clean_push__
+  git add -A
+  git rm -r --cached --ignore-unmatch ${ignoredArgs} >/dev/null 2>&1 || true
+  if git diff --cached --quiet; then
+    git commit --allow-empty -m ${shellQuote(message)}
+  else
+    git commit -m ${shellQuote(message)}
+  fi
+  git branch -D ${shellQuote(branch)} >/dev/null 2>&1 || true
+  git branch -m ${shellQuote(branch)}
+  git push --force-with-lease -u origin ${shellQuote(branch)}
+  git rev-parse HEAD
+  exit 0
+fi
 if git rev-parse --verify ${shellQuote(remoteBranch)} >/dev/null 2>&1; then
   git branch -M ${shellQuote(branch)}
   git reset --soft ${shellQuote(remoteBranch)}
