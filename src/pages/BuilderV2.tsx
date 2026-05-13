@@ -10,6 +10,7 @@ import { BackendStatusButton } from "@/components/builder/BackendStatusButton";
 import { BuilderHeaderOverflow } from "@/components/builder/BuilderHeaderOverflow";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
+import { useChatMessageActions } from "@/hooks/useChatMessageActions";
 import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
 import { AgentTranscript } from "@/components/agent/AgentTranscript";
 import { AgentErrorBoundary } from "@/components/agent/AgentErrorBoundary";
