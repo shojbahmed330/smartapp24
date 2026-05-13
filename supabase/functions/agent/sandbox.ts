@@ -16,7 +16,7 @@ import { claimWarmSandbox, scheduleRefill } from "./_warmPool.ts";
 
 const SANDBOX_AUTOSTOP_MIN = Number(Deno.env.get("DAYTONA_AUTOSTOP_MIN") || "240");
 
-async function ensureRunning(id: string): Promise<void> {
+export async function ensureRunning(id: string): Promise<void> {
   const info = await getSandboxInfo(id);
   if (!info) return;
   const state = (info.state || "").toLowerCase();
