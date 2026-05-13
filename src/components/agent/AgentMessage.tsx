@@ -281,6 +281,14 @@ export const AgentMessage = ({ message, isStreaming, onRetry, onDeleteUser, onEd
             }
             return null;
           })}
+          {isUser && !editing && fullText && (
+            <UserMessageActions
+              text={fullText}
+              onEdit={onEditUser ? startEdit : undefined}
+              onResend={onResendUser}
+              onDelete={onDeleteUser}
+            />
+          )}
           {isAssistant && !isStreaming && fullText && (
             <div className="flex items-center gap-2 flex-wrap">
               <MessageActions text={fullText} onRetry={onRetry} />
