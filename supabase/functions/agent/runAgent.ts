@@ -412,22 +412,21 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     ],
     tools,
     maxOutputTokens: OUTPUT_TOKEN_BUDGET,
-    prepareStep: async ({ stepNumber }: any) => ({
-      ...(rejectedWritePaths.size
-        ? {
-            messages: [
-              ...modelMessages,
-              {
-                role: "system" as const,
-                content:
-                  `Recovery note before step ${stepNumber}: write_file was rejected for ` +
-                  `${Array.from(rejectedWritePaths).join(", ")}. Do not retry the same partial content. ` +
-                  `Read the current file if needed, then use edit_file for small fixes or write_file once with a complete file body.`,
-              } as any,
-            ],
-          }
-        : {}),
-    }),
+    prepareStep: async ({ stepNumber, messages }: any) => {
+      if (!rejectedWritePaths.size) return undefined;
+      return {
+        messages: [
+          {
+            role: "system" as const,
+            content:
+              `Recovery note before step ${stepNumber}: write_file was rejected for ` +
+              `${Array.from(rejectedWritePaths).join(", ")}. Do not retry the same partial content. ` +
+              `Read the current file if needed, then use edit_file for small fixes or write_file once with a complete file body.`,
+          } as any,
+          ...messages,
+        ],
+      };
+    },
     stopWhen: ({ steps }: any) => {
       if (steps.length >= MAX_STEPS) {
         console.warn(`[agent] stop: hit MAX_STEPS=${MAX_STEPS}`);
