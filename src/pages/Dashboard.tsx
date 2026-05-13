@@ -236,6 +236,14 @@ const Dashboard = () => {
               <LayoutGrid size={15} />
               <span className="hidden sm:inline">Templates</span>
             </button>
+            {/* Mobile: quick "New project" button in header so users don't need to scroll to FAB */}
+            <button
+              onClick={() => { haptic("light"); openWithTemplate(null); }}
+              className="sm:hidden inline-flex items-center justify-center h-9 w-9 rounded-lg bg-gradient-primary text-primary-foreground shadow-[0_4px_12px_-4px_hsl(var(--primary)/0.6)] active:scale-90 transition-transform"
+              aria-label="New project"
+            >
+              <Plus size={18} strokeWidth={2.5} />
+            </button>
             <ModelSettingsMenu />
             <NotificationBell />
             <UserMenu />
