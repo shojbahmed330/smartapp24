@@ -25,7 +25,9 @@ Deno.serve(async (req) => {
       });
     }
 
-    const clientId = Deno.env.get("GITHUB_OAUTH_CLIENT_ID");
+    // Trim — secrets stored via dashboard often pick up trailing whitespace/newline,
+    // which gets URL-encoded as `+` and breaks the OAuth client_id (GitHub returns 404).
+    const clientId = Deno.env.get("GITHUB_OAUTH_CLIENT_ID")?.trim();
     if (!clientId) {
       return new Response(JSON.stringify({ error: "GITHUB_OAUTH_CLIENT_ID not configured" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
