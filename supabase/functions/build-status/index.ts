@@ -151,8 +151,12 @@ async function uploadArtifactApkToStorage(admin: any, cfg: any, build: any, arti
     upsert: true,
   });
   if (error) throw new Error(error.message);
-  const { data } = admin.storage.from("apk-builds").getPublicUrl(path);
-  return { url: data.publicUrl, size: apk.bytes.byteLength };
+  // Bucket is private — return a 7-day signed URL instead of a public URL.
+  const { data: signed, error: signErr } = await admin.storage
+    .from("apk-builds")
+    .createSignedUrl(path, 60 * 60 * 24 * 7);
+  if (signErr || !signed?.signedUrl) throw new Error(signErr?.message || "sign failed");
+  return { url: signed.signedUrl, size: apk.bytes.byteLength };
 }
 
 function isGitHubArtifactUrl(value: unknown) {
