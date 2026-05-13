@@ -6,6 +6,7 @@ const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/agent`;
 const RECENT_KEEP = 6;
 const KEEP_VERBATIM_TAIL = 1;
 const MAX_PART_CHARS = 320;
+const NON_CONTEXT_ASSISTANT_STATUSES = new Set(["running", "interrupted", "failed"]);
 
 // Start collecting console/network signals as soon as transport module loads.
 installLiveSignals();
@@ -37,7 +38,19 @@ const compactToolPayload = (payload: unknown): unknown => {
 };
 
 const compactMessagesForAgent = (messages: any[]) => {
-  const recent = messages.slice(-RECENT_KEEP);
+  const contextMessages = messages.filter(
+    (message) => !(message?.role === "assistant" && NON_CONTEXT_ASSISTANT_STATUSES.has(message?.metadata?.status)),
+  );
+  const deduped = contextMessages.filter((message, index, arr) => {
+    if (message?.role !== "user" || index === 0) return true;
+    const prev = arr[index - 1];
+    if (prev?.role !== "user") return true;
+    const text = (m: any) => Array.isArray(m?.parts)
+      ? m.parts.filter((p: any) => p?.type === "text").map((p: any) => p.text ?? "").join("\n").trim()
+      : String(m?.content ?? "").trim();
+    return text(message) !== text(prev);
+  });
+  const recent = deduped.slice(-RECENT_KEEP);
   const cutoff = recent.length - KEEP_VERBATIM_TAIL;
   return recent.map((message, index) => {
     if (index >= cutoff || !Array.isArray(message?.parts)) return message;

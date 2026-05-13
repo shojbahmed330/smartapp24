@@ -152,30 +152,22 @@ async function memoryRules(supabase: any, projectId: string, userId: string): Pr
   } catch { return []; }
 }
 
-async function summarizeOlder(older: UIMessage[]): Promise<string | null> {
-  const key = Deno.env.get("LOVABLE_API_KEY");
-  if (!key || older.length === 0) return null;
-  const flat = older
-    .map((m) => `[${m.role}] ${extractText(m).slice(0, 600)}`)
-    .join("\n\n")
-    .slice(0, 12_000);
-  try {
-    const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash-lite",
-        messages: [
-          { role: "system", content: "Summarize this user↔agent coding conversation in ≤200 words. Capture: explicit user requests, decisions, files created/edited, unresolved errors, current state. Bullet form. No fluff." },
-          { role: "user", content: flat },
-        ],
-      }),
-    });
-    if (!r.ok) return null;
-    const data = await r.json();
-    const out = data?.choices?.[0]?.message?.content;
-    return typeof out === "string" ? out.trim() : null;
-  } catch { return null; }
+function summarizeOlder(older: UIMessage[]): string | null {
+  if (older.length === 0) return null;
+  const userNotes: string[] = [];
+  let lastAssistant = "";
+  for (const m of older) {
+    const text = extractText(m).replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    if (m.role === "user") userNotes.push(text.slice(0, 120));
+    if (m.role === "assistant") lastAssistant = text.slice(0, 180);
+  }
+  const notes = userNotes.slice(-4).map((q) => `- user: ${q}`).join("\n");
+  return [
+    `${older.length} older message(s) folded deterministically; full tool payloads omitted.`,
+    notes,
+    lastAssistant ? `- last assistant note: ${lastAssistant}` : "",
+  ].filter(Boolean).join("\n");
 }
 
 export interface DynamicContext {
@@ -245,7 +237,7 @@ export async function buildDynamicContext(opts: {
       ? fileMentions(opts.sandbox, cwd, lastUserText, opts.messages.slice(0, -1))
       : Promise.resolve({ blobs: [], hash: "00000000", deduped: 0 }),
     loadLayeredMemory({ supabase: opts.supabase, userId: opts.userId, projectId: opts.projectId, query: lastUserText }),
-    older.length ? summarizeOlder(older) : Promise.resolve(null),
+    Promise.resolve(summarizeOlder(older)),
     editedPaths.length
       ? computeDepImpact(opts.sandbox, cwd, editedPaths, { maxResults: 8, transitiveDepth: 1 }).catch(() => null)
       : Promise.resolve(null),
@@ -292,13 +284,7 @@ export async function buildDynamicContext(opts: {
         "```\n" + treeRes.tree + "\n```",
       );
     } else {
-      // Mid-conversation: send the tree (it's already capped to MAX_FILES_TREE
-      // grouped per-dir, ~150 tokens). Cheaper than the agent calling list_dir
-      // 3 times to find the right file.
-      sections.push(
-        `## Project files (${treeRes.count}, fingerprint:${treeRes.hash}):\n` +
-        "```\n" + treeRes.tree + "\n```",
-      );
+      sections.push(`## Project files (${treeRes.count}, fingerprint:${treeRes.hash}) — tree omitted to save tokens. Call \`project_tree\` or \`list_dir\` only if needed.`);
     }
   }
 

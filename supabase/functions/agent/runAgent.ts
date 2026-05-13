@@ -23,6 +23,7 @@ import { matchTemplate } from "../_shared/templateMatcher.ts";
 import { applyEcommerceScaffold, describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
 import { compressHistory } from "../_shared/historyCompressor.ts";
 import { scanForInjection } from "../_shared/safetyGuards.ts";
+import { dedupeConsecutiveUserTurns } from "./compact.ts";
 
 const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
 const MAX_STEPS = 120;
@@ -198,10 +199,12 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
 
   const recovery = await recoverInterruptedMessages(supabase, projectId, userId);
   const skipAssistantIds = await getNonContextAssistantIds(supabase, projectId, userId);
-  const agentMessages = prepareMessagesForAgent(messages as any[], recovery, skipAssistantIds) as UIMessage[];
+  const agentMessages = dedupeConsecutiveUserTurns(
+    prepareMessagesForAgent(messages as any[], recovery, skipAssistantIds),
+  ) as UIMessage[];
   const dynCtx = await buildDynamicContext({
     sandbox, supabase, projectId, userId, messages: agentMessages,
-    isFirstTurn: (messages as any[]).length <= 1,
+    isFirstTurn: agentMessages.length <= 1,
     liveSignals: body.liveSignals ?? null,
   });
   // ─── History compressor: fold oldest turns into a 1-msg summary ───
@@ -243,7 +246,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const messageHasImageEarly = (m: any) =>
     Array.isArray(m?.parts) && m.parts.some((p: any) =>
       p?.type === "image" || p?.type === "file" || (p?.type === "image_url" && p?.image_url));
-  const hasImagesEarly = (messages as any[]).some(messageHasImageEarly);
+  const hasImagesEarly = (agentMessages as any[]).some(messageHasImageEarly);
 
   const explicitProvider = (req.headers.get("x-provider") || body.provider || "").toLowerCase().trim();
   const looksLikeOpenRouterId = !!modelOverride && modelOverride.includes("/");
@@ -302,19 +305,19 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   const persister = await createPersister({
     supabase, projectId, userId, token, route,
   });
-  await persistUserTurn(supabase, projectId, userId, persister.runId, messages as any[]);
+  await persistUserTurn(supabase, projectId, userId, persister.runId, agentMessages as any[]);
 
   // ─── Build layered system prompt ───
   // Detect intent from the last user message + first-turn signal, then ship
   // CORE always + only the task-relevant layers as separate `system` messages.
   // Anthropic ephemeral cache is applied to CORE only — task layers churn.
-  const lastUserTextForLayers = extractLastUserText(messages as any[]);
+  const lastUserTextForLayers = extractLastUserText(agentMessages as any[]);
   const scopeRes = classifyScope(lastUserTextForLayers);
   console.log(`[agent] scope=${scopeRes.scope} conf=${scopeRes.confidence.toFixed(2)} [${scopeRes.reasons.join(",")}]`);
   const hasImages = hasImagesEarly;
   const layered = buildLayeredSystemPrompt({
     lastUserText: lastUserTextForLayers,
-    isFirstTurn: (messages as any[]).length <= 1,
+    isFirstTurn: agentMessages.length <= 1,
     scaffoldApplied: !!scaffoldSystemPrompt,
     hasImages,
     scope: scopeRes.scope,
