@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
     await waitUntilToolboxReady(workspaceId, 45);
     const sandbox = await wrapSandbox(workspaceId);
     const cwd = "/root/app";
-    const ignoredPaths = ["node_modules", "dist", "build", ".next", "out", "coverage", ".turbo", ".cache", ".env", ".env.local", ".env.production", ".env.development"];
+    const ignoredPaths = ["node_modules", "dist", "build", ".next", "out", "coverage", ".turbo", ".cache", ".env", ".env.local", ".env.production", ".env.development", ".supabase/env"];
     const ignoredArgs = ignoredPaths.map(shellQuote).join(" ");
     const remoteUrl = `https://x-access-token:${token}@github.com/${repo}.git`;
     const remoteBranch = `origin/${branch}`;
@@ -162,7 +162,7 @@ git config user.name ${shellQuote(username)}
 git remote remove origin >/dev/null 2>&1 || true
 git remote add origin ${shellQuote(remoteUrl)}
 touch .gitignore
-for pattern in 'node_modules/' 'dist/' 'build/' '.next/' 'out/' 'coverage/' '.turbo/' '.cache/' '.env' '.env.*' '*.local' '.DS_Store'; do
+for pattern in 'node_modules/' 'dist/' 'build/' '.next/' 'out/' 'coverage/' '.turbo/' '.cache/' '.env' '.env.*' '*.local' '.DS_Store' '.supabase/env'; do
   grep -qxF "$pattern" .gitignore || printf '%s\n' "$pattern" >> .gitignore
 done
 git rm -r --cached --ignore-unmatch ${ignoredArgs} >/dev/null 2>&1 || true
@@ -205,9 +205,10 @@ git rev-parse HEAD
       .update({ last_push_at: new Date().toISOString() })
       .eq("project_id", projectId);
 
-    const conflictLeft = /CONFLICT|merge conflict|fix conflicts/i.test(out);
+    const pushSucceeded = /new branch|branch .* set up to track|Everything up-to-date|\bmain -> main\b|\[new branch\]/i.test(out);
+    const conflictLeft = !pushSucceeded && /CONFLICT|merge conflict|fix conflicts/i.test(out);
     const rejected = /\[rejected\]|non-fast-forward|pre-receive hook declined/i.test(out);
-    const ok = (r as any).exitCode === 0 && !conflictLeft && !rejected && !out.includes("error:");
+    const ok = (r as any).exitCode === 0 && !conflictLeft && !rejected && (!out.includes("error:") || pushSucceeded);
 
     return json({
       ok,
