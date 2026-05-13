@@ -62,38 +62,55 @@ export const DeviceFrame = ({ mode, children }: FrameProps) => {
   // We rely on aspect-ratio so width follows w/h, and the iframe inside
   // simply fills 100% of its parent.
   const padPx = isPhone ? 12 : 16;
-  const aspect = w / h;
+  const totalW = w + padPx * 2;
+  const totalH = h + padPx * 2 + 24; // +24 for label below
+
+  // Compute the largest scale that fits both width and height of the wrapper.
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const rect = el.getBoundingClientRect();
+      const s = Math.min(rect.width / totalW, rect.height / totalH, 1.4);
+      setScale(s > 0 ? s : 1);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [totalW, totalH]);
 
   return (
-    <div className="h-full w-full bg-muted/40 grid place-items-center p-2 sm:p-4 overflow-hidden">
-      <div className="flex flex-col items-center gap-2 max-h-full">
-        {/* Bezel — sized via aspect-ratio so it never overflows */}
+    <div ref={wrapperRef} className="h-full w-full bg-muted/40 grid place-items-center p-2 overflow-hidden">
+      <div
+        style={{
+          width: totalW,
+          transform: `scale(${scale})`,
+          transformOrigin: "center center",
+        }}
+        className="flex flex-col items-center gap-2"
+      >
         <div
           className={cn(
-            "relative bg-foreground/90 dark:bg-foreground/95 shadow-2xl shrink",
+            "relative bg-foreground/90 dark:bg-foreground/95 shadow-2xl",
             isPhone ? "rounded-[2.75rem]" : "rounded-[2rem]",
           )}
-          style={{
-            padding: padPx,
-            // Allow shrinking to viewport; never exceed the design size.
-            width: `min(${w + padPx * 2}px, 100%, calc((100% - 28px) * ${aspect}))`,
-            aspectRatio: `${w + padPx * 2} / ${h + padPx * 2}`,
-            maxHeight: "100%",
-          }}
+          style={{ padding: padPx }}
         >
           {isPhone && (
             <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 h-5 w-24 rounded-b-2xl bg-foreground/95" />
           )}
           <div
             className={cn(
-              "relative bg-background overflow-hidden h-full w-full",
+              "relative bg-background overflow-hidden",
               isPhone ? "rounded-[2rem]" : "rounded-[1.25rem]",
             )}
+            style={{ width: w, height: h }}
           >
             {children}
           </div>
         </div>
-        <span className="text-[10px] sm:text-xs text-muted-foreground font-medium shrink-0">
+        <span className="text-xs text-muted-foreground font-medium">
           {label} · {w}×{h}
         </span>
       </div>
