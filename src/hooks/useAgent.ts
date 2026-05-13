@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { createAgentTransport } from "@/lib/agent/transport";
 
-const MAX_AUTO_RESUMES = 2;
+const MAX_AUTO_RESUMES = 0;
 const RESUME_DELAY_MS = 1200;
 
 /**
@@ -69,10 +69,9 @@ export function useAgent(projectId: string, initialMessages: any[] = []) {
     prevUserCountRef.current = userCount;
   }, [chat.messages]);
 
-  // ─── E. Auto-resume on stream interrupt ───
-  // When status transitions back to 'ready' or 'error' but the last assistant
-  // turn looks incomplete, automatically call regenerate() so the user does
-  // not have to retype. Capped at MAX_AUTO_RESUMES per user turn.
+  // Auto-resume is intentionally disabled: regenerate() resends the whole
+  // tool-heavy context and duplicates the same user prompt after failures.
+  // Users can still retry manually from the failed assistant message.
   useEffect(() => {
     if (chat.status !== "ready" && chat.status !== "error") return;
     if (resumeCountRef.current >= MAX_AUTO_RESUMES) return;
