@@ -32,7 +32,21 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    const accessToken = await getValidAccessToken(admin, userData.user.id);
+    let accessToken: string;
+    try {
+      accessToken = await getValidAccessToken(admin, userData.user.id);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const notConnected = /no supabase connection/i.test(msg);
+      return new Response(
+        JSON.stringify({
+          error: notConnected ? "Supabase not connected" : msg,
+          code: notConnected ? "not_connected" : "token_error",
+          hint: notConnected ? "Click 'Connect Supabase' first to link your account." : undefined,
+        }),
+        { status: notConnected ? 400 : 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
 
     // Fetch organizations + projects
     const [orgsRes, projectsRes] = await Promise.all([
