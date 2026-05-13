@@ -323,34 +323,64 @@ if (import.meta.main) {
     const filesUrl = `${SUPABASE_URL}/functions/v1/build-files?build_id=${build.id}`;
     const keystoreUrl = `${SUPABASE_URL}/functions/v1/keystore-action?build_id=${build.id}`;
 
-    const dispatchRes = await fetch(
-      `https://api.github.com/repos/${REPO}/actions/workflows/${encodeURIComponent(WORKFLOW)}/dispatches`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${PAT}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          ref: BUILD_REF,
-          inputs: {
-            build_id: build.id,
-            app_name: appName,
-            package_id: packageId,
-            version_name: versionName,
-            version_code: String(versionCode),
-            signing_mode: signingMode,
-            build_target: buildTarget,
-            callback_url: callbackUrl,
-            files_url: filesUrl,
-            keystore_url: keystoreUrl,
-            webhook_secret: WEBHOOK_SECRET,
+    const baseInputs: Record<string, string> = {
+      build_id: build.id,
+      app_name: appName,
+      package_id: packageId,
+      version_name: versionName,
+      version_code: String(versionCode),
+      signing_mode: signingMode,
+      callback_url: callbackUrl,
+      files_url: filesUrl,
+      keystore_url: keystoreUrl,
+      webhook_secret: WEBHOOK_SECRET,
+    };
+
+    const dispatch = (inputs: Record<string, string>) =>
+      fetch(
+        `https://api.github.com/repos/${REPO}/actions/workflows/${encodeURIComponent(WORKFLOW)}/dispatches`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${PAT}`,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
           },
-        }),
-      },
-    );
+          body: JSON.stringify({ ref: BUILD_REF, inputs }),
+        },
+      );
+
+    // Try with build_target first; if the build repo still has the old workflow
+    // (no build_target input), GitHub returns 422 "Unexpected inputs". Retry
+    // without it for legacy compatibility — except for aab-release, which the
+    // old workflow can't handle and would silently produce an APK.
+    let dispatchRes = await dispatch({ ...baseInputs, build_target: buildTarget });
+    if (dispatchRes.status === 422) {
+      const errTxt = await dispatchRes.text();
+      if (/Unexpected inputs/i.test(errTxt) && /build_target/.test(errTxt)) {
+        if (buildTarget === "aab-release") {
+          await admin
+            .from("app_builds")
+            .update({
+              status: "failed",
+              error_message: "Your build repo workflow is outdated. Update .github/workflows/build-apk.yml in your build repo to enable AAB (Play Store) builds.",
+              finished_at: new Date().toISOString(),
+            })
+            .eq("id", build.id);
+          return json({
+            error: "workflow_outdated",
+            message: "Update your build repo's .github/workflows/build-apk.yml to the latest version to enable Play Store AAB builds. Test/Release APK still work.",
+          }, 409);
+        }
+        // Legacy fallback for APK targets — old workflow handles them fine.
+        dispatchRes = await dispatch(baseInputs);
+      } else {
+        // Re-attach the consumed body for the error path below.
+        dispatchRes = new Response(errTxt, { status: 422, statusText: dispatchRes.statusText });
+      }
+    }
+
 
     if (!dispatchRes.ok) {
       const txt = await dispatchRes.text();
