@@ -51,41 +51,14 @@ export interface RouteDecision {
   fallbacks: string[];
 }
 
-
-// Models known to NOT support image/vision input — must be swapped when an image is attached.
-const NON_VISION_MODELS = [
-  /haiku-3/i, /3-5-haiku/i, /gpt-5-nano/i, /gemini-.*-lite/i, /gemini-.*-flash-lite/i,
-];
-
 export function pickModel(ctx: RouteContext): RouteDecision {
   const override = (ctx.override || "").trim();
   if (override) {
-    // If user attached an image but their picked model can't accept images,
-    // upgrade to a vision-capable default instead of letting the upstream
-    // gateway reject with "No endpoints found that support image input".
-    if (ctx.hasImages && NON_VISION_MODELS.some((re) => re.test(override))) {
-      return {
-        modelId: SONNET,
-        reason: `image attached, override "${override}" lacks vision → upgrade`,
-        tier: "vision",
-        fallbacks: [OR_SONNET, OR_GPT5, OR_GEMINI_PRO],
-      };
-    }
     return { modelId: override, reason: "user override", tier: "override", fallbacks: [OR_SONNET, OR_GPT5] };
   }
 
   const text = (ctx.lastUserText || "").toLowerCase().trim();
   const len = text.length;
-
-  // Vision tasks (image attached) → prefer multimodal-strong models
-  if (ctx.hasImages) {
-    return {
-      modelId: SONNET,
-      reason: "image attached → multimodal",
-      tier: "vision",
-      fallbacks: [OR_SONNET, OR_GPT5, OR_GEMINI_PRO],
-    };
-  }
 
   // Reasoning-heavy keywords → top tier with reasoning fallbacks
   if (REASONING_KEYWORDS.some((k) => text.includes(k))) {
