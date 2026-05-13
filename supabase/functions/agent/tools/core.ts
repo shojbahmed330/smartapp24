@@ -33,7 +33,10 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
       execute: async ({ path }) => ({ content: await cachedReadFile(sandbox, ctx, `${cwd}/${path}`) }),
     }),
     write_file: tool({
-      description: "Create or overwrite a project file.",
+      description:
+        "Create or overwrite exactly ONE project file with the COMPLETE file body. " +
+        "Never call write_file with partial content, chunks, or multiple files at once. " +
+        "If you are changing an existing file or recovering from a rejected write, prefer edit_file for a small targeted patch.",
       // `content` is intentionally optional at the schema level — when the
       // model emits write_file with no `content` (truncated tool-call JSON,
       // or the model meant edit_file), Zod would otherwise throw
@@ -62,7 +65,9 @@ export function makeCoreTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
           return {
             ok: false,
             path,
-            error: `write_file rejected: ${v.reason}. The file was NOT saved. Re-emit the COMPLETE file content in a single write_file call, or use edit_file for a small change.`,
+            error:
+              `write_file rejected: ${v.reason}. The file was NOT saved. ` +
+              `Do NOT retry the same payload. First read_file("${path}") if it exists, then either use edit_file for a targeted fix or call write_file once with the complete file content.`,
             skipped: true,
           };
         }
