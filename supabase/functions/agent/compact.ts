@@ -44,7 +44,11 @@ function compactToolPayload(payload: unknown, keys: string[], previewKeys: strin
   const out: Record<string, unknown> = { _truncated: true, _originalChars: rawLen };
   for (const key of keys) if (key in source) out[key] = compactValue(source[key]);
   for (const key of previewKeys) {
-    if (typeof source[key] === "string") out[`${key}_preview`] = compactString(source[key] as string, 420);
+    if (typeof source[key] === "string") {
+      const preview = compactString(source[key] as string, 420);
+      if (key === "before" || key === "after") out[key] = preview;
+      else out[`${key}_preview`] = preview;
+    }
   }
   if (Array.isArray(source.errors)) out.errors = compactValue(source.errors.slice(0, 4));
   if (Array.isArray(source.entries)) out.entries = compactValue(source.entries.slice(0, 20));
