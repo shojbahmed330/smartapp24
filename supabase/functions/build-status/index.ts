@@ -214,11 +214,23 @@ async function loadBuildState(admin: any, buildId: string) {
 }
 
 async function gh(cfg: any, path: string) {
-  const res = await fetch(`https://api.github.com/repos/${cfg.REPO}${path}`, {
-    headers: { Authorization: `Bearer ${cfg.PAT}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-  });
-  if (!res.ok) throw new Error(`GitHub API ${res.status}: ${await res.text()}`);
-  return res.json();
+  const url = `https://api.github.com/repos/${cfg.REPO}${path}`;
+  const headers = { Authorization: `Bearer ${cfg.PAT}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(url, { headers });
+      if (!res.ok) throw new Error(`GitHub API ${res.status}: ${await res.text()}`);
+      return await res.json();
+    } catch (e) {
+      lastErr = e;
+      const msg = e instanceof Error ? e.message : String(e);
+      // Only retry on transient network/HTTP2 errors
+      if (!/http2|SendRequest|connection|network|ECONNRESET|fetch failed/i.test(msg)) throw e;
+      await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
 }
 
 function mapStep(name: string) {
