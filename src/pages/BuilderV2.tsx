@@ -7,6 +7,7 @@ import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
 import { ShipActions } from "@/components/builder/ShipActions";
 import { BackendStatusButton } from "@/components/builder/BackendStatusButton";
+import { BuilderHeaderOverflow } from "@/components/builder/BuilderHeaderOverflow";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
 import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
