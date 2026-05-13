@@ -10,6 +10,7 @@ import { BackendStatusButton } from "@/components/builder/BackendStatusButton";
 import { BuilderHeaderOverflow } from "@/components/builder/BuilderHeaderOverflow";
 import { useAgentProject } from "@/hooks/useAgentProject";
 import { useAgent } from "@/hooks/useAgent";
+import { useChatMessageActions } from "@/hooks/useChatMessageActions";
 import { useSandboxKeepalive } from "@/hooks/useSandboxKeepalive";
 import { AgentTranscript } from "@/components/agent/AgentTranscript";
 import { AgentErrorBoundary } from "@/components/agent/AgentErrorBoundary";
@@ -101,10 +102,9 @@ const ProjectShell = ({
   setTab,
   onBack,
 }: ShellProps) => {
-  const { messages, sendMessage, status, stop, regenerate } = useAgent(
-    projectId,
-    initialMessages,
-  ) as any;
+  const chat = useAgent(projectId, initialMessages) as any;
+  const { messages, sendMessage, status, stop, regenerate } = chat;
+  const { onDeleteUser, onEditUser, onResendUser } = useChatMessageActions(projectId, chat);
   const keepalivePreviewUrl = useSandboxKeepalive(projectId);
 
   const sendGithubCommand = (text: string) => {
@@ -112,10 +112,17 @@ const ProjectShell = ({
     if (isMobile) setTab("chat");
   };
 
-  const chat = (
+  const chatPanel = (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-        <AgentTranscript messages={messages} status={status} onRetry={regenerate} />
+        <AgentTranscript
+          messages={messages}
+          status={status}
+          onRetry={regenerate}
+          onDeleteUser={onDeleteUser}
+          onEditUser={onEditUser}
+          onResendUser={onResendUser}
+        />
       </div>
       <SqlConfirmationGate messages={messages} projectId={projectId} />
       <div className="border-t border-border p-3 shrink-0">
@@ -232,12 +239,12 @@ const ProjectShell = ({
       <main className="flex-1 min-h-0">
         {isMobile ? (
           <div className="h-full">
-            {tab === "chat" ? chat : tab === "code" ? code : tab === "knowledge" ? knowledge : preview}
+            {tab === "chat" ? chatPanel : tab === "code" ? code : tab === "knowledge" ? knowledge : preview}
           </div>
         ) : (
           <ResizablePanelGroup direction="horizontal">
             <ResizablePanel defaultSize={42} minSize={28}>
-              {chat}
+              {chatPanel}
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={58} minSize={30}>

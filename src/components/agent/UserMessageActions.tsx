@@ -35,8 +35,7 @@ export const UserMessageActions = ({ text, onEdit, onResend, onDelete, className
   return (
     <div
       className={cn(
-        "mt-1 flex items-center gap-0.5 justify-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity",
-        "[@media(hover:none)]:opacity-100",
+        "mt-1 flex items-center gap-0.5 justify-end",
         className,
       )}
     >
