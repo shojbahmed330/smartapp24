@@ -28,6 +28,7 @@ const ICONS: Record<string, string> = {
   npm_script: "📜",
   read_package_json: "📦",
   typecheck: "🧪",
+  done_gate: "🔬",
   lint: "🧹",
   format: "💅",
   run_tests: "✅",
@@ -55,6 +56,9 @@ const ICONS: Record<string, string> = {
   propose_plan: "📝",
   approve_plan: "✅",
   verify_routes: "🔬",
+  read_console_logs: "🧯",
+  rls_validate: "🔐",
+  secret_scan_repo: "🛡️",
   heal: "🩺",
   github_status: "🐙",
   github_init_repo: "📦",
@@ -83,6 +87,7 @@ function describe(name: string, input: any): string {
     case "npm_script": return `npm run ${input.name ?? ""}`;
     case "read_package_json": return "Read package.json";
     case "typecheck": return "Type-check";
+    case "done_gate": return "Final verification";
     case "lint": return `Lint ${p || "src"}`;
     case "format": return `Format ${input.pattern ?? ""}`;
     case "run_tests": return `Run tests ${input.pattern ?? ""}`.trim();
@@ -110,6 +115,9 @@ function describe(name: string, input: any): string {
     case "propose_plan": return `Propose plan: ${(input.app_name ?? "").slice(0, 40)}`;
     case "approve_plan": return "Approve plan";
     case "verify_routes": return `Verify ${(input.routes ?? []).length} route(s)`;
+    case "read_console_logs": return "Read console logs";
+    case "rls_validate": return "Validate backend security";
+    case "secret_scan_repo": return "Scan for secrets";
     case "heal": return "Heal: scan errors";
     case "github_status": return "GitHub status";
     case "github_init_repo": return `Create repo: ${input.name ?? ""}`;
