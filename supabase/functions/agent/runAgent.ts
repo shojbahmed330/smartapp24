@@ -362,6 +362,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   let totalSteps = 0;
   let buildPassed = false;
   let smokePassed = false;
+  let codeMutated = false; // Did the model actually write/edit code this turn?
   let lastBuildErrors: any[] = [];
 
   // Inspect tool results from a finished step to update build/smoke gate flags.
@@ -385,6 +386,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
         // Any code mutation invalidates prior green gates.
         buildPassed = false;
         smokePassed = false;
+        codeMutated = true;
       }
     }
   };
