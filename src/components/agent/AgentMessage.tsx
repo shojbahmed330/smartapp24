@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, Wrench } from "lucide-react";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
-import { Response } from "@/components/ai-elements/response";
 import { AgentToolPart } from "./AgentToolPart";
 import { StreamingCursor } from "./StreamingCursor";
 import { MessageActions } from "./MessageActions";
