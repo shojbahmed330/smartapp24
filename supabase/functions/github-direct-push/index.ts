@@ -12,7 +12,7 @@
 //      and run the same git init/add/commit/push script as the agent's github_push tool.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders, decrypt } from "../_shared/sboauth.ts";
-import { getOrCreateSandbox } from "../agent/sandbox.ts";
+import { wrapSandbox, getSandboxInfo, startSandbox, waitUntilToolboxReady } from "../_shared/daytona.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
