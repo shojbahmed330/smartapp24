@@ -200,7 +200,7 @@ SEMANTIC TOKENS ONLY — never raw colors. #1 most-broken rule, #1 cause of dark
 NEVER write text-white|text-black|bg-white|bg-black|text-gray-*|bg-gray-*|bg-blue-500 directly. Breaks dark mode + invisible text.
 
 ALL colors live in:
-- src/index.css → CSS variables in HSL (no \`hsl(...)\` wrapper, just \`210 100% 45%\`).
+- src/index.css → MUST start with \`@tailwind base; @tailwind components; @tailwind utilities;\` (without these 3 lines NO Tailwind class works — flex/grid/bg-* all dead, UI renders as raw HTML). Then CSS variables in HSL (no \`hsl(...)\` wrapper, just \`210 100% 45%\`).
 - tailwind.config.ts → maps tokens to \`hsl(var(--token))\`.
 
 REQUIRED TOKENS (light + dark, both must look correct):
