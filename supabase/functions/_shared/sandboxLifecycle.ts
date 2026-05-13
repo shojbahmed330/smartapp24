@@ -43,15 +43,19 @@ async function ensureRunning(id: string): Promise<void> {
 
 async function installPickerRuntime(sandbox: DaytonaSandbox): Promise<void> {
   try {
-    await sandbox.exec("mkdir -p /root/app/public", "/root", 10);
-    await sandbox.writeFile("/root/app/public/lovable-picker.js", PICKER_RUNTIME_JS);
-    const indexHtml = await sandbox.readFile("/root/app/index.html").catch(() => "");
-    if (indexHtml && !indexHtml.includes("lovable-picker.js")) {
-      const patched = indexHtml.replace(
-        "</head>",
-        '    <script defer src="/lovable-picker.js"></script>\n  </head>',
-      );
-      await sandbox.writeFile("/root/app/index.html", patched);
+    await sandbox.exec("mkdir -p /root/app/public && rm -f /root/app/public/lovable-picker.js", "/root", 10);
+    await sandbox.writeFile("/root/app/public/oneclickstudio-picker.js", PICKER_RUNTIME_JS);
+    let indexHtml = await sandbox.readFile("/root/app/index.html").catch(() => "");
+    if (indexHtml) {
+      // migrate any prior <script src="/lovable-picker.js"> tag
+      indexHtml = indexHtml.replace(/\s*<script[^>]*src=["']\/lovable-picker\.js["'][^>]*><\/script>/g, "");
+      if (!indexHtml.includes("oneclickstudio-picker.js")) {
+        indexHtml = indexHtml.replace(
+          "</head>",
+          '    <script defer src="/oneclickstudio-picker.js"></script>\n  </head>',
+        );
+      }
+      await sandbox.writeFile("/root/app/index.html", indexHtml);
     }
   } catch (e) {
     console.warn("[picker-runtime] install failed:", (e as Error).message);
