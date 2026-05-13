@@ -156,20 +156,6 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
           {reasoningText && (
             <ThinkingAccordion text={reasoningText} streaming={isStreaming} />
           )}
-          {(() => {
-            const parts = message.parts ?? [];
-            const firstToolIdx = parts.findIndex(
-              (p: any) => typeof p?.type === "string" && p.type.startsWith("tool-"),
-            );
-            let lastToolIdx = -1;
-            for (let k = parts.length - 1; k >= 0; k--) {
-              if (typeof parts[k]?.type === "string" && parts[k].type.startsWith("tool-")) {
-                lastToolIdx = k;
-                break;
-              }
-            }
-            return { firstToolIdx, lastToolIdx };
-          })() && null}
           {message.parts?.map((part: any, i: number) => {
             const parts = message.parts ?? [];
             const firstToolIdx = parts.findIndex(
@@ -182,7 +168,6 @@ export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProp
                 break;
               }
             }
-            const isToolPart = typeof part?.type === "string" && part.type.startsWith("tool-");
             const inToolBlock = firstToolIdx !== -1 && i >= firstToolIdx && i <= lastToolIdx;
 
             // Render ONE merged ToolGroup at the position of the first tool part;
