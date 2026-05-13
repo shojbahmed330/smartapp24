@@ -531,7 +531,10 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
   const hasCapacitor = any(t, KW.capacitor, KW.capacitorBn);
   const hasGitHub = any(t, KW.github, KW.githubBn);
   const hasRefactor = any(t, KW.refactor, KW.refactorBn);
-  const hasNewApp = isBlankProject || any(t, KW.newApp, KW.newAppBn);
+  // GitHub-only ops (create repo / push) must NOT trigger app-scaffolding layers,
+  // otherwise design-ui+backend+auth+capacitor+starter+plan all stack and blow
+  // past the model's context window (e.g. glm-4.5-air free = 131k).
+  const hasNewApp = (isBlankProject || any(t, KW.newApp, KW.newAppBn)) && !hasGitHub;
   const hasMemoryIntent = any(t, KW.memory, KW.memoryBn);
   const isCodeWork = hasUI || hasBackend || hasAuth || hasRefactor || hasNewApp
     || any(t, KW.codeWork, KW.codeWorkBn);
