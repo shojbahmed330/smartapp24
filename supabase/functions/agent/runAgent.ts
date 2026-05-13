@@ -29,6 +29,7 @@ const HARMONY_BLOCKED = /(^|\/)(gpt-oss|openai\/gpt-oss)/i;
 const MAX_STEPS = 120;
 const MAX_CONSECUTIVE_FAILURES = 6;
 const MAX_AUTOFIX_ITERATIONS = 3;
+const OUTPUT_TOKEN_BUDGET = 8192;
 
 interface AgentBody {
   projectId: string;
@@ -364,6 +365,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   let smokePassed = false;
   let codeMutated = false; // Did the model actually write/edit code this turn?
   let lastBuildErrors: any[] = [];
+  const rejectedWritePaths = new Set<string>();
 
   // Inspect tool results from a finished step to update build/smoke gate flags.
   const updateGatesFromStep = (step: any) => {
@@ -383,10 +385,15 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
       } else if (name === "e2e_smoke_test") {
         smokePassed = !!out.ok;
       } else if (name === "edit_file" || name === "write_file" || name === "multi_edit") {
+        if (name === "write_file" && out.ok === false && out.skipped === true && typeof out.path === "string") {
+          rejectedWritePaths.add(out.path);
+        }
         // Any code mutation invalidates prior green gates.
-        buildPassed = false;
-        smokePassed = false;
-        codeMutated = true;
+        if (out.ok !== false) {
+          buildPassed = false;
+          smokePassed = false;
+          codeMutated = true;
+        }
       }
     }
   };
@@ -404,6 +411,23 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
       ...modelMessages,
     ],
     tools,
+    maxOutputTokens: OUTPUT_TOKEN_BUDGET,
+    prepareStep: async ({ stepNumber }: any) => ({
+      ...(rejectedWritePaths.size
+        ? {
+            messages: [
+              ...modelMessages,
+              {
+                role: "system" as const,
+                content:
+                  `Recovery note before step ${stepNumber}: write_file was rejected for ` +
+                  `${Array.from(rejectedWritePaths).join(", ")}. Do not retry the same partial content. ` +
+                  `Read the current file if needed, then use edit_file for small fixes or write_file once with a complete file body.`,
+              } as any,
+            ],
+          }
+        : {}),
+    }),
     stopWhen: ({ steps }: any) => {
       if (steps.length >= MAX_STEPS) {
         console.warn(`[agent] stop: hit MAX_STEPS=${MAX_STEPS}`);
