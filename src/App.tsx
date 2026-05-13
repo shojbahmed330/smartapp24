@@ -19,6 +19,29 @@ import { routeImporters, prefetchLikelyRoutes } from "./lib/prefetch";
 import { MobileShell } from "./components/mobile/MobileShell";
 import { getLastProjectId } from "./lib/lastProject";
 
+const GithubOAuthCallback = () => {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("status");
+    const message = params.get("message") || "GitHub connection complete";
+    try {
+      window.opener?.postMessage({ type: status === "success" ? "ghoauth_success" : "ghoauth_error", message }, window.location.origin);
+    } catch {
+      // Popup may have no opener if opened directly.
+    }
+    window.setTimeout(() => window.close(), 500);
+  }, []);
+
+  return (
+    <div className="min-h-[100dvh] grid place-items-center bg-background text-foreground p-6 text-center">
+      <div className="space-y-2">
+        <Logo size="sm" />
+        <p className="text-sm text-muted-foreground">Finishing GitHub connection…</p>
+      </div>
+    </div>
+  );
+};
+
 // Heavy pages get lazy-loaded — Builder ships Monaco, framer animations, etc.
 // We share importers with src/lib/prefetch.ts so a hover-prefetched chunk and
 // the actual navigation hit the same in-flight promise (no double download).
@@ -127,6 +150,7 @@ const App = () => (
                 <Route path="/splash" element={<Lazy><Splash /></Lazy>} />
                 <Route path="/onboarding" element={<Lazy><Onboarding /></Lazy>} />
                 <Route path="/auth" element={<Lazy><Auth /></Lazy>} />
+                <Route path="/github-oauth-callback" element={<GithubOAuthCallback />} />
 
                 {/* /dashboard without an id should be the project list, not auto-create a workspace */}
                 <Route path="/dashboard" element={<DashboardEntry />} />

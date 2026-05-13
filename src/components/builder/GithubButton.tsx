@@ -30,6 +30,20 @@ export function GithubButton({ projectId }: { projectId: string }) {
 
   useEffect(() => { refresh(); }, [projectId]);
 
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type !== "ghoauth_success" && event.data?.type !== "ghoauth_error") return;
+      if (event.data.type === "ghoauth_error") {
+        toast({ title: "GitHub connection failed", description: event.data.message, variant: "destructive" });
+      }
+      refresh();
+      setLoading(false);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [projectId]);
+
   const connect = async () => {
     setLoading(true);
     try {
