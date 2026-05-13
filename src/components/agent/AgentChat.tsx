@@ -33,7 +33,13 @@ export const AgentChat = ({ projectId }: { projectId: string }) => {
     const parts: any[] = [];
     if (text) parts.push({ type: "text", text });
     for (const img of images) {
-      parts.push({ type: "file", mediaType: img.mediaType, url: img.url, filename: img.filename });
+      // Strip the `data:<mime>;base64,` prefix and pass raw base64 as `data`.
+      // Passing the full data: URL as `url` makes the AI SDK / provider try to
+      // `fetch()` it, and Deno's data: URL parser is strict about base64 — any
+      // stray non-base64 byte (e.g. from accidental UTF-8 chars) throws
+      // `InvalidBase64(UnexpectedSymbol(...))`. Sending raw base64 bypasses that.
+      const base64 = (img.url.split(",")[1] ?? "").replace(/\s+/g, "");
+      parts.push({ type: "file", mediaType: img.mediaType, data: base64, filename: img.filename } as any);
     }
     sendMessage({ parts } as any);
   };
