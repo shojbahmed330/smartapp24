@@ -211,8 +211,30 @@ export const AgentPreview = ({ messages, fallbackUrl, projectId }: Props) => {
     <div className="relative h-full w-full">
       <DeviceFrame mode={device}>
         {showLoader ? (
-          <div className="flex h-full w-full items-center justify-center bg-background px-6 text-center text-sm text-muted-foreground">
-            {loadError ? "Preview failed to load. Please run the app again." : "Loading preview…"}
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background px-6 text-center text-sm text-muted-foreground">
+            {loadError ? (
+              <>
+                <p className="font-medium text-foreground">Preview unavailable</p>
+                <p className="text-xs max-w-xs">The sandbox may be waking up or the dev server crashed. Try again, or ask the agent to run the app.</p>
+                <button
+                  type="button"
+                  onClick={() => { setLoadError(null); setManualRetryKey((k) => k + 1); }}
+                  className="mt-1 inline-flex items-center rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted active:scale-95 transition-all"
+                >
+                  Retry
+                </button>
+              </>
+            ) : retryAttempt > 0 ? (
+              <>
+                <div className="size-6 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+                <p>Sandbox waking up… (attempt {retryAttempt + 1})</p>
+              </>
+            ) : (
+              <>
+                <div className="size-6 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+                <p>Loading preview…</p>
+              </>
+            )}
           </div>
         ) : (
           <iframe
