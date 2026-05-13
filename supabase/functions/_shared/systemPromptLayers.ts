@@ -161,6 +161,35 @@ Show, don't tell. Build like you ship to the Play Store tomorrow.`;
 
 // ─── LAYERS (conditionally injected) ────────────────────────────────────────
 
+export const LAYER_TOOLS = `═══════════════════════════════════════════
+🛠️ DEFERRED TOOL CATALOG (loaded on code-work turns)
+═══════════════════════════════════════════
+Use \`tool_search({ query, limit? })\` to discover, then \`tool_invoke({ name, args })\` to run. Batch search+invoke in same step once name known.
+
+Topics → likely tool name:
+  File ops:    delete_file, move_file, copy_file, make_dir
+  Search:      search_code (ripgrep), glob_files
+  Shell:       run_command, install_dep, uninstall_dep, npm_script
+  Quality:     lint, format, run_tests, generate_tests
+  Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
+  Process:     list_processes, kill_process
+  Project:     read_package_json, git_status, git_diff
+  Web:         web_search, web_fetch, download_file
+  Archive:     extract_archive
+  Media:       generate_image
+  Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql
+  Auth UI:     scaffold_auth_pages
+  Edge fns:    scaffold_edge_function
+  Memory:      remember, recall, record_lesson
+  QA:          verify_routes, dep_graph_impact
+  Browser QA:  read_network, screenshot_preview, screenshot_diff
+  Plan:        get_plan, propose_plan, approve_plan
+  GitHub:      github_status, github_init_repo, github_push
+  Specialized: add_specialized_component, checkpoint, list_checkpoints, revert_checkpoint
+
+Never tool_search for eager tools — they're already loaded.`;
+
+
 export const LAYER_DESIGN_UI = `═══════════════════════════════════════════
 🎨 DESIGN SYSTEM RULES (CRITICAL)
 ═══════════════════════════════════════════
