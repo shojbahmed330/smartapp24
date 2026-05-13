@@ -89,22 +89,36 @@ export function GithubButton({ projectId, projectName, onRunCommand }: Props) {
     }
   };
 
-  const runCommand = (prompt: string) => {
-    if (!onRunCommand) {
-      toast({ title: "Open chat to continue", description: "Ask: create a GitHub repo and push this project." });
-      return;
+  const directPush = async (commitMessage: string) => {
+    setLoading(true);
+    toast({ title: "Pushing to GitHub…", description: "Direct push, no AI tokens used." });
+    try {
+      const { data, error } = await supabase.functions.invoke("github-direct-push", {
+        body: {
+          projectId,
+          message: commitMessage,
+          createIfMissing: true,
+          repoName: repoSlug(projectName),
+          repoDescription: `Built with OneClickStudio: ${projectName ?? "project"}`,
+          private: true,
+        },
+      });
+      if (error) throw new Error(error.message);
+      if (!data?.ok) throw new Error(data?.error || "Push failed");
+      toast({
+        title: data.commit_sha ? "Pushed ✓" : "Repo synced",
+        description: data.repo_full_name + (data.commit_sha ? ` · ${String(data.commit_sha).slice(0, 7)}` : ""),
+      });
+      refresh();
+    } catch (e: any) {
+      toast({ title: "GitHub push failed", description: e.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
     }
-    onRunCommand(prompt);
-    toast({ title: "GitHub task started", description: "I’ll handle it in chat." });
   };
 
-  const createAndPush = () => runCommand(
-    `Use github_status. If no GitHub repo is linked for this project, create a new private repo named "${repoSlug(projectName)}" with github_init_repo, then push the current code with github_push using commit message "chore: initial OneClickStudio sync". If a repo is already linked, only run github_push. Summarize the repo URL when done.`,
-  );
-
-  const pushLatest = () => runCommand(
-    `Use github_status, then push the latest project code to the linked GitHub repository with github_push using commit message "chore: sync OneClickStudio project". If no repo is linked, create a private repo named "${repoSlug(projectName)}" first. Summarize the repo URL and commit result when done.`,
-  );
+  const createAndPush = () => directPush("chore: initial OneClickStudio sync");
+  const pushLatest = () => directPush("chore: sync OneClickStudio project");
 
   if (status?.connected) {
     return (
