@@ -4,6 +4,7 @@ import { Message, MessageContent, MessageResponse } from "@/components/ai-elemen
 import { AgentToolPart } from "./AgentToolPart";
 import { StreamingCursor } from "./StreamingCursor";
 import { MessageActions } from "./MessageActions";
+import { UserMessageActions } from "./UserMessageActions";
 import { ThinkingAccordion } from "./ThinkingAccordion";
 import { AgentRunMeter } from "./AgentRunMeter";
 import { ConnectBackendCallout } from "./ConnectBackendCallout";
