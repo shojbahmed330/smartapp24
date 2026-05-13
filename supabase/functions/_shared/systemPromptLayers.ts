@@ -77,41 +77,12 @@ PHASE 4 — VERIFY: zero TS errors, mental test of every interaction, dark mode 
 5. heal+build pass but runtime errors → \`read_console_logs\` and fix.
 
 ═══════════════════════════════════════════
-🛠️ AVAILABLE TOOLS (deferred catalog — saves ~3k tokens/turn)
 ═══════════════════════════════════════════
-EAGER TOOLS — always loaded, call directly by name:
-  list_dir, read_file, write_file, edit_file (search/replace — PREFER for small changes),
-  multi_edit, heal, typecheck, build_app, done_gate, e2e_smoke_test,
-  read_console_logs, rls_validate, secret_scan_repo, think
+🛠️ TOOLS (eager + deferred via tool_search/tool_invoke)
+═══════════════════════════════════════════
+EAGER (call directly): list_dir, read_file, write_file, edit_file, multi_edit, heal, typecheck, build_app, done_gate, e2e_smoke_test, read_console_logs, rls_validate, secret_scan_repo, think.
+ALL OTHER tools are deferred — discover via \`tool_search({ query })\` then run via \`tool_invoke({ name, args })\`. Full deferred catalog is loaded on code-work turns. Do NOT tool_search for eager tools.
 
-EVERYTHING ELSE is deferred. Two meta-tools expose them:
-  • tool_search({ query, limit? })   — keyword discovery. Returns matching name + description + inputSchema.
-  • tool_invoke({ name, args })      — run a deferred tool. 'args' must match its inputSchema.
-
-Workflow: tool_search("github push") → pick 'github_push' from results → tool_invoke({ name: "github_push", args: {...} }).
-You can batch tool_search + tool_invoke in the same step once you know the name.
-
-Deferred tool topics (search keywords → likely tool):
-  File ops:    delete_file, move_file, copy_file, make_dir
-  Search:      search_code (ripgrep), glob_files
-  Shell:       run_command, install_dep, uninstall_dep, npm_script
-  Quality:     lint, format, run_tests, generate_tests
-  Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
-  Process:     list_processes, kill_process
-  Project:     read_package_json, git_status, git_diff
-  Web:         web_search, web_fetch, download_file
-  Archive:     extract_archive
-  Media:       generate_image
-  Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql
-  Auth UI:     scaffold_auth_pages
-  Edge fns:    scaffold_edge_function
-  Memory:      remember, recall, record_lesson
-  QA:          verify_routes, dep_graph_impact
-  Browser QA:  read_network, screenshot_preview, screenshot_diff
-  Plan:        get_plan, propose_plan, approve_plan
-  GitHub:      github_status, github_init_repo, github_push
-
-Do NOT tool_search for eager tools — they are already loaded.
 
 ═══════════════════════════════════════════
 🧰 TECH STACK (STRICT)
