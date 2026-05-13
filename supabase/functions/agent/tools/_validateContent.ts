@@ -29,6 +29,41 @@ function balanced(content: string): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
+function openTextState(content: string): string | null {
+  let mode: null | "single" | "double" | "template" | "line" | "block" = null;
+  let escape = false;
+
+  for (let i = 0; i < content.length; i++) {
+    const ch = content[i];
+    const next = content[i + 1];
+
+    if (mode === "line") {
+      if (ch === "\n") mode = null;
+      continue;
+    }
+    if (mode === "block") {
+      if (ch === "*" && next === "/") { mode = null; i++; }
+      continue;
+    }
+    if (mode) {
+      if (escape) { escape = false; continue; }
+      if (ch === "\\") { escape = true; continue; }
+      if (mode === "single" && ch === "'") mode = null;
+      else if (mode === "double" && ch === '"') mode = null;
+      else if (mode === "template" && ch === "`") mode = null;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") { mode = "line"; i++; continue; }
+    if (ch === "/" && next === "*") { mode = "block"; i++; continue; }
+    if (ch === "'") mode = "single";
+    else if (ch === '"') mode = "double";
+    else if (ch === "`") mode = "template";
+  }
+
+  return mode && mode !== "line" ? `unterminated ${mode === "block" ? "block comment" : `${mode} string`}` : null;
+}
+
 // Per-extension hard line limits — write_file rejects content above these.
 // Component/page authoring rule: split into subcomponents/hooks before hitting.
 const LINE_LIMITS: Array<{ test: RegExp; max: number; kind: string }> = [
@@ -66,10 +101,14 @@ export function validateWriteContent(path: string, content: string):
     }
   }
 
-  // JSX/TSX must end with a closing tag, `;`, `}`, or `)` — never a comma or bare identifier.
+  const openText = openTextState(content);
+  if (openText) return { ok: false, reason: openText };
+
+  // Reject only obvious continuation tails. Valid JS/TS often ends with a bare
+  // identifier (`export default App`) because semicolons are optional; rejecting
+  // every alphanumeric tail caused false "file ends with p" failures.
   const lastChar = trimmed.slice(-1);
-  if (![";", "}", ")", "]", ">", "`", '"', "'"].includes(lastChar)) {
-    // CSS/JSON have their own tails; only enforce for .ts/.tsx/.js/.jsx.
+  if (/[,.:+\-*\/%=!?:&|]$/.test(lastChar)) {
     if (/\.(ts|tsx|js|jsx|mjs|cjs)$/i.test(path)) {
       return { ok: false, reason: `file ends with "${lastChar}" — likely cut off mid-statement` };
     }
