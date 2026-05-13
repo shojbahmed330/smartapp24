@@ -104,7 +104,10 @@ export function GithubButton({ projectId, projectName, onRunCommand }: Props) {
         },
       });
       if (error) throw new Error(error.message);
-      if (!data?.ok) throw new Error(data?.error || "Push failed");
+      if (!data?.ok) {
+        const detail = String(data?.error || data?.output_tail || "Push failed");
+        throw new Error(detail.includes("Large files detected") ? "Push blocked by large generated files. Cleaned ignore rules are now applied — retry push." : detail.slice(-240));
+      }
       toast({
         title: data.commit_sha ? "Pushed ✓" : "Repo synced",
         description: data.repo_full_name + (data.commit_sha ? ` · ${String(data.commit_sha).slice(0, 7)}` : ""),
