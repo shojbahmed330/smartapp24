@@ -482,7 +482,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
         // If the model ended without passing build + smoke gates, run the
         // heal → build_app → e2e_smoke_test cycle ourselves, up to N times.
         // Emit status text-deltas to the client so the user sees progress.
-        if (!sseCancelled && !streamErrored && persister.hasOutput() && (!buildPassed || !smokePassed)) {
+        if (!sseCancelled && !streamErrored && persister.hasOutput() && codeMutated && (!buildPassed || !smokePassed)) {
           const emit = (obj: any) => {
             try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); } catch { /* ignore */ }
           };
