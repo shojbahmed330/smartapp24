@@ -119,8 +119,35 @@ Deno.serve(async (req) => {
     const repo = (link as any).repo_full_name as string;
     const branch = (link as any).default_branch as string;
 
-    // 4) Ensure sandbox + run git push
-    const sandbox = await getOrCreateSandbox(admin, projectId, userId);
+    // 4) Look up existing sandbox, ensure it's running, push from it.
+    //    We don't create a sandbox here — push only makes sense for a project
+    //    the user has already worked on (sandbox row exists).
+    const { data: ws } = await admin
+      .from("daytona_workspaces")
+      .select("workspace_id")
+      .eq("project_id", projectId)
+      .maybeSingle();
+    const workspaceId = (ws as any)?.workspace_id as string | undefined;
+    if (!workspaceId) {
+      return json({
+        ok: false,
+        error: "No sandbox for this project yet. Open the builder and let it boot, then retry.",
+        code: "no_sandbox",
+      }, 400);
+    }
+    const info = await getSandboxInfo(workspaceId);
+    if (!info) return json({ ok: false, error: "Sandbox not found in Daytona" }, 400);
+    const state = (info.state || "").toLowerCase();
+    if (state !== "started" && state !== "running") {
+      await startSandbox(workspaceId);
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const s = (await getSandboxInfo(workspaceId))?.state?.toLowerCase();
+        if (s === "started" || s === "running") break;
+      }
+    }
+    await waitUntilToolboxReady(workspaceId, 45);
+    const sandbox = await wrapSandbox(workspaceId);
     const cwd = "/root/app";
     const safeMsg = message.replace(/'/g, "'\\''");
 
