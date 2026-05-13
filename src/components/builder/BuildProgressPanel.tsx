@@ -68,10 +68,10 @@ export function BuildProgressPanel({ build, steps }: Props) {
         <div className="flex items-stretch gap-3 rounded-lg border border-border/60 p-3">
           <div className="flex-shrink-0 rounded-md bg-white p-1.5">
             <img
-              src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=0&data=${encodeURIComponent(build.download_url)}`}
+              src={`https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=1&ecc=M&data=${encodeURIComponent(build.download_url)}`}
               alt="Scan to download APK"
-              width={96}
-              height={96}
+              width={140}
+              height={140}
               className="block"
             />
           </div>

@@ -26,7 +26,7 @@ export function MobilePreviewQR({ previewUrl, apkUrl }: Props) {
 
   const url = tab === "apk" ? apkUrl : previewUrl;
   const qrSrc = url
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(url)}`
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=400x400&margin=2&ecc=M&data=${encodeURIComponent(url)}`
     : null;
 
   const copy = async () => {
