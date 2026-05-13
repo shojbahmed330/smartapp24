@@ -26,13 +26,28 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
   const buildId = url.searchParams.get("build_id");
   const kind = (url.searchParams.get("kind") || "apk").toLowerCase(); // apk | aab
-  const filename = url.searchParams.get("filename") || `app-${kind === "aab" ? "release.aab" : "debug.apk"}`;
   if (!buildId) return json({ error: "build_id required" }, 400);
 
   const buf = new Uint8Array(await req.arrayBuffer());
   if (buf.byteLength === 0) return json({ error: "empty body" }, 400);
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+
+  // Rename output file to use the user's branded app_name + version, so the
+  // downloaded file is e.g. "Calculatro-Pro-1.0.0.aab" instead of "app-release.aab".
+  const { data: build } = await admin
+    .from("app_builds")
+    .select("app_name, version_name")
+    .eq("id", buildId)
+    .maybeSingle();
+  const ext = kind === "aab" ? "aab" : "apk";
+  const slug = String(build?.app_name || "app")
+    .trim()
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "app";
+  const ver = String(build?.version_name || "").replace(/[^0-9.]/g, "");
+  const filename = ver ? `${slug}-${ver}.${ext}` : `${slug}.${ext}`;
   const path = `${buildId}/${filename}`;
   const contentType = kind === "aab"
     ? "application/octet-stream"
