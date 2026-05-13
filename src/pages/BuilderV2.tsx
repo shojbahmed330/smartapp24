@@ -107,6 +107,11 @@ const ProjectShell = ({
   ) as any;
   const keepalivePreviewUrl = useSandboxKeepalive(projectId);
 
+  const sendGithubCommand = (text: string) => {
+    sendMessage({ parts: [{ type: "text", text }] } as any);
+    if (isMobile) setTab("chat");
+  };
+
   const chat = (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
@@ -208,13 +213,13 @@ const ProjectShell = ({
           {isMobile ? (
             <>
               <NotificationBell />
-              <BuilderHeaderOverflow projectId={projectId} />
+              <BuilderHeaderOverflow projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
               <UserMenu variant="compact" />
             </>
           ) : (
             <>
               <BackendStatusButton projectId={projectId} />
-              <ShipActions projectId={projectId} />
+              <ShipActions projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
               <ModelSettingsMenu />
               <ThemeSwitcher />
               <NotificationBell />
