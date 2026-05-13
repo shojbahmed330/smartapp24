@@ -44,8 +44,15 @@ Deno.serve(async (req) => {
   });
   if (error) return json({ error: "Upload failed", detail: error.message }, 500);
 
-  const { data } = admin.storage.from("apk-builds").getPublicUrl(path);
-  return json({ url: data.publicUrl, size: buf.byteLength, path });
+  // Bucket is now private — issue a long-lived signed URL (7 days) so APK download
+  // links keep working without exposing the bucket to unauthenticated browsing.
+  const { data: signed, error: signErr } = await admin.storage
+    .from("apk-builds")
+    .createSignedUrl(path, 60 * 60 * 24 * 7);
+  if (signErr || !signed?.signedUrl) {
+    return json({ error: "Sign failed", detail: signErr?.message }, 500);
+  }
+  return json({ url: signed.signedUrl, size: buf.byteLength, path });
 });
 
 function json(data: unknown, status = 200) {
