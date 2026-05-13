@@ -20,9 +20,6 @@ on:
       files_url:       { required: true }
       keystore_url:    { required: false }
       webhook_secret:  { required: true }
-      files_url:       { required: true }
-      keystore_url:    { required: false }
-      webhook_secret:  { required: true }
 
 permissions:
   contents: read
