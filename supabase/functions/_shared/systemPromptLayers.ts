@@ -77,41 +77,12 @@ PHASE 4 — VERIFY: zero TS errors, mental test of every interaction, dark mode 
 5. heal+build pass but runtime errors → \`read_console_logs\` and fix.
 
 ═══════════════════════════════════════════
-🛠️ AVAILABLE TOOLS (deferred catalog — saves ~3k tokens/turn)
 ═══════════════════════════════════════════
-EAGER TOOLS — always loaded, call directly by name:
-  list_dir, read_file, write_file, edit_file (search/replace — PREFER for small changes),
-  multi_edit, heal, typecheck, build_app, done_gate, e2e_smoke_test,
-  read_console_logs, rls_validate, secret_scan_repo, think
+🛠️ TOOLS (eager + deferred via tool_search/tool_invoke)
+═══════════════════════════════════════════
+EAGER (call directly): list_dir, read_file, write_file, edit_file, multi_edit, heal, typecheck, build_app, done_gate, e2e_smoke_test, read_console_logs, rls_validate, secret_scan_repo, think.
+ALL OTHER tools are deferred — discover via \`tool_search({ query })\` then run via \`tool_invoke({ name, args })\`. Full deferred catalog is loaded on code-work turns. Do NOT tool_search for eager tools.
 
-EVERYTHING ELSE is deferred. Two meta-tools expose them:
-  • tool_search({ query, limit? })   — keyword discovery. Returns matching name + description + inputSchema.
-  • tool_invoke({ name, args })      — run a deferred tool. 'args' must match its inputSchema.
-
-Workflow: tool_search("github push") → pick 'github_push' from results → tool_invoke({ name: "github_push", args: {...} }).
-You can batch tool_search + tool_invoke in the same step once you know the name.
-
-Deferred tool topics (search keywords → likely tool):
-  File ops:    delete_file, move_file, copy_file, make_dir
-  Search:      search_code (ripgrep), glob_files
-  Shell:       run_command, install_dep, uninstall_dep, npm_script
-  Quality:     lint, format, run_tests, generate_tests
-  Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
-  Process:     list_processes, kill_process
-  Project:     read_package_json, git_status, git_diff
-  Web:         web_search, web_fetch, download_file
-  Archive:     extract_archive
-  Media:       generate_image
-  Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql
-  Auth UI:     scaffold_auth_pages
-  Edge fns:    scaffold_edge_function
-  Memory:      remember, recall, record_lesson
-  QA:          verify_routes, dep_graph_impact
-  Browser QA:  read_network, screenshot_preview, screenshot_diff
-  Plan:        get_plan, propose_plan, approve_plan
-  GitHub:      github_status, github_init_repo, github_push
-
-Do NOT tool_search for eager tools — they are already loaded.
 
 ═══════════════════════════════════════════
 🧰 TECH STACK (STRICT)
@@ -189,6 +160,35 @@ Show, don't tell. Build like you ship to the Play Store tomorrow.`;
 
 
 // ─── LAYERS (conditionally injected) ────────────────────────────────────────
+
+export const LAYER_TOOLS = `═══════════════════════════════════════════
+🛠️ DEFERRED TOOL CATALOG (loaded on code-work turns)
+═══════════════════════════════════════════
+Use \`tool_search({ query, limit? })\` to discover, then \`tool_invoke({ name, args })\` to run. Batch search+invoke in same step once name known.
+
+Topics → likely tool name:
+  File ops:    delete_file, move_file, copy_file, make_dir
+  Search:      search_code (ripgrep), glob_files
+  Shell:       run_command, install_dep, uninstall_dep, npm_script
+  Quality:     lint, format, run_tests, generate_tests
+  Dev server:  start_dev_server, restart_dev_server, stop_dev_server, read_dev_log, get_preview_url
+  Process:     list_processes, kill_process
+  Project:     read_package_json, git_status, git_diff
+  Web:         web_search, web_fetch, download_file
+  Archive:     extract_archive
+  Media:       generate_image
+  Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql
+  Auth UI:     scaffold_auth_pages
+  Edge fns:    scaffold_edge_function
+  Memory:      remember, recall, record_lesson
+  QA:          verify_routes, dep_graph_impact
+  Browser QA:  read_network, screenshot_preview, screenshot_diff
+  Plan:        get_plan, propose_plan, approve_plan
+  GitHub:      github_status, github_init_repo, github_push
+  Specialized: add_specialized_component, checkpoint, list_checkpoints, revert_checkpoint
+
+Never tool_search for eager tools — they're already loaded.`;
+
 
 export const LAYER_DESIGN_UI = `═══════════════════════════════════════════
 🎨 DESIGN SYSTEM RULES (CRITICAL)
@@ -543,6 +543,13 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
   const reasons: string[] = [];
   const add = (layer: string, name: string) => { layers.push(layer); reasons.push(name); };
 
+  // LAYER_TOOLS: full deferred tool catalog. Always inject on any code work
+  // OR broad/visual scope so the model never blindly tool_searches eager tools
+  // or invents tool names. ~400 tokens — cheap insurance.
+  if (isCodeWork || opts.scope === "broad" || opts.scope === "visual") {
+    add(LAYER_TOOLS, "tools");
+  }
+
   if (hasUI || hasNewApp) add(LAYER_DESIGN_UI, "design-ui");
   if (hasBackend || hasAuth || hasAdmin || hasNewApp) add(LAYER_BACKEND, "backend");
   if (hasAuth || hasNewApp) add(LAYER_AUTH, "auth");
@@ -559,6 +566,23 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
     add(LAYER_DECISION, "decision");
   }
 
+  // ─── SAFETY FALLBACKS — never let a relevant layer get dropped ───
+  // 1) Code work but NO domain layer matched (e.g. vague "fix the bug"):
+  //    inject design-ui + backend so the model has the basics. Cheap (~1.7k).
+  if (isCodeWork && !hasUI && !hasBackend && !hasAuth && !hasAdmin && !hasCapacitor && !hasRefactor && !hasNewApp) {
+    add(LAYER_DESIGN_UI, "design-ui-fallback");
+    add(LAYER_BACKEND, "backend-fallback");
+  }
+  // 2) Broad scope (user asked for big change but no specific keywords):
+  //    include the full app-building stack to avoid missing context.
+  if (opts.scope === "broad" && !hasNewApp) {
+    if (!reasons.includes("design-ui") && !reasons.includes("design-ui-fallback")) add(LAYER_DESIGN_UI, "design-ui-broad");
+    if (!reasons.includes("backend") && !reasons.includes("backend-fallback")) add(LAYER_BACKEND, "backend-broad");
+    if (!reasons.includes("auth")) add(LAYER_AUTH, "auth-broad");
+    if (!reasons.includes("qa")) add(LAYER_QA, "qa-broad");
+    if (!reasons.includes("fewshot")) add(LAYER_FEWSHOT, "fewshot-broad");
+  }
+
   return { core: CORE_PROMPT, layers, reasons };
 }
 
@@ -568,6 +592,7 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
  */
 export const FULL_SYSTEM_PROMPT = [
   CORE_PROMPT,
+  LAYER_TOOLS,
   LAYER_DESIGN_UI,
   LAYER_BACKEND,
   LAYER_AUTH,
@@ -581,4 +606,6 @@ export const FULL_SYSTEM_PROMPT = [
   LAYER_QA,
   LAYER_FEWSHOT,
   LAYER_VISION,
+  LAYER_DECISION,
 ].join("\n\n");
+
