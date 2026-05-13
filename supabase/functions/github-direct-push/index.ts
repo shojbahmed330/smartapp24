@@ -13,6 +13,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders, decrypt } from "../_shared/sboauth.ts";
 import { wrapSandbox, getSandboxInfo, startSandbox, waitUntilToolboxReady } from "../_shared/daytona.ts";
+import { pushFilesViaGithubApi } from "../_shared/githubApiPush.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -120,35 +121,69 @@ Deno.serve(async (req) => {
     const repo = (link as any).repo_full_name as string;
     const branch = sanitizeBranch((link as any).default_branch as string);
 
-    // 4) Look up existing sandbox, ensure it's running, push from it.
-    //    We don't create a sandbox here — push only makes sense for a project
-    //    the user has already worked on (sandbox row exists).
+    // 4) Sandbox-or-API push.
+    //    Prefer the existing Daytona sandbox (full git history, faster for big
+    //    repos). If no sandbox row exists OR the sandbox cannot start, fall back
+    //    to the pure GitHub Git Data API path using project_files from the DB.
     const { data: ws } = await admin
       .from("daytona_workspaces")
       .select("workspace_id")
       .eq("project_id", projectId)
       .maybeSingle();
     const workspaceId = (ws as any)?.workspace_id as string | undefined;
-    if (!workspaceId) {
+
+    let useApiFallback = !workspaceId;
+    let fallbackReason = workspaceId ? "" : "no_sandbox";
+
+    if (workspaceId) {
+      const info = await getSandboxInfo(workspaceId).catch(() => null);
+      if (!info) {
+        useApiFallback = true;
+        fallbackReason = "sandbox_missing";
+      }
+    }
+
+    if (useApiFallback) {
+      const apiRes = await runApiFallback({
+        admin, projectId, token, repo, branch,
+        username, email, message,
+        rewriteHistory,
+      });
+      if (apiRes) {
+        await admin.from("project_github_links")
+          .update({ last_push_at: new Date().toISOString() })
+          .eq("project_id", projectId);
+        return json({
+          ...apiRes,
+          repo_full_name: repo,
+          branch,
+          html_url: `https://github.com/${repo}`,
+          via: "github_api",
+          fallback_reason: fallbackReason,
+        });
+      }
+      // runApiFallback returned null → no project_files snapshot to push from.
       return json({
         ok: false,
-        error: "No sandbox for this project yet. Open the builder and let it boot, then retry.",
-        code: "no_sandbox",
+        error: "No sandbox and no saved project files to push.",
+        code: "no_sandbox_no_files",
       }, 400);
     }
-    const info = await getSandboxInfo(workspaceId);
+
+    const wsId = workspaceId!;
+    const info = await getSandboxInfo(wsId);
     if (!info) return json({ ok: false, error: "Sandbox not found in Daytona" }, 400);
     const state = (info.state || "").toLowerCase();
     if (state !== "started" && state !== "running") {
-      await startSandbox(workspaceId);
+      await startSandbox(wsId);
       for (let i = 0; i < 60; i++) {
         await new Promise((r) => setTimeout(r, 1000));
-        const s = (await getSandboxInfo(workspaceId))?.state?.toLowerCase();
+        const s = (await getSandboxInfo(wsId))?.state?.toLowerCase();
         if (s === "started" || s === "running") break;
       }
     }
-    await waitUntilToolboxReady(workspaceId, 45);
-    const sandbox = await wrapSandbox(workspaceId);
+    await waitUntilToolboxReady(wsId, 45);
+    const sandbox = await wrapSandbox(wsId);
     const cwd = "/root/app";
     const ignoredPaths = ["node_modules", "dist", "build", ".next", "out", "coverage", ".turbo", ".cache", ".env", ".env.local", ".env.production", ".env.development", ".supabase/env"];
     const ignoredArgs = ignoredPaths.map(shellQuote).join(" ");
@@ -250,6 +285,48 @@ function sanitizeBranch(value: string) {
   const branch = String(value || "main").replace(/[^A-Za-z0-9._/-]/g, "-").replace(/^[-/.]+|[/.]+$/g, "");
   return branch || "main";
 }
+
+async function runApiFallback(args: {
+  admin: ReturnType<typeof createClient>;
+  projectId: string;
+  token: string;
+  repo: string;
+  branch: string;
+  username: string;
+  email: string;
+  message: string;
+  rewriteHistory: boolean;
+}): Promise<{ ok: boolean; commit_sha: string | null; output_tail: string; conflict?: boolean; error?: string } | null> {
+  const { data: rows, error } = await args.admin
+    .from("project_files")
+    .select("path, content")
+    .eq("project_id", args.projectId)
+    .limit(5000);
+  if (error || !rows || rows.length === 0) return null;
+  const files = (rows as Array<{ path: string; content: string | null }>)
+    .filter((r) => typeof r.path === "string" && r.path.length > 0)
+    .map((r) => ({ path: r.path, content: String(r.content ?? "") }));
+  if (files.length === 0) return null;
+
+  const res = await pushFilesViaGithubApi({
+    token: args.token,
+    repoFullName: args.repo,
+    branch: args.branch,
+    authorName: args.username,
+    authorEmail: args.email,
+    message: args.message,
+    files,
+    rewriteHistory: args.rewriteHistory,
+  });
+  return {
+    ok: res.ok,
+    commit_sha: res.commit_sha,
+    output_tail: res.log,
+    conflict: res.conflict,
+    error: res.error,
+  };
+}
+
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
