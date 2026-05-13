@@ -35,9 +35,8 @@ export function AppBrandingDialog({ projectId, open, onOpenChange }: {
   useEffect(() => {
     if (!open) return;
     setLoading(true);
-    supabase.functions.invoke("branding-config", { method: "GET" as any, body: undefined as any })
-      .then(async () => {
-        // invoke doesn't easily support GET querystring → call with fetch
+    (async () => {
+      try {
         const { data: { session } } = await supabase.auth.getSession();
         const url = `${(import.meta as any).env.VITE_SUPABASE_URL}/functions/v1/branding-config?projectId=${projectId}`;
         const r = await fetch(url, { headers: { Authorization: `Bearer ${session?.access_token}` } });
@@ -54,9 +53,12 @@ export function AppBrandingDialog({ projectId, open, onOpenChange }: {
           logo_path: b.logo_path ?? null,
         });
         setLogoUrl(j.logo_url ?? null);
-      })
-      .catch((e) => toast({ title: "Could not load branding", description: e.message, variant: "destructive" }))
-      .finally(() => setLoading(false));
+      } catch (e: any) {
+        toast({ title: "Could not load branding", description: e.message, variant: "destructive" });
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, [open, projectId]);
 
   const onPickLogo = async (file: File) => {
