@@ -239,12 +239,12 @@ const ProjectShell = ({
       <main className="flex-1 min-h-0">
         {isMobile ? (
           <div className="h-full">
-            {tab === "chat" ? chat : tab === "code" ? code : tab === "knowledge" ? knowledge : preview}
+            {tab === "chat" ? chatPanel : tab === "code" ? code : tab === "knowledge" ? knowledge : preview}
           </div>
         ) : (
           <ResizablePanelGroup direction="horizontal">
             <ResizablePanel defaultSize={42} minSize={28}>
-              {chat}
+              {chatPanel}
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={58} minSize={30}>
