@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
     let fallbackReason = workspaceId ? "" : "no_sandbox";
 
     if (workspaceId) {
-      const info = await getSandboxInfo(wsId).catch(() => null);
+      const info = await getSandboxInfo(workspaceId).catch(() => null);
       if (!info) {
         useApiFallback = true;
         fallbackReason = "sandbox_missing";
