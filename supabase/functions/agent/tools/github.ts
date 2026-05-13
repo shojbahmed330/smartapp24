@@ -3,7 +3,7 @@
 import { tool } from "npm:ai@5.0.26";
 import { z } from "npm:zod@3.23.8";
 import type { DaytonaSandbox } from "../../_shared/daytona.ts";
-import type { ToolCtx } from "../shared.ts";
+import { SUPABASE_URL, type ToolCtx } from "../shared.ts";
 
 export function makeGithubTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string) {
   return {
