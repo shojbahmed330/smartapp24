@@ -8,11 +8,12 @@ interface Props {
   messages: any[];
   status: "submitted" | "streaming" | "ready" | "error";
   onRetry?: () => void;
+  onDeleteUser?: (msg: any) => void;
+  onEditUser?: (msg: any, newText: string) => void;
+  onResendUser?: (msg: any) => void;
 }
 
-export const AgentTranscript = ({ messages, status, onRetry }: Props) => {
-  // Find the last assistant message — that's the one currently streaming
-  // (when status === "streaming") and the one Retry should regenerate.
+export const AgentTranscript = ({ messages, status, onRetry, onDeleteUser, onEditUser, onResendUser }: Props) => {
   const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
 
   return (
@@ -26,6 +27,9 @@ export const AgentTranscript = ({ messages, status, onRetry }: Props) => {
             message={m}
             isStreaming={status === "streaming" && m.id === lastAssistantId}
             onRetry={m.role === "assistant" && m.id === lastAssistantId ? onRetry : undefined}
+            onDeleteUser={m.role === "user" ? () => onDeleteUser?.(m) : undefined}
+            onEditUser={m.role === "user" && onEditUser ? (text) => onEditUser(m, text) : undefined}
+            onResendUser={m.role === "user" ? () => onResendUser?.(m) : undefined}
           />
         ))}
         {status === "submitted" && <Shimmer>Thinking...</Shimmer>}
