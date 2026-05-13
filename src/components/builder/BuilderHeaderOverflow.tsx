@@ -7,6 +7,8 @@ import { BackendStatusButton } from "@/components/builder/BackendStatusButton";
 
 interface Props {
   projectId: string;
+  projectName?: string;
+  onGithubCommand?: (prompt: string) => void;
 }
 
 /**
@@ -14,7 +16,7 @@ interface Props {
  * Packs Backend / Ship (GitHub + APK) / Model / Theme behind a single
  * tap target so the header stays uncluttered at 360–414px widths.
  */
-export function BuilderHeaderOverflow({ projectId }: Props) {
+export function BuilderHeaderOverflow({ projectId, projectName, onGithubCommand }: Props) {
   return (
     <Popover>
       <PopoverTrigger
@@ -35,7 +37,7 @@ export function BuilderHeaderOverflow({ projectId }: Props) {
             </p>
             <div className="flex items-center gap-1.5 flex-wrap">
               <BackendStatusButton projectId={projectId} />
-              <ShipActions projectId={projectId} />
+              <ShipActions projectId={projectId} projectName={projectName} onGithubCommand={onGithubCommand} />
               <ModelSettingsMenu />
             </div>
           </div>
