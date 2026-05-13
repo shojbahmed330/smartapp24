@@ -3,7 +3,7 @@
 // huge tool outputs. The frontend renders an inline red/green line diff
 // from these.
 
-const DIFF_MAX_CHARS = 2_000; // keep tool results small; model can read_file if it needs full context
+const DIFF_MAX_CHARS = 700; // keep tool results small; model can read_file if it needs full context
 
 export function capDiffText(s: string): string {
   if (s.length <= DIFF_MAX_CHARS) return s;
