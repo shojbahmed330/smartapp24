@@ -128,9 +128,12 @@ export const useSupabaseIntegration = (projectId?: string) => {
       };
 
       const checkConnection = async () => {
+        const userId = await getCurrentUserId();
+        if (!userId) return;
         const { data: conn, error: connError } = await supabase
           .from("user_supabase_connections")
           .select("id, revoked")
+          .eq("user_id", userId)
           .maybeSingle();
 
         if (connError) return;
@@ -195,7 +198,7 @@ export const useSupabaseIntegration = (projectId?: string) => {
   }> => {
     const { data, error } = await supabase.functions.invoke("supabase-list-projects");
     if (error) throw error;
-    if (data?.error) throw new Error(data.error);
+    if (data?.error) throw new Error(data.hint ? `${data.error}: ${data.hint}` : data.error);
     return data;
   };
 
