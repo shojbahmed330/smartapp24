@@ -205,7 +205,7 @@ export const AgentComposer = ({ status, onSend, onStop }: Props) => {
               <span className="hidden sm:inline">Attach</span>
             </button>
             <VoiceInputButton
-              disabled={status !== "ready"}
+              disabled={status !== "ready" && status !== "error"}
               onTranscript={(t) => setText((prev) => (prev ? prev.replace(/\s*$/, " ") + t : t))}
             />
           </div>
