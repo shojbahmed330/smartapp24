@@ -99,11 +99,11 @@ export function GithubButton({ projectId, projectName, onRunCommand }: Props) {
   };
 
   const createAndPush = () => runCommand(
-    `Use github_status. If no GitHub repo is linked for this project, create a new private repo named "${repoSlug(projectName)}" with github_init_repo, then push the current code with github_push using commit message "chore: initial Lovable sync". If a repo is already linked, only run github_push. Summarize the repo URL when done.`,
+    `Use github_status. If no GitHub repo is linked for this project, create a new private repo named "${repoSlug(projectName)}" with github_init_repo, then push the current code with github_push using commit message "chore: initial OneClickStudio sync". If a repo is already linked, only run github_push. Summarize the repo URL when done.`,
   );
 
   const pushLatest = () => runCommand(
-    `Use github_status, then push the latest project code to the linked GitHub repository with github_push using commit message "chore: sync Lovable project". If no repo is linked, create a private repo named "${repoSlug(projectName)}" first. Summarize the repo URL and commit result when done.`,
+    `Use github_status, then push the latest project code to the linked GitHub repository with github_push using commit message "chore: sync OneClickStudio project". If no repo is linked, create a private repo named "${repoSlug(projectName)}" first. Summarize the repo URL and commit result when done.`,
   );
 
   if (status?.connected) {

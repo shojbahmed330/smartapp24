@@ -354,7 +354,7 @@ function rewriteHtml(source: string, base: string): string {
 
   // Inject runtime patch + picker runtime as the very first children of <head>.
   // Inlining the picker runtime guarantees it loads regardless of whether the
-  // generated app's index.html has the <script src="/lovable-picker.js"> tag
+  // generated app's index.html has the <script src="/oneclickstudio-picker.js"> tag
   // (older sandboxes / user-deleted index.html / path-rewrite races).
   const patch = runtimePatchScript(base);
   const picker = `<script>${PICKER_RUNTIME_JS}</script>`;

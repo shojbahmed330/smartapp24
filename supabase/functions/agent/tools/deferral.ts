@@ -49,6 +49,10 @@ const EAGER = new Set<string>([
   // decision layer — must be eager so model can call them on first impulse
   "ask_clarification",
   "propose_design_directions",
+  // github (invoked from builder header buttons via direct prompt — must be eager)
+  "github_status",
+  "github_init_repo",
+  "github_push",
 ]);
 
 // Convert a zod schema to a tiny JSON-schema-ish description so the model
