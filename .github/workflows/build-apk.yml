@@ -13,8 +13,26 @@ on:
       package_id:      { required: false }
       version_name:    { required: false }
       version_code:    { required: false }
+# Inputs:
+#   build_id, app_name, package_id, version_name, version_code,
+#   signing_mode (debug|release),
+#   build_target  (apk-debug | apk-release | aab-release)  ← NEW
+#   callback_url (build-webhook), files_url, keystore_url, webhook_secret
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:        { required: true }
+      app_name:        { required: false }
+      package_id:      { required: false }
+      version_name:    { required: false }
+      version_code:    { required: false }
       signing_mode:    { required: false, default: "debug" }
+      build_target:    { required: false, default: "" }
       callback_url:    { required: true }
+      files_url:       { required: true }
+      keystore_url:    { required: false }
+      webhook_secret:  { required: true }
       files_url:       { required: true }
       keystore_url:    { required: false }
       webhook_secret:  { required: true }
