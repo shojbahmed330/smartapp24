@@ -67,7 +67,7 @@ export function BuildApkButton({ projectId }: { projectId: string }) {
       const { data, error } = await supabase.functions.invoke("trigger-build", {
         body: { projectId, platform: "android", buildTarget },
       });
-      // supabase.functions.invoke throws/returns error on non-2xx; parse body to detect no_keystore
+      // New backend returns needs_keystore on 200; older deployed function may still return 400.
       let errBody: any = data;
       if (error && (error as any).context?.json) {
         try { errBody = await (error as any).context.json(); } catch { /* ignore */ }
@@ -75,7 +75,7 @@ export function BuildApkButton({ projectId }: { projectId: string }) {
         try { errBody = JSON.parse(await (error as any).context.text()); } catch { /* ignore */ }
       }
       const errCode = errBody?.error;
-      if (errCode === "no_keystore") {
+      if (errBody?.needs_keystore || errCode === "no_keystore" || error?.message?.includes("no_keystore")) {
         setNeedsKeystore(buildTarget);
         return;
       }
