@@ -487,7 +487,7 @@ const Dashboard = () => {
         transition={{ type: "spring", stiffness: 360, damping: 22, delay: 0.2 }}
         whileTap={{ scale: 0.92 }}
         className="sm:hidden fixed right-4 z-40 inline-flex items-center gap-2 h-14 pl-4 pr-5 rounded-full bg-gradient-primary text-primary-foreground font-semibold shadow-[0_12px_32px_-8px_hsl(var(--primary)/0.65)] active:shadow-[0_6px_16px_-4px_hsl(var(--primary)/0.6)]"
-        style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}
+        style={{ bottom: "calc(64px + env(safe-area-inset-bottom, 0px) + 16px)" }}
       >
         <Plus size={20} strokeWidth={2.5} />
         <span className="text-[14px]">New project</span>
