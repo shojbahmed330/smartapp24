@@ -292,6 +292,7 @@ if (import.meta.main) {
         version_name: versionName,
         version_code: versionCode,
         signing_mode: signingMode,
+        build_target: buildTarget,
         logo_path: branding?.logo_path ?? null,
         splash_path: branding?.splash_path ?? null,
         adaptive_bg_color: branding?.adaptive_bg_color ?? null,
