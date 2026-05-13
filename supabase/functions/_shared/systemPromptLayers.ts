@@ -543,6 +543,13 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
   const reasons: string[] = [];
   const add = (layer: string, name: string) => { layers.push(layer); reasons.push(name); };
 
+  // LAYER_TOOLS: full deferred tool catalog. Always inject on any code work
+  // OR broad/visual scope so the model never blindly tool_searches eager tools
+  // or invents tool names. ~400 tokens — cheap insurance.
+  if (isCodeWork || opts.scope === "broad" || opts.scope === "visual") {
+    add(LAYER_TOOLS, "tools");
+  }
+
   if (hasUI || hasNewApp) add(LAYER_DESIGN_UI, "design-ui");
   if (hasBackend || hasAuth || hasAdmin || hasNewApp) add(LAYER_BACKEND, "backend");
   if (hasAuth || hasNewApp) add(LAYER_AUTH, "auth");
@@ -559,6 +566,23 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
     add(LAYER_DECISION, "decision");
   }
 
+  // ─── SAFETY FALLBACKS — never let a relevant layer get dropped ───
+  // 1) Code work but NO domain layer matched (e.g. vague "fix the bug"):
+  //    inject design-ui + backend so the model has the basics. Cheap (~1.7k).
+  if (isCodeWork && !hasUI && !hasBackend && !hasAuth && !hasAdmin && !hasCapacitor && !hasRefactor && !hasNewApp) {
+    add(LAYER_DESIGN_UI, "design-ui-fallback");
+    add(LAYER_BACKEND, "backend-fallback");
+  }
+  // 2) Broad scope (user asked for big change but no specific keywords):
+  //    include the full app-building stack to avoid missing context.
+  if (opts.scope === "broad" && !hasNewApp) {
+    if (!reasons.includes("design-ui") && !reasons.includes("design-ui-fallback")) add(LAYER_DESIGN_UI, "design-ui-broad");
+    if (!reasons.includes("backend") && !reasons.includes("backend-fallback")) add(LAYER_BACKEND, "backend-broad");
+    if (!reasons.includes("auth")) add(LAYER_AUTH, "auth-broad");
+    if (!reasons.includes("qa")) add(LAYER_QA, "qa-broad");
+    if (!reasons.includes("fewshot")) add(LAYER_FEWSHOT, "fewshot-broad");
+  }
+
   return { core: CORE_PROMPT, layers, reasons };
 }
 
@@ -568,6 +592,7 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
  */
 export const FULL_SYSTEM_PROMPT = [
   CORE_PROMPT,
+  LAYER_TOOLS,
   LAYER_DESIGN_UI,
   LAYER_BACKEND,
   LAYER_AUTH,
@@ -581,4 +606,6 @@ export const FULL_SYSTEM_PROMPT = [
   LAYER_QA,
   LAYER_FEWSHOT,
   LAYER_VISION,
+  LAYER_DECISION,
 ].join("\n\n");
+
