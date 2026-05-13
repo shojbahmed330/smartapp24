@@ -31,30 +31,22 @@ export function makePlanTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         "After calling, present the plan to the user in plain markdown and ask for 'go'/'approve'. Do NOT execute code until approved. " +
         "Calling again with new content REPLACES the previous plan and resets approved=false.",
       inputSchema: z.object({
-        app_name: z.string().min(1).max(80),
-        description: z.string().min(1).max(500),
-        features: z.array(z.string().max(160)).min(1).max(15),
+        app_name: z.string().min(1).max(120),
+        description: z.string().min(1).max(800),
+        features: z.array(z.string().max(200)).min(1).max(20),
         screens: z.array(z.object({
-          name: z.string().max(60),
-          path: z.string().max(80),
-          purpose: z.string().max(200),
-        })).min(1).max(20),
+          name: z.string().max(80),
+          path: z.string().max(120),
+          purpose: z.string().max(300),
+        }).passthrough()).min(1).max(30),
         data_models: z.array(z.object({
-          table: z.string().max(60),
-          // Accept either ["title","description"] or [{name,type,nullable,default}, ...]
-          // — models often send richer column objects. Normalized below before persist.
-          columns: z.array(z.union([
-            z.string().max(120),
-            z.object({
-              name: z.string().max(80),
-              type: z.string().max(40).optional(),
-              nullable: z.boolean().optional(),
-              default: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
-            }).passthrough(),
-          ])).max(30),
+          table: z.string().max(80),
+          // Be very permissive about column shape — different models emit
+          // strings, {name,type,...} objects, or richer schemas. Accept any.
+          columns: z.array(z.any()).max(60),
           owned_by_user: z.boolean().default(true),
-        })).max(15).default([]),
-      }),
+        }).passthrough()).max(20).default([]),
+      }).passthrough(),
       execute: async ({ app_name, description, features, screens, data_models }) => {
         // Upsert latest plan: delete prior, insert new (keeps row count small)
         await ctx.supabase
