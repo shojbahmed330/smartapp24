@@ -102,10 +102,9 @@ const ProjectShell = ({
   setTab,
   onBack,
 }: ShellProps) => {
-  const { messages, sendMessage, status, stop, regenerate } = useAgent(
-    projectId,
-    initialMessages,
-  ) as any;
+  const chat = useAgent(projectId, initialMessages) as any;
+  const { messages, sendMessage, status, stop, regenerate } = chat;
+  const { onDeleteUser, onEditUser, onResendUser } = useChatMessageActions(projectId, chat);
   const keepalivePreviewUrl = useSandboxKeepalive(projectId);
 
   const sendGithubCommand = (text: string) => {
@@ -113,10 +112,17 @@ const ProjectShell = ({
     if (isMobile) setTab("chat");
   };
 
-  const chat = (
+  const chatPanel = (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-        <AgentTranscript messages={messages} status={status} onRetry={regenerate} />
+        <AgentTranscript
+          messages={messages}
+          status={status}
+          onRetry={regenerate}
+          onDeleteUser={onDeleteUser}
+          onEditUser={onEditUser}
+          onResendUser={onResendUser}
+        />
       </div>
       <SqlConfirmationGate messages={messages} projectId={projectId} />
       <div className="border-t border-border p-3 shrink-0">
