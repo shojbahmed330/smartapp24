@@ -18,16 +18,36 @@ Deno.serve(async (req) => {
   const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
-  // Claim ONE pending task atomically.
-  const { data: task, error } = await admin
+  // PostgREST does not support order/limit on UPDATE — pick first, then claim by id.
+  const { data: candidate, error: pickErr } = await admin
     .from("background_tasks")
-    .update({ status: "running", started_at: new Date().toISOString() })
+    .select("id, user_id, project_id, prompt")
     .eq("status", "pending")
     .lte("scheduled_at", new Date().toISOString())
     .order("scheduled_at", { ascending: true })
     .limit(1)
+    .maybeSingle();
+
+  if (pickErr) {
+    return new Response(JSON.stringify({ ok: false, error: pickErr.message }), {
+      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  if (!candidate) {
+    return new Response(JSON.stringify({ ok: true, idle: true }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  // Atomically claim it: only succeeds if still pending.
+  const { data: claimed, error } = await admin
+    .from("background_tasks")
+    .update({ status: "running", started_at: new Date().toISOString() })
+    .eq("id", candidate.id)
+    .eq("status", "pending")
     .select("id, user_id, project_id, prompt")
     .maybeSingle();
+  const task = claimed;
 
   if (error) {
     return new Response(JSON.stringify({ ok: false, error: error.message }), {
