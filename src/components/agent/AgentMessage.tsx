@@ -131,10 +131,17 @@ type AgentMessageProps = {
   isStreaming?: boolean;
   /** Called when user clicks Retry on an assistant message. */
   onRetry?: () => void;
+  /** User-message actions (only meaningful when message.role === "user"). */
+  onDeleteUser?: () => void;
+  onEditUser?: (newText: string) => void;
+  onResendUser?: () => void;
 };
 
-export const AgentMessage = ({ message, isStreaming, onRetry }: AgentMessageProps) => {
+export const AgentMessage = ({ message, isStreaming, onRetry, onDeleteUser, onEditUser, onResendUser }: AgentMessageProps) => {
   const isAssistant = message.role === "assistant";
+  const isUser = message.role === "user";
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
   // Concat all text parts for copy / actions.
   const fullText: string = (message.parts ?? [])
     .filter((p: any) => p?.type === "text" && typeof p.text === "string")
