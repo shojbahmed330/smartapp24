@@ -1,4 +1,5 @@
 import { GithubButton } from "./GithubButton";
+import { BrandingButton } from "./BrandingButton";
 import { BuildApkButton } from "./BuildApkButton";
 
 interface Props {
@@ -11,6 +12,7 @@ export function ShipActions({ projectId, projectName, onGithubCommand }: Props) 
   return (
     <>
       <GithubButton projectId={projectId} projectName={projectName} onRunCommand={onGithubCommand} />
+      <BrandingButton projectId={projectId} />
       <BuildApkButton projectId={projectId} />
     </>
   );
