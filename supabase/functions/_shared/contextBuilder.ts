@@ -284,13 +284,7 @@ export async function buildDynamicContext(opts: {
         "```\n" + treeRes.tree + "\n```",
       );
     } else {
-      // Mid-conversation: send the tree (it's already capped to MAX_FILES_TREE
-      // grouped per-dir, ~150 tokens). Cheaper than the agent calling list_dir
-      // 3 times to find the right file.
-      sections.push(
-        `## Project files (${treeRes.count}, fingerprint:${treeRes.hash}):\n` +
-        "```\n" + treeRes.tree + "\n```",
-      );
+      sections.push(`## Project files (${treeRes.count}, fingerprint:${treeRes.hash}) — tree omitted to save tokens. Call \`project_tree\` or \`list_dir\` only if needed.`);
     }
   }
 
