@@ -25,6 +25,8 @@ export const AuthForm = () => {
 
   const [busy, setBusy] = useState(false);
   const [oauthBusy, setOauthBusy] = useState<"google" | "github" | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [shakeAgree, setShakeAgree] = useState(false);
 
   const navigate = useNavigate();
   const { user, loading } = useAuth();
@@ -76,6 +78,13 @@ export const AuthForm = () => {
       if (emailError) triggerShake("email");
       if (passwordError) triggerShake("password");
       toast.error("Please fix the highlighted fields");
+      return;
+    }
+
+    if (mode === "signup" && !agreed) {
+      setShakeAgree(true);
+      setTimeout(() => setShakeAgree(false), 450);
+      toast.error("Please agree to the Terms and Privacy Policy to continue");
       return;
     }
 
@@ -227,6 +236,29 @@ export const AuthForm = () => {
               onForgot={onForgot}
             />
 
+            {mode === "signup" && (
+              <label
+                className={cn(
+                  "flex items-start gap-2.5 rounded-lg border p-3 text-[12px] leading-relaxed cursor-pointer transition-colors",
+                  agreed ? "border-primary/50 bg-primary/5" : "border-border bg-[hsl(var(--bg-muted))]",
+                  shakeAgree && "animate-shake border-destructive",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  className="mt-0.5 size-4 accent-primary cursor-pointer"
+                />
+                <span className="text-[hsl(var(--foreground-muted))]">
+                  I agree to the{" "}
+                  <Link to="/terms" target="_blank" className="underline text-foreground hover:opacity-80">Terms of Service</Link>
+                  {" "}and{" "}
+                  <Link to="/privacy" target="_blank" className="underline text-foreground hover:opacity-80">Privacy Policy</Link>.
+                </span>
+              </label>
+            )}
+
             <Button
               type="submit"
               disabled={busy || oauthBusy !== null}
@@ -240,8 +272,8 @@ export const AuthForm = () => {
 
           <p className="mt-5 text-center text-[11.5px] text-[hsl(var(--foreground-subtle))] leading-relaxed">
             By continuing you agree to our{" "}
-            <Link to="/" className="underline hover:text-foreground">Terms</Link> and{" "}
-            <Link to="/" className="underline hover:text-foreground">Privacy Policy</Link>.
+            <Link to="/terms" className="underline hover:text-foreground">Terms</Link> and{" "}
+            <Link to="/privacy" className="underline hover:text-foreground">Privacy Policy</Link>.
           </p>
         </div>
       </m.div>
