@@ -574,7 +574,6 @@ export type Database = {
           maintenance_message: string
           maintenance_mode: boolean
           order_auto_reject_days: number
-          site_logo_url: string
           site_name: string
           updated_at: string
           vat_percent: number
@@ -587,7 +586,6 @@ export type Database = {
           maintenance_message?: string
           maintenance_mode?: boolean
           order_auto_reject_days?: number
-          site_logo_url?: string
           site_name?: string
           updated_at?: string
           vat_percent?: number
@@ -600,7 +598,6 @@ export type Database = {
           maintenance_message?: string
           maintenance_mode?: boolean
           order_auto_reject_days?: number
-          site_logo_url?: string
           site_name?: string
           updated_at?: string
           vat_percent?: number
