@@ -91,7 +91,16 @@ jobs:
           fi
           npx cap sync android
           test -f android/gradlew
-          /tmp/build_notify.sh step_done cap_sync "Android project synced"
+          # Pin Android SDK levels to meet Play Store 2024+ requirements
+          # (target API 34, min API 23). Capacitor sets these in
+          # android/variables.gradle — we overwrite to be explicit.
+          VARS=android/variables.gradle
+          if [ -f "$VARS" ]; then
+            sed -i -E "s|minSdkVersion\s*=\s*[0-9]+|minSdkVersion = 23|g" "$VARS"
+            sed -i -E "s|compileSdkVersion\s*=\s*[0-9]+|compileSdkVersion = 34|g" "$VARS"
+            sed -i -E "s|targetSdkVersion\s*=\s*[0-9]+|targetSdkVersion = 34|g" "$VARS"
+          fi
+          /tmp/build_notify.sh step_done cap_sync "Android project synced (targetSdk=34)"
 
       # ── Custom branding (logo + name + package id + version) ────────
       # files.json carries logo_url / splash_url / colors. We rewrite
