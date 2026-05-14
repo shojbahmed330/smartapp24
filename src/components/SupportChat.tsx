@@ -181,24 +181,61 @@ export const SupportChat = ({ ticket, viewerType, viewerId, onClose }: Props) =>
             This ticket is closed.
           </div>
         ) : (
-          <div className="flex items-end gap-2">
-            <Textarea
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              placeholder={viewerType === "admin" ? "Reply to user…" : "Type your message…"}
-              rows={2}
-              maxLength={4000}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-              className="resize-none"
-            />
-            <Button onClick={send} disabled={!canSend} loading={sending} size="icon" aria-label="Send">
-              <Send size={14} />
-            </Button>
+          <div className="space-y-2">
+            {pendingFile && (
+              <div className="flex items-center gap-2 text-xs px-2.5 py-1.5 rounded-md bg-[hsl(0_0%_100%/0.04)] border border-[hsl(0_0%_100%/0.08)]">
+                <Paperclip size={12} className="opacity-70" />
+                <span className="truncate flex-1">{pendingFile.name}</span>
+                <span className="opacity-60">{(pendingFile.size / 1024).toFixed(0)} KB</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                  className="p-0.5 rounded hover:bg-[hsl(0_0%_100%/0.08)]"
+                  aria-label="Remove attachment"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
+            <div className="flex items-end gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                hidden
+                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                onChange={(e) => onPickFile(e.target.files?.[0] ?? null)}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Attach file"
+                title="Attach file (max 10MB)"
+              >
+                <Paperclip size={14} />
+              </Button>
+              <Textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder={viewerType === "admin" ? "Reply to user…" : "Type your message…"}
+                rows={2}
+                maxLength={4000}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                className="resize-none"
+              />
+              <Button onClick={send} disabled={!canSend} loading={sending} size="icon" aria-label="Send">
+                <Send size={14} />
+              </Button>
+            </div>
           </div>
         )}
       </div>
