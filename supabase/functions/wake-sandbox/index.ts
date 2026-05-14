@@ -23,9 +23,10 @@ Deno.serve(withSentry("wake-sandbox", async (req) => {
     const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       global: { headers: { Authorization: auth } },
     });
-    const { data: udata, error: uerr } = await userClient.auth.getUser();
-    if (uerr || !udata.user) return json({ ok: false, error: "Unauthorized" }, 401);
-    const userId = udata.user.id;
+    const token = auth.replace("Bearer ", "");
+    const { data: claimsData, error: cerr } = await userClient.auth.getClaims(token);
+    if (cerr || !claimsData?.claims?.sub) return json({ ok: false, error: "Unauthorized" }, 401);
+    const userId = claimsData.claims.sub as string;
 
     const { project_id } = await req.json().catch(() => ({}));
     if (!project_id) return json({ ok: false, error: "project_id required" }, 400);
