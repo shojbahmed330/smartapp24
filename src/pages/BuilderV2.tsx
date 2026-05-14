@@ -24,6 +24,8 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
+import { Tour } from "@/components/tour/Tour";
+import { BUILDER_TOUR_STEPS, BUILDER_TOUR_KEY } from "@/components/tour/tours";
 
 // Side panels are lazy-loaded so the Builder shell paints with just chat.
 // Switching tabs / resizing the right pane downloads the corresponding chunk
@@ -264,10 +266,14 @@ const ProjectShell = ({
         <nav className="h-16 shrink-0 grid grid-cols-4 border-t border-border/60 bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-4px_hsl(var(--background))]">
           <TabBtn label="Chat" icon={MessageSquare} active={tab === "chat"} onClick={() => setTab("chat")} />
           <TabBtn label="Code" icon={Code2} active={tab === "code"} onClick={() => setTab("code")} />
-          <TabBtn label="Preview" icon={Eye} active={tab === "preview"} onClick={() => setTab("preview")} />
+          <span data-tour="preview-tab" className="contents">
+            <TabBtn label="Preview" icon={Eye} active={tab === "preview"} onClick={() => setTab("preview")} />
+          </span>
           <TabBtn label="Knowledge" icon={BookOpen} active={tab === "knowledge"} onClick={() => setTab("knowledge")} />
         </nav>
       )}
+
+      <Tour steps={BUILDER_TOUR_STEPS} storageKey={BUILDER_TOUR_KEY} />
     </div>
   );
 };
