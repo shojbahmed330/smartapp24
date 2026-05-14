@@ -128,9 +128,9 @@ export const Tour = ({ steps, storageKey, autoStart = true, startDelay = 600 }: 
           <X size={14} />
         </button>
 
-        <div className="flex items-center gap-2 mb-2">
-          <div className="size-6 rounded-md bg-primary/15 text-primary grid place-items-center">
-            <Sparkles size={12} />
+        <div className="flex items-center gap-1.5 mb-2">
+          <div className="size-4 rounded-[5px] bg-primary/15 text-primary grid place-items-center">
+            <Sparkles size={9} />
           </div>
           <span className="text-[10.5px] uppercase tracking-[0.18em] text-muted-foreground font-semibold">
             Tour · {index + 1} / {steps.length}

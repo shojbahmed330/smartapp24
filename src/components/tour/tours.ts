@@ -8,30 +8,30 @@ import type { TourStep } from "./Tour";
 export const BUILDER_TOUR_STEPS: TourStep[] = [
   {
     title: "Welcome to your AI Workspace",
-    body: "এখানে আপনি AI-এর সাথে chat করে full app build করবেন। চলুন quick tour এ ৪টা important জিনিস দেখাই।",
+    body: "Chat with the AI here to build a full app. Let's take a quick tour of 4 important things.",
     placement: "center",
   },
   {
     target: '[data-tour="chat-composer"]',
     title: "Chat with the AI",
-    body: "এখানে আপনার app টা describe করুন — “EMI calculator with monthly chart” এর মতো specific লিখলে ভালো result পাবেন।",
+    body: "Describe your app here — being specific like \"EMI calculator with monthly chart\" gets the best results.",
     placement: "top",
   },
   {
     target: '[data-tour="preview-tab"]',
     title: "Live preview",
-    body: "AI যা generate করছে real-time এই tab এ দেখতে পাবেন। প্রতিটা change সাথে সাথে rebuild হয়।",
+    body: "See whatever the AI generates in real-time on this tab. Every change rebuilds instantly.",
     placement: "bottom",
   },
   {
     target: '[data-tour="ship-actions"]',
     title: "Brand & build APK",
-    body: "App এর নাম, icon set করুন আর APK / AAB download করে Google Play তে publish করুন।",
+    body: "Set your app name and icon, then download the APK / AAB to publish on Google Play.",
     placement: "bottom",
   },
   {
     title: "You're all set",
-    body: "যেকোনো সময় আটকে গেলে Help center (/help) এ visit করুন বা support কে message করুন। Happy building!",
+    body: "Stuck anytime? Visit the Help center (/help) or message support. Happy building!",
     placement: "center",
   },
 ];
