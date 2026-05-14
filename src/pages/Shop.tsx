@@ -104,10 +104,20 @@ const Shop = () => {
         toast.error(error?.message || data?.error || "Could not start crypto payment");
         return;
       }
-      toast.success("Redirecting to crypto checkout…");
+      toast.success("Opening crypto checkout in a new tab…");
       closeDialog();
       qc.invalidateQueries({ queryKey: ["shop", "orders", user.id] });
-      window.location.href = data.invoice_url;
+      // Open in a new tab — NowPayments blocks iframe embedding (X-Frame-Options),
+      // which would otherwise white-screen the preview/PWA.
+      const opened = window.open(data.invoice_url, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        // Popup blocked — fall back to top-level navigation so we escape any iframe.
+        try {
+          (window.top ?? window).location.href = data.invoice_url;
+        } catch {
+          window.location.href = data.invoice_url;
+        }
+      }
       return;
     }
 
