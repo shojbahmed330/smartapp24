@@ -1,4 +1,5 @@
-import { MoreVertical } from "lucide-react";
+import { MoreVertical, HelpCircle } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { ModelSettingsMenu } from "@/components/builder/ModelSettingsMenu";
@@ -50,6 +51,18 @@ export function BuilderHeaderOverflow({ projectId, projectName, onGithubCommand 
             </p>
             <ThemeSwitcher variant="segmented" className="w-full justify-between" />
           </div>
+
+          <div className="h-px bg-border/60" />
+
+          <Link
+            to="/help"
+            target="_blank"
+            rel="noopener"
+            className="flex items-center gap-2 px-2 py-2 -mx-1 rounded-lg text-sm text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.98] transition"
+          >
+            <HelpCircle size={15} />
+            <span>Help center</span>
+          </Link>
         </div>
       </PopoverContent>
     </Popover>
