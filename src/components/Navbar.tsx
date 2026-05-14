@@ -50,15 +50,17 @@ export const Navbar = () => {
         {/* Desktop actions */}
         <div className="hidden md:flex items-center gap-2">
           <ThemeSwitcher variant="compact" />
-          <button
-            onClick={() => commandPalette.open()}
-            className="hidden lg:flex items-center gap-2 h-9 px-3 rounded-lg border border-border/60 bg-background/50 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
-            aria-label="Open command palette"
-          >
-            <Command size={12} />
-            <span>Quick jump</span>
-            <kbd className="ml-2 px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-mono">⌘K</kbd>
-          </button>
+          {!onLanding && (
+            <button
+              onClick={() => commandPalette.open()}
+              className="hidden lg:flex items-center gap-2 h-9 px-3 rounded-lg border border-border/60 bg-background/50 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
+              aria-label="Open command palette"
+            >
+              <Command size={12} />
+              <span>Quick jump</span>
+              <kbd className="ml-2 px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-mono">⌘K</kbd>
+            </button>
+          )}
           <InstallAppButton variant="outline" size="sm" label="Install" />
           {onLanding ? (
             <>
