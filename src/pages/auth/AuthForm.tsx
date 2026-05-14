@@ -241,7 +241,7 @@ export const AuthForm = () => {
                 className={cn(
                   "flex items-start gap-2.5 rounded-lg border p-3 text-[12px] leading-relaxed cursor-pointer transition-colors",
                   agreed ? "border-primary/50 bg-primary/5" : "border-border bg-[hsl(var(--bg-muted))]",
-                  shakeAgree && "animate-shake border-destructive",
+                  shakeAgree && "border-destructive ring-2 ring-destructive/40",
                 )}
               >
                 <input
