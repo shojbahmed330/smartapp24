@@ -1,5 +1,5 @@
-import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen, Sparkles } from "lucide-react";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen, Sparkles, HelpCircle } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
