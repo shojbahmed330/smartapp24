@@ -3,7 +3,6 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type AppSettings = {
   site_name: string;
-  site_logo_url: string;
   contact_email: string;
   contact_phone: string;
   vat_percent: number;
@@ -15,7 +14,6 @@ export type AppSettings = {
 
 const DEFAULTS: AppSettings = {
   site_name: "OneClick Studio",
-  site_logo_url: "",
   contact_email: "",
   contact_phone: "",
   vat_percent: 0,
