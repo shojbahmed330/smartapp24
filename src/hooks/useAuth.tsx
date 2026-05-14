@@ -39,7 +39,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         void handleBrokenSession();
         return;
       }
-      if (evt === "SIGNED_OUT" || evt === "USER_DELETED" || evt === "USER_UPDATED" && !s) {
+      if (evt === "SIGNED_OUT" || (evt === "USER_UPDATED" && !s)) {
         setSession(null);
         setUser(null);
         setSentryUser(null);
