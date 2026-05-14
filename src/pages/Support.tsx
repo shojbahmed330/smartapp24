@@ -50,15 +50,23 @@ const Support = () => {
 
   const submit = async () => {
     if (subject.trim().length < 2) return toast.error("Subject too short");
-    if (body.trim().length < 1) return toast.error("Write a message");
+    if (body.trim().length < 1 && !pendingFile) return toast.error("Write a message or attach a file");
     setSubmitting(true);
     try {
-      const id = await supportApi.createTicket(subject.trim(), body.trim(), priority);
+      // Create ticket first (without attachment) so we have an id, then upload.
+      // To keep things simple we upload under "new" folder and store the path.
+      let attachmentPath: string | null = null;
+      if (pendingFile) {
+        attachmentPath = await uploadSupportAttachment(pendingFile, user!.id, "new");
+      }
+      const id = await supportApi.createTicket(subject.trim(), body.trim(), priority, attachmentPath);
       toast.success("Ticket created");
       setCreating(false);
       setSubject("");
       setBody("");
       setPriority("normal");
+      setPendingFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       // pick the new ticket once it shows up in the list
       setTimeout(() => {
         const t = tickets.find((x) => x.id === id);
@@ -75,6 +83,15 @@ const Support = () => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const onPickFile = (f: File | null) => {
+    if (!f) return;
+    if (f.size > MAX_ATTACHMENT_BYTES) {
+      toast.error("File too large (max 10MB)");
+      return;
+    }
+    setPendingFile(f);
   };
 
   if (authLoading || !user) {
