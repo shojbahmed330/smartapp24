@@ -71,16 +71,20 @@ export const BuyDialog = ({
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-sm font-semibold">
                 <PaymentLogo type={selectedMethod.type} size={22} />
-                {METHOD_META[selectedMethod.type].label}
+                {selectedMethod.provider === "nowpayments"
+                  ? selectedMethod.label
+                  : METHOD_META[selectedMethod.type].label}
               </span>
               <button onClick={onClearMethod} className="text-xs text-primary hover:underline">
                 Change
               </button>
             </div>
             <div className="mt-2 text-xs text-muted-foreground">{selectedMethod.label}</div>
-            <div className="mt-2 p-2 rounded bg-background/40 font-mono text-sm break-all select-all">
-              {selectedMethod.account_number}
-            </div>
+            {selectedMethod.provider !== "nowpayments" && (
+              <div className="mt-2 p-2 rounded bg-background/40 font-mono text-sm break-all select-all">
+                {selectedMethod.account_number}
+              </div>
+            )}
             {selectedMethod.instructions && (
               <p className="mt-2 text-xs text-muted-foreground">{selectedMethod.instructions}</p>
             )}
@@ -120,47 +124,62 @@ export const BuyDialog = ({
             />
           )}
 
-          {selectedMethod.type === "crypto" ? (
-            <div>
-              <Label htmlFor="crypto" className="text-xs">Currency</Label>
-              <Input
-                id="crypto"
-                value={cryptoCurrency}
-                onChange={(e) => setCryptoCurrency(e.target.value)}
-                placeholder="USDT, BTC, etc."
-              />
+          {selectedMethod.provider === "nowpayments" ? (
+            <div className="rounded-lg p-3 bg-primary/5 border border-primary/20 text-xs text-muted-foreground">
+              ✨ Click below to open the secure NowPayments checkout. Pay with BTC, ETH, USDT, BNB and more — credits added automatically after confirmation.
             </div>
+          ) : selectedMethod.type === "crypto" ? (
+            <>
+              <div>
+                <Label htmlFor="crypto" className="text-xs">Currency</Label>
+                <Input
+                  id="crypto"
+                  value={cryptoCurrency}
+                  onChange={(e) => setCryptoCurrency(e.target.value)}
+                  placeholder="USDT, BTC, etc."
+                />
+              </div>
+              <div>
+                <Label htmlFor="txid" className="text-xs">Transaction ID (TX hash)</Label>
+                <Textarea
+                  id="txid"
+                  value={transactionId}
+                  onChange={(e) => setTransactionId(e.target.value)}
+                  placeholder="0x... ba TRC20 hash"
+                  rows={2}
+                />
+              </div>
+            </>
           ) : (
-            <div>
-              <Label htmlFor="sender" className="text-xs">
-                Apnar {METHOD_META[selectedMethod.type].label} number
-              </Label>
-              <Input
-                id="sender"
-                value={senderAccount}
-                onChange={(e) => setSenderAccount(e.target.value)}
-                placeholder="01XXXXXXXXX"
-              />
-            </div>
+            <>
+              <div>
+                <Label htmlFor="sender" className="text-xs">
+                  Apnar {METHOD_META[selectedMethod.type].label} number
+                </Label>
+                <Input
+                  id="sender"
+                  value={senderAccount}
+                  onChange={(e) => setSenderAccount(e.target.value)}
+                  placeholder="01XXXXXXXXX"
+                />
+              </div>
+              <div>
+                <Label htmlFor="txid" className="text-xs">Transaction ID</Label>
+                <Textarea
+                  id="txid"
+                  value={transactionId}
+                  onChange={(e) => setTransactionId(e.target.value)}
+                  placeholder="TXID e.g. AB12CD34"
+                  rows={2}
+                />
+              </div>
+            </>
           )}
 
-          <div>
-            <Label htmlFor="txid" className="text-xs">
-              Transaction ID {selectedMethod.type === "crypto" && "(TX hash)"}
-            </Label>
-            <Textarea
-              id="txid"
-              value={transactionId}
-              onChange={(e) => setTransactionId(e.target.value)}
-              placeholder={
-                selectedMethod.type === "crypto" ? "0x... ba TRC20 hash" : "TXID e.g. AB12CD34"
-              }
-              rows={2}
-            />
-          </div>
-
           <Button className="w-full" onClick={onSubmit} loading={submitting}>
-            Submit order for review
+            {selectedMethod.provider === "nowpayments"
+              ? "Pay with Crypto →"
+              : "Submit order for review"}
           </Button>
         </div>
       )}
