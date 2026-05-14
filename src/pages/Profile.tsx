@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { AvatarCropDialog } from "@/components/profile/AvatarCropDialog";
 import { UserInvoices } from "@/components/UserInvoices";
+import { PrivacyDataControls } from "@/components/profile/PrivacyDataControls";
 import { usePreferences } from "@/store/usePreferences";
 import { setHapticsEnabled } from "@/lib/haptics";
 
@@ -413,6 +414,8 @@ const Profile = () => {
                 <span className="font-mono text-[11px] text-[hsl(var(--foreground-subtle))] truncate ml-2">{user?.id}</span>
               </div>
             </section>
+
+            <PrivacyDataControls />
 
             <section className="rounded-2xl border border-destructive/20 bg-destructive/5 p-5 sm:p-6">
               <div className="text-sm font-semibold text-destructive mb-1">Sign out</div>
