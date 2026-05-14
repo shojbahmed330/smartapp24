@@ -203,8 +203,8 @@ const ProjectShell = ({
           <ArrowLeft size={16} />
         </Button>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="size-7 shrink-0 rounded-lg bg-gradient-to-br from-primary via-fuchsia-500 to-primary/60 flex items-center justify-center shadow-[0_4px_14px_-2px_hsl(var(--primary)/0.55)]">
-            <Sparkles size={14} className="text-primary-foreground" />
+          <div className="size-6 shrink-0 rounded-md bg-gradient-to-br from-primary via-fuchsia-500 to-primary/60 flex items-center justify-center shadow-[0_4px_14px_-2px_hsl(var(--primary)/0.55)]">
+            <Sparkles size={11} className="text-primary-foreground" />
           </div>
           <div className="min-w-0">
             <h1 className="font-display text-[15px] sm:text-[16px] font-normal tracking-[-0.025em] truncate leading-tight italic">{name}</h1>
