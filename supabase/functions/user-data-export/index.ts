@@ -71,7 +71,7 @@ Deno.serve(withSentry("user-data-export", async (req) => {
     headers: {
       ...corsHeaders,
       "Content-Type": "application/json",
-      "Content-Disposition": `attachment; filename="smartapp-data-${user.id}.json"`,
+      "Content-Disposition": `attachment; filename="oneclick-studio-data-${user.id}.json"`,
     },
   });
 }));

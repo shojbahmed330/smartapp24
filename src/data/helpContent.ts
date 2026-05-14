@@ -17,7 +17,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     articles: [
       {
         id: "what-is",
-        q: "What is SmartApp / Calculatro Pro?",
+        q: "What is OneClick Studio?",
         a: "It's an AI-powered platform that builds real Android apps from a plain-language description. You describe the app, our AI generates the full code and design, and you can download it as an APK or upload it to Google Play.",
       },
       {

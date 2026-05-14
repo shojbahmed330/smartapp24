@@ -3,7 +3,7 @@ import { LegalLayout } from "./LegalLayout";
 const Privacy = () => (
   <LegalLayout title="Privacy Policy" updated="May 14, 2026">
     <p>
-      This policy explains what data SmartApp collects, why, how we use it, and the rights
+      This policy explains what data OneClick Studio collects, why, how we use it, and the rights
       you have over it. We aim to collect the minimum needed to run the service.
     </p>
 
@@ -71,13 +71,13 @@ const Privacy = () => (
 
     <h2>7. International transfers</h2>
     <p>
-      Our infrastructure is hosted in multiple regions. By using SmartApp, you consent to
+      Our infrastructure is hosted in multiple regions. By using OneClick Studio, you consent to
       your data being processed in those regions, subject to standard contractual clauses.
     </p>
 
     <h2>8. Children</h2>
     <p>
-      SmartApp is not directed at children under 13. We do not knowingly collect data from
+      OneClick Studio is not directed at children under 13. We do not knowingly collect data from
       them. If we learn that we have, we will delete it.
     </p>
 

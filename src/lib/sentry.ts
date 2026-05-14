@@ -23,7 +23,7 @@ export async function initSentry() {
     Sentry.init({
       dsn,
       environment: environment || (import.meta.env.PROD ? "production" : "development"),
-      release: import.meta.env.VITE_APP_VERSION || "smartapp@dev",
+      release: import.meta.env.VITE_APP_VERSION || "oneclick-studio@dev",
       // Performance monitoring — keep low to stay within free tier
       tracesSampleRate: import.meta.env.PROD ? 0.1 : 0,
       // Session replay — only on errors, not all sessions
