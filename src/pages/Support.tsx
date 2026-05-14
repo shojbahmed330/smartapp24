@@ -238,6 +238,45 @@ const Support = () => {
                 maxLength={4000}
               />
             </div>
+            <div>
+              <Label className="text-xs">Attachment (optional)</Label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                hidden
+                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                onChange={(e) => onPickFile(e.target.files?.[0] ?? null)}
+              />
+              {pendingFile ? (
+                <div className="flex items-center gap-2 text-xs px-2.5 py-2 rounded-md bg-[hsl(0_0%_100%/0.04)] border border-[hsl(0_0%_100%/0.08)]">
+                  <Paperclip size={12} className="opacity-70" />
+                  <span className="truncate flex-1">{pendingFile.name}</span>
+                  <span className="opacity-60">{(pendingFile.size / 1024).toFixed(0)} KB</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    className="p-0.5 rounded hover:bg-[hsl(0_0%_100%/0.08)]"
+                    aria-label="Remove attachment"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  leftIcon={<Paperclip size={14} />}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Attach a document or image (max 10MB)
+                </Button>
+              )}
+            </div>
             <Button className="w-full" onClick={submit} loading={submitting} disabled={submitting}>
               Send
             </Button>
