@@ -119,7 +119,7 @@ export const AuthForm = () => {
     setOauthBusy(provider);
     if (provider === "google") {
       const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: `${window.location.origin}/dashboard`,
+        redirect_uri: window.location.origin,
       });
       if (result.error) {
         toast.error(result.error.message ?? "Google sign-in failed");
@@ -127,6 +127,7 @@ export const AuthForm = () => {
         return;
       }
       if (result.redirected) return;
+      navigate("/dashboard", { replace: true });
       return;
     }
     const { error } = await supabase.auth.signInWithOAuth({
