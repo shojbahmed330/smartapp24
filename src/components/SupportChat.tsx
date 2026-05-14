@@ -162,7 +162,8 @@ export const SupportChat = ({ ticket, viewerType, viewerId, onClose }: Props) =>
                       {isAdminMsg ? "Support" : m.sender_email?.split("@")[0] || "User"}
                     </div>
                   )}
-                  <div>{m.body}</div>
+                  {m.body && <div>{m.body}</div>}
+                  {m.attachment_url && <AttachmentBubble path={m.attachment_url} mine={mine} />}
                   <div className={cn("text-[10px] mt-1 opacity-60", mine ? "text-right" : "")}>
                     {new Date(m.created_at).toLocaleString()}
                   </div>
