@@ -1,37 +1,22 @@
 import { useMemo, useState } from "react";
 import { m } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { TEMPLATES, type Template } from "@/lib/templates";
 
 type Props = {
   onPick: (tpl: Template) => void;
 };
 
-/** Map each template to a high-level category so we can offer filter chips. */
-const categoryFor = (id: string): string => {
-  if (["ecommerce", "food", "restaurant", "directory"].includes(id)) return "Commerce";
-  if (["chat", "social", "social-feed", "ai-chat"].includes(id)) return "Social";
-  if (["todo", "fitness", "blog", "booking", "course"].includes(id)) return "Productivity";
-  if (["admin-dashboard", "saas-landing", "crm", "job-board", "event"].includes(id)) return "Business";
-  if (["portfolio"].includes(id)) return "Creator";
-  return "Other";
-};
-
-const ALL = "All" as const;
+// Only templates with a real code-scaffold are currently usable. Others are
+// kept in the registry for future activation but hidden from the gallery.
+const ACTIVE_TEMPLATE_IDS = new Set<string>(["ecommerce"]);
 
 export const TemplateGallery = ({ onPick }: Props) => {
-  const [active, setActive] = useState<string>(ALL);
   const [hovered, setHovered] = useState<string | null>(null);
 
-  const categories = useMemo(() => {
-    const set = new Set<string>([ALL]);
-    TEMPLATES.forEach((t) => set.add(categoryFor(t.id)));
-    return Array.from(set);
-  }, []);
-
   const filtered = useMemo(
-    () => TEMPLATES.filter((t) => active === ALL || categoryFor(t.id) === active),
-    [active],
+    () => TEMPLATES.filter((t) => ACTIVE_TEMPLATE_IDS.has(t.id)),
+    [],
   );
 
   return (
