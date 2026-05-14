@@ -13,6 +13,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
 import { getOrCreateSandbox } from "../_shared/sandboxLifecycle.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -34,7 +35,7 @@ const Body = z.union([
   }),
 ]);
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("checkpoint-action", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -137,7 +138,7 @@ Deno.serve(async (req) => {
     console.error("[checkpoint-action]", e);
     return json({ error: (e as Error).message }, 500);
   }
-});
+}));
 
 async function snapshotSandbox(sandbox: any) {
   const r = await sandbox.exec(

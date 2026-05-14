@@ -6,6 +6,7 @@
 // the agent forgot to scaffold Capacitor config.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -237,7 +238,7 @@ function ensureNativeFullBleed(files: Array<{ path: string; content: string }>) 
   }
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("build-files", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET");
@@ -327,7 +328,7 @@ Deno.serve(async (req) => {
     splash_bg_color: build.splash_bg_color || "#FFFFFF",
     files,
   });
-});
+}));
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {

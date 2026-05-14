@@ -13,6 +13,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { decryptString } from "../_shared/keystoreCrypto.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,7 +24,7 @@ function json(d: unknown, status = 200) {
   return new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("keystore-action", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET");
@@ -114,7 +115,7 @@ Deno.serve(async (req) => {
   }
 
   return json({ error: "unknown action" }, 400);
-});
+}));
 
 function esc(s: string) {
   // Escape RDN special chars per RFC 2253

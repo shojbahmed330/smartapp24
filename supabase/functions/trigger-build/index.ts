@@ -5,6 +5,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { wrapSandbox, getSandboxInfo, startSandbox } from "../_shared/daytona.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
 // Pulls every text file from the Daytona sandbox at /root/app and upserts it
 // into project_files so build-files can serve them to the GitHub Action.
@@ -103,7 +104,7 @@ const STEPS: Array<{ key: string; label: string; order: number }> = [
 ];
 
 if (import.meta.main) {
-  Deno.serve(async (req) => {
+  Deno.serve(withSentry("trigger-build", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -404,7 +405,7 @@ if (import.meta.main) {
     console.error("trigger-build error", e);
     return json({ error: "Internal error", detail: e instanceof Error ? e.message : String(e) }, 500);
   }
-  });
+  }));
 }
 
 function json(data: unknown, status = 200) {

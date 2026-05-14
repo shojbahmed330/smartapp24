@@ -6,6 +6,7 @@
 //     logo_path / splash_path (or null to clear).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -15,7 +16,7 @@ const corsHeaders = {
 
 const PKG_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("branding-config", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -109,7 +110,7 @@ Deno.serve(async (req) => {
   }
 
   return json({ error: "Method not allowed" }, 405);
-});
+}));
 
 function sanitizeHex(v: unknown, fallback: string) {
   if (typeof v !== "string") return fallback;

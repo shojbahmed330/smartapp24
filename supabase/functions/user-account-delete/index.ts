@@ -2,6 +2,7 @@
 // auth.users record. Called from Profile → Privacy with an explicit
 // confirmation token (the user types their email).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -36,7 +37,7 @@ const USER_TABLES = [
   // but we anonymize them by stripping PII below.
 ];
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("user-account-delete", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -80,7 +81,7 @@ Deno.serve(async (req) => {
   if (authDelErr) errors.push({ table: "auth.users", error: authDelErr.message });
 
   return json({ success: errors.length === 0, errors });
-});
+}));
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {

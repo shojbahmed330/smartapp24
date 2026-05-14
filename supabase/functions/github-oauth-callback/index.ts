@@ -2,6 +2,7 @@
 // then returns a small HTML page that postMessage's success back to the opener and closes.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { encrypt } from "../_shared/sboauth.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
 type OAuthState = { uid?: string; rt?: string };
 
@@ -29,7 +30,7 @@ function finish(stateRaw: string | null, success: boolean, message: string) {
   return Response.redirect(url.toString(), 303);
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("github-oauth-callback", async (req) => {
   try {
     const url = new URL(req.url);
     const code = url.searchParams.get("code");
@@ -104,4 +105,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return finish(null, false, String((e as Error).message ?? e));
   }
-});
+}));

@@ -5,13 +5,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { getSandboxInfo, startSandbox, wrapSandbox } from "../_shared/daytona.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const DEV_PORT = 5173;
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("wake-sandbox", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
     console.error("[wake-sandbox]", e);
     return json({ ok: false, error: (e as Error).message ?? String(e) }, 500);
   }
-});
+}));
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {

@@ -1,6 +1,7 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { PICKER_RUNTIME_JS } from "../_shared/pickerRuntime.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
 const DAYTONA_API_URL = Deno.env.get("DAYTONA_API_URL") || "https://app.daytona.io/api";
 const DAYTONA_API_KEY = Deno.env.get("DAYTONA_API_KEY") || "";
@@ -79,7 +80,7 @@ async function getFreshSignedUrl(value: string): Promise<string | null> {
 // Entry
 // ============================================================================
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("daytona-preview", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const requestUrl = new URL(req.url);
@@ -103,7 +104,7 @@ Deno.serve(async (req) => {
   }
 
   return proxyHttp(req, upstreamBase, requestUrl, encodedTarget, proxiedPath);
-});
+}));
 
 function expiredResponse(): Response {
   return new Response(

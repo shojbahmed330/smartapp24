@@ -2,6 +2,7 @@
 // signed-in user owns across all major tables. The user calls this from
 // Profile → Privacy. We never include other users' data.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -35,7 +36,7 @@ const USER_TABLES = [
   "daytona_workspaces",
 ] as const;
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("user-data-export", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
       "Content-Disposition": `attachment; filename="smartapp-data-${user.id}.json"`,
     },
   });
-});
+}));
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {

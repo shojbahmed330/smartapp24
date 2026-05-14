@@ -14,8 +14,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders, decrypt } from "../_shared/sboauth.ts";
 import { wrapSandbox, getSandboxInfo, startSandbox, waitUntilToolboxReady } from "../_shared/daytona.ts";
 import { pushFilesViaGithubApi } from "../_shared/githubApiPush.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("github-direct-push", async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
@@ -275,7 +276,7 @@ git rev-parse HEAD
     console.error("[github-direct-push] error", e);
     return json({ ok: false, error: String((e as Error).message ?? e) }, 500);
   }
-});
+}));
 
 function shellQuote(value: string) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
