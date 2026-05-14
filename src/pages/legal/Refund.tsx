@@ -3,7 +3,7 @@ import { LegalLayout } from "./LegalLayout";
 const Refund = () => (
   <LegalLayout title="Refund Policy" updated="May 14, 2026">
     <p>
-      We want SmartApp to work for you. This policy explains when refunds are available
+      We want OneClick Studio to work for you. This policy explains when refunds are available
       and how to request one.
     </p>
 

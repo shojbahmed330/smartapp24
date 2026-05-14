@@ -14,7 +14,7 @@ export type AppSettings = {
 };
 
 const DEFAULTS: AppSettings = {
-  site_name: "SmartApp",
+  site_name: "OneClick Studio",
   site_logo_url: "",
   contact_email: "",
   contact_phone: "",

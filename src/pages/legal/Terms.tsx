@@ -3,14 +3,14 @@ import { LegalLayout } from "./LegalLayout";
 const Terms = () => (
   <LegalLayout title="Terms of Service" updated="May 14, 2026">
     <p>
-      Welcome to SmartApp. By creating an account or using our platform, you agree to these
+      Welcome to OneClick Studio. By creating an account or using our platform, you agree to these
       Terms of Service. Please read them carefully — they form a binding agreement between
-      you and SmartApp.
+      you and OneClick Studio.
     </p>
 
     <h2>1. The service</h2>
     <p>
-      SmartApp is an AI-assisted application builder. You describe an app in plain language;
+      OneClick Studio is an AI-assisted application builder. You describe an app in plain language;
       we generate the source code, host a live preview sandbox, and (optionally) compile it
       into an Android APK or AAB file you can distribute.
     </p>
@@ -34,7 +34,7 @@ const Terms = () => (
 
     <h2>4. Apps you generate</h2>
     <p>
-      You own the source code, designs, and APKs you generate. SmartApp claims no ownership
+      You own the source code, designs, and APKs you generate. OneClick Studio claims no ownership
       over your output. However, you remain responsible for ensuring that:
     </p>
     <ul>
@@ -47,7 +47,7 @@ const Terms = () => (
     </p>
 
     <h2>5. Acceptable use</h2>
-    <p>You agree not to use SmartApp to:</p>
+    <p>You agree not to use OneClick Studio to:</p>
     <ul>
       <li>Generate apps that facilitate fraud, harassment, CSAM, or illegal activity.</li>
       <li>Reverse-engineer, scrape, or overload our infrastructure.</li>
@@ -71,7 +71,7 @@ const Terms = () => (
 
     <h2>8. Limitation of liability</h2>
     <p>
-      To the maximum extent permitted by law, SmartApp's total liability to you for any
+      To the maximum extent permitted by law, OneClick Studio's total liability to you for any
       claim arising out of the service is limited to the amount you paid us in the 3 months
       preceding the claim.
     </p>

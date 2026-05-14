@@ -4,21 +4,21 @@ const Copyright = () => (
   <LegalLayout title="Copyright & IP Disclaimer" updated="May 14, 2026">
     <p>
       This page covers ownership of the source code, designs, and APK/AAB files generated
-      on SmartApp, and what you must do to ship them responsibly.
+      on OneClick Studio, and what you must do to ship them responsibly.
     </p>
 
     <h2>1. You own your output</h2>
     <p>
       The source code, app icons, designs, and binaries (APK/AAB) generated for your
-      project belong to <strong>you</strong>. SmartApp claims no IP rights over the
+      project belong to <strong>you</strong>. OneClick Studio claims no IP rights over the
       content of your generated apps and will not redistribute them without your
       permission.
     </p>
 
     <h2>2. Platform tooling stays ours</h2>
     <p>
-      The SmartApp platform itself — the AI agent, build pipeline, web app, dashboards,
-      and Lovable Cloud integrations — remain the intellectual property of SmartApp and
+      The OneClick Studio platform itself — the AI agent, build pipeline, web app, dashboards,
+      and Lovable Cloud integrations — remain the intellectual property of OneClick Studio and
       its licensors. You receive a license to use them, not ownership.
     </p>
 
@@ -57,7 +57,7 @@ const Copyright = () => (
     <p>
       If you publish your app on Google Play or other stores, you alone are responsible
       for following their policies (privacy disclosures, content ratings, restricted
-      permissions). SmartApp does not certify store-readiness.
+      permissions). OneClick Studio does not certify store-readiness.
     </p>
 
     <h2>7. DMCA / takedown requests</h2>
@@ -69,7 +69,7 @@ const Copyright = () => (
 
     <h2>8. Trademarks</h2>
     <p>
-      "SmartApp" and the SmartApp logo are our trademarks. You may not use them in your
+      "OneClick Studio" and the OneClick Studio logo are our trademarks. You may not use them in your
       generated apps' branding without written permission.
     </p>
   </LegalLayout>

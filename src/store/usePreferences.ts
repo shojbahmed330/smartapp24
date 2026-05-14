@@ -38,6 +38,6 @@ export const usePreferences = create<PreferencesState>()(
       setBuilderChatPaneSize: (n) => set({ builderChatPaneSize: n }),
       markOnboarded: () => set({ onboarded: true }),
     }),
-    { name: "smartapp.preferences" },
+    { name: "oneclick-studio.preferences" },
   ),
 );

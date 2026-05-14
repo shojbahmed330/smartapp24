@@ -43,7 +43,7 @@ export const PrivacyDataControls = () => {
       const blob = await res.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `smartapp-data-${Date.now()}.json`;
+      a.download = `oneclick-studio-data-${Date.now()}.json`;
       a.click();
       URL.revokeObjectURL(a.href);
       toast.success("Data exported", { description: "Your full data archive has been downloaded." });
