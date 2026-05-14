@@ -10,6 +10,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { AuroraBackground } from "@/components/landing/AuroraBackground";
 import { HeroReveal } from "@/components/landing/HeroReveal";
 import { LazyInView } from "@/components/landing/LazyInView";
+import { Footer } from "@/components/Footer";
 import heroLockup from "@/assets/oneclick-hero-lockup.webp";
 
 // Below-the-fold landing sections — split into separate chunks and only
@@ -253,9 +254,7 @@ const Index = () => {
         </div>
       </section>
 
-      <footer className="border-t border-border/50 py-6 sm:py-8 px-4 sm:px-6 text-center text-xs sm:text-sm text-muted-foreground">
-        Built with <Eye size={14} className="inline mx-1" /> by OneClick Studio
-      </footer>
+      <Footer />
     </div>
   );
 };
