@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import { supabase } from "@/integrations/supabase/client";
 import type { Session, User } from "@supabase/supabase-js";
 import { clearLastProjectId } from "@/lib/lastProject";
+import { setSentryUser } from "@/lib/sentry";
 
 type AuthCtx = {
   user: User | null;
@@ -21,10 +22,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
       setSession(s);
       setUser(s?.user ?? null);
+      setSentryUser(s?.user ? { id: s.user.id, email: s.user.email } : null);
     });
     supabase.auth.getSession().then(({ data: { session: s } }) => {
       setSession(s);
       setUser(s?.user ?? null);
+      setSentryUser(s?.user ? { id: s.user.id, email: s.user.email } : null);
       setLoading(false);
     });
     return () => sub.subscription.unsubscribe();
