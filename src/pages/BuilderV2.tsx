@@ -125,7 +125,7 @@ const ProjectShell = ({
         />
       </div>
       <SqlConfirmationGate messages={messages} projectId={projectId} />
-      <div className="border-t border-border p-3 shrink-0">
+      <div className="border-t border-border p-3 shrink-0" data-tour="chat-composer">
         <AgentComposer
           status={status}
           onSend={(text, images) => {
@@ -211,7 +211,9 @@ const ProjectShell = ({
         </div>
         {!isMobile && (
           <div className="flex items-center rounded-lg border border-border/60 overflow-hidden bg-muted/30 shadow-sm">
-            <DesktopTabBtn label="Preview" icon={Eye} active={desktopRight === "preview"} onClick={() => setDesktopRight("preview")} first />
+            <span data-tour="preview-tab">
+              <DesktopTabBtn label="Preview" icon={Eye} active={desktopRight === "preview"} onClick={() => setDesktopRight("preview")} first />
+            </span>
             <DesktopTabBtn label="Code" icon={Code2} active={desktopRight === "code"} onClick={() => setDesktopRight("code")} />
             <DesktopTabBtn label="Knowledge" icon={BookOpen} active={desktopRight === "knowledge"} onClick={() => setDesktopRight("knowledge")} last />
           </div>
@@ -220,13 +222,17 @@ const ProjectShell = ({
           {isMobile ? (
             <>
               <NotificationBell />
-              <BuilderHeaderOverflow projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
+              <span data-tour="ship-actions">
+                <BuilderHeaderOverflow projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
+              </span>
               <UserMenu variant="compact" />
             </>
           ) : (
             <>
               <BackendStatusButton projectId={projectId} />
-              <ShipActions projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
+              <span data-tour="ship-actions">
+                <ShipActions projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
+              </span>
               <ModelSettingsMenu />
               <ThemeSwitcher />
               <NotificationBell />

@@ -30,10 +30,9 @@ export const BUILDER_TOUR_STEPS: TourStep[] = [
     placement: "bottom",
   },
   {
-    target: '[data-tour="help-link"]',
-    title: "Help center",
-    body: "আটকে গেলে যেকোনো সময় Help center এ যান বা support কে message করুন। Happy building!",
-    placement: "bottom",
+    title: "You're all set",
+    body: "যেকোনো সময় আটকে গেলে Help center (/help) এ visit করুন বা support কে message করুন। Happy building!",
+    placement: "center",
   },
 ];
 
