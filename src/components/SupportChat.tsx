@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Send, X } from "lucide-react";
+import { Loader2, Paperclip, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useTicketMessages, supportApi, type SupportTicket, type TicketStatus } from "@/hooks/useSupportTickets";
+import { uploadSupportAttachment, MAX_ATTACHMENT_BYTES } from "@/lib/supportAttachments";
+import { AttachmentBubble } from "@/components/support/AttachmentBubble";
 import { toast } from "sonner";
 
 const statusColor: Record<TicketStatus, string> = {
@@ -26,6 +28,8 @@ export const SupportChat = ({ ticket, viewerType, viewerId, onClose }: Props) =>
   const { messages, loading } = useTicketMessages(ticket.id);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // mark read on open & when new messages arrive
@@ -39,19 +43,34 @@ export const SupportChat = ({ ticket, viewerType, viewerId, onClose }: Props) =>
   }, [messages.length]);
 
   const isClosed = ticket.status === "closed";
-  const canSend = !isClosed && body.trim().length > 0 && !sending;
+  const canSend = !isClosed && (body.trim().length > 0 || !!pendingFile) && !sending;
 
   const send = async () => {
     if (!canSend) return;
     setSending(true);
     try {
-      await supportApi.postMessage(ticket.id, body.trim());
+      let attachmentPath: string | null = null;
+      if (pendingFile) {
+        attachmentPath = await uploadSupportAttachment(pendingFile, viewerId, ticket.id);
+      }
+      await supportApi.postMessage(ticket.id, body.trim(), attachmentPath);
       setBody("");
+      setPendingFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (e: any) {
       toast.error(e.message || "Could not send");
     } finally {
       setSending(false);
     }
+  };
+
+  const onPickFile = (f: File | null) => {
+    if (!f) return;
+    if (f.size > MAX_ATTACHMENT_BYTES) {
+      toast.error("File too large (max 10MB)");
+      return;
+    }
+    setPendingFile(f);
   };
 
   const setStatus = async (s: TicketStatus) => {
@@ -143,7 +162,8 @@ export const SupportChat = ({ ticket, viewerType, viewerId, onClose }: Props) =>
                       {isAdminMsg ? "Support" : m.sender_email?.split("@")[0] || "User"}
                     </div>
                   )}
-                  <div>{m.body}</div>
+                  {m.body && <div>{m.body}</div>}
+                  {m.attachment_url && <AttachmentBubble path={m.attachment_url} mine={mine} />}
                   <div className={cn("text-[10px] mt-1 opacity-60", mine ? "text-right" : "")}>
                     {new Date(m.created_at).toLocaleString()}
                   </div>
@@ -161,24 +181,61 @@ export const SupportChat = ({ ticket, viewerType, viewerId, onClose }: Props) =>
             This ticket is closed.
           </div>
         ) : (
-          <div className="flex items-end gap-2">
-            <Textarea
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              placeholder={viewerType === "admin" ? "Reply to user…" : "Type your message…"}
-              rows={2}
-              maxLength={4000}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-              className="resize-none"
-            />
-            <Button onClick={send} disabled={!canSend} loading={sending} size="icon" aria-label="Send">
-              <Send size={14} />
-            </Button>
+          <div className="space-y-2">
+            {pendingFile && (
+              <div className="flex items-center gap-2 text-xs px-2.5 py-1.5 rounded-md bg-[hsl(0_0%_100%/0.04)] border border-[hsl(0_0%_100%/0.08)]">
+                <Paperclip size={12} className="opacity-70" />
+                <span className="truncate flex-1">{pendingFile.name}</span>
+                <span className="opacity-60">{(pendingFile.size / 1024).toFixed(0)} KB</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                  className="p-0.5 rounded hover:bg-[hsl(0_0%_100%/0.08)]"
+                  aria-label="Remove attachment"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
+            <div className="flex items-end gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                hidden
+                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                onChange={(e) => onPickFile(e.target.files?.[0] ?? null)}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Attach file"
+                title="Attach file (max 10MB)"
+              >
+                <Paperclip size={14} />
+              </Button>
+              <Textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder={viewerType === "admin" ? "Reply to user…" : "Type your message…"}
+                rows={2}
+                maxLength={4000}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                className="resize-none"
+              />
+              <Button onClick={send} disabled={!canSend} loading={sending} size="icon" aria-label="Send">
+                <Send size={14} />
+              </Button>
+            </div>
           </div>
         )}
       </div>

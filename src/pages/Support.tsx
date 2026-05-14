@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, MessageSquarePlus, Inbox, Loader2, Plus } from "lucide-react";
+import { ArrowLeft, MessageSquarePlus, Inbox, Loader2, Paperclip, Plus, X } from "lucide-react";
+import { uploadSupportAttachment, MAX_ATTACHMENT_BYTES } from "@/lib/supportAttachments";
 import { FAB } from "@/components/mobile/FAB";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,8 @@ const Support = () => {
   const [body, setBody] = useState("");
   const [priority, setPriority] = useState<TicketPriority>("normal");
   const [submitting, setSubmitting] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
@@ -47,15 +50,23 @@ const Support = () => {
 
   const submit = async () => {
     if (subject.trim().length < 2) return toast.error("Subject too short");
-    if (body.trim().length < 1) return toast.error("Write a message");
+    if (body.trim().length < 1 && !pendingFile) return toast.error("Write a message or attach a file");
     setSubmitting(true);
     try {
-      const id = await supportApi.createTicket(subject.trim(), body.trim(), priority);
+      // Create ticket first (without attachment) so we have an id, then upload.
+      // To keep things simple we upload under "new" folder and store the path.
+      let attachmentPath: string | null = null;
+      if (pendingFile) {
+        attachmentPath = await uploadSupportAttachment(pendingFile, user!.id, "new");
+      }
+      const id = await supportApi.createTicket(subject.trim(), body.trim(), priority, attachmentPath);
       toast.success("Ticket created");
       setCreating(false);
       setSubject("");
       setBody("");
       setPriority("normal");
+      setPendingFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       // pick the new ticket once it shows up in the list
       setTimeout(() => {
         const t = tickets.find((x) => x.id === id);
@@ -72,6 +83,15 @@ const Support = () => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const onPickFile = (f: File | null) => {
+    if (!f) return;
+    if (f.size > MAX_ATTACHMENT_BYTES) {
+      toast.error("File too large (max 10MB)");
+      return;
+    }
+    setPendingFile(f);
   };
 
   if (authLoading || !user) {
@@ -217,6 +237,45 @@ const Support = () => {
                 placeholder="Describe your issue in detail…"
                 maxLength={4000}
               />
+            </div>
+            <div>
+              <Label className="text-xs">Attachment (optional)</Label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                hidden
+                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                onChange={(e) => onPickFile(e.target.files?.[0] ?? null)}
+              />
+              {pendingFile ? (
+                <div className="flex items-center gap-2 text-xs px-2.5 py-2 rounded-md bg-[hsl(0_0%_100%/0.04)] border border-[hsl(0_0%_100%/0.08)]">
+                  <Paperclip size={12} className="opacity-70" />
+                  <span className="truncate flex-1">{pendingFile.name}</span>
+                  <span className="opacity-60">{(pendingFile.size / 1024).toFixed(0)} KB</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    className="p-0.5 rounded hover:bg-[hsl(0_0%_100%/0.08)]"
+                    aria-label="Remove attachment"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  leftIcon={<Paperclip size={14} />}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Attach a document or image (max 10MB)
+                </Button>
+              )}
             </div>
             <Button className="w-full" onClick={submit} loading={submitting} disabled={submitting}>
               Send
