@@ -417,6 +417,23 @@ const Profile = () => {
 
             <PrivacyDataControls />
 
+            <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+              <div className="text-sm font-semibold mb-1">Replay onboarding tour</div>
+              <p className="text-[12.5px] text-[hsl(var(--foreground-muted))] mb-3">
+                Forgot how the AI Workspace works? Restart the guided tour next time you open a project.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  localStorage.removeItem("tour:builder:v1");
+                  toast({ title: "Tour reset", description: "It will replay when you open your next project." });
+                }}
+              >
+                Reset tour
+              </Button>
+            </section>
+
             <section className="rounded-2xl border border-destructive/20 bg-destructive/5 p-5 sm:p-6">
               <div className="text-sm font-semibold text-destructive mb-1">Sign out</div>
               <p className="text-[12.5px] text-[hsl(var(--foreground-muted))] mb-3">
