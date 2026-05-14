@@ -93,6 +93,19 @@ export const SettingsManager = () => {
             <Label className="text-xs">Invoice number prefix</Label>
             <Input value={form.invoice_prefix} onChange={(e) => set("invoice_prefix", e.target.value)} />
           </div>
+          <div>
+            <Label className="text-xs">Crypto rate: 1 USDT = ? BDT</Label>
+            <Input
+              type="number"
+              step="0.01"
+              min={1}
+              value={form.usdt_to_bdt_rate}
+              onChange={(e) => set("usdt_to_bdt_rate", Number(e.target.value) || 126)}
+            />
+            <p className="text-[11px] text-muted-foreground mt-1">
+              Used for NowPayments crypto checkout. Order BDT ÷ rate = USDT charged.
+            </p>
+          </div>
         </div>
       </section>
 

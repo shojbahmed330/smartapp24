@@ -88,6 +88,30 @@ const Shop = () => {
 
   const handleSubmitOrder = async () => {
     if (!selected || !selectedMethod || !user) return;
+
+    // ── NowPayments auto-crypto flow ──────────────────────────────
+    if (selectedMethod.provider === "nowpayments") {
+      setSubmitting(true);
+      const { data, error } = await supabase.functions.invoke("nowpayments-create-invoice", {
+        body: {
+          package_id: selected.id,
+          promo_code: promoApplied?.code ?? null,
+          return_url: window.location.origin + "/shop",
+        },
+      });
+      setSubmitting(false);
+      if (error || !data?.invoice_url) {
+        toast.error(error?.message || data?.error || "Could not start crypto payment");
+        return;
+      }
+      toast.success("Redirecting to crypto checkout…");
+      closeDialog();
+      qc.invalidateQueries({ queryKey: ["shop", "orders", user.id] });
+      window.location.href = data.invoice_url;
+      return;
+    }
+
+    // ── Manual mobile-banking / manual crypto flow ────────────────
     if (!transactionId.trim()) {
       toast.error("Transaction ID din");
       return;

@@ -13,6 +13,7 @@ export type PaymentMethod = {
   label: string;
   account_number: string;
   instructions: string;
+  provider?: "manual" | "nowpayments";
 };
 
 export type Order = {

@@ -21,3 +21,6 @@ verify_jwt = false
 
 [functions.sentry-config]
 verify_jwt = false
+
+[functions.nowpayments-webhook]
+verify_jwt = false
