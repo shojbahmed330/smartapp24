@@ -23,12 +23,12 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className={showNav ? "pb-[calc(64px+env(safe-area-inset-bottom)+8px)]" : undefined}>
+      <div className={showNav ? "pb-[calc(64px+env(safe-area-inset-bottom)+8px)] md:pb-0" : undefined}>
         {children}
       </div>
       {showNav && (
         <div
-          className="fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur-md border-t border-border/60"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background/95 backdrop-blur-md border-t border-border/60"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           <div className="mx-auto max-w-[430px]">
