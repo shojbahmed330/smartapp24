@@ -42,7 +42,7 @@ export const Footer = () => (
 
       <div className="mt-10 pt-6 border-t border-border flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between text-[11.5px] text-[hsl(var(--foreground-subtle))]">
         <span>© {new Date().getFullYear()} OneClick Studio. All rights reserved.</span>
-        <span>Made with care · Built on Lovable Cloud</span>
+        <span>Made with care · Built by OneClick Studio</span>
       </div>
     </div>
   </footer>
