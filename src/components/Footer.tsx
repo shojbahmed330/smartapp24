@@ -21,7 +21,8 @@ export const Footer = () => (
           <FooterCol title="Product">
             <FooterLink to="/projects">Projects</FooterLink>
             <FooterLink to="/shop">Pricing</FooterLink>
-            <FooterLink to="/support">Support</FooterLink>
+            <FooterLink to="/help">Help center</FooterLink>
+            <FooterLink to="/support">Contact support</FooterLink>
           </FooterCol>
 
           <FooterCol title="Legal">

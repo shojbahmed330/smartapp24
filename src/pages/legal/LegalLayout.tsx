@@ -52,6 +52,7 @@ export const LegalLayout = ({ title, updated, children }: Props) => (
         <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
         <Link to="/refund-policy" className="hover:text-foreground transition-colors">Refunds</Link>
         <Link to="/copyright" className="hover:text-foreground transition-colors">Copyright</Link>
+        <Link to="/help" className="hover:text-foreground transition-colors">Help</Link>
         <Link to="/support" className="hover:text-foreground transition-colors ml-auto">Contact us</Link>
       </footer>
     </main>
