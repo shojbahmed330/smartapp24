@@ -2,6 +2,7 @@
 // stores it in the public `apk-builds` bucket. Returns the direct public URL
 // so users can download the APK file itself (not a zip wrapper).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,7 +10,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("build-upload-apk", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET");
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
     return json({ error: "Sign failed", detail: signErr?.message }, 500);
   }
   return json({ url: signed.signedUrl, size: buf.byteLength, path });
-});
+}));
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {

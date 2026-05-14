@@ -86,3 +86,49 @@ function parseStack(stack: string) {
       : { filename: m[1], lineno: Number(m[2]), colno: Number(m[3]) };
   }).reverse();
 }
+
+/**
+ * Wraps a Deno.serve handler so any uncaught throw is reported to Sentry
+ * AND a clean 500 JSON response is returned instead of leaking stack traces.
+ *
+ * Usage:  Deno.serve(withSentry("my-fn", async (req) => { ... }))
+ */
+export function withSentry(
+  fnName: string,
+  handler: (req: Request) => Promise<Response> | Response,
+): (req: Request) => Promise<Response> {
+  return async (req: Request) => {
+    try {
+      return await handler(req);
+    } catch (err) {
+      const userId = (() => {
+        try {
+          const auth = req.headers.get("Authorization") ?? "";
+          const token = auth.replace(/^Bearer\s+/i, "");
+          if (!token) return undefined;
+          const payload = JSON.parse(atob(token.split(".")[1] ?? ""));
+          return typeof payload?.sub === "string" ? payload.sub : undefined;
+        } catch { return undefined; }
+      })();
+
+      // Fire-and-forget — never block the response on Sentry network call
+      reportEdgeError(err, {
+        fn: fnName,
+        userId,
+        extra: { url: req.url, method: req.method },
+      }).catch(() => {});
+
+      console.error(`[${fnName}] uncaught:`, err);
+      return new Response(
+        JSON.stringify({ error: (err as Error)?.message ?? String(err) }),
+        {
+          status: 500,
+          headers: {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+          },
+        },
+      );
+    }
+  };
+}

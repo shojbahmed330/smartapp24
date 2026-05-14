@@ -2,8 +2,9 @@
 // Replaces the old 2172-line monolith.
 import { corsHeaders } from "../_shared/cors.ts";
 import { handleAgentRequest } from "./runAgent.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("agent", async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     return await handleAgentRequest(req);
@@ -14,4 +15,4 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
+}));

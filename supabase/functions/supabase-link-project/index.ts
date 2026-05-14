@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { z } from "https://esm.sh/zod@3.23.8";
 import {
+import { withSentry } from "../_shared/sentry.ts";
   corsHeaders,
   SBOAUTH_API_BASE,
   getValidAccessToken,
@@ -16,7 +17,7 @@ const BodySchema = z.object({
   supabase_region: z.string().optional(),
 });
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("supabase-link-project", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -174,4 +175,4 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
+}));

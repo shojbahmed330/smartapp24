@@ -12,6 +12,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { encryptString } from "../_shared/keystoreCrypto.ts";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,7 +27,7 @@ function json(d: unknown, status = 200) {
   });
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("keystore-init", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -84,4 +85,4 @@ Deno.serve(async (req) => {
     console.error("[keystore-init] error", e);
     return json({ error: "Internal error", detail: e?.message }, 500);
   }
-});
+}));

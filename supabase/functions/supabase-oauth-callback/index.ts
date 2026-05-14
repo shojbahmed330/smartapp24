@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import {
+import { withSentry } from "../_shared/sentry.ts";
   corsHeaders,
   SBOAUTH_TOKEN_URL,
   SBOAUTH_API_BASE,
@@ -69,7 +70,7 @@ function closingPage(success: boolean, message: string, returnTo: string) {
 </body></html>`;
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("supabase-oauth-callback", async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -178,4 +179,4 @@ Deno.serve(async (req) => {
     const message = error instanceof Error ? error.message : "Unexpected callback error";
     return htmlResponse(closingPage(false, message, "/dashboard"), 500);
   }
-});
+}));

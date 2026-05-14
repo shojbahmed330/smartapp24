@@ -11,6 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -71,7 +72,7 @@ function heuristic(message: string, isEmpty: boolean, fileCount: number): Estima
   };
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("estimate-build", async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -199,4 +200,4 @@ For pure UI tweaks pick "gemini-flash". For typical CRUD apps pick "gemini-flash
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }
-});
+}));

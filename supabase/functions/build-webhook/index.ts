@@ -4,6 +4,7 @@
 //   step_key?, detail?, github_run_id?, github_run_url?, download_url?, file_size_bytes?, error_message? }
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,7 +12,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("build-webhook", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SECRET = Deno.env.get("GITHUB_WEBHOOK_SECRET");
@@ -119,7 +120,7 @@ Deno.serve(async (req) => {
     console.error("build-webhook error", e);
     return json({ error: "Internal error", detail: e instanceof Error ? e.message : String(e) }, 500);
   }
-});
+}));
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {

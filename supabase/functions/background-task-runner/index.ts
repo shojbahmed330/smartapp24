@@ -5,13 +5,14 @@
 // Why "one at a time": agent runs are heavy (sandbox + LLM). We dispatch one
 // per cron tick to throttle naturally; multiple ticks drain the queue.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { withSentry } from "../_shared/sentry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-Deno.serve(async (req) => {
+Deno.serve(withSentry("background-task-runner", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? Deno.env.get("VITE_SUPABASE_URL")!;
@@ -96,4 +97,4 @@ Deno.serve(async (req) => {
   return new Response(JSON.stringify({ ok: true, dispatched: task.id }), {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-});
+}));
