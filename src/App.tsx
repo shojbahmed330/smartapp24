@@ -58,6 +58,10 @@ const Auth = lazy(() => import("./pages/Auth.tsx"));
 const Splash = lazy(() => import("./pages/Splash.tsx"));
 const Onboarding = lazy(() => import("./pages/Onboarding.tsx"));
 const Notifications = lazy(() => import("./pages/Notifications.tsx"));
+const Terms = lazy(() => import("./pages/legal/Terms.tsx"));
+const Privacy = lazy(() => import("./pages/legal/Privacy.tsx"));
+const Refund = lazy(() => import("./pages/legal/Refund.tsx"));
+const Copyright = lazy(() => import("./pages/legal/Copyright.tsx"));
 
 /**
  * Once auth resolves, idle-prefetch the heavy signed-in pages so subsequent
@@ -169,6 +173,12 @@ const App = () => (
 
                 <Route path="/support" element={<Lazy><Support /></Lazy>} />
                 <Route path="/notifications" element={<Lazy><Notifications /></Lazy>} />
+
+                {/* ── Legal pages (publicly accessible) ── */}
+                <Route path="/terms" element={<Lazy><Terms /></Lazy>} />
+                <Route path="/privacy" element={<Lazy><Privacy /></Lazy>} />
+                <Route path="/refund-policy" element={<Lazy><Refund /></Lazy>} />
+                <Route path="/copyright" element={<Lazy><Copyright /></Lazy>} />
 
                 {/* ── Legacy redirects (keep old links/bookmarks/notifications working) ── */}
                 <Route path="/builder" element={<BuilderRedirect />} />
