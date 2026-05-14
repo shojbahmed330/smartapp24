@@ -33,6 +33,8 @@ const Support = () => {
   const [body, setBody] = useState("");
   const [priority, setPriority] = useState<TicketPriority>("normal");
   const [submitting, setSubmitting] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });
