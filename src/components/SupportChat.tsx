@@ -28,6 +28,8 @@ export const SupportChat = ({ ticket, viewerType, viewerId, onClose }: Props) =>
   const { messages, loading } = useTicketMessages(ticket.id);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // mark read on open & when new messages arrive
@@ -41,19 +43,34 @@ export const SupportChat = ({ ticket, viewerType, viewerId, onClose }: Props) =>
   }, [messages.length]);
 
   const isClosed = ticket.status === "closed";
-  const canSend = !isClosed && body.trim().length > 0 && !sending;
+  const canSend = !isClosed && (body.trim().length > 0 || !!pendingFile) && !sending;
 
   const send = async () => {
     if (!canSend) return;
     setSending(true);
     try {
-      await supportApi.postMessage(ticket.id, body.trim());
+      let attachmentPath: string | null = null;
+      if (pendingFile) {
+        attachmentPath = await uploadSupportAttachment(pendingFile, viewerId, ticket.id);
+      }
+      await supportApi.postMessage(ticket.id, body.trim(), attachmentPath);
       setBody("");
+      setPendingFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (e: any) {
       toast.error(e.message || "Could not send");
     } finally {
       setSending(false);
     }
+  };
+
+  const onPickFile = (f: File | null) => {
+    if (!f) return;
+    if (f.size > MAX_ATTACHMENT_BYTES) {
+      toast.error("File too large (max 10MB)");
+      return;
+    }
+    setPendingFile(f);
   };
 
   const setStatus = async (s: TicketStatus) => {
