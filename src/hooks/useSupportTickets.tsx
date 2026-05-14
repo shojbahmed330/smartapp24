@@ -114,20 +114,27 @@ export const useTicketMessages = (ticketId: string | null) => {
 };
 
 export const supportApi = {
-  createTicket: async (subject: string, body: string, priority: TicketPriority = "normal") => {
+  createTicket: async (
+    subject: string,
+    body: string,
+    priority: TicketPriority = "normal",
+    attachmentUrl?: string | null,
+  ) => {
     const { data, error } = await supabase.rpc("create_support_ticket", {
       _subject: subject,
       _body: body,
       _priority: priority,
-    });
+      _attachment_url: attachmentUrl ?? null,
+    } as any);
     if (error) throw error;
     return data as string;
   },
-  postMessage: async (ticketId: string, body: string) => {
+  postMessage: async (ticketId: string, body: string, attachmentUrl?: string | null) => {
     const { error } = await supabase.rpc("post_support_message", {
       _ticket_id: ticketId,
       _body: body,
-    });
+      _attachment_url: attachmentUrl ?? null,
+    } as any);
     if (error) throw error;
   },
   markRead: async (ticketId: string) => {
