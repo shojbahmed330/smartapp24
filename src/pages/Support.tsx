@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, MessageSquarePlus, Inbox, Loader2, Plus } from "lucide-react";
+import { ArrowLeft, MessageSquarePlus, Inbox, Loader2, Paperclip, Plus, X } from "lucide-react";
+import { uploadSupportAttachment, MAX_ATTACHMENT_BYTES } from "@/lib/supportAttachments";
 import { FAB } from "@/components/mobile/FAB";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
