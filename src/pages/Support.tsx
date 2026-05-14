@@ -92,9 +92,17 @@ const Support = () => {
             </Link>
             <h1 className="font-semibold tracking-tight">Support</h1>
           </div>
-          <Button size="sm" onClick={() => setCreating(true)} leftIcon={<MessageSquarePlus size={14} />}>
-            New ticket
-          </Button>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/help"
+              className="hidden sm:inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md hover:bg-[hsl(0_0%_100%/0.06)] transition"
+            >
+              Help center
+            </Link>
+            <Button size="sm" onClick={() => setCreating(true)} leftIcon={<MessageSquarePlus size={14} />}>
+              New ticket
+            </Button>
+          </div>
         </div>
       </header>
 
