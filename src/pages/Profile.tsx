@@ -36,7 +36,7 @@ const Profile = () => {
   const { user, loading: authLoading, signOut } = useAuth();
   const { profile, loading, update, uploadAvatar, removeAvatar } = useProfile();
   const { balance } = useCredits();
-  const { hapticsEnabled, setHapticsEnabled: setHapticsPref, defaultChatMode, setDefaultChatMode } = usePreferences();
+  const { hapticsEnabled, setHapticsEnabled: setHapticsPref } = usePreferences();
   // Mirror Zustand value into the haptics module so existing call sites respect the toggle.
   useEffect(() => { setHapticsEnabled(hapticsEnabled); }, [hapticsEnabled]);
 
