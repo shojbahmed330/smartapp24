@@ -1,5 +1,6 @@
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen, Sparkles, HelpCircle } from "lucide-react";
+import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen, HelpCircle } from "lucide-react";
+import logoMark from "@/assets/oneclick-mark.webp";
 import { lazy, Suspense, useState } from "react";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -203,9 +204,13 @@ const ProjectShell = ({
           <ArrowLeft size={16} />
         </Button>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="size-6 shrink-0 rounded-md bg-gradient-to-br from-primary via-fuchsia-500 to-primary/60 flex items-center justify-center shadow-[0_4px_14px_-2px_hsl(var(--primary)/0.55)]">
-            <Sparkles size={11} className="text-primary-foreground" />
-          </div>
+          <img
+            src={logoMark}
+            alt="OneClick Studio"
+            width={24}
+            height={24}
+            className="size-6 shrink-0 rounded-md object-contain shadow-[0_4px_14px_-2px_hsl(var(--primary)/0.55)]"
+          />
           <div className="min-w-0">
             <h1 className="font-display text-[15px] sm:text-[16px] font-normal tracking-[-0.025em] truncate leading-tight italic">{name}</h1>
             <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground leading-tight hidden sm:block font-semibold">AI Workspace</p>
