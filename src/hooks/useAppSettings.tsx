@@ -10,6 +10,7 @@ export type AppSettings = {
   order_auto_reject_days: number;
   maintenance_mode: boolean;
   maintenance_message: string;
+  usdt_to_bdt_rate: number;
 };
 
 const DEFAULTS: AppSettings = {
@@ -21,6 +22,7 @@ const DEFAULTS: AppSettings = {
   order_auto_reject_days: 7,
   maintenance_mode: false,
   maintenance_message: "",
+  usdt_to_bdt_rate: 126,
 };
 
 const KEY = ["app_settings"] as const;
