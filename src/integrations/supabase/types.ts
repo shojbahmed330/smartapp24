@@ -2197,14 +2197,24 @@ export type Database = {
         }
         Returns: Json
       }
-      create_support_ticket: {
-        Args: {
-          _body: string
-          _priority?: Database["public"]["Enums"]["support_ticket_priority"]
-          _subject: string
-        }
-        Returns: string
-      }
+      create_support_ticket:
+        | {
+            Args: {
+              _body: string
+              _priority?: Database["public"]["Enums"]["support_ticket_priority"]
+              _subject: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              _attachment_url?: string
+              _body: string
+              _priority?: Database["public"]["Enums"]["support_ticket_priority"]
+              _subject: string
+            }
+            Returns: string
+          }
       credit_cost_for: {
         Args: {
           _input_tokens: number
@@ -2260,10 +2270,16 @@ export type Database = {
       }
       mark_all_notifications_read: { Args: never; Returns: number }
       mark_ticket_read: { Args: { _ticket_id: string }; Returns: undefined }
-      post_support_message: {
-        Args: { _body: string; _ticket_id: string }
-        Returns: string
-      }
+      post_support_message:
+        | { Args: { _body: string; _ticket_id: string }; Returns: string }
+        | {
+            Args: {
+              _attachment_url?: string
+              _body: string
+              _ticket_id: string
+            }
+            Returns: string
+          }
       record_project_error: {
         Args: {
           _error_message: string
