@@ -237,6 +237,15 @@ const ProjectShell = ({
               </span>
               <ModelSettingsMenu />
               <ThemeSwitcher />
+              <Link
+                to="/help"
+                target="_blank"
+                rel="noopener"
+                title="Help center"
+                className="size-9 grid place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:scale-95 transition"
+              >
+                <HelpCircle size={16} />
+              </Link>
               <NotificationBell />
               <UserMenu variant="compact" />
             </>
