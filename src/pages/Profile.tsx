@@ -427,7 +427,7 @@ const Profile = () => {
                 size="sm"
                 onClick={() => {
                   localStorage.removeItem("tour:builder:v1");
-                  toast({ title: "Tour reset", description: "It will replay when you open your next project." });
+                  toast.success("Tour reset", { description: "It will replay when you open your next project." });
                 }}
               >
                 Reset tour
