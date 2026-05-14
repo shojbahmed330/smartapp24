@@ -50,15 +50,17 @@ export const Navbar = () => {
         {/* Desktop actions */}
         <div className="hidden md:flex items-center gap-2">
           <ThemeSwitcher variant="compact" />
-          <button
-            onClick={() => commandPalette.open()}
-            className="hidden lg:flex items-center gap-2 h-9 px-3 rounded-lg border border-border/60 bg-background/50 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
-            aria-label="Open command palette"
-          >
-            <Command size={12} />
-            <span>Quick jump</span>
-            <kbd className="ml-2 px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-mono">⌘K</kbd>
-          </button>
+          {!onLanding && (
+            <button
+              onClick={() => commandPalette.open()}
+              className="hidden lg:flex items-center gap-2 h-9 px-3 rounded-lg border border-border/60 bg-background/50 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
+              aria-label="Open command palette"
+            >
+              <Command size={12} />
+              <span>Quick jump</span>
+              <kbd className="ml-2 px-1.5 py-0.5 rounded bg-muted/60 text-[10px] font-mono">⌘K</kbd>
+            </button>
+          )}
           <InstallAppButton variant="outline" size="sm" label="Install" />
           {onLanding ? (
             <>
@@ -113,12 +115,14 @@ export const Navbar = () => {
               <a href="#how" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">How it works</a>
               <a href="#pricing" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">Pricing</a>
               <a href="#faq" onClick={close} className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors">FAQ</a>
-              <button
-                onClick={() => { close(); commandPalette.open(); }}
-                className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors text-left flex items-center gap-2"
-              >
-                <Command size={14} /> Quick jump
-              </button>
+              {!onLanding && (
+                <button
+                  onClick={() => { close(); commandPalette.open(); }}
+                  className="px-3 py-2.5 rounded-lg text-[15px] text-muted-foreground hover:text-foreground hover:bg-[hsl(0_0%_100%/0.05)] transition-colors text-left flex items-center gap-2"
+                >
+                  <Command size={14} /> Quick jump
+                </button>
+              )}
 
               <div className="h-px bg-border/50 my-2" />
 
