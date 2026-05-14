@@ -61,10 +61,6 @@ export const SettingsManager = () => {
             <Input value={form.site_name} onChange={(e) => set("site_name", e.target.value)} />
           </div>
           <div>
-            <Label className="text-xs">Logo URL</Label>
-            <Input value={form.site_logo_url} onChange={(e) => set("site_logo_url", e.target.value)} placeholder="https://…" />
-          </div>
-          <div>
             <Label className="text-xs">Contact email</Label>
             <Input type="email" value={form.contact_email} onChange={(e) => set("contact_email", e.target.value)} />
           </div>
