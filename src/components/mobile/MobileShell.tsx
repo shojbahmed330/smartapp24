@@ -12,8 +12,10 @@ import { useSwipeBack } from "@/hooks/useSwipeBack";
  */
 export function MobileShell({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
-  const HIDE = ["/dashboard", "/builder", "/auth", "/admin", "/onboarding", "/splash"];
-  const showNav = !HIDE.some((p) => pathname.startsWith(p));
+  const HIDE_EXACT = ["/"];
+  const HIDE_PREFIX = ["/dashboard", "/builder", "/auth", "/admin", "/onboarding", "/splash"];
+  const showNav =
+    !HIDE_EXACT.includes(pathname) && !HIDE_PREFIX.some((p) => pathname.startsWith(p));
   // Edge-swipe-back only on user-facing routes — never on builder/auth/admin
   // where horizontal touches inside panels would otherwise yank the user back
   // to /projects mid-build.
