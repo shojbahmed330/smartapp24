@@ -53,13 +53,13 @@ export const NotificationBell = () => {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="relative" aria-label="Notifications">
+        <Button variant="ghost" size="icon-sm" className="relative !overflow-visible" aria-label="Notifications">
           <Bell size={16} />
           {unreadCount > 0 && (
             <>
               {/* Pulsing halo behind badge */}
-              <span className="absolute -top-1 -right-1 inline-flex h-4 w-4 rounded-full bg-primary/60 animate-ping opacity-75" />
-              <span className="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 text-[9px] font-bold rounded-full bg-gradient-primary text-primary-foreground shadow-[0_0_8px_hsl(var(--primary)/0.6)]">
+              <span className="pointer-events-none absolute -top-1.5 -right-1.5 inline-flex h-[18px] w-[18px] rounded-full bg-primary/60 animate-ping opacity-75" />
+              <span className="pointer-events-none absolute -top-1.5 -right-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] leading-none font-bold rounded-full bg-gradient-primary text-primary-foreground ring-2 ring-[hsl(var(--bg-elevated))] shadow-[0_0_8px_hsl(var(--primary)/0.6)]">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             </>
