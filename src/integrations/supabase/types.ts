@@ -576,6 +576,7 @@ export type Database = {
           order_auto_reject_days: number
           site_name: string
           updated_at: string
+          usdt_to_bdt_rate: number
           vat_percent: number
         }
         Insert: {
@@ -588,6 +589,7 @@ export type Database = {
           order_auto_reject_days?: number
           site_name?: string
           updated_at?: string
+          usdt_to_bdt_rate?: number
           vat_percent?: number
         }
         Update: {
@@ -600,6 +602,7 @@ export type Database = {
           order_auto_reject_days?: number
           site_name?: string
           updated_at?: string
+          usdt_to_bdt_rate?: number
           vat_percent?: number
         }
         Relationships: []
@@ -1001,9 +1004,12 @@ export type Database = {
           id: string
           ip_address: string | null
           needs_review: boolean
+          nowpayments_invoice_id: string | null
+          nowpayments_payment_id: string | null
           package_id: string
           package_name: string
           payment_method: Database["public"]["Enums"]["payment_method_type"]
+          payment_url: string | null
           promo_bonus_credits: number
           promo_code: string | null
           promo_discount: number
@@ -1029,9 +1035,12 @@ export type Database = {
           id?: string
           ip_address?: string | null
           needs_review?: boolean
+          nowpayments_invoice_id?: string | null
+          nowpayments_payment_id?: string | null
           package_id: string
           package_name: string
           payment_method: Database["public"]["Enums"]["payment_method_type"]
+          payment_url?: string | null
           promo_bonus_credits?: number
           promo_code?: string | null
           promo_discount?: number
@@ -1057,9 +1066,12 @@ export type Database = {
           id?: string
           ip_address?: string | null
           needs_review?: boolean
+          nowpayments_invoice_id?: string | null
+          nowpayments_payment_id?: string | null
           package_id?: string
           package_name?: string
           payment_method?: Database["public"]["Enums"]["payment_method_type"]
+          payment_url?: string | null
           promo_bonus_credits?: number
           promo_code?: string | null
           promo_discount?: number
@@ -1123,6 +1135,7 @@ export type Database = {
           instructions: string | null
           is_active: boolean
           label: string
+          provider: string
           type: Database["public"]["Enums"]["payment_method_type"]
           updated_at: string
         }
@@ -1133,6 +1146,7 @@ export type Database = {
           instructions?: string | null
           is_active?: boolean
           label: string
+          provider?: string
           type: Database["public"]["Enums"]["payment_method_type"]
           updated_at?: string
         }
@@ -1143,6 +1157,7 @@ export type Database = {
           instructions?: string | null
           is_active?: boolean
           label?: string
+          provider?: string
           type?: Database["public"]["Enums"]["payment_method_type"]
           updated_at?: string
         }
