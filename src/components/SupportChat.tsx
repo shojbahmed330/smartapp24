@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Send, X } from "lucide-react";
+import { Loader2, Paperclip, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useTicketMessages, supportApi, type SupportTicket, type TicketStatus } from "@/hooks/useSupportTickets";
+import { uploadSupportAttachment, MAX_ATTACHMENT_BYTES } from "@/lib/supportAttachments";
+import { AttachmentBubble } from "@/components/support/AttachmentBubble";
 import { toast } from "sonner";
 
 const statusColor: Record<TicketStatus, string> = {
