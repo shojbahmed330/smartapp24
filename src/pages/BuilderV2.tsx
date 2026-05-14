@@ -1,7 +1,7 @@
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { ArrowLeft, MessageSquare, Eye, Code2, BookOpen, HelpCircle } from "lucide-react";
 import logoMark from "@/assets/oneclick-mark.webp";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { UserMenu } from "@/components/UserMenu";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
@@ -109,6 +109,22 @@ const ProjectShell = ({
   const { messages, sendMessage, status, stop, regenerate } = chat;
   const { onDeleteUser, onEditUser, onResendUser } = useChatMessageActions(projectId, chat);
   const keepalivePreviewUrl = useSandboxKeepalive(projectId);
+
+  // Auto-fire the starter prompt when arriving from a template pick.
+  // Dashboard navigates with location.state.autoPrompt — we send it once
+  // (only if the project has no prior messages) then clear the state so
+  // refreshing or back-navigating doesn't resend it.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const autoFiredRef = useRef(false);
+  useEffect(() => {
+    const autoPrompt = (location.state as any)?.autoPrompt;
+    if (!autoPrompt || autoFiredRef.current) return;
+    if ((initialMessages?.length ?? 0) > 0) return;
+    autoFiredRef.current = true;
+    sendMessage({ parts: [{ type: "text", text: autoPrompt }] } as any);
+    navigate(location.pathname, { replace: true, state: {} });
+  }, [location, initialMessages, sendMessage, navigate]);
 
   const sendGithubCommand = (text: string) => {
     sendMessage({ parts: [{ type: "text", text }] } as any);
