@@ -125,12 +125,26 @@ Deno.serve(async (req) => {
           status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      // Sanitize + cap at 8
-      const clean = screens.slice(0, 8).map((s: any, i: number) => ({
-        key: String(s.key ?? `screen-${i}`).toLowerCase().replace(/[^a-z0-9-]/g, "-"),
-        label: String(s.label ?? `Screen ${i + 1}`),
-        purpose: String(s.purpose ?? ""),
-      }));
+      // Sanitize + cap at 8 — preserve data_needs + depends_on for downstream agent
+      const capped = screens.slice(0, 8);
+      const validKeys = new Set(capped.map((s: any, i: number) =>
+        String(s.key ?? `screen-${i}`).toLowerCase().replace(/[^a-z0-9-]/g, "-")));
+      const clean = capped.map((s: any, i: number) => {
+        const key = String(s.key ?? `screen-${i}`).toLowerCase().replace(/[^a-z0-9-]/g, "-");
+        const depends = Array.isArray(s.depends_on) ? s.depends_on
+          .map((d: any) => String(d).toLowerCase().replace(/[^a-z0-9-]/g, "-"))
+          .filter((d: string) => validKeys.has(d) && d !== key) : [];
+        const data = Array.isArray(s.data_needs) ? s.data_needs
+          .map((d: any) => String(d).toLowerCase().trim())
+          .filter(Boolean).slice(0, 8) : [];
+        return {
+          key,
+          label: String(s.label ?? `Screen ${i + 1}`),
+          purpose: String(s.purpose ?? ""),
+          data_needs: data,
+          depends_on: depends,
+        };
+      });
       return new Response(JSON.stringify({ screens: clean }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
