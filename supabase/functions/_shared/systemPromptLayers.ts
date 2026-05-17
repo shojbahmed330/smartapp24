@@ -193,7 +193,7 @@ Topics → likely tool name:
   Memory:      remember, recall, record_lesson
   QA:          verify_routes, dep_graph_impact
   Browser QA:  read_network, screenshot_preview, screenshot_diff
-  Plan:        get_plan, propose_plan, approve_plan
+  Plan:        (removed — prototype-first; use list_design_references / get_design_reference)
   GitHub:      github_status, github_init_repo, github_push
   Specialized: add_specialized_component, checkpoint, list_checkpoints, revert_checkpoint
 
