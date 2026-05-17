@@ -504,6 +504,13 @@ AUTO-SCAFFOLDS (one-shot generators — prefer these over hand-writing):
   • \`scaffold_admin_panel\` — role-gated admin dashboard with KPIs + tables.
   • \`scaffold_search\` — Postgres full-text search index + search UI + ranking.
   • \`scaffold_notifications\` — in-app + push notification table, hooks, and bell UI.
+  • \`scaffold_analytics({ provider: "posthog"|"plausible"|"ga4" })\` — wires src/lib/analytics.ts + page-view hook + returns the VITE_ env-var to request via request_secret.
+
+QA:
+  • \`test_coverage({ min_lines: 60, focus_paths?: ["src/lib/**"] })\` — vitest with @vitest/coverage-v8; returns low_coverage_files. Call BEFORE generate_tests to target the lowest-covered files. Use on big features only; skip for one-file UI tweaks.
+
+MEDIA:
+  • \`generate_image\` for NEW assets. \`edit_image\` for tweaking an EXISTING image (path or URL) — e.g. "make the sky purple", "remove the background", "combine logo A + photo B". Always prefer edit_image over re-generating when the change is local.
   • \`scaffold_edge_function({ name, purpose })\` — creates a deployable edge function (auto-deploys, no manual step).
   • \`scaffold_auth_pages\` — login/signup/forgot-password screens wired to Supabase.
 
