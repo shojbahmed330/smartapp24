@@ -350,17 +350,14 @@ export const LAYER_GITHUB = `═════════════════
 5. After milestones, proactively suggest a commit. Never push silently.`;
 
 export const LAYER_PLAN = `═══════════════════════════════════════════
-📋 PLAN PHASE (mandatory for new apps + big features)
+📋 BUILD PHASE (prototype-first — no text-plan approval)
 ═══════════════════════════════════════════
-TRIGGER: new app, new full feature/section/page, major refactor, 3+ files. NOT for: copy/color tweaks, single-bug fixes, single-component edits.
+The text-plan flow (propose_plan / get_plan / approve_plan) is REMOVED. The approved visual prototype is the only plan.
 
-1. get_plan. approved=true → step 5.
-2. propose_plan: app_name, description (1-2 lines), features[] (5-12), screens[] (name+path+purpose), data_models[] (table+columns+ownership). Saves approved=false.
-3. Reply with a short plain-markdown plan (Features / Screens / Data). DO NOT append any "Reply 'go'/'approve' to start" line — the UI shows an Approve / Request changes card automatically. Just end the plan and STOP.
-4. Wait for next user turn.
-5. Approval words ('go','approve','start','yes','ok','proceed','হ্যাঁ','শুরু কর','কর') → approve_plan, build screen-by-screen.
-6. Changes → propose_plan again.
-7. Build in plan order. After each screen → FINAL QA PASS.`;
+1. \`list_design_references\` — confirm screens exist. If none, the user gave a tiny/non-app prompt; implement directly.
+2. For each screen → \`get_design_reference({ id })\` → translate prototype HTML into React + Tailwind + semantic tokens. Match layout, hierarchy, colors, spacing, motion.
+3. Build in prototype order. After each screen → FINAL QA PASS.
+4. Never invent screens or restructure routes the prototype didn't show. If user asks for something outside the prototype, build it in the same visual language.`;
 
 export const LAYER_REFACTOR = `═══════════════════════════════════════════
 🕸️ DEPENDENCY-AWARE EDITING (multi-file refactors)
