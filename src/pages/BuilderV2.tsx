@@ -166,7 +166,9 @@ const ProjectShell = ({
       <DesignModePanel
         state={design.state}
         onBuild={handleApproveDesign}
-        onRegenerate={design.regenerate}
+        onRegenerateAll={design.regenerateAll}
+        onRegenerateScreen={design.regenerateScreen}
+        onSetActive={design.setActiveIndex}
         onSkip={design.dismiss}
       />
       <div className="border-t border-border p-3 shrink-0" data-tour="chat-composer">
