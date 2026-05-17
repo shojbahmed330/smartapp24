@@ -17,6 +17,9 @@ import { AgentTranscript } from "@/components/agent/AgentTranscript";
 import { AgentErrorBoundary } from "@/components/agent/AgentErrorBoundary";
 import { AgentComposer } from "@/components/agent/AgentComposer";
 import { SqlConfirmationGate } from "@/components/agent/SqlConfirmationGate";
+import { DesignModePanel } from "@/components/agent/DesignModePanel";
+import { useDesignMode } from "@/hooks/useDesignMode";
+import { shouldOfferDesignPreview } from "@/lib/agent/detectAppIntent";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -109,6 +112,23 @@ const ProjectShell = ({
   const { messages, sendMessage, status, stop, regenerate } = chat;
   const { onDeleteUser, onEditUser, onResendUser } = useChatMessageActions(projectId, chat);
   const keepalivePreviewUrl = useSandboxKeepalive(projectId);
+  const design = useDesignMode();
+
+  // Helper: send raw text to the agent (used both directly and after design approval)
+  const sendText = (text: string, images: { mediaType: string; url: string; filename?: string }[] = []) => {
+    const parts: any[] = [];
+    if (text) parts.push({ type: "text", text });
+    for (const img of images) {
+      parts.push({ type: "file", mediaType: img.mediaType, url: img.url, filename: img.filename });
+    }
+    sendMessage({ parts } as any);
+  };
+
+  const handleApproveDesign = () => {
+    const enriched = design.buildAgentPrompt();
+    design.dismiss();
+    if (enriched) sendText(enriched);
+  };
 
   // Auto-fire the starter prompt when arriving from a template pick.
   // Dashboard navigates with location.state.autoPrompt — we send it once
@@ -144,16 +164,28 @@ const ProjectShell = ({
         />
       </div>
       <SqlConfirmationGate messages={messages} projectId={projectId} />
+      <DesignModePanel
+        state={design.state}
+        onBuild={handleApproveDesign}
+        onRegenerate={design.regenerate}
+        onSkip={design.dismiss}
+      />
       <div className="border-t border-border p-3 shrink-0" data-tour="chat-composer">
         <AgentComposer
           status={status}
           onSend={(text, images) => {
-            const parts: any[] = [];
-            if (text) parts.push({ type: "text", text });
-            for (const img of images) {
-              parts.push({ type: "file", mediaType: img.mediaType, url: img.url, filename: img.filename });
+            // Auto-detect "new app" intent → divert to Design Mode for first turn.
+            // Images present, follow-up turns, or edit-style prompts go straight to the agent.
+            const userMsgCount = (messages ?? []).filter((m: any) => m.role === "user").length;
+            if (
+              images.length === 0 &&
+              design.state.status === "idle" &&
+              shouldOfferDesignPreview(text, userMsgCount)
+            ) {
+              design.generate(text);
+              return;
             }
-            sendMessage({ parts } as any);
+            sendText(text, images);
           }}
           onStop={stop}
         />
