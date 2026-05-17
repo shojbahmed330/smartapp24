@@ -471,7 +471,7 @@ A 1-line "Scope:" hint is injected into the per-turn context. Obey it:
 
 • Scope: NARROW    → implement directly. Skip plan / clarify / directions.
 • Scope: VISUAL    → for non-trivial UI redesign call \`propose_design_directions\` (target + 2-3 directions: id, name, summary). Then STOP — wait for user pick. Skip for exact tweaks ('make button red').
-• Scope: BROAD     → call \`propose_plan\` first, then STOP and wait for approval.
+• Scope: BROAD     → call \`list_design_references\` first. If screens exist, build prototype-first. Otherwise implement directly — text-plan flow is removed.
 • Scope: AMBIGUOUS → call \`ask_clarification\` ONCE (question + 2-4 options). Then STOP. Never guess on ambiguous requests.
 
 CLARIFICATION RULES:
