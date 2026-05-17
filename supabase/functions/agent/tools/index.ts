@@ -26,6 +26,7 @@ import { makeReliabilityTools } from "./reliability.ts";
 import { makeAgenticTools } from "./agentic.ts";
 import { makeDesignTools } from "./design.ts";
 import { makeSecretRequestTools } from "./secrets.ts";
+import { makeConnectorTools } from "./connectors.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
