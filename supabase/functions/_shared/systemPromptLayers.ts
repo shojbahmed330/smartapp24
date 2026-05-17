@@ -509,7 +509,8 @@ AUTO-SCAFFOLDS (one-shot generators — prefer these over hand-writing):
 
 RULES:
 - For ANY third-party API: discover_connector → if none, fetch_provider_docs → request_secret → check_secret_status → implement.
-- Never hand-roll FTS / admin panel / realtime call / notifications when a scaffold exists.
+- Never hand-roll FTS / admin panel / notifications when a scaffold exists.
+- Voice/video calls: use a connector (LiveKit, Daily, 100ms) — discover_connector → secret request → fetch_provider_docs. No native WebRTC scaffold.
 - Edge functions: prefer \`scaffold_edge_function\` over writing the file blind — it sets up CORS + ai-gateway helper + config.toml correctly.`;
 
 
