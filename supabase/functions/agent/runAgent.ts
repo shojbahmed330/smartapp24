@@ -19,8 +19,12 @@ import { getOrCreateSandbox, ensureRunning } from "./sandbox.ts";
 import { buildTools } from "./tools/index.ts";
 import { createPersister, persistUserTurn } from "./persist.ts";
 import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
-import { matchTemplate } from "../_shared/templateMatcher.ts";
-import { applyEcommerceScaffold, describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
+// Template-first scaffold is disabled — see commented block below. These
+// imports are kept (unused) so re-enabling is a one-line uncomment.
+// deno-lint-ignore no-unused-vars
+import { matchTemplate as _matchTemplate } from "../_shared/templateMatcher.ts";
+// deno-lint-ignore no-unused-vars
+import { applyEcommerceScaffold as _applyEcommerceScaffold, describeStyleForAgent as _describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
 import { compressHistory } from "../_shared/historyCompressor.ts";
 import { scanForInjection } from "../_shared/safetyGuards.ts";
 import { dedupeConsecutiveUserTurns } from "./compact.ts";
