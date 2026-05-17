@@ -171,7 +171,8 @@ const ProjectShell = ({
         onSetActive={design.setActiveIndex}
         onSkip={design.dismiss}
       />
-      <div className="border-t border-border p-3 shrink-0" data-tour="chat-composer">
+      <div className="border-t border-border p-3 shrink-0 space-y-2" data-tour="chat-composer">
+        <SecretRequestStack projectId={projectId} />
         <AgentComposer
           status={status}
           onSend={(text, images) => {
