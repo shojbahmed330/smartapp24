@@ -164,16 +164,28 @@ const ProjectShell = ({
         />
       </div>
       <SqlConfirmationGate messages={messages} projectId={projectId} />
+      <DesignModePanel
+        state={design.state}
+        onBuild={handleApproveDesign}
+        onRegenerate={design.regenerate}
+        onSkip={design.dismiss}
+      />
       <div className="border-t border-border p-3 shrink-0" data-tour="chat-composer">
         <AgentComposer
           status={status}
           onSend={(text, images) => {
-            const parts: any[] = [];
-            if (text) parts.push({ type: "text", text });
-            for (const img of images) {
-              parts.push({ type: "file", mediaType: img.mediaType, url: img.url, filename: img.filename });
+            // Auto-detect "new app" intent → divert to Design Mode for first turn.
+            // Images present, follow-up turns, or edit-style prompts go straight to the agent.
+            const userMsgCount = (messages ?? []).filter((m: any) => m.role === "user").length;
+            if (
+              images.length === 0 &&
+              design.state.status === "idle" &&
+              shouldOfferDesignPreview(text, userMsgCount)
+            ) {
+              design.generate(text);
+              return;
             }
-            sendMessage({ parts } as any);
+            sendText(text, images);
           }}
           onStop={stop}
         />
