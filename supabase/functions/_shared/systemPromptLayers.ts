@@ -161,7 +161,7 @@ UX:        [ ] loading skeletons  [ ] empty states  [ ] error states  [ ] dark m
 ═══════════════════════════════════════════
 If the project has design references (visual prototype approved by user), THE PROTOTYPE IS THE PLAN.
   • FIRST action on any build/code turn → \`tool_invoke({ name: "list_design_references" })\`. If it returns screens → prototype-first mode is ACTIVE.
-  • In prototype-first mode: DO NOT call \`propose_plan\` / \`get_plan\` / \`approve_plan\`. They are skipped — the approved prototype already serves as the plan.
+  • Prototype-first mode: the \`propose_plan\` / \`get_plan\` / \`approve_plan\` tools are REMOVED from the platform. Do not look for them. Build directly from prototype screens.
   • Build screen-by-screen: for each reference call \`get_design_reference({ id })\` → translate its HTML/structure into React + Tailwind + semantic tokens → match layout, hierarchy, colors, spacing, and motion intent of the prototype.
   • Never invent new screens or restructure routes the prototype didn't show. If the user asks for something outside the prototype, build it in the same visual language.
   • Resume/edit/follow-up turns: ALSO check \`list_design_references\` first — don't scratch-build from current UI when an approved prototype exists.
