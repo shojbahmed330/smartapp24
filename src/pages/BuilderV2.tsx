@@ -112,7 +112,7 @@ const ProjectShell = ({
   const { messages, sendMessage, status, stop, regenerate } = chat;
   const { onDeleteUser, onEditUser, onResendUser } = useChatMessageActions(projectId, chat);
   const keepalivePreviewUrl = useSandboxKeepalive(projectId);
-  const design = useDesignMode();
+  const design = useDesignMode(projectId);
 
   // Helper: send raw text to the agent (used both directly and after design approval)
   const sendText = (text: string, images: { mediaType: string; url: string; filename?: string }[] = []) => {
@@ -124,10 +124,9 @@ const ProjectShell = ({
     sendMessage({ parts } as any);
   };
 
-  const handleApproveDesign = () => {
-    const enriched = design.buildAgentPrompt();
-    design.dismiss();
-    if (enriched) sendText(enriched);
+  const handleApproveDesign = async () => {
+    const slim = await design.approveAndBuildPrompt();
+    if (slim) sendText(slim);
   };
 
   // Auto-fire the starter prompt when arriving from a template pick.
