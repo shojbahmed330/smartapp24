@@ -1,11 +1,12 @@
 import { useCallback } from "react";
 import { useAgent } from "@/hooks/useAgent";
-import { useCrossDeviceSync } from "@/hooks/useCrossDeviceSync";
+import { useCrossDeviceSyncConflict } from "@/hooks/useCrossDeviceSync";
 import { useChatMessageActions } from "@/hooks/useChatMessageActions";
 import { AgentTranscript } from "./AgentTranscript";
 import { AgentComposer, type AttachedImage } from "./AgentComposer";
 import { SqlConfirmationGate } from "./SqlConfirmationGate";
 import { ResumeBanner } from "./ResumeBanner";
+import { CrossDeviceConflictBanner } from "./CrossDeviceConflictBanner";
 
 function lastTurnIncomplete(messages: any[]): boolean {
   if (!messages?.length) return false;
@@ -26,7 +27,12 @@ export const AgentChat = ({ projectId }: { projectId: string }) => {
   const chat = useAgent(projectId) as any;
   const { messages, sendMessage, status, stop, regenerate, refetch } = chat;
 
-  useCrossDeviceSync(projectId, useCallback(() => { refetch?.(); }, [refetch]));
+  const isDirty = status === "submitted" || status === "streaming";
+  const conflict = useCrossDeviceSyncConflict(
+    projectId,
+    isDirty,
+    useCallback(() => { refetch?.(); }, [refetch]),
+  );
 
   const { onDeleteUser, onEditUser, onResendUser } = useChatMessageActions(projectId, chat);
 
@@ -56,6 +62,12 @@ export const AgentChat = ({ projectId }: { projectId: string }) => {
         />
       </div>
       <SqlConfirmationGate messages={messages} projectId={projectId} />
+      <CrossDeviceConflictBanner
+        visible={conflict.hasRemoteChange}
+        kind={conflict.pendingKind}
+        onReload={conflict.resolve}
+        onDismiss={conflict.dismiss}
+      />
       <ResumeBanner visible={showResume} status={status} onContinue={() => regenerate?.()} />
       <div className="border-t border-border p-3 shrink-0">
         <AgentComposer status={status} onSend={handleSend} onStop={stop} />

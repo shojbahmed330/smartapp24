@@ -32,6 +32,8 @@ import { makeConnectorTools } from "./connectors.ts";
 import { makeAdminScaffoldTools } from "./scaffold-admin.ts";
 import { makeScaffoldSearchTools } from "./scaffold-search.ts";
 import { makeScaffoldNotificationsTools } from "./scaffold-notifications.ts";
+import { makeScaffoldAnalyticsTools } from "./scaffold-analytics.ts";
+import { makeTestCoverageTools } from "./test-coverage.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
@@ -75,6 +77,8 @@ export function buildTools(
     ...makeAdminScaffoldTools(sandbox, ctx, cwd),
     ...makeScaffoldSearchTools(sandbox, ctx, cwd),
     ...makeScaffoldNotificationsTools(sandbox, ctx, cwd),
+    ...makeScaffoldAnalyticsTools(sandbox, ctx, cwd),
+    ...makeTestCoverageTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;

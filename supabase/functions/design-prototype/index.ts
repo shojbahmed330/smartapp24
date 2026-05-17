@@ -22,16 +22,43 @@ STRICT RULES:
 - Include placeholder images via https://images.unsplash.com/photo-... or https://picsum.photos/seed/<word>/<w>/<h>.
 - Output must be a complete HTML document starting with <!DOCTYPE html>.`;
 
-const PLAN_SYSTEM = `You are a senior mobile product strategist. Given an app idea, return a SHORT JSON list of the core screens that this app needs.
+const PLAN_SYSTEM = `You are a senior mobile product strategist. Given an app idea, return a TIGHT JSON list of the core screens this app needs.
 
 STRICT RULES:
 - Return ONLY a valid JSON array, no commentary, no markdown fences.
-- Each item must have: { "key": "kebab-case-id", "label": "Human Title", "purpose": "one-line description of what this screen does" }
-- Pick between 3 and 8 screens. Prefer FEWER, MORE IMPORTANT screens over many.
-- Always start with the main entry screen the user lands on after auth.
-- Include auth screens (login/signup) ONLY if clearly needed; combine into one if possible.
-- Order screens roughly in the order a user would encounter them.
-- Examples of good keys: "login", "home", "search", "detail", "cart", "checkout", "order-tracking", "profile".`;
+- Each item must have:
+    "key":        kebab-case-id, unique
+    "label":      Human Title (2-4 words)
+    "purpose":    one specific sentence — what the USER does here (not what the screen "shows")
+    "data_needs": short array of nouns this screen reads/writes (table names if obvious), e.g. ["posts","likes","comments"]
+    "depends_on": array of "key"s of OTHER screens this one navigates from (empty for the entry screen)
+- Pick between 3 and 8 screens. Prefer FEWER, SHARPER screens. Never list a screen that just "displays" something — merge it.
+- Always start with the main entry screen the user lands on after auth. That screen has depends_on: [].
+- Include auth screens ONLY if the app needs accounts. Combine login+signup into one screen "auth" when possible.
+- DO NOT include: splash, onboarding (unless explicit), settings (unless explicit), about, terms — these are noise.
+- Every non-entry screen MUST appear in some other screen's depends_on chain — no orphans.
+
+GOOD EXAMPLES:
+
+Idea: "habit tracker with streaks"
+[
+  { "key":"home", "label":"Today", "purpose":"User taps habits to mark them done for today and sees current streaks.", "data_needs":["habits","habit_logs"], "depends_on":[] },
+  { "key":"habit-detail", "label":"Habit Detail", "purpose":"User reviews one habit's history calendar and edits its name/cadence.", "data_needs":["habits","habit_logs"], "depends_on":["home"] },
+  { "key":"new-habit", "label":"New Habit", "purpose":"User creates a new habit with a name, cadence and color.", "data_needs":["habits"], "depends_on":["home"] },
+  { "key":"stats", "label":"Stats", "purpose":"User sees longest streaks, completion % and weekly chart across all habits.", "data_needs":["habits","habit_logs"], "depends_on":["home"] }
+]
+
+Idea: "social photo app like Instagram"
+[
+  { "key":"feed", "label":"Feed", "purpose":"User scrolls a vertical feed of photo posts from people they follow and double-taps to like.", "data_needs":["posts","follows","likes"], "depends_on":[] },
+  { "key":"post-detail", "label":"Post", "purpose":"User reads/writes comments on one post and views all likers.", "data_needs":["posts","comments","likes"], "depends_on":["feed"] },
+  { "key":"create-post", "label":"New Post", "purpose":"User picks a photo, writes a caption and publishes.", "data_needs":["posts"], "depends_on":["feed"] },
+  { "key":"profile", "label":"Profile", "purpose":"User views any user's grid of posts, bio, follower count and follow/unfollow.", "data_needs":["profiles","posts","follows"], "depends_on":["feed"] },
+  { "key":"search", "label":"Search", "purpose":"User searches users by handle and discovers trending posts.", "data_needs":["profiles","posts"], "depends_on":["feed"] },
+  { "key":"auth", "label":"Sign in", "purpose":"User signs in or creates an account with email + Google.", "data_needs":["profiles"], "depends_on":[] }
+]
+
+Now plan for the user's app.`;
 
 async function callOpenRouter(model: string, system: string, user: string, maxTokens: number, temperature = 0.7) {
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -98,12 +125,26 @@ Deno.serve(async (req) => {
           status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      // Sanitize + cap at 8
-      const clean = screens.slice(0, 8).map((s: any, i: number) => ({
-        key: String(s.key ?? `screen-${i}`).toLowerCase().replace(/[^a-z0-9-]/g, "-"),
-        label: String(s.label ?? `Screen ${i + 1}`),
-        purpose: String(s.purpose ?? ""),
-      }));
+      // Sanitize + cap at 8 — preserve data_needs + depends_on for downstream agent
+      const capped = screens.slice(0, 8);
+      const validKeys = new Set(capped.map((s: any, i: number) =>
+        String(s.key ?? `screen-${i}`).toLowerCase().replace(/[^a-z0-9-]/g, "-")));
+      const clean = capped.map((s: any, i: number) => {
+        const key = String(s.key ?? `screen-${i}`).toLowerCase().replace(/[^a-z0-9-]/g, "-");
+        const depends = Array.isArray(s.depends_on) ? s.depends_on
+          .map((d: any) => String(d).toLowerCase().replace(/[^a-z0-9-]/g, "-"))
+          .filter((d: string) => validKeys.has(d) && d !== key) : [];
+        const data = Array.isArray(s.data_needs) ? s.data_needs
+          .map((d: any) => String(d).toLowerCase().trim())
+          .filter(Boolean).slice(0, 8) : [];
+        return {
+          key,
+          label: String(s.label ?? `Screen ${i + 1}`),
+          purpose: String(s.purpose ?? ""),
+          data_needs: data,
+          depends_on: depends,
+        };
+      });
       return new Response(JSON.stringify({ screens: clean }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
