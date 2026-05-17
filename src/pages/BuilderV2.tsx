@@ -174,6 +174,7 @@ const ProjectShell = ({
         onSkip={design.dismiss}
       />
       <div className="border-t border-border p-3 shrink-0 space-y-2" data-tour="chat-composer">
+        <ConnectorProposalStack projectId={projectId} />
         <SecretRequestStack projectId={projectId} />
         <AgentComposer
           status={status}
