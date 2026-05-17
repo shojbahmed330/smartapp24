@@ -29,6 +29,8 @@ import { makeSecretRequestTools } from "./secrets.ts";
 import { makeConnectorTools } from "./connectors.ts";
 import { makeRealtimeCallTools } from "./realtime-call.ts";
 import { makeAdminScaffoldTools } from "./scaffold-admin.ts";
+import { makeScaffoldSearchTools } from "./scaffold-search.ts";
+import { makeScaffoldNotificationsTools } from "./scaffold-notifications.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
@@ -70,6 +72,8 @@ export function buildTools(
     ...makeConnectorTools(sandbox, ctx, cwd),
     ...makeRealtimeCallTools(sandbox, ctx, cwd),
     ...makeAdminScaffoldTools(sandbox, ctx, cwd),
+    ...makeScaffoldSearchTools(sandbox, ctx, cwd),
+    ...makeScaffoldNotificationsTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;
