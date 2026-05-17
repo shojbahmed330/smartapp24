@@ -77,6 +77,8 @@ export function buildTools(
     ...makeAdminScaffoldTools(sandbox, ctx, cwd),
     ...makeScaffoldSearchTools(sandbox, ctx, cwd),
     ...makeScaffoldNotificationsTools(sandbox, ctx, cwd),
+    ...makeScaffoldAnalyticsTools(sandbox, ctx, cwd),
+    ...makeTestCoverageTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;
