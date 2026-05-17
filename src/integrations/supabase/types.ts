@@ -215,6 +215,68 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_secret_requests: {
+        Row: {
+          created_at: string
+          description: string
+          doc_url: string
+          error_message: string | null
+          fulfilled_at: string | null
+          id: string
+          label: string
+          link_hint: string
+          project_id: string
+          run_id: string | null
+          secret_name: string
+          status: Database["public"]["Enums"]["agent_secret_request_status"]
+          updated_at: string
+          user_id: string
+          why_needed: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string
+          doc_url?: string
+          error_message?: string | null
+          fulfilled_at?: string | null
+          id?: string
+          label?: string
+          link_hint?: string
+          project_id: string
+          run_id?: string | null
+          secret_name: string
+          status?: Database["public"]["Enums"]["agent_secret_request_status"]
+          updated_at?: string
+          user_id: string
+          why_needed?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          doc_url?: string
+          error_message?: string | null
+          fulfilled_at?: string | null
+          id?: string
+          label?: string
+          link_hint?: string
+          project_id?: string
+          run_id?: string | null
+          secret_name?: string
+          status?: Database["public"]["Enums"]["agent_secret_request_status"]
+          updated_at?: string
+          user_id?: string
+          why_needed?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_secret_requests_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agent_turn_continuations: {
         Row: {
           attempt: number
@@ -2387,6 +2449,11 @@ export type Database = {
     }
     Enums: {
       activity_severity: "info" | "warn" | "critical"
+      agent_secret_request_status:
+        | "pending"
+        | "provided"
+        | "declined"
+        | "cancelled"
       app_role: "admin" | "user"
       build_platform: "android" | "ios"
       build_status:
@@ -2547,6 +2614,12 @@ export const Constants = {
   public: {
     Enums: {
       activity_severity: ["info", "warn", "critical"],
+      agent_secret_request_status: [
+        "pending",
+        "provided",
+        "declined",
+        "cancelled",
+      ],
       app_role: ["admin", "user"],
       build_platform: ["android", "ios"],
       build_status: [
