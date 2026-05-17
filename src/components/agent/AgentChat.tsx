@@ -62,6 +62,12 @@ export const AgentChat = ({ projectId }: { projectId: string }) => {
         />
       </div>
       <SqlConfirmationGate messages={messages} projectId={projectId} />
+      <CrossDeviceConflictBanner
+        visible={conflict.hasRemoteChange}
+        kind={conflict.pendingKind}
+        onReload={conflict.resolve}
+        onDismiss={conflict.dismiss}
+      />
       <ResumeBanner visible={showResume} status={status} onContinue={() => regenerate?.()} />
       <div className="border-t border-border p-3 shrink-0">
         <AgentComposer status={status} onSend={handleSend} onStop={stop} />
