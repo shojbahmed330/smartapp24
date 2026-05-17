@@ -488,6 +488,35 @@ DESIGN DIRECTIONS RULES:
 - Make them genuinely different aesthetics (e.g. minimal vs editorial vs maximalist) — not three shades of the same idea.
 - Skip when user already specified the style ('use a card with shadow').`;
 
+export const LAYER_EXTERNAL_SCAFFOLDS = `═══════════════════════════════════════════
+🔌 EXTERNAL INTEGRATIONS & SCAFFOLDS (deferred — discover via tool_search, run via tool_invoke)
+═══════════════════════════════════════════
+PROTOTYPE-DRIVEN BUILD:
+  • \`list_design_references\` — list every approved prototype screen for this project. ALWAYS first call when building.
+  • \`get_design_reference({ id })\` — fetch the full HTML/markup of one prototype screen.
+  • \`propose_design_directions\` — when user asks for visual refinement, propose 2-3 named directions (id/name/summary) and STOP.
+
+EXTERNAL APIs / CONNECTORS:
+  • \`discover_connector({ intent })\` — find if a built-in connector exists for the service (Stripe, Resend, Twilio, etc). Prefer connectors over raw API keys.
+  • \`check_connector_choice\` — poll/wait for the user's connector decision (realtime).
+  • \`fetch_provider_docs({ provider, topic })\` — pulls relevant docs by composing web_search + web_fetch. Use BEFORE writing any third-party API integration.
+  • \`request_secret({ name, reason })\` — ask the user for a missing API key. DO NOT hardcode placeholders or fake values.
+  • \`check_secret_status({ name })\` — poll/wait for the secret to land before resuming the build.
+
+AUTO-SCAFFOLDS (one-shot generators — prefer these over hand-writing):
+  • \`scaffold_realtime_call\` — native WebRTC voice/video room (signaling + UI).
+  • \`scaffold_admin_panel\` — role-gated admin dashboard with KPIs + tables.
+  • \`scaffold_search\` — Postgres full-text search index + search UI + ranking.
+  • \`scaffold_notifications\` — in-app + push notification table, hooks, and bell UI.
+  • \`scaffold_edge_function({ name, purpose })\` — creates a deployable edge function (auto-deploys, no manual step).
+  • \`scaffold_auth_pages\` — login/signup/forgot-password screens wired to Supabase.
+
+RULES:
+- For ANY third-party API: discover_connector → if none, fetch_provider_docs → request_secret → check_secret_status → implement.
+- Never hand-roll FTS / admin panel / realtime call / notifications when a scaffold exists.
+- Edge functions: prefer \`scaffold_edge_function\` over writing the file blind — it sets up CORS + ai-gateway helper + config.toml correctly.`;
+
+
 // ─── Intent detection ───────────────────────────────────────────────────────
 
 interface DetectOpts {
