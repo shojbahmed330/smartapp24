@@ -71,7 +71,7 @@ export function buildTools(
     ...makeDesignTools(sandbox, ctx, cwd),
     ...makeSecretRequestTools(sandbox, ctx, cwd),
     ...makeConnectorTools(sandbox, ctx, cwd),
-    ...makeRealtimeCallTools(sandbox, ctx, cwd),
+    // ...makeRealtimeCallTools removed (see import comment above)
     ...makeAdminScaffoldTools(sandbox, ctx, cwd),
     ...makeScaffoldSearchTools(sandbox, ctx, cwd),
     ...makeScaffoldNotificationsTools(sandbox, ctx, cwd),
