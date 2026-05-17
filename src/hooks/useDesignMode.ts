@@ -163,7 +163,13 @@ export function useDesignMode(projectId: string) {
         `📐 [Design reference attached — ${ready.length} screen${ready.length > 1 ? "s" : ""}]`,
         `I've approved a multi-screen mobile HTML prototype for this project. Screens: ${ready.map((s) => `"${s.label}"`).join(", ")}.`,
         "",
-        "Before writing any UI code, call the `list_design_references` tool ONCE to see all screens, then fetch each screen's HTML with `get_design_reference` as you build the corresponding React route/page. Match its layout, color palette, typography, spacing, and component structure as closely as possible. Make the React version responsive (the reference is mobile-first 390px). Wire up real backend persistence with Lovable Cloud. Build all screens in one cohesive app with shared design tokens.",
+        "⚠️ PROTOTYPE-FIRST MODE — DO NOT call `propose_plan` / `get_plan` / `approve_plan`. The prototype IS the plan. Skip the planning phase entirely.",
+        "",
+        "Workflow this turn:",
+        "1. Call `list_design_references` ONCE to see all screens.",
+        "2. For each screen: `get_design_reference` → convert to a React route/page that matches its layout, palette, typography, spacing, and component structure as closely as possible. Make it responsive (reference is mobile-first 390px).",
+        "3. Wire real backend persistence with Lovable Cloud (Supabase) — NEVER localStorage for app data.",
+        "4. Build all screens in one cohesive app with shared design tokens (semantic colors only, no text-white/black/gray-*).",
       ].join("\n");
 
       setState(initial);
