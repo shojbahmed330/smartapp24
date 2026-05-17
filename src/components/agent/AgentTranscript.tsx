@@ -1,7 +1,7 @@
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { AgentMessage } from "./AgentMessage";
-import { PlanProgress } from "./PlanProgress";
+// PlanProgress + V2PlanCard removed — prototype-first flow, no plan card.
 import { EmptyTranscript } from "./EmptyTranscript";
 
 interface Props {
@@ -19,7 +19,7 @@ export const AgentTranscript = ({ messages, status, onRetry, onDeleteUser, onEdi
   return (
     <Conversation className="min-h-0 h-full">
       <ConversationContent className="min-h-full pb-6">
-        <PlanProgress messages={messages} />
+        {/* PlanProgress removed — prototype-first build, no plan-approval card */}
         {messages.length === 0 && status === "ready" && <EmptyTranscript />}
         {messages.map((m) => (
           <AgentMessage

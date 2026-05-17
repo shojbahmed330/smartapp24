@@ -27,7 +27,8 @@ import { makeAgenticTools } from "./agentic.ts";
 import { makeDesignTools } from "./design.ts";
 import { makeSecretRequestTools } from "./secrets.ts";
 import { makeConnectorTools } from "./connectors.ts";
-import { makeRealtimeCallTools } from "./realtime-call.ts";
+// scaffold_realtime_call removed — native WebRTC was never integration-tested
+// (no TURN fallback, mobile-Safari quirks unhandled). Use a connector instead.
 import { makeAdminScaffoldTools } from "./scaffold-admin.ts";
 import { makeScaffoldSearchTools } from "./scaffold-search.ts";
 import { makeScaffoldNotificationsTools } from "./scaffold-notifications.ts";
@@ -70,7 +71,7 @@ export function buildTools(
     ...makeDesignTools(sandbox, ctx, cwd),
     ...makeSecretRequestTools(sandbox, ctx, cwd),
     ...makeConnectorTools(sandbox, ctx, cwd),
-    ...makeRealtimeCallTools(sandbox, ctx, cwd),
+    // ...makeRealtimeCallTools removed (see import comment above)
     ...makeAdminScaffoldTools(sandbox, ctx, cwd),
     ...makeScaffoldSearchTools(sandbox, ctx, cwd),
     ...makeScaffoldNotificationsTools(sandbox, ctx, cwd),
