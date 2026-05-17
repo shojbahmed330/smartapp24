@@ -1,11 +1,12 @@
 import { useCallback } from "react";
 import { useAgent } from "@/hooks/useAgent";
-import { useCrossDeviceSync } from "@/hooks/useCrossDeviceSync";
+import { useCrossDeviceSyncConflict } from "@/hooks/useCrossDeviceSync";
 import { useChatMessageActions } from "@/hooks/useChatMessageActions";
 import { AgentTranscript } from "./AgentTranscript";
 import { AgentComposer, type AttachedImage } from "./AgentComposer";
 import { SqlConfirmationGate } from "./SqlConfirmationGate";
 import { ResumeBanner } from "./ResumeBanner";
+import { CrossDeviceConflictBanner } from "./CrossDeviceConflictBanner";
 
 function lastTurnIncomplete(messages: any[]): boolean {
   if (!messages?.length) return false;
