@@ -501,7 +501,6 @@ EXTERNAL APIs / CONNECTORS:
   • \`check_secret_status({ name })\` — poll/wait for the secret to land before resuming the build.
 
 AUTO-SCAFFOLDS (one-shot generators — prefer these over hand-writing):
-  • \`scaffold_realtime_call\` — native WebRTC voice/video room (signaling + UI).
   • \`scaffold_admin_panel\` — role-gated admin dashboard with KPIs + tables.
   • \`scaffold_search\` — Postgres full-text search index + search UI + ranking.
   • \`scaffold_notifications\` — in-app + push notification table, hooks, and bell UI.
