@@ -186,7 +186,7 @@ Topics → likely tool name:
   Project:     read_package_json, git_status, git_diff
   Web:         web_search, web_fetch, download_file
   Archive:     extract_archive
-  Media:       generate_image
+  Media:       generate_image (NEW asset), edit_image (modify/merge EXISTING image — prefer over re-generate for tweaks like "make it darker", "add snow", combine two photos)
   Backend:     supabase_schema, supabase_setup_auth, supabase_create_table, supabase_add_policy, supabase_sql
   Auth UI:     scaffold_auth_pages
   Edge fns:    scaffold_edge_function
