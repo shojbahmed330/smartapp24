@@ -18,6 +18,7 @@ import { AgentErrorBoundary } from "@/components/agent/AgentErrorBoundary";
 import { AgentComposer } from "@/components/agent/AgentComposer";
 import { SqlConfirmationGate } from "@/components/agent/SqlConfirmationGate";
 import { DesignModePanel } from "@/components/agent/DesignModePanel";
+import { SecretRequestStack } from "@/components/agent/SecretRequestCard";
 import { useDesignMode } from "@/hooks/useDesignMode";
 import { shouldOfferDesignPreview } from "@/lib/agent/detectAppIntent";
 import { useIsMobile } from "@/hooks/use-mobile";
