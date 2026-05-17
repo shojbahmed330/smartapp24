@@ -32,6 +32,8 @@ import { makeConnectorTools } from "./connectors.ts";
 import { makeAdminScaffoldTools } from "./scaffold-admin.ts";
 import { makeScaffoldSearchTools } from "./scaffold-search.ts";
 import { makeScaffoldNotificationsTools } from "./scaffold-notifications.ts";
+import { makeScaffoldAnalyticsTools } from "./scaffold-analytics.ts";
+import { makeTestCoverageTools } from "./test-coverage.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
