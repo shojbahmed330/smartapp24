@@ -604,6 +604,12 @@ export function buildLayeredSystemPrompt(opts: DetectOpts): { core: string; laye
   if (isCodeWork || opts.scope === "ambiguous" || opts.scope === "broad" || opts.scope === "visual") {
     add(LAYER_DECISION, "decision");
   }
+  // External integrations & scaffolds — surface discover/connector/secret/scaffold
+  // toolset on every code-work turn so the agent stops re-inventing FTS, admin
+  // panels, realtime, notifications, and prototype-driven builds. ~700 tokens.
+  if (isCodeWork || hasNewApp || opts.scope === "broad" || opts.scope === "visual") {
+    add(LAYER_EXTERNAL_SCAFFOLDS, "external-scaffolds");
+  }
 
   // ─── SAFETY FALLBACKS — never let a relevant layer get dropped ───
   // 1) Code work but NO domain layer matched (e.g. vague "fix the bug"):
