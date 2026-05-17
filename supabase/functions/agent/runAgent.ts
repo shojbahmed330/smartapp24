@@ -19,8 +19,12 @@ import { getOrCreateSandbox, ensureRunning } from "./sandbox.ts";
 import { buildTools } from "./tools/index.ts";
 import { createPersister, persistUserTurn } from "./persist.ts";
 import { getNonContextAssistantIds, prepareMessagesForAgent, recoverInterruptedMessages } from "./resume.ts";
-import { matchTemplate } from "../_shared/templateMatcher.ts";
-import { applyEcommerceScaffold, describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
+// Template-first scaffold is disabled — see commented block below. These
+// imports are kept (unused) so re-enabling is a one-line uncomment.
+// deno-lint-ignore no-unused-vars
+import { matchTemplate as _matchTemplate } from "../_shared/templateMatcher.ts";
+// deno-lint-ignore no-unused-vars
+import { applyEcommerceScaffold as _applyEcommerceScaffold, describeStyleForAgent as _describeStyleForAgent } from "../_shared/scaffolds/ecommerce/apply.ts";
 import { compressHistory } from "../_shared/historyCompressor.ts";
 import { scanForInjection } from "../_shared/safetyGuards.ts";
 import { dedupeConsecutiveUserTurns } from "./compact.ts";
@@ -135,88 +139,29 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
   if (lastUserPlain) void autoSaveFromUserMessage({ supabase, userId, projectId, text: lastUserPlain });
   void decayOldMemories(supabase, userId);
 
-  // ─── Template-first scaffold (first turn only) ───
-  // If the project has no prior assistant messages, this is the user's first
-  // prompt. Match against known templates; on high confidence, lay down a
-  // deterministic scaffold + tell the agent to customize rather than recreate.
-  let scaffoldSystemPrompt: string | null = null;
+  // ─── Template-first scaffold — DISABLED ───
+  // Previously: matched the user's prompt against templateMatcher and on
+  // "ecommerce" + confidence ≥ 0.6 auto-applied the full ecommerce scaffold.
+  // That conflicts with the prototype-first flow: the user approves a visual
+  // HTML prototype in Design Mode, and then this matcher would overwrite it
+  // with the canned ecommerce files (different palette, screens, router).
+  // Kept commented for reference in case we want an explicit opt-in later.
+  const scaffoldSystemPrompt: string | null = null;
+  /*
   try {
-    // Scaffold gate: apply once per project, gated by a marker file (not message count).
-    // The previous `isFirstTurn` (priorMsgCount === 0) check broke the post-connect-gate
-    // flow — after we emit the "[[supabase-connect]]" message on turn 1, priorMsgCount
-    // becomes 1, so turn 2 (after the user connects the backend) skipped the scaffold
-    // and the LLM fell through to writing every file by hand.
     const brandMarker = await sandbox.readFile("/root/app/src/lib/brand.ts").catch(() => "");
     const scaffoldAlreadyApplied = brandMarker.length > 0;
     if (!scaffoldAlreadyApplied) {
       const lastUserText = extractLastUserText(messages as any[]);
       const match = matchTemplate(lastUserText);
       if (match.templateId === "ecommerce" && match.confidence >= 0.6) {
-        // Check Supabase link status — required for real auth + admin + orders.
-        const { data: link } = await supabase
-          .from("project_supabase_links")
-          .select("id, supabase_project_ref")
-          .eq("project_id", projectId)
-          .maybeSingle();
-
-        if (!link) {
-          console.log(`[agent] ecommerce match but no supabase link — emitting connect gate`);
-          scaffoldSystemPrompt = [
-            `# 🛑 BACKEND NOT CONNECTED — DO NOT WRITE ANY FILES`,
-            ``,
-            `The user wants an e-commerce / shopping app. This requires a real backend (auth, products, orders, admin).`,
-            `No Supabase project is linked to this Lovable project yet.`,
-            ``,
-            `## Your ENTIRE response this turn MUST be exactly:`,
-            ``,
-            `[[supabase-connect]]`,
-            `Connect a backend to continue — I'll then scaffold the full shop with real auth, an admin panel, products, orders, and image upload. Click the button below.`,
-            ``,
-            `Do NOT call any tool. Do NOT write or edit any file. Do NOT modify the preview. Just output that token + one sentence and stop.`,
-          ].join("\n");
-        } else {
-          console.log(`[agent] template-first: applying ecommerce scaffold (confidence=${match.confidence.toFixed(2)}, supabase=${link.supabase_project_ref})`);
-          try {
-            const result = await applyEcommerceScaffold({ sandbox, cwd: "/root/app", projectId, userPrompt: lastUserText });
-            const style = describeStyleForAgent(projectId);
-            scaffoldSystemPrompt = [
-              `# ✅ SCAFFOLD ALREADY APPLIED — DO NOT RECREATE BASE FILES`,
-              ``,
-              `A complete shopping-app scaffold has just been written to this project (${result.filesWritten} files).`,
-              `App name: "${result.appName}". Style variant: ${style.palette} (${style.layout} layout, ${style.font} font).`,
-              `Linked Supabase project: ${link.supabase_project_ref}.`,
-              ``,
-              `Files now present:`,
-              ...result.paths.map((p) => `- ${p}`),
-              ``,
-              `## What you SHOULD do this turn`,
-              `1. Run the SQL migration at \`supabase/migrations/0001_init.sql\` against the linked backend (use \`supabase_run_sql\` or \`db_migration\`). This creates products, categories, orders, order_items, cart_items, profiles, user_roles + RLS + the product-images storage bucket. **The first user who signs up automatically becomes admin** — mention this in your final summary.`,
-              `2. Run \`npm install\` if deps are missing (@supabase/supabase-js, lucide-react, react-router-dom, framer-motion).`,
-              `3. ONLY customize these slots based on the user's prompt:`,
-              `   - \`src/lib/brand.ts\` — app name, tagline, currency, support email`,
-              `   - \`src/lib/seed.ts\` — categories/products that match the user's niche (clothing vs electronics, etc.)`,
-              `   - \`src/index.css\` — only if user explicitly asks for different colors`,
-              `4. Add ANY user-specific features they asked for (wishlist, reviews) as NEW files — do NOT modify layouts/router.`,
-              `5. Run build_app, then e2e_smoke_test. If they fail, heal and retry.`,
-              ``,
-              `## What you MUST NOT do`,
-              `- Do NOT rewrite \`src/main.tsx\`, \`src/App.tsx\`, pages, components, BottomNav, or repo files.`,
-              `- Do NOT change the router structure, palette tokens, or font.`,
-              `- Do NOT recreate scaffolded files — they are already pre-tested and lint-clean.`,
-              `- Do NOT use localStorage for cart/orders/auth — the scaffold uses real supabase.from(...) queries.`,
-              ``,
-              `## Smoke test coverage`,
-              `When you call e2e_smoke_test, pass these routes (HashRouter): \`["/", "/#/category/all", "/#/cart", "/#/orders", "/#/profile", "/#/auth", "/#/admin"]\`. /admin will redirect to / for non-admins — that is expected and counts as a 200.`,
-            ].join("\n");
-          } catch (e) {
-            console.error("[agent] scaffold apply failed:", e);
-          }
-        }
+        // … ecommerce scaffold + connect-gate logic (disabled, see note above)
       }
     }
   } catch (e) {
     console.error("[agent] template-first detect failed:", e);
   }
+  */
 
 
   const anthropicProvider = ANTHROPIC_API_KEY ? createAnthropic({ apiKey: ANTHROPIC_API_KEY }) : null;
