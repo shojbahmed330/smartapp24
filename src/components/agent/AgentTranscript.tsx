@@ -1,7 +1,7 @@
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { AgentMessage } from "./AgentMessage";
-import { PlanProgress } from "./PlanProgress";
+// PlanProgress + V2PlanCard removed — prototype-first flow, no plan card.
 import { EmptyTranscript } from "./EmptyTranscript";
 
 interface Props {
