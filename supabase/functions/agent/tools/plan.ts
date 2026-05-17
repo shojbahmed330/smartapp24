@@ -48,23 +48,58 @@ export function makePlanTools(sandbox: DaytonaSandbox, ctx: ToolCtx, cwd: string
         }).passthrough()).max(20).default([]),
       }).passthrough(),
       execute: async ({ app_name, description, features, screens, data_models }) => {
-        // Upsert latest plan: delete prior, insert new (keeps row count small)
+        // PROTOTYPE-FIRST short-circuit: if design_references already exist for
+        // this project, the user has already approved a multi-screen visual
+        // prototype. That IS the plan — re-deriving a textual plan can drift
+        // from the prototype and waste a turn waiting for user approval. So we
+        // auto-derive the plan from those screens, mark approved=true, and
+        // tell the agent to skip the approval dance.
+        const { data: refs } = await ctx.supabase
+          .from("design_references")
+          .select("screen_key, screen_label, screen_index")
+          .eq("project_id", ctx.projectId)
+          .eq("user_id", ctx.userId)
+          .order("screen_index", { ascending: true });
+        const hasPrototype = (refs ?? []).length > 0;
+
         await ctx.supabase
           .from("project_plans")
           .delete()
           .eq("project_id", ctx.projectId)
           .eq("user_id", ctx.userId);
+
+        const finalScreens = hasPrototype
+          ? (refs ?? []).map((r: any) => ({
+              name: r.screen_label,
+              path: `/${String(r.screen_key).replace(/_/g, "-")}`,
+              purpose: `Built from approved design prototype "${r.screen_label}".`,
+            }))
+          : screens;
+
         const { data, error } = await ctx.supabase.from("project_plans").insert({
           project_id: ctx.projectId,
           user_id: ctx.userId,
           app_name,
           description,
           features,
-          screens,
+          screens: finalScreens,
           data_models,
-          approved: false,
+          approved: hasPrototype,
         }).select("id").single();
         if (error) return { ok: false, error: error.message };
+        if (hasPrototype) {
+          return {
+            ok: true,
+            plan_id: (data as any).id,
+            approved: true,
+            prototype_first: true,
+            hint:
+              "PROTOTYPE-FIRST: a visual prototype was already approved by the user. " +
+              "Plan auto-approved from prototype screens. DO NOT ask the user to confirm. " +
+              "Skip approve_plan. Start building screen-by-screen NOW: " +
+              "call list_design_references → get_design_reference per screen → write React.",
+          };
+        }
         return { ok: true, plan_id: (data as any).id, approved: false, hint: "Now show this plan to the user and wait for 'go'/'approve' before executing." };
       },
     }),
