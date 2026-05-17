@@ -67,6 +67,7 @@ export function buildTools(
     ...makeDesignTools(sandbox, ctx, cwd),
     ...makeSecretRequestTools(sandbox, ctx, cwd),
     ...makeConnectorTools(sandbox, ctx, cwd),
+    ...makeRealtimeCallTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;
