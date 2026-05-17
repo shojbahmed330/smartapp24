@@ -27,7 +27,12 @@ export const AgentChat = ({ projectId }: { projectId: string }) => {
   const chat = useAgent(projectId) as any;
   const { messages, sendMessage, status, stop, regenerate, refetch } = chat;
 
-  useCrossDeviceSync(projectId, useCallback(() => { refetch?.(); }, [refetch]));
+  const isDirty = status === "submitted" || status === "streaming";
+  const conflict = useCrossDeviceSyncConflict(
+    projectId,
+    isDirty,
+    useCallback(() => { refetch?.(); }, [refetch]),
+  );
 
   const { onDeleteUser, onEditUser, onResendUser } = useChatMessageActions(projectId, chat);
 
