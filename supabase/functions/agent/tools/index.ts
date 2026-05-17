@@ -25,6 +25,7 @@ import { makeVersioningTools } from "./versioning.ts";
 import { makeReliabilityTools } from "./reliability.ts";
 import { makeAgenticTools } from "./agentic.ts";
 import { makeDesignTools } from "./design.ts";
+import { makeSecretRequestTools } from "./secrets.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
