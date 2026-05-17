@@ -811,6 +811,9 @@ export type Database = {
           model: string | null
           project_id: string
           prompt: string
+          screen_index: number
+          screen_key: string
+          screen_label: string
           updated_at: string
           user_id: string
         }
@@ -821,6 +824,9 @@ export type Database = {
           model?: string | null
           project_id: string
           prompt: string
+          screen_index?: number
+          screen_key?: string
+          screen_label?: string
           updated_at?: string
           user_id: string
         }
@@ -831,6 +837,9 @@ export type Database = {
           model?: string | null
           project_id?: string
           prompt?: string
+          screen_index?: number
+          screen_key?: string
+          screen_label?: string
           updated_at?: string
           user_id?: string
         }
@@ -838,7 +847,7 @@ export type Database = {
           {
             foreignKeyName: "design_references_project_id_fkey"
             columns: ["project_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "projects"
             referencedColumns: ["id"]
           },
