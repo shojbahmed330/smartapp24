@@ -761,6 +761,59 @@ export type Database = {
           },
         ]
       }
+      connector_proposals: {
+        Row: {
+          category: string
+          created_at: string
+          error_message: string | null
+          id: string
+          need_description: string
+          options: Json
+          project_id: string
+          run_id: string | null
+          selected_option_index: number | null
+          status: Database["public"]["Enums"]["connector_proposal_status"]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          category?: string
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          need_description?: string
+          options?: Json
+          project_id: string
+          run_id?: string | null
+          selected_option_index?: number | null
+          status?: Database["public"]["Enums"]["connector_proposal_status"]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          need_description?: string
+          options?: Json
+          project_id?: string
+          run_id?: string | null
+          selected_option_index?: number | null
+          status?: Database["public"]["Enums"]["connector_proposal_status"]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "connector_proposals_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       credit_transactions: {
         Row: {
           balance_after: number
@@ -2464,6 +2517,7 @@ export type Database = {
         | "ready"
         | "failed"
         | "cancelled"
+      connector_proposal_status: "pending" | "selected" | "cancelled" | "failed"
       credit_source:
         | "purchase"
         | "admin_gift"
@@ -2631,6 +2685,7 @@ export const Constants = {
         "failed",
         "cancelled",
       ],
+      connector_proposal_status: ["pending", "selected", "cancelled", "failed"],
       credit_source: [
         "purchase",
         "admin_gift",
