@@ -24,6 +24,7 @@ import { makeSpecializedTools } from "./specialized.ts";
 import { makeVersioningTools } from "./versioning.ts";
 import { makeReliabilityTools } from "./reliability.ts";
 import { makeAgenticTools } from "./agentic.ts";
+import { makeDesignTools } from "./design.ts";
 import { applyDeferral } from "./deferral.ts";
 
 /**
@@ -60,6 +61,7 @@ export function buildTools(
     ...makeVersioningTools(sandbox, ctx, cwd),
     ...makeReliabilityTools(sandbox, ctx, cwd),
     ...makeAgenticTools(sandbox, ctx, cwd),
+    ...makeDesignTools(sandbox, ctx, cwd),
     ...buildBrowserTools(sandbox, cwd, ctx.projectId),
   };
   if (opts.defer === false) return all;

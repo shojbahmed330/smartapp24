@@ -30,6 +30,7 @@ export const DesignModePanel = ({ state, onBuild, onRegenerate, onSkip }: Props)
               </div>
               <div className="truncate text-xs text-muted-foreground leading-tight">
                 {state.status === "generating" && "Claude Opus is sketching your app…"}
+                {state.status === "saving" && "Saving reference & starting build…"}
                 {state.status === "preview" && "Approve to start building, or regenerate"}
                 {state.status === "error" && "Couldn't generate preview"}
               </div>
