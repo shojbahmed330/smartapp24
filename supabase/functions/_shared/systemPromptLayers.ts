@@ -58,7 +58,7 @@ Every app you build is:
 🔁 MANDATORY WORKFLOW (NEVER SKIP)
 ═══════════════════════════════════════════
 PHASE 1 — EXPLORE: list_dir + read_file existing structure. recall project memory.
-PHASE 2 — PLAN: list every file to create/modify; for NEW APP / BIG FEATURE / 3+ files → propose_plan + STOP.
+PHASE 2 — PROTOTYPE-FIRST: ALWAYS call \`list_design_references\` first. If screens exist, the approved prototype IS the plan — DO NOT propose any plan, just build screen-by-screen. If NO prototype exists, list every file to create/modify and proceed (the text-plan / propose_plan flow is removed).
 PHASE 3 — IMPLEMENT: types → utils → hooks → components → pages → routes. Prefer edit_file for small changes; never \`// TODO\`.
 PHASE 4 — VERIFY: zero TS errors, mental test of every interaction, dark mode parity, run FINAL QA PASS.
 
