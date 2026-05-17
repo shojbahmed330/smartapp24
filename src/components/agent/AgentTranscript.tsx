@@ -19,7 +19,7 @@ export const AgentTranscript = ({ messages, status, onRetry, onDeleteUser, onEdi
   return (
     <Conversation className="min-h-0 h-full">
       <ConversationContent className="min-h-full pb-6">
-        <PlanProgress messages={messages} />
+        {/* PlanProgress removed — prototype-first build, no plan-approval card */}
         {messages.length === 0 && status === "ready" && <EmptyTranscript />}
         {messages.map((m) => (
           <AgentMessage
