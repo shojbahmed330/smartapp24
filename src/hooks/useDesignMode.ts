@@ -2,83 +2,171 @@ import { useCallback, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
-type Status = "idle" | "generating" | "preview" | "saving" | "error";
+type Status = "idle" | "planning" | "generating" | "preview" | "saving" | "error";
+
+export interface ScreenPlan {
+  key: string;
+  label: string;
+  purpose?: string;
+}
+
+export interface ScreenState extends ScreenPlan {
+  html: string | null;
+  status: "pending" | "generating" | "ready" | "error";
+  error?: string;
+}
 
 export interface DesignModeState {
   status: Status;
-  html: string | null;
   prompt: string | null;
+  screens: ScreenState[];
+  activeIndex: number;
   error: string | null;
 }
 
+const initial: DesignModeState = {
+  status: "idle",
+  prompt: null,
+  screens: [],
+  activeIndex: 0,
+  error: null,
+};
+
 export function useDesignMode(projectId: string) {
-  const [state, setState] = useState<DesignModeState>({
-    status: "idle",
-    html: null,
-    prompt: null,
-    error: null,
-  });
+  const [state, setState] = useState<DesignModeState>(initial);
 
-  const generate = useCallback(async (prompt: string) => {
-    setState({ status: "generating", html: null, prompt, error: null });
-    try {
-      const { data, error } = await supabase.functions.invoke("design-prototype", {
-        body: { prompt },
-      });
-      if (error) throw error;
-      if (!data?.html) throw new Error("No HTML returned");
-      setState({ status: "preview", html: data.html, prompt, error: null });
-    } catch (e: any) {
-      const msg = e?.message ?? String(e);
-      setState({ status: "error", html: null, prompt, error: msg });
-      toast.error("Design preview failed", { description: msg });
-    }
-  }, []);
+  // Generate one screen and update its slot
+  const generateOneScreen = useCallback(
+    async (prompt: string, screen: ScreenPlan, styleHint?: string) => {
+      setState((s) => ({
+        ...s,
+        screens: s.screens.map((sc) =>
+          sc.key === screen.key ? { ...sc, status: "generating", error: undefined } : sc,
+        ),
+      }));
+      try {
+        const { data, error } = await supabase.functions.invoke("design-prototype", {
+          body: { mode: "screen", prompt, screen, styleHint },
+        });
+        if (error) throw error;
+        if (!data?.html) throw new Error("No HTML returned");
+        setState((s) => ({
+          ...s,
+          screens: s.screens.map((sc) =>
+            sc.key === screen.key ? { ...sc, status: "ready", html: data.html } : sc,
+          ),
+        }));
+      } catch (e: any) {
+        const msg = e?.message ?? String(e);
+        setState((s) => ({
+          ...s,
+          screens: s.screens.map((sc) =>
+            sc.key === screen.key ? { ...sc, status: "error", error: msg } : sc,
+          ),
+        }));
+      }
+    },
+    [],
+  );
 
-  const regenerate = useCallback(async () => {
+  // Full flow: plan → fan-out generate
+  const generate = useCallback(
+    async (prompt: string) => {
+      setState({ ...initial, status: "planning", prompt });
+      try {
+        const { data, error } = await supabase.functions.invoke("design-prototype", {
+          body: { mode: "plan", prompt },
+        });
+        if (error) throw error;
+        const plan: ScreenPlan[] = data?.screens ?? [];
+        if (!plan.length) throw new Error("No screens returned by planner");
+
+        const screens: ScreenState[] = plan.map((p) => ({
+          ...p,
+          html: null,
+          status: "pending",
+        }));
+        setState((s) => ({ ...s, status: "generating", screens, activeIndex: 0 }));
+
+        // Fan out — first screen sets the style; the rest get a style hint
+        await generateOneScreen(prompt, plan[0]);
+        const styleHint = `Use the SAME palette, typography, and component style as the "${plan[0].label}" screen for this app.`;
+        await Promise.all(plan.slice(1).map((p) => generateOneScreen(prompt, p, styleHint)));
+
+        setState((s) => ({ ...s, status: "preview" }));
+      } catch (e: any) {
+        const msg = e?.message ?? String(e);
+        setState((s) => ({ ...s, status: "error", error: msg }));
+        toast.error("Design preview failed", { description: msg });
+      }
+    },
+    [generateOneScreen],
+  );
+
+  const regenerateScreen = useCallback(
+    (key: string) => {
+      if (!state.prompt) return;
+      const screen = state.screens.find((s) => s.key === key);
+      if (!screen) return;
+      const firstReady = state.screens.find((s) => s.status === "ready" && s.key !== key);
+      const styleHint = firstReady
+        ? `Use the SAME palette, typography, and component style as the "${firstReady.label}" screen.`
+        : undefined;
+      void generateOneScreen(state.prompt, screen, styleHint);
+    },
+    [state.prompt, state.screens, generateOneScreen],
+  );
+
+  const regenerateAll = useCallback(() => {
     if (!state.prompt) return;
-    await generate(state.prompt);
+    void generate(state.prompt);
   }, [state.prompt, generate]);
 
-  const dismiss = useCallback(() => {
-    setState({ status: "idle", html: null, prompt: null, error: null });
+  const setActiveIndex = useCallback((i: number) => {
+    setState((s) => ({ ...s, activeIndex: Math.max(0, Math.min(s.screens.length - 1, i)) }));
   }, []);
 
+  const dismiss = useCallback(() => setState(initial), []);
+
   /**
-   * Save HTML to design_references and return a slim agent prompt that
-   * does NOT inline the HTML. Agent fetches it once via get_design_reference tool.
+   * Save all ready screens to design_references and return the slim agent prompt
+   * that does NOT inline any HTML. Agent fetches via list_design_references tool.
    */
   const approveAndBuildPrompt = useCallback(async (): Promise<string | null> => {
-    if (!state.prompt || !state.html) return null;
+    const ready = state.screens.filter((s) => s.status === "ready" && s.html);
+    if (!state.prompt || ready.length === 0) return null;
     setState((s) => ({ ...s, status: "saving" }));
     try {
       const { data: userData } = await supabase.auth.getUser();
       const uid = userData?.user?.id;
       if (!uid) throw new Error("Not authenticated");
 
-      // Upsert: one design ref per project (overwrite if user regenerated)
-      const { error } = await supabase
-        .from("design_references")
-        .upsert(
-          {
-            project_id: projectId,
-            user_id: uid,
-            prompt: state.prompt,
-            html: state.html,
-            model: "anthropic/claude-opus-4.7",
-          },
-          { onConflict: "project_id" },
-        );
+      // Wipe any existing references for this project, then insert fresh batch
+      await supabase.from("design_references").delete().eq("project_id", projectId);
+
+      const rows = ready.map((s, i) => ({
+        project_id: projectId,
+        user_id: uid,
+        prompt: state.prompt!,
+        html: s.html!,
+        model: "anthropic/claude-opus-4.7",
+        screen_key: s.key,
+        screen_label: s.label,
+        screen_index: i,
+      }));
+      const { error } = await supabase.from("design_references").insert(rows);
       if (error) throw error;
 
       const slimPrompt = [
         state.prompt,
         "",
-        "📐 [Design reference attached]",
-        "I've approved a mobile HTML prototype for this project. Before writing any UI code, call the `get_design_reference` tool ONCE to fetch it, then match its layout, color palette, typography, spacing, and component structure as closely as possible while implementing in React + Tailwind. Make the React version responsive (the reference is mobile-first 390px). Wire up real backend persistence with Lovable Cloud.",
+        `📐 [Design reference attached — ${ready.length} screen${ready.length > 1 ? "s" : ""}]`,
+        `I've approved a multi-screen mobile HTML prototype for this project. Screens: ${ready.map((s) => `"${s.label}"`).join(", ")}.`,
+        "",
+        "Before writing any UI code, call the `list_design_references` tool ONCE to see all screens, then fetch each screen's HTML with `get_design_reference` as you build the corresponding React route/page. Match its layout, color palette, typography, spacing, and component structure as closely as possible. Make the React version responsive (the reference is mobile-first 390px). Wire up real backend persistence with Lovable Cloud. Build all screens in one cohesive app with shared design tokens.",
       ].join("\n");
 
-      setState({ status: "idle", html: null, prompt: null, error: null });
+      setState(initial);
       return slimPrompt;
     } catch (e: any) {
       const msg = e?.message ?? String(e);
@@ -86,7 +174,15 @@ export function useDesignMode(projectId: string) {
       toast.error("Couldn't save design reference", { description: msg });
       return null;
     }
-  }, [projectId, state.prompt, state.html]);
+  }, [projectId, state.prompt, state.screens]);
 
-  return { state, generate, regenerate, dismiss, approveAndBuildPrompt };
+  return {
+    state,
+    generate,
+    regenerateScreen,
+    regenerateAll,
+    setActiveIndex,
+    dismiss,
+    approveAndBuildPrompt,
+  };
 }
